@@ -34,7 +34,7 @@
   :objects
   ((surface :type 'test-fitted-surface
 	    :display-controls (list :color :pink)
-	    :length 10 :width 10 :height 5)
+	    :grid-length 10 :grid-width 10 :grid-height 5)
    
    (curve-in :type 'b-spline-curve
 	     :display-controls (list :color :grey-light-very)
@@ -47,6 +47,96 @@
 				   (make-point 3 5 7)))))
 
 
-
 (register-test-definition 'projected-curve-test)
 
+
+(define-object projected-curve-test-2 (base-object)
+
+
+  :objects
+  ((circles :type 'arc-curve 
+	    :sequence (:size 2)
+	    :orientation (alignment :top (the (:face-normal-vector :rear)))
+	    :radius 10
+	    :center (translate (the center)
+			       (ecase (the-child index)
+				 (0 :rear) (1 :front))
+			       (the-child radius)))
+
+   (surface :type 'ruled-surface 
+	    :curve-1 (the (circles 0))
+	    :curve-2 (the (circles 1)))
+
+   (curve-to-project :type 'arc-curve
+		     :radius (* 0.8 (the (circles 0) radius))
+		     :center (translate (the center)
+					:up 
+					(* 1.2 (the-child radius))))
+   (projected :type 'projected-curves
+	      :approximation-tolerance 0.0001
+	      :curve-in (the curve-to-project)
+	      :projection-vector (the (face-normal-vector :bottom)))))
+
+
+(define-object extruded-solid-test-5 (extruded-solid)
+
+  :hidden-objects ((projected :type 'projected-curve-test-2))
+
+  :computed-slots ((display-controls (list :color :purple))
+		   (profile (the projected projected (curves 1)))
+		   (distance 8)))
+
+
+
+(define-object merged-solid-test-2  (base-object)
+
+  :hidden-objects
+  ((projected :type 'projected-curve-test-2)
+
+   (top-profile :type 'boxed-curve
+		:curve-in (the projected projected (curves 1))
+		:center (translate (the-child curve-in center) 
+				   :up (the projected (circles 0) radius)))
+
+
+   (extruded :type 'extruded-solid
+	     :profile (the top-profile)
+	     :axis-vector (the (face-normal-vector :bottom))
+	     :distance (twice (twice (the projected (circles 0) radius)))))
+
+  :objects
+  ((merged :type 'merged-solid
+	   :brep (the projected surface brep)
+	   :other-brep (the extruded)
+	   :make-manifold? t
+	   :display-controls (list :color :purple))))
+
+
+;;
+;; FLAG -- move this into GDL surf primitives and promote
+;; projected-curve to projected-curve-mixin, which is a simple
+;; base-object without carrying a curve at the toplevel.
+;;
+
+(define-object projected-curves (projected-curve)
+
+  :objects
+  ((curves :type 'b-spline-curve
+	   :sequence (:size (the uv-curves number-of-elements))
+	   :knot-vector (the (uv-curves (the-child index)) knot-vector)
+	   :weights (the (uv-curves (the-child index))  weights)
+	   :degree (the (uv-curves (the-child index))  degree)
+	   :control-points (mapcar #'(lambda(point)
+				       (the surface (point (get-x point) (get-y point))))
+				   (the (uv-curves (the-child index)) control-points))))
+  
+  :hidden-objects
+  ((uv-curves :type 'curve
+	      :sequence (:size (length (the native-curves-uv)))
+	      :native-curve (nth (the-child index) (the native-curves-uv)))))
+
+  
+
+(define-object cyl (cylinder-solid)
+  :computed-slots 
+  ((length 10) (radius 5)))

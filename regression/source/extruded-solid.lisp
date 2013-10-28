@@ -27,6 +27,8 @@
   ((profile (the fitted))
    (height 10)
 
+   (display-controls (list :color :blue))
+
    (regression-test-data (progn (format t "computing regression test data~%")
 				(append (multiple-value-list (the precise-properties))
 					(the %curves-to-draw%)
