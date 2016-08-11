@@ -220,4 +220,5 @@ values are a color indicator for the default foreground and background of graphi
 
 (defvar *quicklisp-home* nil)
 
-
+;;; Deliberate error for build testing
+(deliberate-error:breaks-the-build)
