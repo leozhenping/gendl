@@ -46,21 +46,115 @@
 
 
 
+(defun compute-object-type (components)
+  ;;
+  ;; FLAG -- actually compute this. 
+  ;;
+  'stripe::qoob)
+
+
+(defun present-part (req ent url &key instance-id header-plist fixed-prefix)
+  (declare (ignore header-plist))
+  (when fixed-prefix (setq url (subseq url (1+ (length fixed-prefix)))))
+  (let ((cookies (when *process-cookies?* (get-cookie-values req)))
+        (components (split url #\/)))
+    (let* ((hash-entry (gethash (ensure-keyword (or instance-id (second components))) *instance-hash-table*))
+           (root-object (if hash-entry (first hash-entry) (%gwl-make-object% (compute-object-type components))))
+	   (skin (third hash-entry))
+           (root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
+                        (if found? value
+                          (compute-root-path (reverse (if instance-id components (rest (rest components))))))))
+           (respondent (when root-object (the-object root-object (follow-root-path root-path)))))
+      
+      (when *debug?* (print-variables components instance-id root-object root-path respondent))
+
+      ;;
+      ;; FLAG -- use actual application-root rather than global root here
+      ;;
+      (when (and respondent (the-object respondent root) 
+                 (typep (the-object respondent root) 'session-control-mixin))
+        (the-object respondent root (set-expires-at)))
+      (when (and respondent (the-object respondent root) 
+                 (the-object respondent root (set-time-last-touched!))))
+      (when (and respondent (the-object respondent root) 
+                 (the-object respondent root (set-slot! :last-visited-root-path root-path))))
+      (when (and respondent (the-object respondent root) 
+                 (the-object respondent root (set-remote-host! req))))
+      
+      (when (and *process-cookies?* respondent) (the-object respondent (set-slot! :cookies-received cookies)))
+      
+      (when *process-cookies?* (the-object respondent process-cookies!))
+      
+      (let ((header-plist (when respondent (the-object respondent header-plist)))
+            (security-ok? (when respondent (the-object respondent root do-security-check))))
+        
+        (cond ((and respondent security-ok?)
+               (with-http-response (req ent :response (cond ((getf header-plist :location) 
+                                                             *response-moved-permanently*)
+                                                            (t *response-ok*)))
+            
+                 (setf (reply-header-slot-value req :cache-control) "no-cache")
+                 (setf (reply-header-slot-value req :pragma) "no-cache")
+                 (mapc #'(lambda(key val)
+                           (setf (reply-header-slot-value req key) val)) 
+                       (plist-keys header-plist) (plist-values header-plist))
+
+                 (when *process-cookies?*
+                   (mapc #'(lambda(plist)
+                             (apply #'set-cookie-header req plist))
+                         (the-object respondent cookies-to-send)))
+            
+                 (with-http-body (req ent)
+                   (when (null (getf header-plist :location))
+                     (let ((*req* req) (*ent* ent) (*skin* skin))
+
+		       (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket req))))
+		       
+                       (the-object respondent (:before-present!))
+                       (let ((*stream* *html-stream*))
+                         (the-object respondent (:write-html-sheet)))
+                       (the-object respondent (:after-present!)))))))
+              (respondent
+               (with-http-response (req ent)
+                 (setf (reply-header-slot-value req :cache-control) "no-cache")
+                 (setf (reply-header-slot-value req :pragma) "no-cache")
+                 (with-http-body (req ent)
+                   (the-object respondent root security-check-failed write-html-sheet))))
+	      
+	      (stripe:*fresh-session-url*
+	       (with-http-response (req ent :response *response-moved-permanently*)
+		 (setf (reply-header-slot-value req :location) stripe:*fresh-session-url*)
+		 (setf (reply-header-slot-value req :cache-control) "no-cache")
+		 (setf (reply-header-slot-value req :pragma) "no-cache")
+		 (with-http-body (req ent))))
+	      
+              (t (net.aserve::failed-request req)))))))
 
 ;;
 ;; FLAG -- start using ensure-keyword here. 
 ;;
+#+nil
 (defun present-part (req ent url &key instance-id header-plist fixed-prefix)
   (declare (ignore header-plist))
   (when fixed-prefix (setq url (subseq url (1+ (length fixed-prefix)))))
   
-  (let ((cookies (when *process-cookies?* (get-cookie-values req)))
-        (components (split url #\/)))
-    (let* ((hash-entry (gethash (ensure-keyword (or instance-id (second components))) *instance-hash-table*))
+  (let* ( ;;(cookies (when *process-cookies?* (get-cookie-values req)))
+	 (components (split url #\/))
+	 (cookies (unless (string-equal (first components) "sessions")
+		    (get-cookie-values req))))
+    (let* ((hash-entry
+	    (or (gethash (ensure-keyword (or instance-id 
+					     (cdr (assoc "iid" cookies :test #'string-equal))
+					     (second components)))
+			 
+			 #+nil (ensure-keyword (or instance-id (second components)))
+			 
+			 *instance-hash-table*)))
+	     
            (root-object (first hash-entry)) (skin (third hash-entry))
            (root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
                         (if found? value
-                          (compute-root-path (reverse (if instance-id components (rest (rest components))))))))
+			    (compute-root-path (reverse (if instance-id components (rest (rest components))))))))
            (respondent (when root-object (the-object root-object (follow-root-path root-path)))))
       
       (when *debug?* (print-variables components instance-id root-object root-path respondent))

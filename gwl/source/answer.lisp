@@ -325,7 +325,11 @@ instance at what time should the recovery instance expire?"
           (if (or (not share?) (not current))
               (list (apply #'make-object (read-safe-string part)
                            :instance-id instance-id
-                           make-object-args) *dummy-version*) current)))
+                           make-object-args) *dummy-version*) current))
+
+	 (object (first root-part-and-version)))
+
+    (the-object object (set-slot! :cookies-to-send (list :iid instance-id)))
     (setf (gethash (first root-part-and-version) *weak-objects*) t)
     (setq root-part-and-version (append root-part-and-version (list skin)))
     (when (or (not share?) (not current))
@@ -356,13 +360,19 @@ package-qualified object name\")
 
 
   (let ((query (request-query req)))
-    (let ((part (or part (rest (assoc "part" query :test #'string-equal)))))
+    (let* ((part (or part (rest (assoc "part" query :test #'string-equal))))
+	   (part-type (read-safe-string part))
+	   ;;(session-urls? (not (assoc "cookies" query :test #'string-equal)))
+	   (path (format nil "~a/~a" (package-name (symbol-package part-type))
+			 part-type)))
       (let* ((current (gethash (make-keyword-sensitive instance-id) *instance-hash-table*))
              (skin (if skin (make-instance skin) t))
              (root-part-and-version 
               (if (or (not share?) (not current))
-                  (list (apply #'make-object (read-safe-string part) 
-                               :instance-id instance-id ;;:query-toplevel query 
+                  (list (apply #'make-object part-type
+                               :instance-id instance-id ;;:query-toplevel query
+			       ;;:use-cookie? (not session-urls?)
+			       ;;:fixed-url-prefix (unless session-urls? path)
 			       make-object-args)
                         *dummy-version*)
                 current)))
@@ -376,14 +386,25 @@ package-qualified object name\")
             (the-object object set-expires-at))
           (the-object object set-instantiation-time!)
           (the-object object set-time-last-touched!)
-          (the-object object (set-remote-host! req :original? t)))
+          (the-object object (set-remote-host! req :original? t))
+
+	  (setq *obj* object)
+	  
         
-        (with-http-response (req ent :response *response-found*)
-          (setf (reply-header-slot-value req :location)
-            (format nil "~a" (the-object (first root-part-and-version) url)))
-          (setf (reply-header-slot-value req :cache-control) "no-cache")
-          (setf (reply-header-slot-value req :pragma) "no-cache")
-          (with-http-body (req ent)))))))
+	  (with-http-response (req ent :response *response-found*)
+	    (setf (reply-header-slot-value req :location)
+		  (format nil "~a" (the-object (first root-part-and-version) url)))
+
+	    (when (the-object object use-cookie?)
+	      (set-cookie-header req :name "iid" 
+				 :path (let ((prefix (the-object object fixed-url-prefix)))
+					 (when prefix (string-append "/" prefix)))
+				 :value instance-id))
+
+	  
+	    (setf (reply-header-slot-value req :cache-control) "no-cache")
+	    (setf (reply-header-slot-value req :pragma) "no-cache")
+	    (with-http-body (req ent))))))))
 
 
 (defun publish-shared (&key path object-type host (server *wserver*)
