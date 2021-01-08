@@ -66,7 +66,17 @@ then this defaults to the approximation-tolerance-adaptive."
                                    (ensure-list (the other-brep)))
                                   (t (rest (ensure-list (the other-brep)))))))
                  (mapcar #'(lambda(brep)
-                             (the (ensure-brep brep))) breps))))
+                             (the (ensure-brep brep))) breps)))
+
+
+   (all-breps-sorted-asc (let ((all (cons (the first-brep) (the rest-breps))))
+			   (safe-sort all #'< :key #'(lambda(item) (the-object item max-extent)))))
+
+   (all-breps-sorted-desc (let ((all (cons (the first-brep) (the rest-breps))))
+			    (safe-sort all #'> :key #'(lambda(item) (the-object item max-extent)))))
+
+   )
+
 
   :functions
   ((ensure-brep (brep)
@@ -133,80 +143,23 @@ for merged-solid where we default this to nil."  sew-and-orient? t)
 
   
   :computed-slots
-  ((%merge-and-brep 
-     (progn
-       (when (or (> (the first-brep regions number-of-elements) 2)
-		 (not (every #'(lambda(number) (<= number 2))
-			     (mapcar #'(lambda(object) (the-object object regions number-of-elements))
-				     (the rest-breps)))))
-        
-	 (let ((message (format nil "~%~%in ~a -~%~%Attempting booleans where brep has ~~a non-infinite regions.~%"
-				(cons 'the (reverse (the root-path))))))
-	   (if (the allow-multiple-regions?)
-	       (warn message 
-		     (1- (the first-brep regions number-of-elements)))
-	       (error message 
-		      (1- (the first-brep regions number-of-elements))))))
-      
-       (let ((count -1) (length (length (the rest-breps)))
-	     merge-container current-breps (current-brep (the first-brep %native-brep%)))
-        
-	 (dolist (other-brep (the rest-breps))
-	   (incf count)
-	   (when *debug?*
-	     (print-variables (the root-path) 
-			      (the first-brep root-path)
-			      (the-object other-brep root-path)))
-          
-	   (when *debug?* (print-variables (the approximation-tolerance) (the angle-tolerance)))
-          
-	   (setq merge-container (make-merge-container *geometry-kernel* 
-						       current-brep 
-						       (the-object other-brep %native-brep%)
-                                                      
-						       (the approximation-tolerance) 
-						       (the angle-tolerance)))
-          
-	   (ecase (the operation)
-	     ((:difference :union :intersection)
-	      (setq current-brep 
-		    (do-boolean-merge-operation *geometry-kernel* merge-container 
-						(the operation) (the make-manifold?)
-						:sew-and-orient? (the sew-and-orient?))))
-                          
-	     ((:merge)
-	     
-	      (let ((try-manifold? (and (the make-manifold?) (= count (1- length)))))
-		(setq current-brep (do-boolean-merge-operation  *geometry-kernel* merge-container
-								(the operation) try-manifold?
-								:make-manifold? try-manifold?
-								:sew-and-orient? (the sew-and-orient?)))))
-                           
-	     (:extract_separate
-	      (setq current-breps (do-boolean-separate-operation *geometry-kernel* 
-				    merge-container (the make-manifold?) (the sew-and-orient?))))))
+  (
 
-	 (ecase (the operation)
-	   ((:difference :union :intersection :merge) 
-	    (list :merge-container merge-container :native-brep current-brep))
-                        
-	   (:extract_separate (list :merge-container merge-container :native-breps current-breps))))))
-   
-   
+   (%native-brep%
 
-   (%native-brep% 
-    (progn
-      (when (or (> (the first-brep regions number-of-elements) 2)
+    (let  ((first-brep (first (the all-breps-sorted)))
+	   (rest-breps (rest (the all-breps-sorted))))
+      (when (or (> (theo first-brep regions number-of-elements) 2)
                 (not (every #'(lambda(number) (<= number 2))
                             (mapcar #'(lambda(object) (the-object object regions number-of-elements))
-                                    (the rest-breps)))))
+                                    rest-breps))))
         (let ((message (format nil "~%~%in ~a -~%~%Attempting booleans where brep has ~~a non-infinite regions.~%"
                                (cons 'the (reverse (the root-path))))))
           (if (the allow-multiple-regions?)
-              (warn message (1- (the first-brep regions number-of-elements)))
-            (error message (1- (the first-brep regions number-of-elements))))))
+              (warn message (1- (theo first-brep regions number-of-elements)))
+              (error message (1- (theo first-brep regions number-of-elements))))))
     
-      (if (and (the first-brep) (null (the rest-breps)))
+      (if (and (theo first-brep) (null rest-breps))
           (progn 
             (warn "Boolean operation invoked on a single brep, this has no effect and 
 returns the original brep. 
@@ -217,13 +170,13 @@ This occured in:
   ~s~%~%"
                   (cons 'the (reverse (the root-path))))
 
-            (the first-brep %native-brep%))
+            (theo first-brep %native-brep%))
         
         (let ((result
                (closed-boolean-operation *geometry-kernel*
                                          ;;:object self
-                                         :first-brep (the first-brep)
-                                         :rest-breps (the rest-breps)
+                                         :first-brep first-brep
+                                         :rest-breps rest-breps
                                          :operation (the operation)
                                          :approximation-tolerance (the approximation-tolerance)
                                          :angle-tolerance (the angle-tolerance)
@@ -266,11 +219,71 @@ and this is defaulted to t, except for merged-solid where we default this to nil
     sew-and-orient? nil))
 
   
-  :computed-slots (;;(manifold? nil) 
+  :computed-slots
+  ((%merge-and-brep 
+    (let  ((first-brep (first (the all-breps-sorted)))
+	   (rest-breps (rest (the all-breps-sorted))))
+      (when (or (> (the-object first-brep regions number-of-elements) 2)
+		(not (every #'(lambda(number) (<= number 2))
+			    (mapcar #'(lambda(object) (the-object object regions number-of-elements))
+				    rest-breps))))
+        
+	(let ((message (format nil "~%~%in ~a -~%~%Attempting booleans where brep has ~~a non-infinite regions.~%"
+			       (cons 'the (reverse (the root-path))))))
+	  (if (the allow-multiple-regions?)
+	      (warn message 
+		    (1- (the-object first-brep regions number-of-elements)))
+	      (error message 
+		     (1- (the-object first-brep regions number-of-elements))))))
+      
+      (let ((count -1) (length (length rest-breps))
+	    merge-container current-breps (current-brep (the-object first-brep %native-brep%)))
+        
+	(dolist (other-brep rest-breps)
+	  (incf count)
+	  (when *debug?*
+	    (print-variables (the root-path) 
+			     (the-object first-brep root-path)
+			     (the-object other-brep root-path)))
+          
+	  (when *debug?* (print-variables (the approximation-tolerance) (the angle-tolerance)))
+          
+	  (setq merge-container (make-merge-container *geometry-kernel* 
+						      current-brep 
+						      (the-object other-brep %native-brep%)
+                                                      
+						      (the approximation-tolerance) 
+						      (the angle-tolerance)))
+          
+	  (ecase (the operation)
+	    ((:difference :union :intersection)
+	     (setq current-brep 
+		   (do-boolean-merge-operation *geometry-kernel* merge-container 
+					       (the operation) (the make-manifold?)
+					       :sew-and-orient? (the sew-and-orient?))))
+                          
+	    ((:merge)
+	     
+	     (let ((try-manifold? (and (the make-manifold?) (= count (1- length)))))
+	       (setq current-brep (do-boolean-merge-operation  *geometry-kernel* merge-container
+							       (the operation) try-manifold?
+							       :make-manifold? try-manifold?
+							       :sew-and-orient? (the sew-and-orient?)))))
+                           
+	    (:extract_separate
+	     (setq current-breps (do-boolean-separate-operation *geometry-kernel* 
+				   merge-container (the make-manifold?) (the sew-and-orient?))))))
+
+	(ecase (the operation)
+	  ((:difference :union :intersection :merge) 
+	   (list :merge-container merge-container :native-brep current-brep))
+                        
+	  (:extract_separate (list :merge-container merge-container :native-breps current-breps))))))
+		   
+		   
+   (%native-brep% (getf (the %merge-and-brep) :native-brep))
                    
-                   (%native-brep% (getf (the %merge-and-brep) :native-brep))
-                   
-                   (operation :merge)))
+   (operation :merge)))
   
 
 (define-object separated-solid (base-object surf::boolean-tolerance-mixin)
@@ -303,126 +316,6 @@ performs a split operation")
 		   (regioned :type 'regioned-solid
 			     :brep (the merged))))
 
-
-#+nil
-(define-object separated-solid-2 (base-object boolean-tolerance-mixin)
-
-  :input-slots (brep other-brep)
-
-  :objects ((breps :type 'brep
-		   :sequence (:size (the regioned breps number-of-elements))
-		   :display-controls (the-child built-from display-controls)
-		   :built-from (the regioned (breps (the-child index)))))
-
-  :hidden-objects ((merged :type 'merged-solid
-			   :pass-down (brep other-brep approximation-tolerance))
-		   
-		   (regioned :type 'regioned-solid
-			     :brep (the merged))))
-
-
-
-#+nil
-(define-object separated-solid (boolean-merge)
-  :documentation (:description "Given two brep solids or a brep solid and an open face represented as a brep,
-performs a split operation")
-  
-  :input-slots
-  (("Boolean. Indicates whether the resulting split pieces should be made into watertight solids (ends capped, etc)."
-    cap-results? nil)
-   
-   
-   ("List of Color Keywords. These indicate the colors for any child breps if the boolean operation results in
-a separated solid. If the number of breps exceeds the length of this list, the colors will be 
-repeated in order. Defaults to a list with keys: 
-<ul>
- <li> :green </li>
- <li> :red </li>
- <li> :blue </li>
- <li> :purple-dark </li>
- <li> :violet </li>
- <li> :cyan. </li>
-</ul>"
-    section-colors (list  :red :orange :gold-old :green :blue :purple-dark :violet)))
-  
-  
-  :computed-slots ((operation :extract_separate)
-                   
-                   (number-of-colors (length (the section-colors)))
-                   
-                   (
-		    ;;native-array-and-breps 
-		    native-breps
-		    (closed-boolean-separate-operation *geometry-kernel*
-						       :first-brep (the first-brep)
-						       :other-brep (the other-brep%)
-						       :approximation-tolerance 
-						       (the approximation-tolerance)
-						       :angle-tolerance
-						       (the angle-tolerance)
-						       :manifold? 
-						       (the manifold?)))
-                   
-		   #+nil
-                   (native-breps (second (the native-array-and-breps)))
-                   
-                   ;;
-                   ;; FLAG -- following kept just for garbage finalization - not really needed as separate slot:
-                   ;;
-                   ;;(native-array (first (the native-array-and-breps)))
-                   
-                   (other-brep% (cond ((= (length (the rest-breps)) 1)
-                                       (first (the rest-breps)))
-                                      (t (the united-rest-breps)))))
-  
-  :objects
-  (("Sequence of GDL brep objects. The resulting breps yielded from the separate operation. These are colored using section-colors."
-    breps :type 'brep
-    :sequence (:size (the open-breps number-of-elements))
-    :pseudo-inputs (%native-brep% display-controls)
-    :display-controls (append (the display-controls)
-                              (list :color (nth (mod (the-child index)
-                                                     (the number-of-colors))
-                                                (the section-colors))))
-    :%native-brep% (if (the cap-results?)
-                       (the (capped-breps (the-child index)) %native-brep%)
-                     (the (open-breps (the-child index)) %native-brep%))))
-  
-  :hidden-objects
-  ((united-rest-breps :type 'united-solid
-                      :pass-down (approximation-tolerance angle-tolerance)
-                      :other-brep (the rest-breps))
-   
-   
-   (open-breps :type 'brep
-               :pseudo-inputs (display-controls %native-brep%)
-               :display-controls (list :color (nth (mod (the-child index)
-                                                           (the number-of-colors))
-                                                   (the section-colors)))
-               
-               ;;:sequence (:size (length (getf (the %merge-and-brep) :native-breps)))
-               ;;:%native-brep% (nth (the-child index) (getf (the %merge-and-brep) :native-breps))
-               
-               :sequence (:size (length (the native-breps)))
-               :%native-brep% (nth (the-child index) (the native-breps))
-               )
-   
-   
-   (capped-breps :type 'united-solid
-                 :sequence (:size (the open-breps number-of-elements))
-                 :display-controls (list :color (nth (mod (the-child index)
-                                                           (the number-of-colors))
-                                                      (the section-colors)))
-                 :allow-multiple-regions? (the allow-multiple-regions?)
-                 :brep (the (open-breps (the-child index)))
-                 :other-brep (the cap-face))
-
-   
-   (cap-face :type 'intersected-solid
-             :allow-multiple-regions? (the allow-multiple-regions?)
-             :brep (the brep)
-             :other-brep (the other-brep))))
-  
   
 (define-object subtracted-solid (boolean-merge)
   
