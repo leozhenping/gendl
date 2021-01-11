@@ -232,6 +232,31 @@ This is not tested to see if it is part of the same object tree as current self.
     (case (the image-format-selector value)
       (:x3dom
        (format nil "
+
+
+var vmenu = document.getElementById('vmenu');
+var vmenuState = 0;
+var vmenu_active = 'context-menu--active';
+
+function vmenuListener ()
+{
+ x3dom.canvases[0].canvas.addEventListener('contextmenu', function(e){e.preventDefault(); toggleVMenuOn()})
+}
+
+function toggleVMenuOn () {
+if (vmenuState !== 1) {
+vmenuState = 1;
+console.log('hey now');
+vmenu.classList.add('viewport-menu--active');
+}
+}
+
+function fit ()
+{
+ xruntime.fitAll(xruntime.getSceneBBox().min, xruntime.getSceneBBox().max);
+}
+
+
 function x3draw ()
 {
  if (x3dom.type != 'undefined') x3dom.reload(); 
@@ -240,6 +265,9 @@ function x3draw ()
  var x3dom1 = document.getElementById('x3dom-1');
  if (x3dom1) xruntime= x3dom1.runtime;
  xruntime.resetView(); 
+ fit();
+ vmenuListener();
+
  }
 
 x3draw();
@@ -455,11 +483,35 @@ to call the :write-embedded-x3d-world function."))
 		(t
 		 (let ((*display-controls* (the display-controls-hash)))
 		   (htm
+
+		    (:style "
+.viewport-menu {
+ display: none;
+
+ }
+
+.viewport-menu--active {
+ display: block;
+}
+
+
+")
+		      
+		    ((:nav :id "vmenu" :class "viewport-menu")
+		     ((:ul :class "viewport-menu__items")
+		      ((:li :class "viewport-menu_items") "View")
+		      ((:li :class "viewport-menu_items") "Rendering")))
+		    
 		    (:span
 		     ((:|X3D| :id "x3dom-1" :style "background: #d3d3d3"
 			:width (format nil "~apx" (the view-object page-width))
 			:height (format nil "~apx" (the view-object page-length))
 			)
+
+
+		      
+			
+		      
 		      (:|Scene|
 		     
 			((:|navigationinfo| :|id| "navi" :|transitionTime| "0.0"
