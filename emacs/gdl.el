@@ -144,6 +144,8 @@
 
 
 
+
+
 ;; 4.2. Locate Common Lisp / Locate SLIME
 ;;
 ;; Where is our Common Lisp implementation? Where is slime-helper.el?
@@ -160,20 +162,39 @@
 
 (defun configure-slime ()
   (setq quicklisp-slime-helper nil)
+
+
+  (print (concat "Gendl Home "  *gendl-home*))
+
+
+  
   (let ((built-in-config (concat *gendl-home* "emacs/configure-glime.el"))
 	(home-config "~/.configure-glime.el"))
     (let ((config-file (if (file-exists-p built-in-config) built-in-config home-config)))
       (when (file-exists-p config-file) (load-file config-file))
+
+      (unless quicklisp-slime-helper
+	(setq quicklisp-slime-helper (file-truename (let ((ql-directory (concat *gendl-home* "../quicklisp/")))
+						      (concat ql-directory "slime-helper.el")))))
+      
       ;;
       ;; path-to-quicklisp-helper should have been set by config-file,
       ;; or slime must already be set up.
       ;;
       (when (file-exists-p quicklisp-slime-helper)
+
+
+	
 	(load-file quicklisp-slime-helper)))))
 
 
+
+
 (configure-slime)
+
+
 (require 'slime-autoloads)
+
 
 
 ;; 4.3. Configure SLIME
@@ -288,6 +309,7 @@
   (dolist (file (list "~/.emacs-gendl" "~/.emacs-gdl" 
 		      "~/.emacs-gendl.el" "~/.emacs-gdl.el"))
     (when (file-exists-p file) (load-file file))))
+
 
 
 
