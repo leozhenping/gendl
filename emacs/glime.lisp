@@ -42,8 +42,9 @@
 (defparameter +cursor-marker+ 'swank::%cursor-marker%)
 
 ;; We don't want to import swank::arglist because then we'd be overwriting the swank::arglist structure.
-(defun arglist (fn)
-  (swank::arglist fn))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun arglist (fn)
+    (swank::arglist fn)))
 
 (defmacro when-let (binding &body body)
   (destructuring-bind (var val) binding
