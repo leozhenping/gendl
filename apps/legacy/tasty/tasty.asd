@@ -4,11 +4,8 @@
  "The Gendl® Web-based Development Environment (tasty)" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20181023" :depends-on (:tree :gwl-graphics)
- #-asdf-unicode :defsystem-depends-on #-asdf-unicode (:asdf-encodings)
- #+asdf-unicode :defsystem-depends-on #+asdf-unicode ()
- #+asdf-encodings :encoding #+asdf-encodings :utf-8
- :components
+ :version "20210427" :depends-on (:tree :gwl-graphics)
+ :defsystem-depends-on nil :components
  ((:file "source/package") (:file "source/parameters")
   (:file "source/assembly") (:file "source/initialize")
   (:file "source/inspector") (:file "source/menu")

@@ -22,11 +22,10 @@ allows you to specify inputs, outputs (`computed-slots`), and child
 objects, which then gives the ability to generate a "tree" of objects,
 useful for decomposing complexity.
 
-A graphical web-based interface, *tasty*, is available for interacting
-with your system as it is developed. (Update: a replacement for
-*tasty* called *geysr* is coming Real Soon Now).
+A graphical web-based interface, *geysr*, is available for interacting
+with your system as it is developed.
 
-The web-based GUI framework used to make tasty (GWL) is also available
+The web-based GUI framework used to make geysr (GWL) is also available
 for creating your own custom web-based user interfaces. 
 
 ### Fundamental KBE Features Provided
@@ -76,10 +75,10 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 Now you can do a quick sanity check by visiting:
 
-  [http://localhost:9000/tasty](http://localhost:9000/tasty)
+  [http://localhost:9090/geysr](http://localhost:9090/geysr)
 
 in your browser and trying to instantiate the default assembly tree
-(robot).
+(robot) with File -> New  [robot:assembly].
 
 ### Emacs Editor/IDE Support
 
@@ -175,7 +174,7 @@ Including the base, there are eight modules supported with Gendl:
       primitives (these don't do much without the underlying geometry
       kernel middleware or implementation).
 
-* `:tasty` - (gendl/apps/tasty/) web-based testing, tracking, and
+* `:geysr` - (gendl/apps/geysr/) web-based testing, tracking, and
    debugging utility. 
 
 * `:yadd` - (gendl/apps/yadd/) for self auto-documentation.
@@ -224,11 +223,4 @@ of bugs on the [Issues
 List](https://gitlab.common-lisp.net/gendl/gendl/issues?scope=all&state=opened).
 
 Please contact [Genworks](http://gen.works) for details.
-
-
-
-
-
-
-
 

@@ -56,7 +56,7 @@
 
 
 (defvar *aserve-listeners* 25)
-(defvar *aserve-port* 9000)
+(defvar *aserve-port* 9090)
 (defvar *aserve-start-args* nil)
 
 

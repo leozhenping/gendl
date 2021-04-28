@@ -3,12 +3,9 @@
 (asdf:defsystem #:training :description
  "The Gendl® training Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20181023" :depends-on
- (:gwl-graphics :surf :yadd :bordeaux-threads)
- #-asdf-unicode :defsystem-depends-on #-asdf-unicode (:asdf-encodings)
- #+asdf-unicode :defsystem-depends-on #+asdf-unicode ()
- #+asdf-encodings :encoding #+asdf-encodings :utf-8
- :components
+ :serial t :version "20210427" :depends-on
+ (:gwl-graphics :surf :yadd :bordeaux-threads) :defsystem-depends-on
+ nil :components
  ((:file "slide-show/source/package")
   (:gendl "slide-show/source/assembly")
   (:file "slide-show/source/publish") (:file "g101/source/package")
