@@ -75,7 +75,7 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 Now you can do a quick sanity check by visiting:
 
-  [http://localhost:9090/geysr](http://localhost:9090/geysr)
+  [http://localhost:9000/geysr](http://localhost:9000/geysr)
 
 in your browser and trying to instantiate the default assembly tree
 (robot) with File -> New  [robot:assembly].

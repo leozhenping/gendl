@@ -56,7 +56,7 @@
 
 
 (defvar *aserve-listeners* 25)
-(defvar *aserve-port* 9090)
+(defvar *aserve-port* 9000)
 (defvar *aserve-start-args* nil)
 
 
@@ -96,16 +96,15 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 
 (defun client-test (port)
-  #-ccl
+  #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
 	(glisp:with-timeout (2 (error "AllegroServe port probe timed out on port ~a. 
 Perhaps a zombie process is holding port ~a?~%" port port))
 	  (net.aserve.client:do-http-request (format nil "http://127.0.0.1:~a" port))))
     (declare (ignore result))
-    (when (typep error 'error)
-      port))
-  #+ccl
+    (when (typep error #-allegro 'error #+allegro 'excl:socket-error) port))
+  #+(or ccl sbcl)
   (let* ((result
 	  (handler-case
 	      (let ((sock (usocket:socket-listen "127.0.0.1" port)))

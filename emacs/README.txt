@@ -4,7 +4,7 @@
 
              ================================================
 
-                           GDL1595 devo builds
+                           GDL1595 development builds
 
              ================================================
 
@@ -20,10 +20,10 @@ After some time, you should see a "GDL-USER>" (or "gdl-user>") command
 prompt, as well as a message telling you which port is serving GDL's
 interface.
 
-This will typically be port 9090, or the next available port
-above 9090. For example:
+This will typically be port 9000, or the next available port
+above 9000. For example:
 
-  http://localhost:9090/color-map
+  http://localhost:9000/color-map
 
 should display a simple color map page. 
 
@@ -56,7 +56,7 @@ Documentation
  Additionally, reference documentation is available "live" from your
  running system, at
 
-   http://localhost:9090/yadd
+   http://localhost:9000/yadd
 
 
 
@@ -121,7 +121,7 @@ Other Documentation:
  Additionally, reference documentation is available "live" from your
  running system, at
 
-   http://localhost:9090/yadd
+   http://localhost:9000/yadd
 
 
 
@@ -396,7 +396,7 @@ the whole environment "Glime."
 Troubleshooting
 ===============
 
-Webserver Fails to serve on Port 9090
+Webserver Fails to serve on Port 9000
 
   First of all, you may receive a message from your Firewall asking
   for permission to unblock services from the GDL executable. You
@@ -404,10 +404,10 @@ Webserver Fails to serve on Port 9090
 
   If you are unable to see the following URL:
 
-    http://localhost:9090/color-map
+    http://localhost:9000/color-map
 
   then it is possible your machine already has another process running
-  on Port 9090. For example, some online gaming software will set up a
+  on Port 9000. For example, some online gaming software will set up a
   proxy service on this port.
 
   If this is the case, then you can start GDL serving on a different
