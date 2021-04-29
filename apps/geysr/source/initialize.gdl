@@ -31,91 +31,50 @@
 (define-object geysr-house (assembly)
   :computed-slots ((root-object-type (read-from-string "gdl-user::house"))))
 
-(define-object geysr-missile (assembly)
-  :computed-slots ((root-object-type (read-from-string "missile::model"))))
-
 (define-object geysr-robot (assembly)
   :computed-slots ((root-object-type (read-from-string "robot:assembly"))))
-
-
-(define-object geysr-cpacs (assembly)
-  :computed-slots ((root-object-type (read-from-string "xml-tree"))))
-
 
 (define-object geysr-primi-plane (assembly)
   :computed-slots ((root-object-type (read-from-string "primi-plane"))))
 
-#+nil
-(define-object geysr-tool-search (assembly)
-  :computed-slots ((root-object-type (read-from-string "gdl-user::tool-search"))))
-
-(define-object geysr-spiral (assembly)
-  :computed-slots ((root-object-type (read-from-string "surf::spiral-curve-test"))))
-
-(define-object geysr-bolt (assembly)
-  :computed-slots ((root-object-type (read-from-string "gdl-user::bolt-test"))))
-
-(define-object geysr-glider (assembly)
-  :computed-slots ((root-object-type (read-from-string "wbl::glider"))))
-
 (defun win-pathname-string-to-ux (string)
   (let ((result (glisp:replace-regexp string "\\" "/")))
-    (subseq result 0 (1- (length result)))
-    ;;result
-    ))
-
+    (subseq result 0 (1- (length result)))))
 
 (defparameter *home* (make-pathname :name nil :type nil :defaults *load-pathname*))
 
 (defparameter *static* nil)
 
+(defvar *settings*
+  (list (list '*static* *static*
+	      #'(lambda()
+		  (win-pathname-string-to-ux
+		   (namestring
+		    (or (and glisp:*gendl-source-home*
+			     (probe-file (merge-pathnames "apps/geysr/static/" 
+							  glisp:*gendl-source-home*)))
+			(and glisp:*gdl-home*
+			     (probe-file (merge-pathnames "geysr-static/"
+							  glisp:*gdl-home*)))
+			(and glisp:*gdl-program-home*
+			     (probe-file (merge-pathnames "geysr-static/"
+							  glisp:*gdl-program-home*)))
+			(error "~%Geysr Static directory not found in source directory or parent of program directory.~%"))))))))
+
 (defun initialize ()
-  
-  (let* ((geysr-dir
-	  (or (probe-file (merge-pathnames "geysr/" (glisp:executable-homedir-pathname)))
-	      (ignore-errors (glisp:system-home :geysr))))
-
-	 (static (namestring
-		  (if geysr-dir (merge-pathnames "static/" geysr-dir)
-		      (or (probe-file (merge-pathnames "geysr-static/" *home*))
-			  (probe-file (merge-pathnames "../geysr-static/" *home*)))))))
-
-    (setq *static* static)
-    (print-variables static)
-    ;;(setq static (win-pathname-string-to-ux (subseq static 0 (1- (length static)))))
-    (setq static (win-pathname-string-to-ux static))
-    (print-variables static)
-    
+  (let (anything-changed?)
+    (setq anything-changed? (glisp:set-settings *settings*))
     (with-all-servers (server)
-      (mapc #'(lambda(prefix file)
-		(publish-directory :prefix prefix :server server :destination file))
-	    `("/geysr-static")
-	    `(,static))
+		      (mapc #'(lambda(prefix file)
+				(publish-directory :prefix prefix :server server :destination file))
+			    `("/geysr-static")
+			    `(,*static*))
       
-      (publish-gwl-app "/glr" 'assembly)
-      (publish-gwl-app "/geysr" 'assembly)
+		      (publish-gwl-app "/geysr" 'assembly)
 
-      (publish-gwl-app "/geysr-house" 'geysr-house)
-      (publish-gwl-app "/geysr-bus" 'geysr-bus)
-      (publish-gwl-app "/geysr-try" 'geysr-try)
-      
-      (publish-gwl-app "/geysr-missile" 'geysr-missile)
-      (publish-gwl-app "/geysr-robot" 'geysr-robot)
-      
-      
-      (publish-gwl-app "/geysr-cpacs" 'geysr-cpacs)
-      (publish-gwl-app "/geysr-pp" 'geysr-primi-plane)
+		      (publish-gwl-app "/geysr-house" 'geysr-house)
+		      (publish-gwl-app "/geysr-bus" 'geysr-bus)
+		      (publish-gwl-app "/geysr-try" 'geysr-try)
+		      (publish-gwl-app "/geysr-robot" 'geysr-robot))
+    anything-changed?))
 
-      ;;(publish-gwl-app "/geysr-ts" 'geysr-tool-search)
-      
-      (publish-gwl-app "/geysr-spiral" 'geysr-spiral)
-
-      (publish-gwl-app "/geysr-bolt" 'geysr-bolt)
-
-      (publish-gwl-app "/geysr-glider" 'geysr-glider)
-
-
-      )))
-
-
-;; (initialize)
