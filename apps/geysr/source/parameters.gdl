@@ -24,7 +24,6 @@
 (in-package :geysr)
 
 (defparameter *these-features* (list :geysr))
-(defparameter *settings* nil)
 
 
 (defparameter *internal-keywords*
