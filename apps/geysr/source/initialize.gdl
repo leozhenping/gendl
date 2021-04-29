@@ -43,6 +43,8 @@
 
 (defparameter *home* (make-pathname :name nil :type nil :defaults *load-pathname*))
 
+(defparameter *static* nil)
+
 (defvar *settings*
   (list (list '*static* *static*
 	      #'(lambda()
