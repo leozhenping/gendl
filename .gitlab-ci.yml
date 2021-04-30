@@ -13,7 +13,7 @@ update:
   stage: update
   script:
     - bash -x ./.ci-script.sh linux git-pull
-    - bash -x ./.ci-script.sh windows rsync-from-manager
+#    - bash -x ./.ci-script.sh windows rsync-from-manager
 #    - bash -x ./.ci-script.sh macos rsync-from-manager
 
 
@@ -46,6 +46,6 @@ linux-build:
 
 containerize:
   stage: containerize
-  script
+  script:
     - bash -x ./build/build
 
