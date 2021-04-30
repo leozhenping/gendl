@@ -6,13 +6,13 @@ echo "Present Working Directory: " `pwd`
 
 CI_PIPELINE_ID=${CI_PIPELINE_ID:="3504"}
 
-$DIST_NAME={CI_PIPELINE_ID}L-linux64
+DIST_NAME=gendl-build${CI_PIPELINE_ID}L-linux64
 
-DIST_ZIP=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/gendl-build${DIST_NAME}.zip
+DIST_ZIP=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${DIST_NAME}.zip
 
 cp $DIST_ZIP .
 
-unzip ${DIST_NAME}.zip
+unzip -q ${DIST_NAME}.zip
 
 rm ${DIST_NAME}.zip
 
@@ -21,5 +21,9 @@ mv ${DIST_NAME} gendl-build/
 docker build -t dcooper8/gendl:latest -f gendl/build/Dockerfile .
 
 rm -rf gendl-build/
+
+docker push dcooper8/gendl:latest
+
+
 
 
