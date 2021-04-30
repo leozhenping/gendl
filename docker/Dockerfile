@@ -9,7 +9,7 @@ RUN  apt-get -y install openssl libssl-dev iputils-ping telnet git git-flow && \
 
 COPY --chown=gendl-user:gendl-user gendl-build/  /home/gendl-user/gendl-bin/
 
-COPY --chown=gendl-user:gendl-user gendl/build/run-gendl-swank /home/gendl-user/run-gendl-swank
+COPY --chown=gendl-user:gendl-user gendl/docker/run-gendl-swank /home/gendl-user/run-gendl-swank
 
 USER gendl-user
 WORKDIR /home/gendl-user
