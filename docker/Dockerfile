@@ -15,7 +15,8 @@ USER gendl-user
 WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 
-# CMD /bin/bash
+RUN /home/gendl-user/gendl-bin/gdl/program/gdl-ccl -n -b -e "(progn (gendl:start-gendl!)(gendl:load-quicklisp))" < /dev/null
+
 CMD /home/gendl-user/run-gendl-swank
 
 
