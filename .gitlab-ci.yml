@@ -2,6 +2,7 @@
 stages:
   - update
   - build
+  - containerize
 #  - inno
 # - mint
 #  - test
@@ -37,5 +38,8 @@ windows-build:
 #  script:
 #    - bash -x ./.ci-script.sh macos build-gendl
 
-
+# containerize:
+#   stage: containerize
+#   script
+#     - bash -x ./build/build
 
