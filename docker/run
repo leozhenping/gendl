@@ -1,0 +1,25 @@
+#!/bin/bash
+
+cd `dirname "$0"`/../
+gendl=`pwd`
+echo "gendl source home is being mounted from: ${gendl} to /home/gendl-user/gendl/ in the container."
+
+CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
+      --name gendl --mount type=bind,src=${gendl},dst=/home/gendl-user/gendl/ dcooper8/gendl:latest)
+
+if [ -z "$CID" ]
+then
+echo "" 
+  echo "Container did not start sucessfully, perhaps a name conflict with a running container?"
+  echo "Maybe try the ./stop script in this directory."
+  echo ""
+else
+  # here you may add lines to have you way with the container using the ${CID}.
+  echo "You may now connect from emacs with M-x slime-connect to localhost on port 4200."
+  echo ""
+  echo "Here is your container ID:"
+  echo "" 
+  echo ${CID}
+  export gendl_CID=${CID}
+fi
+

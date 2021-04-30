@@ -7,7 +7,7 @@ RUN  apt-get -y install openssl libssl-dev iputils-ping telnet git git-flow && \
      rm -rf /var/cache/apk/* && apt-get clean && groupadd -g 1000 gendl-user && \
      useradd -rm -s /bin/bash -u 1000 -g root -G sudo  gendl-user && ln -s /home /Users
 
-COPY --chown=gendl-user:gendl-user gendl-build/  /home/gendl-user/gendl/
+COPY --chown=gendl-user:gendl-user gendl-build/  /home/gendl-user/gendl-bin/
 
 COPY --chown=gendl-user:gendl-user gendl/build/run-gendl-swank /home/gendl-user/run-gendl-swank
 

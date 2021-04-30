@@ -47,5 +47,5 @@ linux-build:
 containerize:
   stage: containerize
   script:
-    - bash -x ./build/build
+    - bash -x ./docker/build
 
