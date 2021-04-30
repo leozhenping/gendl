@@ -1,9 +1,32 @@
 
 ## Gendl
 
-Pre-built Distributions available here: 
+### Docker Quick-start
 
-  http://gendl.com
+ The Continuous Integration for this repository at
+ `https://gitlab.common-lisp.net/gendl/gendl.git` maintains a
+ cutting-edge docker image based on the `devo` branch at
+ `https://hub.docker.com/repository/docker/dcooper8/gendl`.
+
+ There are some convenience scripts in this repository which can help
+ you use this image:
+
+ 1. Install Gnu emacs on your host if it's not already.
+
+ 2. In Emacs, do `M-x load-file [Enter]` and specify
+    `gendl/emacs/gdl.el` to be loaded. This should set up your emacs
+    with Slime (needed to connect to the Gendl swank listener coming
+    in the next step).
+
+ 3. Invoke the `gendl/docker/run` script in this repository. This will
+    spin up a pre-built Gendl image based on CCL (Clozure CL), with
+    Swank listening on port 4200 mapped to port 4200 on your docker
+    host. At this point, you can do `M-x slime-connect` and connect to
+    `localhost` on port `4200`, and you'll be connected and ready to
+    start developing with Gendl!
+
+
+### Overview
 
 Gendl® is a Generative Programming and Knowledge Based Engineering
 framework, implementing concepts which date back to the 1980s and
