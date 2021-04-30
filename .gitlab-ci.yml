@@ -16,15 +16,13 @@ update:
     - bash -x ./.ci-script.sh windows rsync-from-manager
 #    - bash -x ./.ci-script.sh macos rsync-from-manager
 
-#
-# FLAG - put back later
-#
-# linux-build:
-#   stage: build
+
+linux-build:
+  stage: build
 #  only:
 #    - master
-#   script:
-#     - bash -x ./.ci-script.sh linux build-gendl
+  script:
+    - bash -x ./.ci-script.sh linux build-gendl
 
 
 #
@@ -46,8 +44,8 @@ update:
 
 
 
-# containerize:
-#   stage: containerize
-#   script
-#     - bash -x ./build/build
+containerize:
+  stage: containerize
+  script
+    - bash -x ./build/build
 
