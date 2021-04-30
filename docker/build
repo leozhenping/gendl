@@ -15,12 +15,12 @@ cd ..
 echo "Present Working Directory: " `pwd`
 
 
+CI_PIPELINE_ID=${CI_PIPELINE_ID:="3504"}
 #
-# FLAG -- put this back when we want to start building gendl-bin again.
+# FLAG -- use below when we want to use fixed build
 #  and update .gitlab-ci.yml to match.
 #
-#CI_PIPELINE_ID=${CI_PIPELINE_ID:="3504"}
-CI_PIPELINE_ID="3521"
+#CI_PIPELINE_ID="3521"
 
 DIST_NAME=gendl-build${CI_PIPELINE_ID}L-linux64
 

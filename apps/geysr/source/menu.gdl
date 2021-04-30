@@ -201,7 +201,8 @@ function addVisible(event, level)
 	    ;; FLAG - implement a dropdown ("combo box") to pick from existing defs. 
 	    ;;
 	    (file-new-typein-control :type 'text-form-control
-				     :onblur (the ajax-call)
+				     ;;:onblur (the ajax-call)
+				     :onchange (the ajax-call)
 				     :placeholder "package:type"
 				     :default ""))
 

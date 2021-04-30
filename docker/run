@@ -1,11 +1,24 @@
 #!/bin/bash
+#
+# this will start a Swank listening on port 4200 and expose that to the host. 
+#
+# So you can do M-x slime-connect  to localhost on port 4200. 
+#
+#  (prerequisite:  docker and Gnu emacs with slime).
+#
 
 cd `dirname "$0"`/../
+
 gendl=`pwd`
-echo "gendl source home is being mounted from: ${gendl} to /home/gendl-user/gendl/ in the container."
+
+gendl_user="gendl-user"
+
+#
+# Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
+#
 
 CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
-      --name gendl --mount type=bind,src=${gendl},dst=/home/gendl-user/gendl/ dcooper8/gendl:latest)
+      --name gendl --mount type=bind,src=${gendl},dst=/home/${gendl_user}/gendl/ dcooper8/gendl:latest)
 
 if [ -z "$CID" ]
 then
@@ -15,11 +28,6 @@ echo ""
   echo ""
 else
   # here you may add lines to have you way with the container using the ${CID}.
-  echo "You may now connect from emacs with M-x slime-connect to localhost on port 4200."
-  echo ""
-  echo "Here is your container ID:"
-  echo "" 
   echo ${CID}
-  export gendl_CID=${CID}
 fi
 

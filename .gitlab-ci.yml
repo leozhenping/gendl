@@ -9,35 +9,31 @@ stages:
 #  - deploy
 
 
-#
-# FLAG -- put this back when we want to start building gendl-bin again.
-#  and update docker/build to match.
-#
-#update:
-#  stage: update
-#  script:
-#    - bash -x ./.ci-script.sh linux git-pull
+
+update:
+  stage: update
+  script:
+    - bash -x ./.ci-script.sh linux git-pull
 #    - bash -x ./.ci-script.sh windows rsync-from-manager
 #    - bash -x ./.ci-script.sh macos rsync-from-manager
 
-#linux-build:
-#  stage: build
+linux-build:
+  stage: build
 #  only:
 #    - master
-#  script:
-#    - bash -x ./.ci-script.sh linux build-gendl
+  script:
+    - bash -x ./.ci-script.sh linux build-gendl
 
 
+windows-build:
+  stage: build
+  only:
+    - master
+  script:
+    - bash -x ./.ci-script.sh windows build-gendl
 #
-# FLAG - put back later
+# FLAG - Maybe put back later. 
 #
-#windows-build:
-#  stage: build
-#  only:
-#    - master
-#  script:
-#    - bash -x ./.ci-script.sh windows build-gendl
-
 # macos-build:
 # stage: build
 # only:
