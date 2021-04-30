@@ -24,12 +24,16 @@ linux-build:
   script:
     - bash -x ./.ci-script.sh linux build-gendl
 
-windows-build:
-  stage: build
+
+#
+# FLAG - put back later
+#
+#windows-build:
+#  stage: build
 #  only:
 #    - master
-  script:
-    - bash -x ./.ci-script.sh windows build-gendl
+#  script:
+#    - bash -x ./.ci-script.sh windows build-gendl
 
 # macos-build:
 # stage: build
@@ -37,6 +41,8 @@ windows-build:
 #   - master
 #  script:
 #    - bash -x ./.ci-script.sh macos build-gendl
+
+
 
 # containerize:
 #   stage: containerize
