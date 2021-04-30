@@ -4,9 +4,9 @@
 ### Docker Quick-start
 
  The Continuous Integration for this repository at
- `https://gitlab.common-lisp.net/gendl/gendl.git` maintains a
- cutting-edge docker image based on the `devo` branch at
- `https://hub.docker.com/repository/docker/dcooper8/gendl`.
+ [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) maintains a
+ cutting-edge docker image based on the `devo` at
+ [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
 
  There are some convenience scripts in this repository which can help
  you use this image:
