@@ -5,7 +5,7 @@
 
  The Continuous Integration for this repository at
  [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) maintains a
- cutting-edge docker image based on the `devo` at
+ cutting-edge docker image, based on the `devo` branch, at
  [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
 
  There are some convenience scripts in this repository which can help
