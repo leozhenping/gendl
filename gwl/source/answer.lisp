@@ -387,16 +387,19 @@ package-qualified object name\")
           (with-http-body (req ent)))))))
 
 
-(defun publish-shared (&key path object-type object host (server *wserver*)
-                       (key (make-keyword-sensitive (format nil "~a_~a" host path))))
-    "Void. Used to publish a site which is to have a shared toplevel instance tree,  
+(defun publish-shared (&key path object-type object host
+			 (server *wserver*) (key (make-keyword-sensitive
+						  (format nil "~a~a"
+							  (if host (format nil "~a/" host) "") path))))
+
+  "Void. Used to publish a site which is to have a shared toplevel instance tree,  
 and no URI rewriting (i.e. no \"/sessions/XXX/\" at the beginning of the path). So,
 this site will appear to be a normal non-dynamic site even though the pages are
 being generated dynamically. 
 
 :&key ((path nil) \"String. The URI path to be published.\"
        (object-type nil) \"Symbol. The type of the toplevel object to be instantiated.\"
-       (host nil) \"hostname for the URI to be published.\"
+       (host nil) \"hostname for the URI to be published. Must be a valid hostname!\"
        (server *wserver*) \"Allegroserve server object. If you have additional servers other than the default
 <tt>*wserver*</tt> (e.g. an SSL server) you may want to call this function for each server.\")
 
@@ -419,14 +422,14 @@ being generated dynamically.
              :host host
 	     :content-type "text/html"
              :function #'(lambda(req ent)
-                         (let ((*req* req) (*ent* ent)
-                               (object (first (gethash key *instance-hash-table*))))
-                           (with-http-response (req ent :response *response-found*)
-			     (setf (reply-header-slot-value req :location) (format nil "~a" (the-object object url)))
-                             (setf (reply-header-slot-value req :cache-control) "no-cache")
-                             (setf (reply-header-slot-value req :pragma) "no-cache")
-                             (with-http-body (req ent))
-			     ))))))
+                           (let ((*req* req) (*ent* ent)
+				 (object (first (gethash key *instance-hash-table*))))
+                             (with-http-response (req ent :response *response-found*)
+			       (setf (reply-header-slot-value req :location) (format nil "~a" (the-object object url)))
+                               (setf (reply-header-slot-value req :cache-control) "no-cache")
+                               (setf (reply-header-slot-value req :pragma) "no-cache")
+                               (with-http-body (req ent))
+			       ))))))
 
 
 

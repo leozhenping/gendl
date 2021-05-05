@@ -804,3 +804,5 @@ and the return-code was:
 (defun setgid (num)
     #-(or allegro ccl) (error "need setgid impl.")
     (#+allegro excl.osi:setgid #+ccl ccl::setgid num))
+
+  

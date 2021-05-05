@@ -21,10 +21,14 @@
 
 (in-package :gwl)
 
+;;
+;; FLAG -- can proly go away. 
+;;
+#+nil
 (defun compute-url (root-path)
   (if (null root-path)
       "index.html"
-    (format nil "~{~(~a~)/~}index.html"
+      (format nil "~{~(~a~)/~}index.html"
             (mapcar #'(lambda(component)
                         (if (listp component)
                             (format nil "~a/~a"
@@ -50,9 +54,15 @@
 ;;
 ;; FLAG -- start using ensure-keyword here. 
 ;;
+;;
+;; FLAG -- can proly go away. 
+;;
+#+nil
 (defun present-part (req ent url &key instance-id header-plist fixed-prefix)
   (declare (ignore header-plist))
-  (when fixed-prefix (setq url (subseq url (1+ (length fixed-prefix)))))
+  (when (and fixed-prefix
+	     (<= (length fixed-prefix) (length url))
+    (setq url (subseq url (1+ (length fixed-prefix))))))
   
   (let ((cookies (when *process-cookies?* (get-cookie-values req)))
         (components (split url #\/)))
@@ -60,7 +70,7 @@
            (root-object (first hash-entry)) (skin (third hash-entry))
            (root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
                         (if found? value
-                          (compute-root-path (reverse (if instance-id components (rest (rest components))))))))
+			    (compute-root-path (reverse (if instance-id components (rest (rest components))))))))
            (respondent (when root-object (the-object root-object (follow-root-path root-path)))))
       
       (when *debug?* (print-variables components instance-id root-object root-path respondent))

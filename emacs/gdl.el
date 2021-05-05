@@ -246,8 +246,9 @@
 "
    *gendl-home*))
 
-
-
+;;
+;; uncomment below for debugging M-x gdl.
+;;
 ;;(setq gdl-startup-string "")
 
 ;;

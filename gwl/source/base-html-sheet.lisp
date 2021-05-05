@@ -22,8 +22,6 @@
 
 (in-package :gwl)
 
-
-
 (defmethod encode-for-ajax ((item t)) item)
 
 (defmethod encode-for-ajax ((item list))
@@ -92,7 +90,6 @@ of side-effecting anything at all to the default *stream*."
   `(with-cl-who-string () ,@body))
 
 
-
 (define-object base-html-sheet (sheet-section)
 
   :documentation
@@ -154,7 +151,9 @@ the browser in development mode). Defaults to NIL (the empty list)."
    
    (host nil :defaulting)
    
-   (query-toplevel nil :settable))
+   (query-toplevel nil :settable)
+
+   (url-extensions (list "index.html" "")))
 
   
   :computed-slots
@@ -164,39 +163,40 @@ the browser in development mode). Defaults to NIL (the empty list)."
    ("Plist. Extra http headers to be published with the URI for this page."
     header-plist nil)
 
-   ;;
-   ;; FLAG -- replace localhost with computed hostname from running machine.
-   ;;
-   (full-url (when *wserver*
-               (format nil "http://localhost:~a~a"
-                       (server-port)
-                       (the url))))
+
    
-   ("String. The web address in the current session which points at this page. Published on demand."
-    url (let ((url
-               (if (the plain-url?) (format nil "/~a" (the (compute-url)))
-                 (format nil "~a/sessions/~a/~a" (if (the fixed-url-prefix) (format nil "/~a" (the fixed-url-prefix)) "")
-                         (the :instance-id) (the (compute-url))))))
-	  (with-all-servers (server)
-	    (publish
-	     :path url
-	     :server server
-	     :content-type "text/html; charset=UTF-8"
-	     :host (the host)
-	     :function #'(lambda (req ent) 
-			   (the before-response!)
-			   (present-part req ent url :instance-id (when (the plain-url?) 
-								    (the instance-id)) 
-					 :header-plist (the header-plist)
-					 :fixed-prefix (the fixed-url-prefix)))))
-          (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
+   ("String. The canonical web address in the current session which points at this page. Also see `full-url`. Published on demand."
+    url (first (the urls)))
+   
+   (urls (let ((urls
+		 (mapcar
+		  #'(lambda(url)
+		      (if (the plain-url?) (format nil "/~a" url)
+			  (format nil "~a/sessions/~a/~a"
+				  (if (the fixed-url-prefix) (format nil "/~a" (the fixed-url-prefix)) "")
+				  (the :instance-id) url)))
+			 (the compute-urls))))
+	   (dolist (url urls)
+	     (with-all-servers
+		 (server)
+		 (publish
+		  :path url
+		  :server server
+		  :content-type "text/html; charset=UTF-8"
+		  :host (the host)
+		  :function #'(lambda (req ent) 
+				(the before-response!)
+				(the (present-part req ent url :instance-id (when (the plain-url?) 
+									      (the instance-id)) 
+							       :header-plist (the header-plist)
+							       :fixed-prefix (the fixed-url-prefix))))))
 	  
-	  (when (the fixed-url-prefix) (publish-fixed-prefix (the fixed-url-prefix)))
-          
-          (setf (gethash url *descriptive-url-hash*) (the root-path))
-          (when *debug?* (print-variables url))
-          
-          url))
+	     (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
+	     (setf (gethash url *descriptive-url-hash*) (the root-path))
+	     (when *debug?* (print-variables url)))
+	    
+	   (when (the fixed-url-prefix) (publish-fixed-prefix (the fixed-url-prefix))) urls))
+
    
    ("Plist. Contains submitted form field names and values for which no corresponding settable 
 computed-slots exist. Where corresponding settable computed-slots exist, their values are set from 
@@ -205,8 +205,22 @@ the submitted form fields automatically."
    
    (%internal-hidden-object-keywords% (append (list :$$update :$$update-full :$$break :$$tatu :$$ta2 :color-palette
                                                     :security-check-failed)
-                                              (call-next-method))))
+                                              (call-next-method)))
 
+   ;;
+   ;; FLAG -- make a switch to turn off descriptive urls. 
+   ;;
+   (compute-urls (append (let ((root-path (the root-path)))
+			   (mapcar #'(lambda(extension)
+				       (format nil "~{~(~a~)/~}~a"
+					       (mapcar #'(lambda(component)
+							   (if (listp component)
+							       (format nil "~a/~a"
+								       (first component) (second component))
+							       component))
+						       (reverse root-path)) extension))
+				   (the url-extensions)))
+			 (list (the descriptive-url)))))
 
   :trickle-down-slots
   (tree-root instance-id plain-url? host home-page query-toplevel 
@@ -231,8 +245,145 @@ the submitted form fields automatically."
    
    (color-palette :type 'color-palette))
   
+  :input-slots
+   
+  (("Void. This is an empty function by default, but can be overridden in
+a user specialization of base-html-sheet, to do some processing before the 
+header-plist is evaluated and before the HTTP response is actually initiated, but after
+the cookies-received have been set."
+    process-cookies! nil)
+   
+   ("Void. This is an empty function by default, but can be overridden in
+a user specialization of base-html-sheet, to do some processing before the 
+header-plist is evaluated and before the HTTP response is actually initiated."
+    before-response! nil)
+   
+   
+   ("Void. This is an empty function by default, but can be overridden in
+the respondent of a form, to do some processing before the respondent's 
+<tt>write-html-sheet</tt> function runs to present the object. This can be
+useful especially for objects which are subclasses of higher-level mixins such as 
+<tt>application-mixin</tt> and <tt>node-mixin</tt>, where you do not have
+direct access to the <tt>write-html-sheet</tt> function and typically only define
+the <tt>model-inputs</tt> function. It is not always reliable to do processing
+in the <tt>model-inputs</tt> function, since some slots which depend on your
+intended modifications may already have been evaluated by the time the
+<tt>model-inputs</tt> function runs."
+    before-present! nil)
+
+   
+   ("Void. This is an empty function by default, but can be overridden in
+the respondent of a form, to do some processing after the respondent's 
+<tt>write-html-sheet</tt> function runs to present the object."
+    after-present! nil)
+   
+   
+   ("Void. This is an empty function by default, but can be overridden in
+the requestor of a form, to do some processing before the requestor's form
+values are set into the specified bashee."
+    before-set! nil)   
+   
+   
+   ("Void. This is an empty function by default, but can be overridden in
+the requestor of a form, to do some processing after the requestor's form
+values are set into the specified bashee."
+    after-set! nil))   
+
+  
   :functions
-  (
+  ((full-url (&key uri)
+	     (if uri
+		 (let ((scheme (net.uri:uri-scheme uri))
+		       (url-host (net.uri:uri-host uri))
+		       (port (net.uri:uri-port uri)))
+		   (format nil "~(~a~)://~a~a~a~a"
+			   scheme url-host
+			   (if (and port (/= port (getf *default-ports* scheme))) ":" "")
+			   (if (and port (/= port (getf *default-ports* scheme))) port "")
+			   (the url)))
+		 (when *wserver*
+		   (format nil "http://localhost:~a~a"
+			   (server-port)
+			   (the url)))))
+
+
+   (present-part (req ent url &key instance-id header-plist fixed-prefix)
+     (declare (ignore header-plist))
+     (when (and fixed-prefix
+		(<= (length fixed-prefix) (length url))
+		(setq url (subseq url (1+ (length fixed-prefix))))))
+  
+     (let ((cookies (when *process-cookies?* (get-cookie-values req)))
+           (components (split url #\/)))
+       (let* (
+	      ;;(hash-entry (gethash (ensure-keyword (or instance-id (second components))) *instance-hash-table*))
+              ;;(root-object (first hash-entry)) (skin (third hash-entry))
+              ;;(root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
+	      ;;(if found? value
+	      ;;(compute-root-path (reverse (if instance-id components (rest (rest components))))))))
+              ;;(respondent (unless (the plain-url?) (when root-object (the-object root-object (follow-root-path root-path)))))
+
+	      (skin (third (gethash (the instance-id) *instance-hash-table*)))
+	      (respondent self)
+	      )
+      
+	 (when *debug?* (print-variables components instance-id (the root) (the root-path) respondent))
+
+	 ;;
+	 ;; FLAG -- use actual application-root rather than global root here
+	 ;;
+	 (when (and respondent (the-object respondent root) 
+                    (typep (the-object respondent root) 'session-control-mixin))
+           (the-object respondent root (set-expires-at)))
+	 (when (and respondent (the-object respondent root) 
+                    (the-object respondent root (set-time-last-touched!))))
+	 (when (and respondent (the-object respondent root) 
+                    (the-object respondent root (set-slot! :last-visited-root-path (the root-path)))))
+	 (when (and respondent (the-object respondent root) 
+                    (the-object respondent root (set-remote-host! req))))
+      
+	 (when (and *process-cookies?* respondent) (the-object respondent (set-slot! :cookies-received cookies)))
+      
+	 (when *process-cookies?* (the-object respondent process-cookies!))
+      
+	 (let ((header-plist (the-object respondent header-plist))
+               (security-ok? (the-object respondent root do-security-check)))
+        
+           (cond ((and respondent security-ok?)
+		  (with-http-response (req ent :response (cond ((getf header-plist :location) 
+								*response-moved-permanently*)
+                                                               (t *response-ok*)))
+            
+                    (setf (reply-header-slot-value req :cache-control) "no-cache")
+                    (setf (reply-header-slot-value req :pragma) "no-cache")
+                    (mapc #'(lambda(key val)
+                              (setf (reply-header-slot-value req key) val)) 
+			  (plist-keys header-plist) (plist-values header-plist))
+
+                    (when *process-cookies?*
+                      (mapc #'(lambda(plist)
+				(apply #'set-cookie-header req plist))
+                            (the-object respondent cookies-to-send)))
+            
+                    (with-http-body (req ent)
+                      (when (null (getf header-plist :location))
+			(let ((*req* req) (*ent* ent) (*skin* skin))
+
+			  (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket req))))
+		       
+			  (the-object respondent (:before-present!))
+			  (let ((*stream* *html-stream*))
+                            (the-object respondent (:write-html-sheet)))
+			  (the-object respondent (:after-present!)))))))
+		 (respondent
+		  (with-http-response (req ent)
+                    (setf (reply-header-slot-value req :cache-control) "no-cache")
+                    (setf (reply-header-slot-value req :pragma) "no-cache")
+                    (with-http-body (req ent)
+                      (the-object respondent root security-check-failed write-html-sheet))))
+		 (t (net.aserve::failed-request req)))))))
+
+   
    (do-security-check () 
      (or *bypass-security-check?*
          (the plain-url?)
@@ -251,8 +402,13 @@ the submitted form fields automatically."
                                 escaped-strings-for-display)
                escaped-strings-for-display))))
       url))
-   
-   
+
+
+
+
+   ;;
+   ;; FLAG -- this can prolly go away.
+   ;;
    (compute-url 
     ()
     (compute-url (the root-path)))
@@ -328,55 +484,9 @@ The error was: "
                                     (:pre (:prin1-safe (cons 'the (reverse (the root-path))))))))
                         (:p "Click " 
                             (:b (the root (write-self-link :display-string "Here")))
-                            " to visit the root of the site hierarchy."))))))
-  
-  :input-slots
-   
-  (("Void. This is an empty function by default, but can be overridden in
-a user specialization of base-html-sheet, to do some processing before the 
-header-plist is evaluated and before the HTTP response is actually initiated, but after
-the cookies-received have been set."
-    process-cookies! nil)
-   
-   ("Void. This is an empty function by default, but can be overridden in
-a user specialization of base-html-sheet, to do some processing before the 
-header-plist is evaluated and before the HTTP response is actually initiated."
-    before-response! nil)
-   
-   
-   ("Void. This is an empty function by default, but can be overridden in
-the respondent of a form, to do some processing before the respondent's 
-<tt>write-html-sheet</tt> function runs to present the object. This can be
-useful especially for objects which are subclasses of higher-level mixins such as 
-<tt>application-mixin</tt> and <tt>node-mixin</tt>, where you do not have
-direct access to the <tt>write-html-sheet</tt> function and typically only define
-the <tt>model-inputs</tt> function. It is not always reliable to do processing
-in the <tt>model-inputs</tt> function, since some slots which depend on your
-intended modifications may already have been evaluated by the time the
-<tt>model-inputs</tt> function runs."
-    before-present! nil)
+                            " to visit the root of the site hierarchy.")))))
 
-   
-   ("Void. This is an empty function by default, but can be overridden in
-the respondent of a form, to do some processing after the respondent's 
-<tt>write-html-sheet</tt> function runs to present the object."
-    after-present! nil)
-   
-   
-   ("Void. This is an empty function by default, but can be overridden in
-the requestor of a form, to do some processing before the requestor's form
-values are set into the specified bashee."
-    before-set! nil)   
-   
-   
-   ("Void. This is an empty function by default, but can be overridden in
-the requestor of a form, to do some processing after the requestor's form
-values are set into the specified bashee."
-    after-set! nil))   
-
-  
-  :functions
-  ((self-link
+   (self-link
     (&key (display-string (the strings-for-display))
           (display-color nil)
           (target nil)
