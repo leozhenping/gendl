@@ -111,9 +111,8 @@ instance at what time should the recovery instance expire?"
     
     (when gwl::*debug?* (print-variables query))
     
-    
     (let* ((requestor (query-arg-to-root-path query "requestor"))
-           (iid (make-keyword 
+           (iid (make-keyword-sensitive 
                  (rest (assoc "iid" query :test #'string-equal))))
            (hash-entry (gethash iid *instance-hash-table*))
 	   (root-object (or (first hash-entry) (restore-from-snap iid)))
@@ -443,6 +442,9 @@ being generated dynamically.
 	    #'(lambda(req ent) (the (before-response!)) (the (present-part req ent)))))
       (dolist (path paths)
 	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
+
+	(when *debug?* (print-variables path server host (or content-type (the content-type)) function aserve-args))
+	
 	(dolist (host hosts)
 	  (apply #'publish :path path
 			   :server server

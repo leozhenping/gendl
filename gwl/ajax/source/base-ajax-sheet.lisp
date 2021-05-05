@@ -317,8 +317,8 @@ interface. Defaults to nil."
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	 
 	 ((:script :src (if (the local-assets?)
-			    "/static/gwl/js/gdlajax1593g.js"
-			    "https://genworks.com/static/gwl/js/gdlajax1593g.js")))))
+			    "/static/gwl/js/gdlajax1595.js"
+			    "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
       
       (when (the ui-specific-layout-js)
 	(htm
