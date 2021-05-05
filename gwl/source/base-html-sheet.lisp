@@ -100,6 +100,18 @@ object.")
 
   :input-slots
   (
+   (pre-published? nil)
+   ;;
+   ;; FLAG -- make a switch to turn off descriptive urls. 
+   ;;
+   (compute-urls (let ((url-base (format nil "~{~(~a~)~}"
+					 (mapcar #'(lambda(component)
+						     (if (listp component)
+							 (format nil "~a/~a" (first component) (second component))
+							 component))
+						 (reverse (the root-path))))))
+		   (append (mapcar #'(lambda(extention)(string-append url-base "/" extention))(the url-extensions))
+			   (list url-base (the descriptive-url)))))
 
    (respondent (the bashee) :defaulting)
    ;;(respondent (the bashee))
@@ -150,6 +162,7 @@ the browser in development mode). Defaults to NIL (the empty list)."
    (plain-url? nil :defaulting)
    
    (host nil :defaulting)
+   (content-type "text/html; charset=UTF-8")
    
    (query-toplevel nil :settable)
 
@@ -167,35 +180,35 @@ the browser in development mode). Defaults to NIL (the empty list)."
    
    ("String. The canonical web address in the current session which points at this page. Also see `full-url`. Published on demand."
     url (first (the urls)))
-   
-   (urls (let ((urls
-		 (mapcar
-		  #'(lambda(url)
-		      (if (the plain-url?) (format nil "/~a" url)
-			  (format nil "~a/sessions/~a/~a"
-				  (if (the fixed-url-prefix) (format nil "/~a" (the fixed-url-prefix)) "")
-				  (the :instance-id) url)))
-			 (the compute-urls))))
-	   (dolist (url urls)
-	     (with-all-servers
-		 (server)
-		 (publish
-		  :path url
-		  :server server
-		  :content-type "text/html; charset=UTF-8"
-		  :host (the host)
-		  :function #'(lambda (req ent) 
-				(the before-response!)
-				(the (present-part req ent url :instance-id (when (the plain-url?) 
-									      (the instance-id)) 
-							       :header-plist (the header-plist)
-							       :fixed-prefix (the fixed-url-prefix))))))
-	  
-	     (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
-	     (setf (gethash url *descriptive-url-hash*) (the root-path))
-	     (when *debug?* (print-variables url)))
+
+
+   (urls (if (the pre-published?) (the compute-urls)
+	     (let ((urls
+		     (mapcar
+		      #'(lambda(url)
+			  (let ((session-prefix (unless (the plain-url?)
+						  (format nil "/sessions/~a" (the instance-id))))
+				(fixed-url-prefix (the fixed-url-prefix)))
+			    (string-append (if fixed-url-prefix (format nil "/~a" fixed-url-prefix) "")
+					   session-prefix
+					   "/" url))) (the compute-urls))))
+	       (dolist (url urls)
+		 (with-all-servers
+		     (server)
+		     (publish
+		      :path url
+		      :server server
+		      :content-type (the content-type)
+		      :host (the host)
+		      :function #'(lambda (req ent) 
+				    (the before-response!)
+				    (the (present-part req ent)))))
+		 (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
+		 (setf (gethash url *descriptive-url-hash*) (the root-path))
+		 (when *debug?* (print-variables url)))
 	    
-	   (when (the fixed-url-prefix) (publish-fixed-prefix (the fixed-url-prefix))) urls))
+	       (when (the fixed-url-prefix) (publish-fixed-prefix (the fixed-url-prefix))) urls)))
+
 
    
    ("Plist. Contains submitted form field names and values for which no corresponding settable 
@@ -207,20 +220,8 @@ the submitted form fields automatically."
                                                     :security-check-failed)
                                               (call-next-method)))
 
-   ;;
-   ;; FLAG -- make a switch to turn off descriptive urls. 
-   ;;
-   (compute-urls (append (let ((root-path (the root-path)))
-			   (mapcar #'(lambda(extension)
-				       (format nil "~{~(~a~)/~}~a"
-					       (mapcar #'(lambda(component)
-							   (if (listp component)
-							       (format nil "~a/~a"
-								       (first component) (second component))
-							       component))
-						       (reverse root-path)) extension))
-				   (the url-extensions)))
-			 (list (the descriptive-url)))))
+)
+			   
 
   :trickle-down-slots
   (tree-root instance-id plain-url? host home-page query-toplevel 
@@ -307,27 +308,13 @@ values are set into the specified bashee."
 			   (the url)))))
 
 
-   (present-part (req ent url &key instance-id header-plist fixed-prefix)
-     (declare (ignore header-plist))
-     (when (and fixed-prefix
-		(<= (length fixed-prefix) (length url))
-		(setq url (subseq url (1+ (length fixed-prefix))))))
+   (present-part (req ent)
   
-     (let ((cookies (when *process-cookies?* (get-cookie-values req)))
-           (components (split url #\/)))
-       (let* (
-	      ;;(hash-entry (gethash (ensure-keyword (or instance-id (second components))) *instance-hash-table*))
-              ;;(root-object (first hash-entry)) (skin (third hash-entry))
-              ;;(root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
-	      ;;(if found? value
-	      ;;(compute-root-path (reverse (if instance-id components (rest (rest components))))))))
-              ;;(respondent (unless (the plain-url?) (when root-object (the-object root-object (follow-root-path root-path)))))
-
-	      (skin (third (gethash (the instance-id) *instance-hash-table*)))
-	      (respondent self)
-	      )
+     (let ((cookies (when *process-cookies?* (get-cookie-values req))))
+       (let* ((skin (third (gethash (the instance-id) *instance-hash-table*)))
+	      (respondent self))
       
-	 (when *debug?* (print-variables components instance-id (the root) (the root-path) respondent))
+	 (when *debug?* (print-variables (the instance-id) (the root) (the root-path) respondent))
 
 	 ;;
 	 ;; FLAG -- use actual application-root rather than global root here
@@ -401,7 +388,7 @@ values are set into the specified bashee."
                                 "/"
                                 escaped-strings-for-display)
                escaped-strings-for-display))))
-      url))
+      (string-downcase url)))
 
 
 
