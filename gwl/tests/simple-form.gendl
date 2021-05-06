@@ -14,13 +14,15 @@
   ((form-section :type 'sheet-section
 		 :inner-html (with-cl-who-string ()
 			       (with-html-form (:cl-who? t)
-				 (:p (str (the name-entry form-control-string))))
-			       ((:input :id "ok" :type :submit :value "ok"
-					:onclick (the (gdl-ajax-call :form-controls (list (the name-entry))))))))
+				 (:p (str (the name-entry form-control-string)))
+				 ((:input :id "ok" :type :submit :value "ok"))
+				 #+nil
+				 ((:input :id "ok" :type :submit :value "ok"
+					  :onclick (the (gdl-ajax-call :form-controls (list (the name-entry)))))))))
    
    (name-entry :type 'text-form-control
 	       :id "name"
-	       :default "Däve C Kṛṣṇa")))
+	       :default "Radha Kṛṣṇa")))
 
 
 

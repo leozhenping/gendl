@@ -66,8 +66,9 @@
 
 
 
-(defmacro with-html-form ((&key name id  multipart? enctype target requestor on-submit suppress-border? local-anchor cl-who?) 
-                          &body body)
+(defmacro with-html-form ((&key name id  multipart? enctype target requestor on-submit
+			     suppress-border? local-anchor cl-who? (accept-charset "UTF-8"))
+                           &body body)
   
   "Enclose a body of code with a form.
 
@@ -86,22 +87,23 @@ FLAG -- fill in.
               ;;html-stream *stream*
               
               ))
-          ((:form :method :|post| 
-                  :id ,id
-                  :action (string-append (or ,fixed-prefix "")
+        ((:form :method :|post|
+	  :accept-charset ,accept-charset
+          :id ,id
+          :action (string-append (or ,fixed-prefix "")
                                  (format nil (if ,local-anchor (format nil "/answer#~a" ,local-anchor) "/answer")))
                   
-                  :name ,(or name `(the root-path-string))
-                  ,@(if cl-who? `(:enctype ,%enctype%) `(:if* ,%enctype% :enctype ,%enctype%))
-                  ,@(if cl-who? `(:target ,target) `(:if* ,target :target ,target))
-                  ,@(if cl-who? `(:on-submit ,on-submit) `(:if* ,on-submit :onsubmit ,on-submit))
-                  ,@(if cl-who? `(:style ,(when suppress-border? "padding: 0; border: 0; margin: 0"))
-                      `(:if* ,suppress-border? :style "padding: 0; border: 0; margin: 0")))
+          :name ,(or name `(the root-path-string))
+          ,@(if cl-who? `(:enctype ,%enctype%) `(:if* ,%enctype% :enctype ,%enctype%))
+          ,@(if cl-who? `(:target ,target) `(:if* ,target :target ,target))
+          ,@(if cl-who? `(:on-submit ,on-submit) `(:if* ,on-submit :onsubmit ,on-submit))
+          ,@(if cl-who? `(:style ,(when suppress-border? "padding: 0; border: 0; margin: 0"))
+                `(:if* ,suppress-border? :style "padding: 0; border: 0; margin: 0")))
            
-           ((:input :type :hidden :name :|requestor| :value ,(if (null requestor) `(the url-encoded-root-path)
-                                                             `(the-object ,requestor url-encoded-root-path))))
+         ((:input :type :hidden :name :|requestor| :value ,(if (null requestor) `(the url-encoded-root-path)
+                                                               `(the-object ,requestor url-encoded-root-path))))
            
-           ((:input :type :hidden :name :|iid| :value (the instance-id))) ,@body)))))
+         ((:input :type :hidden :name :|iid| :value (the instance-id))) ,@body)))))
 
         
   

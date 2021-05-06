@@ -110,7 +110,9 @@ object.")
 							 (format nil "~a/~a" (first component) (second component))
 							 component))
 						 (reverse (the root-path))))))
-		   (append (mapcar #'(lambda(extention)(string-append url-base "/" extention))(the url-extensions))
+		   (append (mapcar #'(lambda(extension)
+				       (string-append url-base (if (zerop (length url-base)) "" "/")  extension))
+				   (the url-extensions))
 			   (list url-base (the descriptive-url)))))
 
    (respondent (the bashee) :defaulting)
@@ -190,8 +192,7 @@ the browser in development mode). Defaults to NIL (the empty list)."
 						  (format nil "/sessions/~a" (the instance-id))))
 				(fixed-url-prefix (the fixed-url-prefix)))
 			    (string-append (if fixed-url-prefix (format nil "/~a" fixed-url-prefix) "")
-					   session-prefix
-					   "/" url))) (the compute-urls))))
+					   session-prefix "/" url))) (the compute-urls))))
 	       (dolist (url urls)
 		 (with-all-servers
 		     (server)
@@ -396,6 +397,7 @@ values are set into the specified bashee."
    ;;
    ;; FLAG -- this can prolly go away.
    ;;
+   #+nil
    (compute-url 
     ()
     (compute-url (the root-path)))
