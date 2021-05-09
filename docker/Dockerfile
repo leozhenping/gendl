@@ -2,6 +2,14 @@ FROM ubuntu:latest
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+ARG swank_port=4200
+ARG gwl_port=9000
+
+
+EXPOSE $swank_port
+EXPOSE $gwl_port
+
+
 RUN apt-get -y  update && apt-get -y upgrade
 RUN  apt-get -y install openssl libssl-dev iputils-ping telnet git git-flow ghostscript && \
      rm -rf /var/cache/apk/* && apt-get clean && groupadd -g 1000 gendl-user && \

@@ -304,10 +304,12 @@
 
 
 (defun load-user-emacs-glime ()
+  (interactive)
   (dolist (file (list "~/.emacs-glime" "~/.emacs-glime.el"))
     (when (file-exists-p file) (load-file file))))
 
 (defun load-user-emacs-gendl ()
+  (interactive)
   (dolist (file (list "~/.emacs-gendl" "~/.emacs-gdl" 
 		      "~/.emacs-gendl.el" "~/.emacs-gdl.el"))
     (when (file-exists-p file) (load-file file))))

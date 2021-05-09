@@ -7,18 +7,27 @@
 #  (prerequisite:  docker and Gnu emacs with slime).
 #
 
-cd `dirname "$0"`/../
 
-gendl=`pwd`
-
-gendl_user="gendl-user"
+# FLAG orig
+#cd `dirname "$0"`/../
+#gendl=`pwd`
+#gendl_user="gendl-user"
 
 #
 # Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
 #
 
-CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
-      --name gendl --mount type=bind,src=${gendl},dst=/home/${gendl_user}/gendl/ dcooper8/gendl:latest)
+# FLAG orig
+#CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
+#      --name gendl --mount type=bind,src=${gendl},dst=/home/${gendl_user}/gendl/ dcooper8/gendl:latest)
+
+# CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl --name gendl dcooper8/gendl:latest)  # works. 
+
+#  CID=$(docker run -d -it --rm dcooper8/gendl:latest)  #  starts but hangs (bad). No port 4200.
+
+CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 dcooper8/gendl:latest)  #  works.
+
+
 
 if [ -z "$CID" ]
 then
