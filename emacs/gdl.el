@@ -23,7 +23,8 @@
   ;; Send a `WM_SYSCOMMAND' message to the active frame with the
   ;; `SC_MAXIMIZE' parameter.
   (when (eq system-type 'windows-nt) (w32-send-sys-command 61488))
-  (unless (eq system-type 'windows-nt) (set-frame-parameter nil 'fullscreen 'maximized)))
+  ;;(unless (eq system-type 'windows-nt) (set-frame-parameter nil 'fullscreen 'maximized))
+  )
 
 (add-hook 'window-setup-hook 'maximize-frame t)
 
@@ -134,7 +135,7 @@
 (defun gdl () (interactive) (gendl 'gdl))
 (defun agdl () (interactive) (gendl 'agdl))
 (defun igdl () (interactive) (gendl 'igdl))
-(defun glime () (interactive) (gendl))
+;;(defun glime () (interactive) (gendl))
 
 (defun gdl-quit () (interactive) (slime-quit-lisp))
 (defun gq () (interactive) (gdl-quit))
@@ -163,11 +164,11 @@
 (defun configure-slime ()
   (setq quicklisp-slime-helper nil)
 
+  ;;(print (concat "*gendl-home* is: "  *gendl-home*))
 
-  (print (concat "Gendl Home "  *gendl-home*))
-
-
-  
+  ;;
+  ;; FLAG -- shouldn't this be loading slime-helper.el before the configurations? 
+  ;;
   (let ((built-in-config (concat *gendl-home* "emacs/configure-glime.el"))
 	(home-config "~/.configure-glime.el"))
     (let ((config-file (if (file-exists-p built-in-config) built-in-config home-config)))
