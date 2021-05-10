@@ -25,7 +25,7 @@
 
 #  CID=$(docker run -d -it --rm dcooper8/gendl:latest)  #  starts but hangs (bad). No port 4200.
 
-CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 dcooper8/gendl:latest)  #  works.
+CID=$(docker run -id --rm -h gendl --name gendl -p 9000:9000 -p 4200:4200 dcooper8/gendl:latest)  #  works.
 
 
 

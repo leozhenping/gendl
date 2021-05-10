@@ -99,11 +99,12 @@ Perhaps a zombie process is holding port ~a?~%" port port))
   #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
-	(glisp:with-timeout (2 (error "AllegroServe port probe timed out on port ~a. 
+       (glisp:with-timeout (3 (error "AllegroServe port probe timed out on port ~a. 
 Perhaps a zombie process is holding port ~a?~%" port port))
-	  (net.aserve.client:do-http-request (format nil "http://127.0.0.1:~a" port))))
+	 (net.aserve.client:do-http-request (format nil "http://127.0.0.1:~a" port))))
     (declare (ignore result))
-    (when (typep error #-allegro 'error #+allegro 'excl:socket-error) port))
+    (when (or (typep error #-allegro 'error #+allegro 'excl:socket-error)
+	      (typep error #-allegro 'error #+allegro 'simple-error)) port))
   #+(or ccl sbcl)
   (let* ((result
 	  (handler-case
@@ -116,6 +117,9 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		(ignore-errors
 		  (net.aserve.client:do-http-request
 		      (format nil "http://127.0.0.1:~a" port)))) port)))
+
+
+
 
 (defun start-gwl (&key (port *aserve-port*) (listeners *aserve-listeners*)
 		    ;;

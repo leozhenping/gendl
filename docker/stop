@@ -1,4 +1,4 @@
 #!/bin/bash
 
 
-docker stop gendl -t0
+docker stop dcooper8/gendl -t0
