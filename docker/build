@@ -15,7 +15,7 @@ cd `dirname $0`/../../
 echo "Present Working Directory: " `pwd`
 
 
-CI_PIPELINE_ID=${CI_PIPELINE_ID:="3662"}
+CI_PIPELINE_ID=${CI_PIPELINE_ID:="3787"}
 dist_name=gendl-build${CI_PIPELINE_ID}L-linux64
 
 dist_zip_server=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name}.zip
@@ -28,8 +28,7 @@ elif  [ -f "$dist_zip_local" ]; then
 else
     echo "Neither $dist_zip_server nor $dist_zip_local was found. Exiting."
     exit 1
-
-    i
+fi
 
 
 cp $dist_zip .
