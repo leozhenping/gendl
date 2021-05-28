@@ -1,6 +1,6 @@
 ;;;; -*- coding: utf-8 -*- ;
 ;;
-;; Copyright 2002-2011 Genworks International
+;; Copyright 2002-2021 Genworks International
 ;;
 ;; This source file is part of the General-purpose Declarative
 ;; Language project (GDL).
@@ -101,7 +101,7 @@ Within ~a ~a
 ~a
 
 Welcome to Gendl®
-Copyright© 2020, Genworks® International, Birmingham MI, USA.
+Copyright© 2021, Genworks® International, Birmingham MI, USA.
 All Rights Reserved.
 
 This program contains free software: you can redistribute it and/or

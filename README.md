@@ -16,7 +16,8 @@
  2. In Emacs, do `M-x load-file [Enter]` and specify
     `gendl/emacs/gdl.el` to be loaded. This should set up your emacs
     with Slime (needed to connect to the Gendl swank listener coming
-    in the next step).
+    in the next step). (if you already have Slime loaded into your
+    emacs environment, then this step may not be needed).
 
  3. Invoke the `gendl/docker/run` script in this repository. This will
     spin up a pre-built Gendl image based on CCL (Clozure CL), with
@@ -89,6 +90,7 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 ### Installation
 
+
  To load the entire system, you can do it with:
 
 ```common-lisp
@@ -108,13 +110,13 @@ in your browser and trying to instantiate the default assembly tree
 Slime (Superior Lisp Interaction Mode for Emacs) is recommended 
 for developing Gendl applications with Emacs.  
 
-Slime is available with:
+Slime is available by doing `M-x load-file [ret]` in emacs, and
+selecting the file `gdl/emacs/gdl.el`. 
 
-   (ql:quickload :quicklisp-slime-helper)
-
-`Glime' is our Gendl-specific customizations to Slime. This is
-implemented both on the swank (Common Lisp) side of things, and on the
-slime (emacs) side of things, and can be loaded with
+`Glime' is our Gendl-specific customizations to Slime (still
+experimental). This is implemented both on the swank (Common Lisp)
+side of things, and on the slime (emacs) side of things, and can be
+loaded with
 
  ```common-lisp
   (load (compile-file ".../gendl/emacs/glime.lisp"))
@@ -136,11 +138,14 @@ loading Glime and Gendl into an emacs environment.
 
 ### Further Documentation
 
-Documentation is published
-[here](http://gen.works/downloads/tutorial.pdf), and this very much
-an active work in progress. Training tutorials and videos are also in
-progress and in their current state are available in the Documentation
-section on http://gen.works.
+Also, more detail on operating the emacs environment can be found
+in `gdl/emacs/README.txt`.
+
+
+Further documentation is published
+[here](http://genworks.com/documentation).
+
+
 
 
 ### Support/Community
@@ -237,13 +242,15 @@ distributed at all).
 For Proprietary (closed-source) development and distribution, the
 commercial Genworks® GDL system (including Gendl® technology and,
 optionally, commercial CL engines, technical support, and commercial
-solid modeling engine) is available from [Genworks](http://gen.works). 
+solid modeling engine) is available from [Genworks](http://genworks.com). 
 
 
-### Bug Bounty Program, Bug Fix Program
-Genworks offers a modest bounty for reporting (and sometimes solving)
-of bugs on the [Issues
-List](https://gitlab.common-lisp.net/gendl/gendl/issues?scope=all&state=opened).
+### Contributing
 
-Please contact [Genworks](http://gen.works) for details.
+Genworks may offer AGPL license exception credits or other incentives
+as consideration for code contributions (e.g. bugfixes, ports) made
+via gitlab merge requests, under the terms of our Contributor's
+Agreement. Please contact [Genworks](http://gen.works) for details.
+
+
 
