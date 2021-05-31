@@ -17,16 +17,21 @@ echo "Present Working Directory: " `pwd`
 
 CI_PIPELINE_ID=${CI_PIPELINE_ID:="3787"}
 dist_name=gendl-build${CI_PIPELINE_ID}L-linux64
+dist_name_release=gendl1596-linux64
 
 dist_zip_server=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name}.zip
+dist_zip_server_release=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release}.zip
+
 dist_zip_local=~/genworks/builds/${dist_name}.zip
 
-if [ -f "$dist_zip_server" ]; then
+if [ -f "$dist_zip_server_release" ]; then
+    dist_zip=$dist_zip_server_release
+elif [ -f "$dist_zip_server" ]; then
     dist_zip=$dist_zip_server
 elif  [ -f "$dist_zip_local" ]; then
     dist_zip=$dist_zip_local
 else
-    echo "Neither $dist_zip_server nor $dist_zip_local was found. Exiting."
+    echo "Neither $dist_zip_server_release nor $dist_zip_server nor $dist_zip_local was found. Exiting."
     exit 1
 fi
 
