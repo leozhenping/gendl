@@ -26,6 +26,7 @@ dist_zip_local=~/genworks/builds/${dist_name}.zip
 
 if [ -f "$dist_zip_server_release" ]; then
     dist_zip=$dist_zip_server_release
+    dist_name=$dist_name_release
 elif [ -f "$dist_zip_server" ]; then
     dist_zip=$dist_zip_server
 elif  [ -f "$dist_zip_local" ]; then
