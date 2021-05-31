@@ -96,7 +96,7 @@ respective authors:
   (format t
 	  "
 
-Gendl® Free Edition, version ~a
+Gendl® Free Edition, version ~a~a
 Within ~a ~a 
 ~a
 
@@ -120,6 +120,11 @@ License along with the source code for this program. If not, see:
 http://www.gnu.org/licenses/
 "
 	  gendl:*gendl-version*
+	  (let ((release-candidate-timestamp
+		  (when (boundp 'cl-user::*ci-data*)
+		    (getf cl-user::*ci-data* :release-candidate?))))
+	    (if release-candidate-timestamp
+		(format nil " (Release Candidate. Timestamp: ~a)" release-candidate-timestamp) ""))
 	  (lisp-implementation-type)
 	  (lisp-implementation-version)
 	  (quicklisp-copyright-string)
