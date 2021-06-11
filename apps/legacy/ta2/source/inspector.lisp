@@ -25,11 +25,6 @@
 (defmacro ignore-errors-with-warning (&rest body)
   `(progn ,@body))
 
-;;
-;; FLAG - promote this to utilities before gwl-graphcs.
-;;
-(defun one-line (string)
-  (glisp:replace-regexp (glisp:replace-regexp string (format nil "~%") " ") "'" "\\'" ))
 
 (defparameter *suppress-%%-messages?* t)
 
