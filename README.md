@@ -1,9 +1,33 @@
 
-##Gendl®
+## Gendl
 
-Pre-built Distributions available here: 
+### Docker Quick-start
 
-  http://gendl.com
+ The Continuous Integration for this repository at
+ [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) maintains a
+ cutting-edge docker image, based on the `devo` branch, at
+ [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
+
+ There are some convenience scripts in this repository which can help
+ you use this image:
+
+ 1. Install Gnu emacs on your host if it's not already.
+
+ 2. In Emacs, do `M-x load-file [Enter]` and specify
+    `gendl/emacs/gdl.el` to be loaded. This should set up your emacs
+    with Slime (needed to connect to the Gendl swank listener coming
+    in the next step). (if you already have Slime loaded into your
+    emacs environment, then this step may not be needed).
+
+ 3. Invoke the `gendl/docker/run` script in this repository. This will
+    spin up a pre-built Gendl image based on CCL (Clozure CL), with
+    Swank listening on port 4200 mapped to port 4200 on your docker
+    host. At this point, you can do `M-x slime-connect` and connect to
+    `localhost` on port `4200`, and you'll be connected and ready to
+    start developing with Gendl!
+
+
+### Overview
 
 Gendl® is a Generative Programming and Knowledge Based Engineering
 framework, implementing concepts which date back to the 1980s and
@@ -22,10 +46,10 @@ allows you to specify inputs, outputs (`computed-slots`), and child
 objects, which then gives the ability to generate a "tree" of objects,
 useful for decomposing complexity.
 
-A graphical web-based interface, *tasty*, is available for interacting
+A graphical web-based interface, *geysr*, is available for interacting
 with your system as it is developed.
 
-The web-based GUI framework used to make tasty (GWL) is also available
+The web-based GUI framework used to make geysr (GWL) is also available
 for creating your own custom web-based user interfaces. 
 
 ### Fundamental KBE Features Provided
@@ -47,18 +71,17 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 ### Basic Requirements:
 
- 1. Common Lisp: Allegro CL 9.0, LispWorks 6.x, SBCL, or CCL (Clozure
-    CL). Without web interface, initial ports to ECL, ABCL, and CLISP
-    have also been completed. 
+ 1. Common Lisp: Allegro CL, LispWorks, CCL (Clozure CL), or
+    SBCL. Without web interface, initial ports to ECL, ABCL, and CLISP
+    have also been completed.
 
  2. Quicklisp (available from http://www.quicklisp.org)
 
  3. Gnu Emacs (recommended Editor/IDE -- native CL Editor/IDEs can
     also be used)
 
- 4. Standard Web Browser (Chrome, Firefox, Safari, IE, Opera). Pick
-    one with WebGL support if possible (check
-    [here](http://www.x3dom.org/?page_id=9) and
+ 4. Standard Web Browser. Pick one with WebGL support if possible
+    (check [here](http://www.x3dom.org/?page_id=9) and
     [here](http://www.x3dom.org/check/) to check for WebGL browser
     support)
 
@@ -66,6 +89,7 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 
 ### Installation
+
 
  To load the entire system, you can do it with:
 
@@ -76,27 +100,37 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 Now you can do a quick sanity check by visiting:
 
-  [http://localhost:9000/tasty](http://localhost:9000/tasty)
+  [http://localhost:9000/geysr](http://localhost:9000/geysr)
 
 in your browser and trying to instantiate the default assembly tree
-(robot).
+(robot) with File -> New  [robot:assembly].
 
 ### Emacs Editor/IDE Support
 
 Slime (Superior Lisp Interaction Mode for Emacs) is recommended 
 for developing Gendl applications with Emacs.  
 
-Slime is available with:
+Slime is available by doing `M-x load-file [ret]` in emacs, and
+selecting the file `gdl/emacs/gdl.el`. 
 
-   (ql:quickload :quicklisp-slime-helper)
-
-`Glime' is our Gendl-specific customizations to Slime. This is
-implemented entirely on the swank (Common Lisp) side of things, and
-can be loaded with
+`Glime' is our Gendl-specific customizations to Slime (still
+experimental). This is implemented both on the swank (Common Lisp)
+side of things, and on the slime (emacs) side of things, and can be
+loaded with
 
  ```common-lisp
   (load (compile-file ".../gendl/emacs/glime.lisp"))
  ```
+
+in CL, and
+
+```
+
+  M-x load-file [Ret]  .../gendl/emacs/glime.el
+  
+```
+
+on the emacs side. 
 
 Although not strictly necessary, the file `.../gendl/emacs/gdl.el` is
 also provided and can be used as a starting point or reference for
@@ -104,11 +138,14 @@ loading Glime and Gendl into an emacs environment.
 
 ### Further Documentation
 
-Documentation is published
-[here](http://gen.works/downloads/tutorial.pdf), and this very much
-an active work in progress. Training tutorials and videos are also in
-progress and in their current state are available in the Documentation
-section on http://gen.works.
+Also, more detail on operating the emacs environment can be found
+in `gdl/emacs/README.txt`.
+
+
+Further documentation is published
+[here](http://genworks.com/documentation).
+
+
 
 
 ### Support/Community
@@ -165,7 +202,7 @@ Including the base, there are eight modules supported with Gendl:
       primitives (these don't do much without the underlying geometry
       kernel middleware or implementation).
 
-* `:tasty` - (gendl/apps/tasty/) web-based testing, tracking, and
+* `:geysr` - (gendl/apps/geysr/) web-based testing, tracking, and
    debugging utility. 
 
 * `:yadd` - (gendl/apps/yadd/) for self auto-documentation.
@@ -175,10 +212,10 @@ Including the base, there are eight modules supported with Gendl:
 
 ### Alternative Geometry Kernels
 
-If you have a different favorite solid modeling kernel
-(e.g. OpenCascade, Parasolid, Geometros sgCore), then an interesting
-project would be to interface the existing Surface package to that
-kernel, by implementing the methods in surf/source/methods.lisp.
+If you have a different favorite solid modeling kernel, then an
+interesting project would be to interface the existing Surface package
+to that kernel, by implementing the methods in
+surf/source/methods.lisp.
 
 The Surface (`:surf`) package (in the `surf/` folder) contains all the
 high-level Surface and Solid modeling primitives currently implemented
@@ -205,20 +242,15 @@ distributed at all).
 For Proprietary (closed-source) development and distribution, the
 commercial Genworks® GDL system (including Gendl® technology and,
 optionally, commercial CL engines, technical support, and commercial
-solid modeling engine) is available from [Genworks](http://gen.works). 
+solid modeling engine) is available from [Genworks](http://genworks.com). 
 
 
-### Bug Bounty Program, Bug Fix Program
-Genworks offers a modest bounty for reporting (and sometimes solving)
-of bugs on the [Issues
-List](https://gitlab.common-lisp.net/gendl/gendl/issues?scope=all&state=opened).
+### Contributing
 
-Please contact [Genworks](http://gen.works) for details.
-
-
-
-
-
+Genworks may offer AGPL license exception credits or other incentives
+as consideration for code contributions (e.g. bugfixes, ports) made
+via gitlab merge requests, under the terms of our Contributor's
+Agreement. Please contact [Genworks](http://gen.works) for details.
 
 
 

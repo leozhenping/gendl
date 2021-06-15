@@ -1,0 +1,42 @@
+#!/bin/bash
+#
+# this will start a Swank listening on port 4200 and expose that to the host. 
+#
+# So you can do M-x slime-connect  to localhost on port 4200. 
+#
+#  (prerequisite:  docker and Gnu emacs with slime).
+#
+
+
+# FLAG orig
+#cd `dirname "$0"`/../
+#gendl=`pwd`
+#gendl_user="gendl-user"
+
+#
+# Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
+#
+
+# FLAG orig
+#CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
+#      --name gendl --mount type=bind,src=${gendl},dst=/home/${gendl_user}/gendl/ dcooper8/gendl:latest)
+
+# CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl --name gendl dcooper8/gendl:latest)  # works. 
+
+#  CID=$(docker run -d -it --rm dcooper8/gendl:latest)  #  starts but hangs (bad). No port 4200.
+
+CID=$(docker run -id --rm -h gendl --name gendl -p 9000:9000 -p 4200:4200 dcooper8/gendl:latest)  #  works.
+
+
+
+if [ -z "$CID" ]
+then
+echo "" 
+  echo "Container did not start sucessfully, perhaps a name conflict with a running container?"
+  echo "Maybe try the ./stop script in this directory."
+  echo ""
+else
+  # here you may add lines to have you way with the container using the ${CID}.
+  echo ${CID}
+fi
+

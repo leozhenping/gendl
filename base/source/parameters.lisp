@@ -23,7 +23,8 @@
 
 
 
-(defparameter *gendl-version* "1594")
+
+(defparameter *gendl-version* "1596")
 
 (defparameter *gendl-patch-level* nil)
 

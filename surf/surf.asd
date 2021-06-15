@@ -4,11 +4,8 @@
  "The Gendl® NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20181207" :depends-on (:geom-base)
- #-asdf-unicode :defsystem-depends-on #-asdf-unicode (:asdf-encodings)
- #+asdf-unicode :defsystem-depends-on #+asdf-unicode ()
- #+asdf-encodings :encoding #+asdf-encodings :utf-8
- :components
+ :version "20210427" :depends-on (:geom-base) :defsystem-depends-on
+ nil :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")

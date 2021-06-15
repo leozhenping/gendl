@@ -3,16 +3,6 @@
 Release Notes for Build Stamp 2013022000 w.r.t. previous 2012113000
 ===================================================================
 
- This is an interim release to avoid timed-out license expiration
- while we are on the verge of a "proper" release candidate with
- pre-built images and with Pro and Enterprise versions.
-
- Also the plan is to update monthly via monthly Quicklisp releases,
- with interim updates available via github. The updates will all be
- done through automated pulling down and building of source code,
- except for smlib.fasl and smlib.dll/so/dylib which remain
- closed-source.
-
  o New Manual (tutorial.pdf) continues to develop, major work still
    needed in Geometry and Advanced Gendl sections.
 

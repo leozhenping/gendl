@@ -12,8 +12,8 @@
 ;; This document is not confidential. See end for copyright
 ;; information.
 
+;;(require 'cl-lib)
 (require 'cl)
-
 
 (defvar *default-font-size* 15)
 
@@ -23,7 +23,8 @@
   ;; Send a `WM_SYSCOMMAND' message to the active frame with the
   ;; `SC_MAXIMIZE' parameter.
   (when (eq system-type 'windows-nt) (w32-send-sys-command 61488))
-  (unless (eq system-type 'windows-nt) (set-frame-parameter nil 'fullscreen 'maximized)))
+  ;;(unless (eq system-type 'windows-nt) (set-frame-parameter nil 'fullscreen 'maximized))
+  )
 
 (add-hook 'window-setup-hook 'maximize-frame t)
 
@@ -85,6 +86,8 @@
   ;; http://emacswiki.org/emacs/AutoIndentation).
   ;;
   ;;(global-set-key (kbd "C-m") 'newline-and-indent)
+
+  
   )
 
 (gdl:global-keys)
@@ -96,7 +99,7 @@
   (let ((font-size *default-font-size*)) ;; (/ (display-mm-height) 16)
     (set-frame-font
      (format 
-      (case system-type
+      (cl-case system-type
 	(darwin  "-*-Courier New-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1" ;; -apple-Courier_New-medium-normal-normal-*-%s-*-*-*-m-0-iso10646-1"
 		 )
 	;;(windows-nt "-outline-Courier New-normal-normal-normal-mono-%s-*-*-*-c-*-iso8859-1")
@@ -130,15 +133,17 @@
        (with-temp-buffer (cd *gendl-home*) (slime exe)))
 
 (defun gdl () (interactive) (gendl 'gdl))
-(defun agdl8 () (interactive) (gendl 'agdl8))
 (defun agdl () (interactive) (gendl 'agdl))
-(defun glime () (interactive) (gendl))
+(defun igdl () (interactive) (gendl 'igdl))
+;;(defun glime () (interactive) (gendl))
 
 (defun gdl-quit () (interactive) (slime-quit-lisp))
 (defun gq () (interactive) (gdl-quit))
 (defun gendl-quit () (interactive) (gdl-quit))
 (defun quit-gendl () (interactive) (gdl-quit))
 (defun quit-gdl () (interactive) (gdl-quit))
+
+
 
 
 
@@ -158,31 +163,51 @@
 
 (defun configure-slime ()
   (setq quicklisp-slime-helper nil)
+
+  ;;(print (concat "*gendl-home* is: "  *gendl-home*))
+
+  ;;
+  ;; FLAG -- shouldn't this be loading slime-helper.el before the configurations? 
+  ;;
   (let ((built-in-config (concat *gendl-home* "emacs/configure-glime.el"))
 	(home-config "~/.configure-glime.el"))
     (let ((config-file (if (file-exists-p built-in-config) built-in-config home-config)))
       (when (file-exists-p config-file) (load-file config-file))
+
+      (unless quicklisp-slime-helper
+	(setq quicklisp-slime-helper (file-truename (let ((ql-directory (concat *gendl-home* "../quicklisp/")))
+						      (concat ql-directory "slime-helper.el")))))
+      
       ;;
       ;; path-to-quicklisp-helper should have been set by config-file,
       ;; or slime must already be set up.
       ;;
       (when (file-exists-p quicklisp-slime-helper)
+
+
+	
 	(load-file quicklisp-slime-helper)))))
 
 
+
+
 (configure-slime)
+
+
 (require 'slime-autoloads)
+
 
 
 ;; 4.3. Configure SLIME
 
 (eval-after-load "slime"
   '(progn
-     
      (add-hook 'slime-connected-hook 'load-and-or-start-gendl t)
-     (add-to-list 'auto-mode-alist '("\\.cl\\'" . lisp-mode))
-     (add-to-list 'auto-mode-alist '("\\.gdl\\'" . lisp-mode))
-     (add-to-list 'auto-mode-alist '("\\.gendl\\'" . lisp-mode))
+     (dolist (extension (list "\\.cl\\'"  "\\.gdl\\'" "\\.gendl\\'"
+			      "\\.lhtm\\'"  "\\.lhtml\\'" "\\.sexp\\'"
+			      "\\.sexpr\\'" "\\.sexps\\'"))
+       
+       (add-to-list 'auto-mode-alist (cons extension 'lisp-mode)))
      
      (slime-setup '(slime-fancy slime-banner slime-tramp))
      (add-hook 'slime-connected-hook 'set-slime-shortcuts)
@@ -200,22 +225,32 @@
 (defvar gdl-startup-string nil)
 
 
+
+
+
 (setq gdl-startup-string 
   (format 
-   "(progn (unless (find-package :gendl)
-	    (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
-	      (load load-file)))
+   "
+(progn (unless (find-package :gendl)
+         (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
+           (load load-file)))
+          (unless (funcall (read-from-string \"gwl::server-port\"))
+            (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
+              (when (or gendl-loaded? genworks-gdl-loaded?)
+                (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
+              (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
+                    (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\"))))
+                    (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
+                               from .load-gendl.lisp in your home directory.~%%***~%%~%%\")))))
+          (when (find-package :gendl) (in-package :gdl-user))
+          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\"))))
+"
+   *gendl-home*))
 
-	  (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
-            (when (or gendl-loaded? genworks-gdl-loaded?)
-              (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
-	    (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
-		  (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\"))))
-		  (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
-  from .load-gendl.lisp in your home directory.~%%***~%%~%%\"))))
-	  (when (find-package :gendl) (in-package :gdl-user))
-         (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\"))))" *gendl-home*))
-
+;;
+;; uncomment below for debugging M-x gdl.
+;;
+;;(setq gdl-startup-string "")
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
@@ -269,13 +304,16 @@
 
 
 (defun load-user-emacs-glime ()
+  (interactive)
   (dolist (file (list "~/.emacs-glime" "~/.emacs-glime.el"))
     (when (file-exists-p file) (load-file file))))
 
 (defun load-user-emacs-gendl ()
+  (interactive)
   (dolist (file (list "~/.emacs-gendl" "~/.emacs-gdl" 
 		      "~/.emacs-gendl.el" "~/.emacs-gdl.el"))
     (when (file-exists-p file) (load-file file))))
+
 
 
 
@@ -314,7 +352,7 @@
       (let* ((info (assoc exe-name slime-lisp-implementations )))
 	(replace-regexp-in-string 
 	 "/program/program/" "/program/"
-	 (case system-type 
+	 (cl-case system-type 
 	   (windows-nt
 	    (concat (file-name-directory (first (second info)))
 		    (replace-regexp-in-string "\\\\" "/" (second (second info)))))
@@ -421,7 +459,7 @@
   (setq mac-option-modifier 'meta))
 
 (when (eql system-type 'darwin)
-  (mac-switch-meta))
+   (mac-switch-meta))
 
 
 

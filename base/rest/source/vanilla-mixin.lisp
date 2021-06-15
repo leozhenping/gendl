@@ -52,9 +52,9 @@ this type will be printed in most places.  This defaults to the
 name-for-display (generally the part's name as specified in its
 parent), followed by an index number if the part is an element of a
 sequence."  strings-for-display (format
-nil "~a~a~a" (the :name-for-display)
-                                (if (the :index) " " "")
-                                (or (the :index) "")))
+				 nil "~a~a~a" (the :name-for-display)
+				 (if (the :index) " " "")
+				 (or (the :index) "")))
    (parent-tree nil)
    
    ("List of GDL Instances. Additional objects to display in Tatu
@@ -293,7 +293,11 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
    )
 
   :functions
-  ((initialize-instance! ())
+  (("Void. Sets giving slot to its boolean opposite.
+&args (slot \"Keyword symbol. Name of the slot as a keyword symbol.\")"
+    toggle-slot! (slot) (the (set-slot! slot (not (the (evaluate slot))))))
+
+   (initialize-instance! ())
       
    (ignore-messages-from ())
    
@@ -1198,7 +1202,6 @@ a separate object hierarchy." object self)))
 
 
 (defun %unbind-dependent-slots% (object slot &key updating?)
-  
   (let ((current (gethash (list object slot) *unbound-slots*)))
     (unless current
       (setf (gethash (list object slot) *unbound-slots*) t)
@@ -1207,30 +1210,28 @@ a separate object hierarchy." object self)))
             (when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
               (when (and *eager-setting-enabled?* (null (second slot-value)))
                 (push (list object slot) *leaf-resets*))
-
-	      (let ((list-or-hash (second slot-value)))
-		(if (listp list-or-hash)
-		    (mapc #'(lambda(notify-cons)
-			      (destructuring-bind (node . messages) notify-cons
-				(mapc #'(lambda(message) 
-					  (%unbind-dependent-slots% node message 
-								    :updating? updating?)) 
-				      messages))) list-or-hash)
-		    (maphash #'(lambda(node messages)
-				 (mapc #'(lambda(message) 
-					   (%unbind-dependent-slots%  node message 
-								      :updating? updating?)) 
-				       messages)) list-or-hash)))
-	      
+              (let ((list-or-hash (second slot-value)))
+                (if (listp list-or-hash)
+                    (mapc #'(lambda(notify-cons)
+                              (destructuring-bind (node . messages) notify-cons
+                                (mapc #'(lambda(message) 
+                                          (%unbind-dependent-slots% node message 
+                                                                    :updating? updating?)) 
+                                      messages))) list-or-hash)
+                    (maphash #'(lambda(node messages)
+                                 (mapc #'(lambda(message) 
+                                           (%unbind-dependent-slots%  node message 
+                                                                      :updating? updating?)) 
+                                       messages)) list-or-hash)))
               (if (third slot-value)
-		  (setf (second (slot-value object slot)) nil)
-		  (setf (slot-value object slot) 
-			(if (and (not (the-object object remember-children?))
-				 (or updating? (not *remember-previous-slot-values?*)))
-			    'gdl-rule::%unbound%
-			    (list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
-	  (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
-	    (the-object object (unbind-remote-slot slot)))))))
+                  (setf (second (slot-value object slot)) nil)
+                  (setf (slot-value object slot)
+                        (if (or updating? (not (the-object object remember-children?))
+                                (not *remember-previous-slot-values?*))
+                            'gdl-rule::%unbound%
+                            (list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
+          (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
+            (the-object object (unbind-remote-slot slot)))))))
 
 
 #+nil

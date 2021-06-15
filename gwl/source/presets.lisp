@@ -6,4 +6,5 @@
 ;;
 (setq cl-who:*prologue* "<!doctype HTML>")
 (setq cl-who:*attribute-quote-char* #\")
-(setq cl-who:*downcase-tokens-p* nil)
+;;(setq cl-who:*downcase-tokens-p* nil)
+(setq cl-who:*downcase-tokens-p* t)

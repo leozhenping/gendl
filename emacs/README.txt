@@ -1,64 +1,53 @@
 
-          Welcome to the Genworks® GDL and Gendl® Environment
+                    Welcome to the Gendl®/GDL Environment
+   
+             ================================================
 
+                            Gendl/GDL 1596
 
              ================================================
 
-                               GDL1594
+Note on Naming:
+===============
 
-             ================================================
+"Gendl" and "GDL" may be used interchangeably in this README and other
+documentation. GDL is a short form (and package nickname) for
+Gendl.
 
-
-          Welcome to the Genworks® GDL and Gendl® Environment
-
+For further background, conceptual, and licensing information, please
+view the README.md file in the root directory of the Gendl source
+distribution available from
+https://gitlab.common-lisp.net/gendl/gendl.git.
 
 
 Startup
 =========
 
-After some time, you should see a "GDL-USER>" command prompt.
+After some time, you should see a "GDL-USER>" (or "gdl-user>") command
+prompt, as well as a message telling you which port is serving GDL's
+interface.
 
-A web server also starts by default on port 9000 (or the next
-available port above 9000) of the local host, which allows you to
-visit, for example:
+This will typically be port 9000, or the next available port
+above 9000. For example:
 
-  http://localhost:9000/tasty
+  http://localhost:9000/color-map
 
-If you accept the default robot:assembly, then click the hover-over
-"pencil" icon next to the robot in the tree, you should see a
-wireframe rendering of a simplified android robot.
+should display a simple color map page. 
 
 See "Troubleshooting" below if you experience trouble starting up.
 
 
 
-Updating
-=========
-
-The function (update-gdl) will load a bootstrap file which knows how
-to fetch and install the currently available patches for this version
-of GDL. (Note: You may need to request this file from
-support@genworks.com).
-
-
 Documentation
 =============
 
- The following manual is currently available in PDF format: 
-   
-   http://genworks.com/downloads/tutorial.pdf
+Further documentation is published at http://genworks.com/documentation.
 
 
- The following Video Playlist is available (YouTube):
-
-   https://youtu.be/aoTbtGhSHkE
-
-
- Additionally, reference documentation is available "live" from your
- running system, at
+Additionally, reference documentation is available "live" from your
+running system, at
 
    http://localhost:9000/yadd
-
 
 
 ==================
@@ -68,11 +57,9 @@ Authoring GDL Code
 Gnu Emacs
 ==========
 
-All things considered, Gnu Emacs is the most powerful, portable, and
-risk-free IDE (Integrated Development Environment) available for
-working with Lisp-based systems like GDL. Spending some time getting
-familiar with Gnu Emacs is perhaps the best small investment you can
-make.
+Gnu Emacs remains the recommended IDE (Integrated Development
+Environment) available for working with Lisp-based systems including
+Gendl.
 
 If you are new to Emacs, you can get a general Emacs Tutorial under
 the Help menu above. After completing the Tutorial, try to practice
@@ -92,38 +79,12 @@ Preferences. For Windows, here are some resources which can help you
 do this:
 
   http://johnhaller.com/jh/useful_stuff/disable_caps_lock/
+  
+  https://docs.microsoft.com/en-us/windows/powertoys/
 
 Note that if you are running Windows in a Virtual Machine hosted under
 MacOS or Linux, it is sufficient to map the Caps Lock to to Control in
 the host system.
-
-Finally, please see the Genworks Documentation (URL below) for some
-screen-cast videos on using Emacs in the GDL environment.
-
-
-==============================
-Learning GDL and Documentation
-==============================
-
-Absolutely the best way to learn GDL is to dive in and start using
-it for small exercises and projects.
-
-The work-in-progress tutorial.pdf is published here:
-
- http://genworks.com/downloads/tutorial.pdf
-
-Other Documentation:
-
-  http://www.genworks.com
-
- Then click the link for Documentation, which contains lecture slides
- and videos.
-
- Additionally, reference documentation is available "live" from your
- running system, at
-
-   http://localhost:9000/yadd
-
 
 
 =========
@@ -174,23 +135,21 @@ type:
 Color Themes
 ============
 
-GDL ships with the color-theme package for Gnu emacs:
+Emacs contains the ability to load different color themes with 
+ 
+  M-x load-theme
 
-  http://emacswiki.org/emacs/ColorTheme
-
-
-You can select any of the themes from color-theme with 
-
-  M-x color-theme-select
-
-(Click on the color theme you want to select then press <Enter>).
+Press Enter, then hit [space] in response to the "Load custom theme: "
+prompt, to see a list of available themes. Click on or type (with TAB
+for completion) the color theme you want to select then press
+<Enter>).
 
 
 To set a color theme automatically, put something like the following
 at the end of your ~/.emacs-gendl :
 
 
-  (color-theme-bharadwaj)
+  (load-theme 'tango-dark)
 
 
 =========================

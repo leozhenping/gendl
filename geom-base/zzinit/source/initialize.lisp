@@ -23,7 +23,8 @@
 
 (defparameter *settings* (list (list 'cl-who:*prologue* cl-who:*prologue* "<!doctype HTML>")
 			       (list 'cl-who:*attribute-quote-char* cl-who:*attribute-quote-char* #\")
-			       (list 'cl-who:*downcase-tokens-p* cl-who:*downcase-tokens-p* nil)
+			       ;;(list 'cl-who:*downcase-tokens-p* cl-who:*downcase-tokens-p* nil)
+			       (list 'cl-who:*downcase-tokens-p* cl-who:*downcase-tokens-p* t)
 			       (list 'gdl:*gs-path* gdl:*gs-path* #'(lambda() (glisp:find-gs-path)))))
 
 (defun initialize () (glisp:set-settings *settings*))

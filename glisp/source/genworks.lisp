@@ -28,10 +28,11 @@
 (defparameter *utf-16-ef*
   #+allegro :unicode
   #+sbcl :utf-16le
+  #+clasp :UTF-8
   #+(or ccl abcl) :utf-16)
 
 
-#-(or allegro lispworks sbcl ccl) 
+#-(or allegro lispworks sbcl ccl clasp) 
 (warn "~&Please implement concatenate-fasls for the currently running lisp.~%")
 
 ;;
@@ -142,7 +143,9 @@ and \"..\" entries."
             (nconc (directory (merge-pathnames *wild-entry* directory)
                                :full  t)
                    (directory (merge-pathnames *wild-relative* directory)
-                               :full  t))))
+                              :full  t)))
+
+  #+clasp (uiop:subdirectories directory))
 
 
 (defun file-directory-p (file)
@@ -185,7 +188,7 @@ The command line was: ~%~%~s~%" command result error command-line)))))
 
 
 
-#-(or allegro lispworks sbcl ccl abcl clisp) (error "Need implementation for get-pid for currently running lisp~%")
+#-(or allegro lispworks sbcl ccl abcl clasp clisp) (error "Need implementation for get-pid for currently running lisp~%")
 (defun get-pid ()
   #+allegro (excl.osi:getpid) 
   #+lispworks (multiple-value-bind (status pid) 
@@ -195,6 +198,7 @@ The command line was: ~%~%~s~%" command result error command-line)))))
                 (read-from-string pid))
   #+sbcl (sb-posix:getpid)
   #+ccl (ccl::getpid)
+  #+clasp (core:getpid)
 
   
   ;;
@@ -385,11 +389,13 @@ You can set it manually with (glisp:set-gs-path <path-to-gs-executable>).~%"))
 
 
 (defun class-slots (class)
-  #-(or allegro lispworks sbcl ccl) (error "Need implementation for class-slots for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp) (error "Need implementation for class-slots for currently running lisp.~%")
   (#+allegro mop:class-slots
    #+lispworks hcl:class-slots 
    #+sbcl sb-mop:class-slots 
-   #+ccl ccl:class-slots class))
+   #+ccl ccl:class-slots
+   #+clasp clos:class-slots
+   class))
 
 ;;
 ;; from Hunchentoot:
@@ -600,11 +606,13 @@ are no longer supported by glisp:match-regexp.~%"))
 
 
 (defun slot-definition-name (slot-definition)
-  #-(or allegro lispworks sbcl ccl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp) (error "Need implementation for slot-definition-name for currently running lisp.~%")
   (#+allegro mop:slot-definition-name
    #+lispworks hcl:slot-definition-name 
    #+sbcl sb-mop:slot-definition-name 
-   #+ccl ccl:slot-definition-name slot-definition))
+   #+ccl ccl:slot-definition-name
+   #+clasp clos:slot-definition-name
+   slot-definition))
 
 (defun snap-folder ()
   (or #+allegro (probe-file (merge-pathnames "snaps/" "sys:"))
@@ -646,37 +654,61 @@ please find implementation for the currently running lisp.~%")
     (warn "Need an implementation for without-redefinition-warnings for ~a~%." (lisp-implementation-type))
     `(progn ,@body)))
 
-
 (defun rsync (source dest &key directory 
-			    print-command?
-			    dry-run?
-			    (options (list "a"))
-			    long-form-options)
-  #+os-windows (declare (ignore source dest directory  print-command? dry-run? options long-form-options))
+                            print-command?
+                            dry-run?
+			    options-plist
+                            (options (list "a"))
+                            long-form-options)
+  #+os-windows (declare (ignore source dest directory  print-command? dry-run?
+                                options long-form-options))
   #+os-windows (error "~&Sorry, glisp:rsync is not yet implemented for MS Windows.~%")
+
   #-mswindows
-  (labels ((expanded-pathname-string (pathname)
-	     (replace-regexp (namestring (translate-logical-pathname pathname)) "~/"
-			     (namestring (user-homedir-pathname)))))
-  (let ((command-list 
-	 (remove nil
-		 (cons "rsync" 
-		       (cons (when options (format nil "-~{~a~}" options))
-			     (append 
-			      (mapcar #'(lambda(option) (concatenate 'string "--" option)) long-form-options)
-			      (list (expanded-pathname-string (namestring source)))
-			      (list (if (search ":" (namestring dest)) dest
-					(expanded-pathname-string (namestring dest))))))))))
-    (when (or print-command? dry-run?) (format t "~s~%" command-list))
-    (unless dry-run?
-      (uiop:with-current-directory (directory) 
-	;;
-	;; FLAG capture this pattern as a standard form of run-program:
-	;;
-	(multiple-value-bind (output error-output return-code)
-	    (run-program command-list :output :string :error-output :string :ignore-error-status t)
-	  (unless (zerop return-code)
-	    (error "The following command returned an error:
+  (flet ((expanded-pathname-string (pathname)
+	   (let ((namestring (namestring pathname)))
+	     (if (or (search "@" namestring) (search ":" namestring)) pathname
+		 (replace-regexp (namestring (translate-logical-pathname pathname)) "~/"
+				 (namestring (user-homedir-pathname))))))
+         (dotted-relative-pathname (source-list)
+           (destructuring-bind (head tail) source-list
+             (format nil "/~{~a/~}./~{~a/~}" head tail))))
+
+    (labels ((plist-keys (plist) (when plist
+				   (cons (first plist) (plist-keys (rest (rest plist))))))
+	     (plist-values (plist) (when (consp (rest plist))
+				     (cons (second plist) (plist-values (rest (rest plist)))))))
+
+      (let ((command-list 
+             (remove nil
+                     (cons "rsync" 
+                           (cons (when options (format nil "-~{~a~}" options))
+				 (append 
+                                  (mapcar #'(lambda(option) (concatenate 'string "--" option))
+                                          long-form-options)
+
+				  (mapcan #'(lambda(key value)
+					      (list (format nil "--~(~a~)" key)
+						    value)) (plist-keys options-plist) (plist-values options-plist))
+				
+				  (list
+                                   (etypecase source
+                                     (list (dotted-relative-pathname source))
+                                     ((or string pathname)
+                                      (expanded-pathname-string source))))
+
+                                  (list (if (search ":" (namestring dest)) dest
+                                            (expanded-pathname-string (namestring dest))))))))))
+	(when (or print-command? dry-run?) (format t "~s~%" command-list))
+	(unless dry-run?
+          (uiop:with-current-directory (directory) 
+	    ;;
+	    ;; FLAG capture this pattern as a standard form of run-program:
+	    ;;
+            (multiple-value-bind (output error-output return-code)
+		(run-program command-list :output :string :error-output :string :ignore-error-status t)
+              (unless (zerop return-code)
+		(error "The following command returned an error:
 
 ~s
 
@@ -693,4 +725,20 @@ and the return-code was:
 ~a
 
 "
-		   command-list output error-output return-code))))))))
+                       command-list output error-output return-code)))))))))
+
+
+(defun getuid ()
+  #-(or allegro ccl) (error "need getuid impl.")
+  #+(or allegro ccl)
+  (#+allegro excl.osi:getuid #+ccl ccl::getuid))
+
+(defun setuid (num)
+    #-(or allegro ccl) (error "need setuid impl.")
+    (#+allegro excl.osi:setuid #+ccl ccl::setuid num))
+
+(defun setgid (num)
+    #-(or allegro ccl) (error "need setgid impl.")
+    (#+allegro excl.osi:setgid #+ccl ccl::setgid num))
+
+  

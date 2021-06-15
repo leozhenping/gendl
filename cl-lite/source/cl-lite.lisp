@@ -339,23 +339,15 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 			  (format nil "%%remove%%~a%%remove%%" sexpr) sexpr)))
 
 
-   #+nil
-   (asdf-defsystem-depends-on (let ((sexpr (glisp:sexpr-from-file 
-					    (merge-pathnames (make-pathname :name "defsystem-depends-on"
-									    :type "isc")
-							     (the ppathname)))))
-				(if (stringp sexpr)
-				    (format nil "%%remove%%~a%%remove%%" sexpr) sexpr)))
-   
    (asdf-defsystem-depends-on
     (let ((sexpr (glisp:sexpr-from-file (merge-pathnames (make-pathname :name "defsystem-depends-on"
 									:type "isc")
 							 (the ppathname)))))
-      (if (and sexpr (not (stringp sexpr)))
+      (if (and sexpr (not (or (stringp sexpr) (consp sexpr))))
 	  (error "defsystem-depends-on.isc should be either nil or a string containing the expression 
-to go inside the actual list form in the asdf file. It came in as ~s instead.~%" sexpr)
-	  sexpr)))
-   
+to go inside the actual list form in the asdf file, or the list form for the asdf file. 
+It came in as ~s instead.~%"
+		 sexpr) sexpr)))
    
    (additional-asd-code (let ((asd-code-file 
 			       (merge-pathnames (make-pathname :name "additional-asd-code"
@@ -395,14 +387,12 @@ to go inside the actual list form in the asdf file. It came in as ~s instead.~%"
 		:license ,(the license)
 		:serial t
 		:version ,(the version)
+
 		:depends-on ,(the asdf-depends-on)
-		,(format nil "%%remove%%#-asdf-unicode :defsystem-depends-on #-asdf-unicode ~a%%remove%%"
-			 (format nil "(:asdf-encodings~a~a)"
-				 (if (the asdf-defsystem-depends-on) " " "")
-				 (or (the asdf-defsystem-depends-on) "")))
-		,(format nil "%%remove%%#+asdf-unicode :defsystem-depends-on #+asdf-unicode ~a%%remove%%"
-			 (format nil "(~a)" (or (the asdf-defsystem-depends-on) "")))
-		"%%remove%%#+asdf-encodings :encoding #+asdf-encodings :utf-8%%remove%%"
+		:defsystem-depends-on ,(cond ((stringp (the asdf-defsystem-depends-on))
+					      (read-from-string (format nil "(~a)" (the asdf-defsystem-depends-on))))
+					     ((null (the asdf-defsystem-depends-on)) nil)
+					     (t (the asdf-defsystem-depends-on)))
 		
 		;;
 		;; FLAG -- maybe can get rid of binaries and need to call (the compile-and-load)
@@ -424,12 +414,7 @@ to go inside the actual list form in the asdf file. It came in as ~s instead.~%"
 					     (list (if (string-equal (pathname-type source) "lisp")
 						       :file 
 						       (make-keyword (pathname-type source)))
-						   namestring)
-
-					     #+nil
-					     (list :file namestring
-						   :pathname
-						   (merge-pathnames namestring "")))))
+						   namestring))))
 
 				     binaries (the source-file-list)))))
     :uncached)
@@ -444,8 +429,11 @@ to go inside the actual list form in the asdf file. It came in as ~s instead.~%"
 
   :objects
   ((source-files :type 'file
-		 :sequence (:size (length (getf (the file-computation relevant-files) :source)))
-		 :pathname (nth (the-child index) (getf (the file-computation relevant-files) :source))))
+		 :files (append (getf (the file-computation relevant-files) :source)
+				(getf (the file-computation relevant-files) :tables))
+		 :pseudo-inputs (files)
+		 :sequence (:size (length (the-child files)))
+		 :pathname (nth (the-child index) (the-child files))))
 
   :hidden-objects
   ((subdir-computation :type 'subdir-computation

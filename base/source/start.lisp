@@ -1,6 +1,6 @@
 ;;;; -*- coding: utf-8 -*- ;
 ;;
-;; Copyright 2002-2011 Genworks International
+;; Copyright 2002-2021 Genworks International
 ;;
 ;; This source file is part of the General-purpose Declarative
 ;; Language project (GDL).
@@ -24,7 +24,8 @@
 
 
 (defparameter *features-to-initialize* (list :base :glisp :geom-base :gwl
-					     :gwl-graphics :tasty :yadd :robot :cl-lite :geysr))
+					     :gwl-graphics ;;:tasty
+						   :yadd :robot :cl-lite :geysr))
 
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? t) (init-files? t))
@@ -89,18 +90,23 @@ respective authors:
 
 ~%~%~{~a~^, ~}.~%" ql-version ql-libs)) ""))
 
+(defun development-build? ()
+
+  (let ((version-int (parse-integer *gendl-version* :junk-allowed t)))
+    (and version-int (numberp version-int) (oddp version-int))))
+
 
 (defun startup-banner ()
 
   (format t
 	  "
 
-Gendl® Free Edition, version ~a
+Gendl® Free Software (AGPL) Edition, version ~a~a
 Within ~a ~a 
 ~a
 
 Welcome to Gendl®
-Copyright© 2017, Genworks® International, Birmingham MI, USA.
+Copyright© 2021, Genworks® International, Birmingham MI, USA.
 All Rights Reserved.
 
 This program contains free software: you can redistribute it and/or
@@ -118,7 +124,16 @@ License along with the source code for this program. If not, see:
 
 http://www.gnu.org/licenses/
 "
-	  gendl:*gendl-version*
+	  *gendl-version*
+	  (let ((ci-data (when (boundp 'cl-user::*ci-data*) cl-user::*ci-data*)))
+	    (let ((release-candidate-timestamp
+		    (getf ci-data :release-candidate?))
+		  (ci-timestamp (getf ci-data :timestamp)))
+	      (cond (release-candidate-timestamp
+		     (format nil " (Release Candidate. Timestamp: ~a)" release-candidate-timestamp))
+		    ((and ci-timestamp (development-build?))
+		     (format nil " (Development Build. Build Timestamp: ~a)" release-candidate-timestamp))
+		    (t ""))))
 	  (lisp-implementation-type)
 	  (lisp-implementation-version)
 	  (quicklisp-copyright-string)

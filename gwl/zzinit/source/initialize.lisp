@@ -96,16 +96,16 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 
 (defun client-test (port)
-  #-ccl
+  #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
-	(glisp:with-timeout (2 (error "AllegroServe port probe timed out on port ~a. 
+       (glisp:with-timeout (3 (error "AllegroServe port probe timed out on port ~a. 
 Perhaps a zombie process is holding port ~a?~%" port port))
-	  (net.aserve.client:do-http-request (format nil "http://127.0.0.1:~a" port))))
+	 (net.aserve.client:do-http-request (format nil "http://127.0.0.1:~a" port))))
     (declare (ignore result))
-    (when (typep error 'error)
-      port))
-  #+ccl
+    (when (or (typep error #-allegro 'error #+allegro 'excl:socket-error)
+	      (typep error #-allegro 'error #+allegro 'simple-error)) port))
+  #+(or ccl sbcl)
   (let* ((result
 	  (handler-case
 	      (let ((sock (usocket:socket-listen "127.0.0.1" port)))
@@ -118,12 +118,18 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		  (net.aserve.client:do-http-request
 		      (format nil "http://127.0.0.1:~a" port)))) port)))
 
+
+
+
 (defun start-gwl (&key (port *aserve-port*) (listeners *aserve-listeners*)
 		    ;;
 		    ;; FLAG -- figure out external-format for the other Lisps. 
 		    ;;
 		    (external-format #+allegro :utf8-base #-allegro :utf8) aserve-start-args)
   (net.aserve:shutdown)
+  (when (find-package :zacl)
+    (setq excl:*initial-terminal-io* *terminal-io*)
+    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
   (let ((wait-time 1))
     (block :outer
       (do () (nil)
@@ -134,9 +140,9 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
-		       (apply #'net.aserve:start
+                      (apply #'net.aserve:start
+                             #+clasp :host #+clasp "localhost"
 			      :port port :listeners listeners
-			      ;;#-mswindows :external-format #-mswindows external-format ;; FLAG -- why no external-format for Windows?
 			      :external-format external-format
 			      aserve-start-args))
 		     (return-from :outer port)
@@ -145,32 +151,6 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 	(incf wait-time 0.1))))
   (publish-uris))
 
-
-#+nil
-(defun start-gwl (&key (port *aserve-port*) (listeners *aserve-listeners*) 
-		    (external-format #+allegro :utf8-base #+ccl :utf-8 #-(or allegro ccl) (error "find utf-8 external-format for ~a.~%" (lisp-implementation-version)))
-		    (aserve-start-args *aserve-start-args*))
-  (net.aserve:shutdown :server net.aserve:*wserver*)
-  (let ((wait-time 1))
-      (block :outer
-	(do () (nil)
-	  (let ((port port))
-	    (block :inner
-	      (do ((port-free? (client-test port) (client-test port)))
-		  (port-free?
-		   (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
-				 "~&Trying to start AllegroServe on ~a...~%") port)
-		   (if (ignore-errors
-			 (setq net.aserve:*wserver*
-			       (apply #'net.aserve:start :port port :listeners listeners :server :new
-				      #-mswindows :external-format #-mswindows external-format
-				      aserve-start-args)))
-		    (return-from :outer port)
-		    (progn (sleep (random wait-time)) (return-from :inner))))
-		(incf port))))
-	  (incf wait-time 0.1))))
-
-  (publish-uris))
 
 
 (defvar *settings* 
@@ -204,8 +184,7 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
-    (setf (slot-value net.aserve:*wserver* 'net.aserve::log-stream) excl:*initial-terminal-io*
-	  (slot-value (slot-value net.aserve:*wserver* 'net.aserve::default-vhost) 'net.aserve::log-stream) excl:*initial-terminal-io*))
+    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
   
   (setq *iid-random-state* (make-random-state t))
   

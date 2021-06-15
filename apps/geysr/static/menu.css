@@ -83,6 +83,24 @@
     border-top-right-radius: 5px;
 }
 
+
+.popup-menu.mode-left #menu>ul ul ul {
+   left: 0;
+   transform: translateX( -100% );
+ }
+ .popup-menu.mode-top #menu>ul ul ul {
+   top: 0;
+   transform: translateY( -84px );
+ }
+    
+ .popup-menu.mode-left.popup-menu.mode-top #menu>ul ul ul {
+   left: 0;
+   top: 0;
+   transform: translateX( -100% ) translateY( -84px );
+ }
+
+
+
 #menu > ul  ul > li:last-child
 {
     margin-bottom: 3px;

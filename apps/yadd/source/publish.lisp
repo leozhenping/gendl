@@ -25,17 +25,15 @@
 
 (defun publish-yadd (server)
 
-  (publish-shared :path "/yadd-lookup"
-		  :server server
-		  :object-type 'yadd::all)
+  (publish-shared 'yadd::all :path "/yadd-lookup"
+			     :server server)
   
   (publish :path "/user-yadd"
            :server server
            :function #'(lambda(req ent)
                          (gwl-make-part req ent "yadd:assembly")))
 
-  (publish-shared :path "/yadd"
-                  :object-type 'yadd:assy)
+  (publish-shared 'yadd:assy :path "/yadd" :server server)
   
   (publish :path "/package-yadd"
            :server server

@@ -52,7 +52,7 @@ primitive.
 This is a mixin into base-html-sheet, and some of the previous base-html-sheet 
 functionality has been factored out into this mixin. 
 
-Of special note in this object is thefunction <tt>gdl-ajax-call</tt> which generates 
+Of special note in this object is the function <tt>gdl-ajax-call</tt> which generates 
 Javascript appropriate for attaching with a UI event, e.g. onclick, onchange, 
 onblur, etc. In this Javascript you can specify a GDL function (on this object, self) 
 to be run, and/or specify a list of form-control objects which are rendered on 
@@ -70,6 +70,8 @@ server."
    (center #(0.0 0.0 0.0))
 
    (div-class nil)
+
+   (div-style nil)
 
 
    ("List of GDL objects of type form-control. The validation-function will be forced 
@@ -179,6 +181,14 @@ those dependent objects first. Default is nil.
 "
     ordered-form-controls nil)
 
+   ("Boolean. This switch determines whether all form-controls should be preset 
+before the final setting, in order to allow any interdependencies to be detected 
+for validation or detecting changed values. If this is specified as a non-nil 
+value, then any nil values of (the preset?) on individual form controls will be 
+ignored. If this is specified as nil, then (the preset?) of individual 
+form-controls (default of these is also nil) will be respected. Default is nil."
+    preset-all? nil)
+
    )
   
   
@@ -250,13 +260,7 @@ of type base-form-control."
    
    
    
-   ("Boolean. This switch determines whether all form-controls should be preset 
-before the final setting, in order to allow any interdependencies to be detected 
-for validation or detecting changed values. If this is specified as a non-nil 
-value, then any nil values of (the preset?) on individual form controls will be 
-ignored. If this is specified as nil, then (the preset?) of individual 
-form-controls (default of these is also nil) will be respected. Default is nil."
-    preset-all? nil)
+   
    
    )
    
@@ -454,7 +458,7 @@ running the Javascript interpreter to evaluate (the js-to-eval), if any.
    (main-div 
     ()
     (with-cl-who ()
-      ((:div  :id (the dom-id) :class (the div-class))
+      ((:div  :id (the dom-id) :class (the div-class) :style (the div-style))
        (str (the  inner-html)))))))
 
 

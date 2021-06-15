@@ -57,7 +57,7 @@
                       
 		       (cl-who:htm 
 			((:|Viewpoint|
-			   :|id| (format nil "view-~a" (string key))
+			   :|id| (format nil "view-~(~a~)" key)
 			   :|position| (format nil "~a ~a ~a" (get-x position) (get-y position) (get-z position))
 			   :|orientation| (format nil "~a ~a ~a ~a"
 						(get-x orientation)
@@ -107,8 +107,8 @@
     (&key (header? nil))
     (declare (ignore header?)))
    (cad-output-tree
-    (&key (header? nil))
-    (declare (ignore header?)))
+    (&key (header? nil) (from-root? nil))
+    (declare (ignore header? from-root?)))
    (shape (&rest args)
 	  (declare (ignore args)))
    ))
@@ -631,15 +631,17 @@
     ()
     (cl-who:with-html-output (*stream* nil :indent t)
       (:|Shape|
-       (:|Appearance| (write-the material-properties))
-       ((:|IndexedFaceSet| :|solid| "FALSE"
-	  :|creaseAngle| "1.571"
-	  :|coordIndex| (format nil "~{~{~a~^ ~}~^ -1 ~}" (the ifs-indices)))
-        ((:|Coordinate| :|point| (format nil "~{~{~a~^ ~}~^ ~}"
-                                     (map 'list #'(lambda(point) 
-                                                    (let ((point (the (global-to-local* point))))
-                                                      (list (get-x point) (get-y point) (get-z point))) )
-                                          (the ifs-array)))))))))))
+        (:|Appearance| (write-the material-properties))
+        ((:|IndexedFaceSet| :|solid| "FALSE"
+           :|creaseAngle| (format nil "~a" (the crease-angle))
+           :|coordIndex| (format nil "~{~{~a~^ ~}~^ -1 ~}" (the ifs-indices)))
+         ((:|Coordinate| :|point| (format nil "~{~{~a~^ ~}~^ ~}"
+                                          (map 'list #'(lambda(point) 
+                                                         (let ((point (the (global-to-local* point))))
+                                                           (list (get-x point) (get-y point) (get-z point))) )
+                                               (the ifs-array)))))))))))
+
+
 
 
 

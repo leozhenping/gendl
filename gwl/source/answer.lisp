@@ -111,12 +111,12 @@ instance at what time should the recovery instance expire?"
     
     (when gwl::*debug?* (print-variables query))
     
-    
     (let* ((requestor (query-arg-to-root-path query "requestor"))
-           (iid (make-keyword 
+           (iid (make-keyword-sensitive 
                  (rest (assoc "iid" query :test #'string-equal))))
            (hash-entry (gethash iid *instance-hash-table*))
-           (root-object (first hash-entry)) (skin (third hash-entry))
+	   (root-object (or (first hash-entry) (restore-from-snap iid)))
+	   (skin (third hash-entry))
            (recovery-object? (typep root-object 'session-recovery))
            (requestor (when (and root-object (not recovery-object?)) 
                         (the-object root-object 
@@ -180,7 +180,7 @@ instance at what time should the recovery instance expire?"
         
         (cond (recovery-object? (with-http-response (req ent :response *response-moved-permanently*)
                                   (setf (reply-header-slot-value req :location)
-                                    (defaulting (the-object root-object recovery-url) *failed-request-url*))
+                                        (defaulting (the-object root-object recovery-url) *failed-request-url*))
                                   (setf (reply-header-slot-value req :cache-control) "no-cache")
                                   (setf (reply-header-slot-value req :pragma) "no-cache")
                                   (with-http-body (req ent))))
@@ -217,7 +217,7 @@ instance at what time should the recovery instance expire?"
                                      (*query* query)) (the-object requestor (after-set!)))))
                    
                    (let ((respondent (if (and (consp result) (eql (first result) :go-to)) (second result)
-                                       (the-object requestor respondent))))
+                                         (the-object requestor respondent))))
                      ;;
                      ;; Dashboard stuff
                      ;;
@@ -362,7 +362,7 @@ package-qualified object name\")
              (root-part-and-version 
               (if (or (not share?) (not current))
                   (list (apply #'make-object (read-safe-string part) 
-                               :instance-id instance-id ;;:query-toplevel query 
+                               :instance-id instance-id :query-toplevel query 
 			       make-object-args)
                         *dummy-version*)
                 current)))
@@ -386,46 +386,71 @@ package-qualified object name\")
           (with-http-body (req ent)))))))
 
 
-(defun publish-shared (&key path object-type object host (server *wserver*)
-                       (key (make-keyword-sensitive (format nil "~a_~a" host path))))
-    "Void. Used to publish a site which is to have a shared toplevel instance tree,  
+(defun publish-shared  (object-type
+			&key
+			  (path "/")
+			  (paths (ensure-list path))  
+			  (server *wserver*)
+			  host	 ;; by default this comes from object.
+			  hosts 
+			  (key (make-keyword-sensitive
+				(format nil "~a~a" (if host (format nil "~a/" host) "") (first paths))))
+			  object ;; if you want to provide an already-instantiated one. Will override object-type. 
+			  content-type ;; by default this comes from object.
+			  aserve-args ;; to provide extra aserve args.
+			  object-args ;; to provide extra args to the object instance. 
+			  )
+
+  "Void. Used to publish a site which is to have a shared toplevel instance tree,  
 and no URI rewriting (i.e. no \"/sessions/XXX/\" at the beginning of the path). So,
 this site will appear to be a normal non-dynamic site even though the pages are
 being generated dynamically. 
 
-:&key ((path nil) \"String. The URI path to be published.\"
-       (object-type nil) \"Symbol. The type of the toplevel object to be instantiated.\"
-       (host nil) \"hostname for the URI to be published.\"
+:arguments (object-type \"Symbol. The type of the toplevel object to be instantiated.\")
+:&key ((path \"/\") \"String. Must start with \"/\". The URI path to be published. Defaults to \"/\".\"
+       (paths (ensure-list path)) \"If you want to give multiple paths. Overrides path.\"
        (server *wserver*) \"Allegroserve server object. If you have additional servers other than the default
-<tt>*wserver*</tt> (e.g. an SSL server) you may want to call this function for each server.\")
+                            <tt>*wserver*</tt> (e.g. an SSL server) then you may want to call this function for each server.\"
+       (host nil) \"Hostname for URI. Must be a valid hostname. By default comes from the object instance.\"
+       (hosts nil) \"Hostnames for URI. Must be valid hostnames. Overrides host.\"
+       (key nil) \"Key for the *instance-hash-table*. Defaults to someting reasonable. \"
+       (object nil) \"if you want to provide an already-instantiated one. Can be a list. Will override object-type.\"
+       (content-type nil) \"by default comes from the object instance.\"
+       (aserve-args nil) \"Any other AllegroServe arguments you'd like to provide, defaults to nil.\"
+       (object-args nil) \"Any other object arguments you'd like to provide on instantiation, defaults to nil.\")
+
 
 :example <pre>
-  (publish-shared :path \"/\"
-                  :object-type 'site:assembly
+  (publish-shared 'site:assembly 
                   :host (list \"www.genworks.com\" \"ww2.genworks.com\" \"mccarthy.genworks.com\"))
   </pre>"
 
-  (let ((object (or object (make-object (if (stringp object-type)
-					    (read-safe-string object-type)
-					    object-type)
-					:instance-id key
-					:plain-url? t
-					:host host))))
-    (setf (gethash key *instance-hash-table*) (list object))
-    
-    (publish :path path
-             :server server
-             :host host
-	     :content-type "text/html"
-             :function #'(lambda(req ent)
-                         (let ((*req* req) (*ent* ent)
-                               (object (first (gethash key *instance-hash-table*))))
-                           (with-http-response (req ent)
-                             (setf (reply-header-slot-value req :cache-control) "no-cache")
-                             (setf (reply-header-slot-value req :pragma) "no-cache")
-                             (with-http-body (req ent)
-                               (the-object object write-html-sheet))))))))
+  (assert (consp paths))
+  (assert (every  #'(lambda(path) (and (stringp path) (plusp (length path)) (eql (aref path 0) #\/))) paths))
+  
+  (let ((self (or object (apply #'make-object (if (stringp object-type)
+						  (read-safe-string object-type)
+						  object-type)
+				:compute-urls paths
+				:instance-id key
+				:plain-url? t
+				:pre-published? t
+				:host host object-args))))
+    (setf (gethash key *instance-hash-table*) (list self))
+    (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
+	  (function
+	    #'(lambda(req ent) (the (before-response!)) (the (present-part req ent)))))
+      (dolist (path paths)
+	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
 
+	(when *debug?* (print-variables path server host (or content-type (the content-type)) function aserve-args))
+	
+	(dolist (host hosts)
+	  (apply #'publish :path path
+			   :server server
+			   :host host
+			   :content-type (or content-type (the content-type))
+			   :function function aserve-args))))))
 
 
 

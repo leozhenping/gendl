@@ -138,3 +138,5 @@ Defaults to t.")
 
 (defun publish-uris ()
   (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
+
+(defparameter *default-ports* (list :http 80 :https 443))

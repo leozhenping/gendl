@@ -1,0 +1,50 @@
+
+stages:
+  - update
+  - build
+  - containerize
+#  - inno
+# - mint
+#  - test
+#  - deploy
+
+
+
+update:
+  stage: update
+  script:
+    - bash -x ./.ci-script.sh linux git-pull
+#    - bash -x ./.ci-script.sh windows rsync-from-manager
+#    - bash -x ./.ci-script.sh macos rsync-from-manager
+
+linux-build:
+  stage: build
+#  only:
+#    - master
+  script:
+    - bash -x ./.ci-script.sh linux build-gendl
+
+
+windows-build:
+  stage: build
+  only:
+    - master
+  script:
+    - bash -x ./.ci-script.sh windows build-gendl
+#
+# FLAG - Maybe put back later. 
+#
+# macos-build:
+# stage: build
+# only:
+#   - master
+#  script:
+#    - bash -x ./.ci-script.sh macos build-gendl
+
+
+
+containerize:
+  stage: containerize
+  script:
+    - bash -x ./docker/build
+

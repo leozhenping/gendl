@@ -25,7 +25,7 @@
 (defpackage :gendl-boot (:export #:system-description #:system-home))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  #-(or allegro lispworks sbcl ccl abcl clisp)   (error "
+  #-(or allegro lispworks sbcl ccl abcl clisp clasp)   (error "
 
 D'oh! GenDL is not yet supported on ~a. If you would like to try porting it, start with this file,
 gdl/base/common/genworks.lisp. 
@@ -184,6 +184,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:half
            #:ignore-errors-with-backtrace
            #:index-filter
+	   #:inverted-readtable
            #:iso-8601-date
 	   #:universal-time-from-iso-8601
 	   #:universal-time-to-plist
@@ -270,6 +271,9 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:the-child
            #:the-element
            #:the-object
+	   #:theo
+	   #:thec
+	   #:le
            #:to-double-float
            #:to-single-float
            #:traverse-tree
@@ -308,13 +312,13 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   ))
 
 
-#-(or allegro lispworks sbcl ccl abcl ecl clisp) (error "Need package for mop:validate-superclass for currently running lisp.~%")
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) (error "Need package for mop:validate-superclass for currently running lisp.~%")
 (defpackage :com.genworks.lisp
   (:documentation #.(gendl-boot:system-description :glisp))
   (:use :common-lisp)
   (:shadow #:intern)
   (:nicknames :glisp)
-  (:import-from #+(or allegro abcl) :mop #+lispworks :hcl #+sbcl :sb-mop  #+ccl :ccl #+(or ecl clisp) :clos
+  (:import-from #+(or allegro abcl) :mop #+lispworks :hcl #+sbcl :sb-mop  #+ccl :ccl #+(or ecl clasp clisp) :clos
 		#:validate-superclass)
   (:export 
    ;;
@@ -438,6 +442,11 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:parse-xml
 
    #:rsync
+
+   #:setuid
+   #:getuid
+   #:setgid
+   
    ))
 
 (defpackage :geom-base
@@ -652,7 +661,10 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:3d-vector
 	   #:3d-point-p
 	   #:3d-vector-p
-           
+
+	   #:flush-center
+	   #:distance-to-plane
+	   
 	   ))
 
 
@@ -863,7 +875,7 @@ If you are interested in this effort we would love to hear from you at open-sour
     (:export
      #:define-package
      #:remote-object
-     #:*aserver-port*
+     #:*aserve-port*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
@@ -1007,6 +1019,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:with-htm
      #:publish-gwl-app
      #:publish-string-content
+
+     #:wmd
      )))
 
 

@@ -103,6 +103,8 @@ set of arms contained in the body which is contained in the robot which is conta
                        ,@(rest reference-chain))))
       object))
 
+(defmacro theo (object &rest reference-chain)
+  `(the-object ,object ,@reference-chain))
 
 
 (defmacro the-child (&rest reference-chain)
@@ -112,6 +114,9 @@ This is often used for sending the <tt>index</tt> message to an element of a qua
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages relative to the child object.\")"
   `(the-object child ,@reference-chain))
 
+
+(defmacro thech (&rest reference-chain)
+  `(the-child ,@reference-chain))
 
 (defun not-handled-error (object message &optional args)
   (if (the-object object root?)
@@ -163,6 +168,33 @@ view transforms, view scales, etc.
              (close *stream* :abort ,flag))) nil))))
 
 
+(defmacro write-env (&rest method-calls)
+  "Void [Macro] (usually used just for outputting). Within the context of a <tt>with-format</tt>, calls functions of
+the format object, optionally with arguments. Typically these functions will output data to the 
+<tt>stream</tt> established by the <tt>with-format</tt>.
+
+:arguments (function-calls \"(&rest). Functions on the named output-format to be called.\")
+
+:example
+<pre>
+ (with-format (base-format my-object) (write-env (:a \"Hello World, my object's length is: \")
+                                                 (:a (the length))))
+</pre>"
+
+  `(progn
+     ,@(mapcar #'(lambda(method-call)
+                   (typecase method-call
+                     (string `(write-string ,method-call *stream*))
+                     (otherwise (if (atom (first method-call))
+				    `(,(glisp:intern (symbol-name (first method-call)) :gdl-format)
+                                       *%format%* ,@(rest method-call))
+				    `(funcall (glisp:intern (symbol-name (apply (function ,(first (first method-call)))
+										',(rest (first method-call))))
+							    :gdl-format)
+				       *%format%* ,@(rest method-call))))))
+               method-calls)))
+
+#+nil
 (defmacro write-env (&rest method-calls)
   "Void [Macro] (usually used just for outputting). Within the context of a <tt>with-format</tt>, calls functions of
 the format object, optionally with arguments. Typically these functions will output data to the 

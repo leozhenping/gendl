@@ -4,11 +4,13 @@
 *.fas
 *.xfasl
 *.dx64fsl
+*.lx64fsl
 *.wx64fsl
 *.64xfasl
 *.lib
 bin
 *~
+*/#*#
 #*#
 .DS_Store
 
@@ -33,3 +35,5 @@ system-index.txt
 # Ignore objects and archives.
 # *.[oa]
 
+documentation/tutorial/images/example*
+documentation/tutorial/pdf

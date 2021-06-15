@@ -1,13 +1,24 @@
+;;;; -*- coding: utf-8 -*-
 ;;
-;; Copyright (c) 2003, 2010 Genworks International, Bloomfield Hills,
-;; MI, USA. The software, data and information contained herein are
-;; proprietary to, and comprise valuable trade secrets of, Genworks
-;; International and Genworks BV.  They are given in confidence
-;; pursuant to a written nondisclosure/noncompete license agreement,
-;; and may be stored and used only in accordance with the terms of
-;; such license.
+;; Copyright 2020 Genworks International
 ;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
 ;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;; 
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;; 
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;; 
 
 (in-package :geysr)
 
@@ -16,7 +27,7 @@
   :input-slots
   (geysr
    root-object root-object-type
-	  
+
    (vector-graphics-onclick? (not (or (member (the image-format) '(:svg :x3dom))
 				      (eql (the digitation-mode) :select-object))))
 
@@ -38,7 +49,9 @@
 		   (push (if (listp root-path)
 			     (the root-object (follow-root-path root-path))
 			     root-path) result))
-	       (the view-object-roots-root-paths-hash)) (nreverse result)))
+	       (the view-object-roots-root-paths-hash))
+      (when (some #'(lambda(obj)(typep obj 'base-object)) result) 
+	(nreverse result))))
 	     
 	     
    (display-list-objects 
@@ -47,40 +60,17 @@
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
 		   (push (the root-object (follow-root-path root-path)) result))
-	       (the view-objects-root-paths-hash)) (nreverse result)))
+	       (the view-objects-root-paths-hash))
+      (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))
 	     
    (image-format-default :svg))
 
   :computed-slots
   (
-
-   #+nil
-   (zoom-factor-renderer (case (the root-object-type)
-			   ('gdl-user::house 0.016)
-			   (otherwise 1)))
-
+    
+   (empty? (not (or (the display-list-object-roots)
+		    (the display-list-objects))))
    
-   ;;
-   ;; FLAG -- fold this back into base-ajax-graphics-sheet on next build. 
-   ;;
-   (viewport-js-text
-    (format nil "
-function x3draw ()
-{
- if (x3dom.type != 'undefined') x3dom.reload(); 
- var elem = document.getElementById('view-~(~a~)');
- if (elem) elem.setAttribute('set_bind', 'true');
- var x3dom1 = document.getElementById('x3dom-1');
- if (x3dom1) xruntime= x3dom1.runtime;
- if (x3dom1) xruntime.resetView(); 
- }
-
-x3draw();
-
-
-"  (the view-selector value)))
-   
-
    (recompute? nil :settable)
    
    (respondent (the geysr))
@@ -101,10 +91,223 @@ x3draw();
    
    
    ;;(operations-list nil :settable)
+
+
+   (popup-menu-text
+
+    (case (the image-format-selector value)
+      ((:x3dom :svg :png :jpeg)
+       (format nil 
+       "
+console.log ('running popup-menu-text...');     
+
+function getPosition(e) {
+var posx = 0;
+var posy = 0;
+
+if (!e) var e = window.event;
+
+if (e.pageX || e.pageY) {
+   posx = e.pageX;
+   posy = e.pageY;
+ } 
+  else if (e.clientX || e.clientY) {
+    posx = e.clientX + document.body.scrollLeft + 
+                       document.documentElement.scrollLeft;
+    posy = e.clientY + document.body.scrollTop + 
+                       document.documentElement.scrollTop;
+  }
+
+  return {
+    x: posx,
+    y: posy
+  }
+}
+
+
+var menuPosition;
+var menuPositionX;
+var menuPositionY;
+
+
+//var can = document.getElementById('x3dom-x3dom-1-canvas') || document.getElementById('svg-1')
+//          || document.getElementById('');
+
+
+var can = document.getElementById('x3dom-x3dom-1-canvas');
+var  domid = document.getElementById('~a');
+
+var obj = can || domid;
+
+if (can) {
+
+
+
+can.addEventListener('mousedown', function(e) {
+
+ position = getPosition (e);
+
+ if ((e.button == 0) && (e.altKey))
+  {
+
+   console.log(position);
+   can.parent.doc.onDoubleClick(can.parent.gl, position.x, position.y);
+
+   //    can.parent.onDoubleClick(e);
+  }
+ })
+}
+
+
+var menuState = 0;
+var active = 'popup-menu-visible';
+var vmenu = document.getElementById('~a');
+
+
+function positionMenu(e) {
+ 
+  let popup = document.querySelector('.popup-menu');
+  popup.classList.remove('mode-left');
+  popup.classList.remove('mode-top');
+  menuPosition = getPosition(e);
+  let windowWidth = window.innerWidth;
+  let windowHeight = window.innerHeight;
+  let positionX = menuPosition.x;
+  let positionY = menuPosition.y;
+  const menuWidth = 170;
+  const subMenuWidth = 200;
+  const menuHeight = 120;
+  const subMenuHeight = 84;
+
+  if( positionX + menuWidth >= windowWidth ) {
+    positionX -= menuWidth;
+  }
+  if( positionX + menuWidth + subMenuWidth >= windowWidth ) {
+    popup.classList.add('mode-left');
+  }
+
+  if(positionY + menuHeight > windowHeight) {
+     positionY -= menuHeight;
+  }
+  if(positionY + menuHeight + subMenuHeight > windowHeight) {
+     popup.classList.add('mode-top');
+  }
    
+  menuPositionX = positionX + 'px';
+  menuPositionY = positionY + 'px';
+   
+  console.log('position-x: ' + menuPosition.x + 'position-y: ' + menuPosition.y);
+  console.log('vmenu is: ' + vmenu);
+   
+  vmenu.style.left = menuPositionX;
+  vmenu.style.top = menuPositionY;
+}
+
+var mouse_pos;
+
+if (obj)
+{
+
+obj.addEventListener('mousedown', function(e){
+ mouse_pos = getPosition();
+});
+
+
+obj.addEventListener('contextmenu', function(e){
+
+e.preventDefault();
+e.stopPropagation();
+
+position = getPosition();
+
+
+console.log('mouse_pos: x: ' + mouse_pos.x + ' y: ' + mouse_pos.y);
+console.log('position: x: ' + position.x + ' y: ' + position.y);
+
+  if ((menuState == 0) && (mouse_pos.x == position.x) && (mouse_pos.y == position.y)) {
+    menuState = 1;
+    vmenu.classList.add(active);
+    makeMenuBarHoverable(e);
+    positionMenu(e);
+    vmenu.querySelector('li').classList.add('visible');
+   }
+   else
+   {
+     inactivateMenu();
+//     menuState = 0;
+//     vmenu.classList.remove(active);
+   }
+
+
+   console.log('menuState: ' + menuState);
+})
+}
+
+
+
+
+function inactivateMenu ()
+{
+    menuState = 0;
+    vmenu.classList.remove(active);
+
+}
+
+
+inactivateMenu ();
+
+document.addEventListener('click', inactivateMenu);
+
+console.log ('Done running popup-menu-text...');     
+
+"
+       (the dom-id)
+       (the menu dom-id)))))
+
+   
+   (viewport-js-text
+    (case (the image-format-selector value)
+      (:x3dom
+       (format nil "
+
+
+
+function x3draw ()
+{
+ console.log('running x3draw for view-~(~a~)');
+
+ if (x3dom.type != 'undefined') x3dom.reload(); 
+ var elem = document.getElementById('view-~(~a~)');
+ if (elem) elem.setAttribute('set_bind', 'true');
+ var x3dom1 = document.getElementById('x3dom-1');
+ var xruntime;
+ if (x3dom1) xruntime= x3dom1.runtime;
+ if (xruntime) xruntime.resetView();  // FLAG -- remember user specified view and set to that.
+ if (xruntime) xruntime.fitAll(xruntime.getSceneBBox().min, xruntime.getSceneBBox().max);
+ }
+
+x3draw();
+
+console.log('Done running x3draw');
+
+
+
+"  (the view-selector value) (the view-selector value)))
+      (:svg
+       "
+ if (document.getElementById('svg-1'))
+{
+ panZoomSVG1 = svgPanZoom('#svg-1', {
+ zoomEnabled: true,
+ controlIconsEnabled: true,
+ preventMouseEventsDefault: false,
+ fit: true,
+ minZoom: 0.01,
+ maxZoom: 100,
+ center: true});
+};")))
    
    )
-  
   
   
   
@@ -269,7 +472,8 @@ x3draw();
                              hash)))))
    
    (clear! () 
-           (the (clear-display-controls!)) (the (clear-view-object-roots!)) (the (clear-view-objects!)))
+           (the (clear-display-controls!)) (the (clear-view-object-roots!))
+	   (the (clear-view-objects!)))
    
    (clear-display-controls!
     () (let ((hash (the display-controls-root-path-hash)))
@@ -290,31 +494,57 @@ x3draw();
 
 (define-lens (html-format viewport)()
   :output-functions
-  (
+  (("Void. Writes an embedded X3D tag and included content for the <tt>view-object</tt> child of this object. 
+The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+
+    embedded-x3dom-world
+    (&key (include-view-controls? nil))
+    
+    (declare (ignore include-view-controls?))
+    
+    ;; (the (restore-slot-default! :js-to-eval))
+    
+    (with-cl-who ()
+      
+      (when (typep (the :view-object) 'null-part)
+	(error "A valid :view-object of type web-drawing is required in the sheet 
+to call the :write-embedded-x3d-world function."))
+	  
+      (cond ((the no-graphics?)
+	     (htm
+	      ((:div :id "empty-viewport" :class "empty-viewport")
+	       (str (the empty-display-list-message)))))
+	    (t
+	     (let ((*display-controls* (the display-controls-hash)))
+	       (htm
+		((:span :id "x3d-viewport")
+		 ((:|X3D| :id "x3dom-1" :style "background: #d3d3d3"
+		    :width (if (numberp (the width)) (format nil "~apx" (the width)) (the width))
+		    :height (if (numberp (the length)) (format nil "~apx" (the length)) (the length)))
+		  (:|Scene|
+		     
+		    ((:|navigationinfo| :|id| "navi" :|transitionTime| "0.0"
+		       ))
+		     
+		     
+		    (with-format (x3d *stream*) 
+		      (let ((*onclick-function* (the onclick-function)))
+			(write-the view-object cad-output)))))
+		 
+		 )
+		))))))
+
+   
    (inner-html
     ()
-
-    (with-cl-who ()
-      (let ((*display-controls* (the display-controls-hash)))
-        (let ((image-format (the image-format)))
-          (ecase image-format
-            (:links (the (write-geometry-links)))
-	    (:svg (write-the svg-vector-graphics))
-            (:raphael (write-the vector-graphics))
-            ((:png :jpeg) (write-the raster-graphics))
-            (:x3dom (the (write-embedded-x3dom-world :include-view-controls? nil)))))))
     
-
-    #+nil
     (with-cl-who ()
       (let ((*display-controls* (the display-controls-hash)))
         (let ((image-format (if (the 2d-boxes?) (the image-format) :png)))
-
-          (ecase image-format
+	  (ecase image-format
             (:links (the (write-geometry-links)))
 	    (:svg (write-the svg-vector-graphics))
             (:raphael (write-the vector-graphics))
-	    (:raphael )
             ((:png :jpeg) (write-the raster-graphics))
             (:x3dom (the (write-embedded-x3dom-world :include-view-controls? nil))))))))))
 
