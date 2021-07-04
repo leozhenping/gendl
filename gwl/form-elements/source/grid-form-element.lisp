@@ -77,10 +77,10 @@ Default is nil."
   
   :computed-slots
   ((raw-rows (if (the key-row?) (rest (the default)) (the default)))
-   (raw-row-array (coerce (the raw-rows) 'array))
+   ;;(raw-row-array (coerce (the raw-rows) 'array))
+   (raw-row-array (make-array (length (the raw-rows)) :initial-contents (the raw-rows)))
    
    (form-controls (apply #'append (list-elements (the rows) (the-element form-controls)))))
-
 
   :objects
   ((rows :type 'grid-row
@@ -98,7 +98,6 @@ Default is nil."
       (dolist (cell (list-elements (the-object row cells)))
         (the-object cell (restore-slot-default! :value)))))))
    
-
 
 (define-lens (html-format grid-form-control)()
   :output-functions
@@ -122,7 +121,7 @@ Default is nil."
                  include-delete-buttons?
                  row-label)
   
-  :computed-slots ((default-array (coerce (the default) 'array))
+  :computed-slots ((default-array (make-array (length (the default)) :initial-contents (the default)))
                    (value (mapsend (the cells) :value))
                    
                    (%form-control-types (or (the form-control-types)
@@ -145,6 +144,7 @@ Default is nil."
                                        (nth (the-child index) (the form-control-inputs)))
                    :sequence (:size (length (the default)))
                    :default (aref (the default-array) (the-child index)))))
+
 
 
 (define-lens (html-format grid-row)()
