@@ -24,6 +24,8 @@
 
 (defparameter *typeset-block-center-circ* nil)
 
+
+
 (define-object typeset-block (base-object)
   
   :documentation (:description "Block of text typeset using cl-typesetting. This object
@@ -71,20 +73,25 @@ than this default, the content will be cropped."
                        :rear (half (the length))))))
   
   :computed-slots
-  ((end-line-plist (let ((lines (coerce (the lines) 'array))
+  (;;(end-line-plist nil)
+   
+   (end-line-plist (let (;;(lines (coerce (the lines) 'array))
+                         (lines (make-array (length (the lines)) :initial-contents (the lines)))
                          (block-length (the length)))
-                     
+
+
                      (let ((lines-length (length lines)))
                        (print-variables lines-length))
-                     
+
+
                      (do* ((i (or (the start-line-index) 0) (1+ i))
                            (line (aref lines i) (aref lines i))
                            (y (typeset::dy line) (typeset::dy line))
                            (y-sum y (+ y-sum y)))
-                         ((or (>= y-sum block-length)
-                              (= i (1- (array-dimension lines 0))))
-                          (list :end-line-index (1- i) 
-                                :length (- y-sum y)))
+                          ((or (>= y-sum block-length)
+                               (= i (1- (array-dimension lines 0))))
+                           (list :end-line-index (1- i) 
+                                 :length (- y-sum y)))
                        
                        (let ((array-dim (array-dimension lines 0)))
                          (print-variables array-dim i y y-sum block-length))
@@ -98,7 +105,7 @@ than this default, the content will be cropped."
    
    ("Number. The computed length which will exactly fit the content based on (the width)."
     length-default (if (the start-line-index) (getf (the end-line-plist) :length)
-                     (reduce #'+ (mapcar #'typeset::dy (the lines)))))
+                       (reduce #'+ (mapcar #'typeset::dy (the lines)))))
    
       
    (%corners% (list (the (vertex :top :left :rear))
@@ -116,6 +123,7 @@ than this default, the content will be cropped."
   ;;:objects ((box :type 'box))
   
   :input-slots
+  
   ((content nil)))
 
 
@@ -167,6 +175,7 @@ than this default, the content will be cropped."
 
 
 (define-object typeset-blocks ()
+
   :input-slots (full-block length width)
   
   :computed-slots ((number-of-blocks (let ((number-of-blocks 1))
@@ -189,13 +198,12 @@ than this default, the content will be cropped."
                                            (print-variables end-line-index full-block-lines-length number-of-blocks)
                                            (incf number-of-blocks))))))
   
-  :objects ((blocks :type (the full-block type)
-                    :sequence (:size (the number-of-blocks))
-                    :width (the width)
-                    :length (the length)
-                    :start-line-index (if (the-child first?) 0 (the-child previous end-line-index)))))
+  :objects  ((blocks :type (the full-block type)
+                     :sequence (:size (the number-of-blocks))
+                     :width (the width)
+                     :length (the length)
+                     :start-line-index (if (the-child first?) 0 (the-child previous end-line-index)))))
   
-
 
 
 (in-package :typeset)
