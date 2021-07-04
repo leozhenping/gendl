@@ -26,7 +26,7 @@
 
 (defparameter *gendl-version* "1596")
 
-(defparameter *gendl-patch-level* nil)
+(defparameter *gendl-patch-level* "001")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (when (not (boundp '*production-build?*)) (defvar *production-build?* nil)))

@@ -1,8 +1,11 @@
 (in-package :common-lisp-user)
 
-(let ((personal-boot-file "../gdl/tools/boot/load.lisp"))
-  (when (probe-file personal-boot-file) (load personal-boot-file)))
+(load "/usr/src/app/quicklisp/setup")
 
-(funcall (find-symbol (string '#:quickload) :ql) :gendl)
+(push "/usr/src/app/gendl/" ql:*local-project-directories*)
 
-(gendl:start-gendl!)
+(ql:register-local-projects)
+
+(ql:quickload :gendl)
+
+;;(gendl:start-gendl!)
