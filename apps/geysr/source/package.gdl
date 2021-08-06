@@ -25,7 +25,7 @@
 
 (gwl:define-package :geysr
     (:documentation #.(gendl-boot:system-description :geysr))
-    (:export #:assembly #:viewport #:inspector #:status-object #:menu-section 
+    (:export #:assembly #:viewport #:tree #:inspector #:status-object #:menu-section 
 	     #:*internal-keywords* #:*suppress-%%-messages?* #:*suppress-$$-messages?*
 	     #:initialize #:*static*))
 

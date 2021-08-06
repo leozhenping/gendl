@@ -382,9 +382,9 @@ and ability to modify the length, height, and and width of the box:")
 
 	  ((:list :style :itemize)
 
-	   (:item "The " (:texttt "(:use-raphael? t)") " enables raphael for SVG or VML output.")
+	   ;;(:item "The " (:texttt "(:use-raphael? t)") " enables raphael for SVG or VML output.")
 
-	   (:item "The " (:texttt ":raphael") " image-format generates SVG or VML, depending on the browser.")
+	   ;;(:item "The " (:texttt ":raphael") " image-format generates SVG or VML, depending on the browser.")
 
 	   (:item "We conditionally include development-links for full Update and SetSelf! actions.")
 

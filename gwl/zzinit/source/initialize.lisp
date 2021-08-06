@@ -31,6 +31,7 @@
 (defun publish-images (server)
   (let ((destination (ensure-static-relative-pathname "gwl/images/")))
     (when destination (publish-directory
+                       :headers (list (cons :cache-control "public, max-age=3600, must-revalidate"))
 		       :prefix "/images/gwl/"
 		       :server server
 		       :destination (namestring destination)))))
@@ -46,6 +47,7 @@
 (defun publish-style (server)
   (let ((destination (ensure-static-relative-pathname "gwl/style/")))
     (when destination (publish-directory
+                       :headers (list (cons :cache-control "public, max-age=3600, must-revalidate"))
 		       :prefix "/style/"
 		       :server server
 		       :destination (namestring destination)))))

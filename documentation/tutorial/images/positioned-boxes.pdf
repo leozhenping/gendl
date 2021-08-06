@@ -13,8 +13,8 @@
 3 0 obj
  endobj
 4 0 obj
-<< /Creator (cl-pdf 2.03f0 - )
-/CreationDate (D:20201125142917)
+<< /Creator (cl-pdf 2.03S0 - )
+/CreationDate (D:20210709222923)
  >>
  endobj
 5 0 obj
@@ -36,7 +36,7 @@
  >>
  endobj
 6 0 obj
-<< /Length 1497
+<< /Length 1500
  >>
 stream
 q
@@ -52,12 +52,12 @@ Q
 1.0 0.0 0.0 1.0    180.0    180.0 cm
 q
 q
-       1.0        0.0        0.0        1.0 0.0 0.0 cm
+       1.0        0.0        -0.0        1.0 0.0 0.0 cm
   -180.0   -180.0    360.0    360.0 re
  W
  n
 q
-1.0 0.0 0.0 1.0      0.0      0.0 cm
+1.0 0.0 0.0 1.0      -0.0      -0.0 cm
 q
 1.0 0.0 0.0 1.0      0.0      0.0 cm
 q
@@ -144,5 +144,5 @@ trailer
 /Root 1 0 R /Info 4 0 R
 >>
 startxref
-1980
+1983
 %%EOF

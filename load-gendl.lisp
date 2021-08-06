@@ -8,4 +8,6 @@
 
 (ql:quickload :gendl)
 
-;;(gendl:start-gendl!)
+(setq gwl:*aserve-port* #+ccl 8998 #+sbcl 8999)
+
+(gendl:start-gendl!)

@@ -244,8 +244,6 @@ console.log('position: x: ' + position.x + ' y: ' + position.y);
 }
 
 
-
-
 function inactivateMenu ()
 {
     menuState = 0;
@@ -269,8 +267,6 @@ console.log ('Done running popup-menu-text...');
     (case (the image-format-selector value)
       (:x3dom
        (format nil "
-
-
 
 function x3draw ()
 {

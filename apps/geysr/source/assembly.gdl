@@ -38,19 +38,6 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 
 (defvar *user-mode?* nil)
 
-#+nil ;; remove after successful fresh build. 
-(excl:without-package-locks
-  (excl:without-redefinition-warnings
-   (defun gdl::same-tree? (obj1 obj2)
-     (or (eql (gdl-acc::%root% obj1) (gdl-acc::%root% obj2))
-	 (let ((root-1 (gdl-acc::%root% obj1)) (root-2 (gdl-acc::%root% obj2)))
-	   (let ((god-parents-1 (gdl-acc::%god-parents% root-1))
-		 (god-parents-2 (gdl-acc::%god-parents% root-2)))
-	     (member root-1 god-parents-2) (member root-2 god-parents-1)))))
-
-   (defun add-godparent (target new)
-     (pushnew new (gdl-acc::%god-parents% target)))))
-
 
 (define-object assembly (base-ajax-sheet)
 
@@ -138,7 +125,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 	 (unless *developing?*
 	   (htm ((:script :type "text/javascript")
 		 "window.onerror = function(){location.reload()};")))))
-      (str (the local-css-link))))
+      (str (the local-css-links))))
 
 
    (body-onpageshow (when (the use-ajax?) "gdlResize();"))
@@ -149,7 +136,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 			(the (restore-slot-default! :ui-object))
 			(the viewport clear!)))
    
-   (local-css-link
+   (local-css-links
     (with-cl-who-string ()
       (string-append
        (htm
@@ -195,6 +182,22 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
       (unless (the design-mode?)
 	(htm
 	 (:script "
+
+function gdlResize()
+{
+
+    console.log('inside gdlResize()');
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+    
+    gdlAjax(null, 'args=' + encode64('(:|iid| '+ doublequote + gdliid + doublequote + ' :|bashee| (:%rp% nil) :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );}, 250);
+
+// }
+
+}
+
+
+
  tree = document.getElementById('tree'); 
  tree.addEventListener('onresize', function(){gdlResize();});
 
@@ -235,7 +238,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 	 :view (the viewport view-selector value) 
 	 :geysr self
 	 :viewport-js-text (the viewport viewport-js-text)
-	 :image-format-plist (the viewport image-format-plist)
+	 ;;:image-format-plist (the viewport image-format-plist)
 	 :image-format-plist (list :png "PNG image"
 				   :jpeg "jpeg image"
 				   :x3dom "Shaded"

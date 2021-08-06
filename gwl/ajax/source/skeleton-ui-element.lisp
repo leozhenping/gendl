@@ -19,7 +19,6 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-
 (in-package :gwl)
 
 (define-object sheet-section (skeleton-ui-element)
