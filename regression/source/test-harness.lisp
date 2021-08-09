@@ -276,7 +276,7 @@
    (wing-assembly-test :type 'gdl-lift-tests::wing-assembly-test :hidden? (the :hide-tests?))))
 
 
-
+#+nil
 (define-object tasty-test-harness (tasty:assembly)  
   :computed-slots
   ((root-object-type 'test-harness)))
