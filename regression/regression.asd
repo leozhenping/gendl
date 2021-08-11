@@ -3,7 +3,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl® regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20210427" :depends-on (:lift :surf :tasty)
+ :serial t :version "20210811" :depends-on (:lift :surf :tasty)
  :defsystem-depends-on nil :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters") (:file "utils/source/functions")
