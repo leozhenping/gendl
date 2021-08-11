@@ -783,3 +783,4 @@
 
 (define-vanilla-wrapper make-degenerate-curve (&key degree point))
   
+(define-vanilla-wrapper create-planar-face (brep curves-3d tolerance))

@@ -52,10 +52,10 @@ and trimmed surface also mixes in face, so a trimmed-surface will answer all the
    
 
    (%lines-to-draw% (progn (append 
-                             (append-elements (the %reconstructed-trimmed-iso-curves%)
+                            (append-elements (the %reconstructed-trimmed-iso-curves%)
                                               (the-element %lines-to-draw%))
-                             (append-elements (the %extracted-island%) (the-element %lines-to-draw%))
-                             (apply #'append (mapcar #'(lambda(hole) (the-object hole %lines-to-draw%))
+                            (append-elements (the %extracted-island%) (the-element %lines-to-draw%))
+                            (apply #'append (mapcar #'(lambda(hole) (the-object hole %lines-to-draw%))
                                                      (list-elements (the %extracted-holes%)))))))
    
    (%curves-to-draw% (progn (append 
