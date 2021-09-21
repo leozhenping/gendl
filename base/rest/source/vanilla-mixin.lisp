@@ -52,9 +52,9 @@ this type will be printed in most places.  This defaults to the
 name-for-display (generally the part's name as specified in its
 parent), followed by an index number if the part is an element of a
 sequence."  strings-for-display (format
-				 nil "~a~a~a" (the :name-for-display)
-				 (if (the :index) " " "")
-				 (or (the :index) "")))
+                                 nil "~a~a~a" (the :name-for-display)
+                                 (if (the :index) " " "")
+                                 (or (the :index) "")))
    (parent-tree nil)
    
    ("List of GDL Instances. Additional objects to display in Tatu
@@ -99,8 +99,7 @@ sequence."  strings-for-display (format
 
 
   :computed-slots
-  ((remember-children? nil)
-   (%corners% nil)
+  ((%corners% nil)
    (%vertex-array% nil)
    
    (null-part? (typep self 'null-part))
@@ -134,24 +133,24 @@ sequence."  strings-for-display (format
    
    #+nil
    (%object-keywords% (safe-sort (append (the (message-list :category :objects))
-					 (the (message-list :category :quantified-objects)))
-				 #'string-lessp))
+                                         (the (message-list :category :quantified-objects)))
+                                 #'string-lessp))
    
    (%object-keywords% (let ((unsorted (append (the (message-list :category :objects))
-					     (the (message-list :category :quantified-objects)))))
-			(if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
-			  
+                                             (the (message-list :category :quantified-objects)))))
+                        (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
+                          
    
 
    ;;(%hidden-object-keywords% (mapcar #'make-keyword (gdl-rule::%hidden-object-keywords% self)))
    #+nil
    (%hidden-object-keywords% (safe-sort (append (the (message-list :category :hidden-objects))
-						(the (message-list :category :quantified-hidden-objects)))
-					#'string-lessp))
+                                                (the (message-list :category :quantified-hidden-objects)))
+                                        #'string-lessp))
 
    (%hidden-object-keywords% (let ((unsorted (append (the (message-list :category :hidden-objects))
-						(the (message-list :category :quantified-hidden-objects)))))
-			       (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
+                                                (the (message-list :category :quantified-hidden-objects)))))
+                               (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
 
 
    ("Keyword symbol. The part's simple name, derived from its object specification in the parent or from
@@ -196,8 +195,8 @@ sequence."  strings-for-display (format
                                       (when (not (the-object part null-part?))
                                         (if (typep part 'quantification)
                                             (copy-list (list-elements (the-object part)))
-					    ;;(list-elements (the-object part))
-					    
+                                            ;;(list-elements (the-object part))
+                                            
                                           (list part)))))
                                 (the :%object-keywords%))))
    
@@ -314,9 +313,9 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
    (restore-node!
     ()
     (let ((settables (let (result)
-		       (maphash #'(lambda(key val) 
-				    (declare (ignore val)) (push key result)) (the %settable-slots%))
-		       (nreverse result))))
+                       (maphash #'(lambda(key val) 
+                                    (declare (ignore val)) (push key result)) (the %settable-slots%))
+                       (nreverse result))))
       (the (restore-slot-defaults! settables))))
 
    
@@ -324,25 +323,25 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
 recursively in all descendant instances, to their default values."
      restore-tree!
      (&key (quick? t)
-	   (keep-function #'always)
-	   (prune-function #'never)
-	   (child-function (lambda(node) (the-object node safe-children))))
+           (keep-function #'always)
+           (prune-function #'never)
+           (child-function (lambda(node) (the-object node safe-children))))
 
      (let ((node (if (and (the parent) (the parent root?)
-			  (defaulting (the parent root-object-object))
-			  (eql (the parent root-object-object) self))
-		     (the parent) self)))
+                          (defaulting (the parent root-object-object))
+                          (eql (the parent root-object-object) self))
+                     (the parent) self)))
        (if quick?
-	   (progn
-	     (setf (gdl-acc::%version-tree% node) nil)
-	     (the-object node (update! :immune-message-keys (list :root-object-object
-								  :root-object-type)))
-	     (unless (eql self node) (the-object node root-object-object update!)))
-	   (maptree  self 
-		     (lambda(node) (when (typep node 'gdl::gdl-basis) (the-object node restore-node!)))
-		     keep-function
-		     prune-function
-		     child-function))))
+           (progn
+             (setf (gdl-acc::%version-tree% node) nil)
+             (the-object node (update! :immune-message-keys (list :root-object-object
+                                                                  :root-object-type)))
+             (unless (eql self node) (the-object node root-object-object update!)))
+           (maptree  self 
+                     (lambda(node) (when (typep node 'gdl::gdl-basis) (the-object node restore-node!)))
+                     keep-function
+                     prune-function
+                     child-function))))
    
    ;;
    ;; FLAG -- remove this defunct version. 
@@ -352,18 +351,18 @@ recursively in all descendant instances, to their default values."
 to their default values."
       restore-tree!
       (&key (quick? t)
-	    (keep-function #'always)
-	    (prune-function #'never)
-	    (child-function (lambda(node) (the-object node safe-children))))
+            (keep-function #'always)
+            (prune-function #'never)
+            (child-function (lambda(node) (the-object node safe-children))))
       (if quick?
-	  (progn
-	    (setf (gdl-acc::%version-tree% self) nil)
-	    (the update!))
-	  (maptree  self 
-		    (lambda(node) (when (typep node 'gdl::gdl-basis) (the-object node restore-node!)))
-		    keep-function
-		    prune-function
-		    child-function)))
+          (progn
+            (setf (gdl-acc::%version-tree% self) nil)
+            (the update!))
+          (maptree  self 
+                    (lambda(node) (when (typep node 'gdl::gdl-basis) (the-object node restore-node!)))
+                    keep-function
+                    prune-function
+                    child-function)))
    
    
    ("GDL Instance. Using this instance as the root, follow the reference chain
@@ -396,37 +395,37 @@ reading from databases or external files). Defaults to nil.\")"
     (attribute &key (force? *force-restore-slot-default?*))
     (when (or force? (eql (the (slot-status attribute)) :set))
       (let (*leaf-resets*)
-	(let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-	  (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
-	    (unbind-dependent-slots self slot) 
-	    (setf (slot-value self slot) 
-		  (if (or *remember-previous-slot-values?* (the remember-children?))
-		      (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
-		      'gdl-rule::%unbound%))))
-	(let ((root (let ((maybe-root (the :root)))
-		      (if (the-object maybe-root root?)
-			  maybe-root
-			  (the-object maybe-root parent))))
+        (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
+          (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
+            (unbind-dependent-slots self slot) 
+            (setf (slot-value self slot) 
+                  (if (or *remember-previous-slot-values?* (the remember-children?))
+                      (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
+                      'gdl-rule::%unbound%))))
+        (let ((root (let ((maybe-root (the :root)))
+                      (if (the-object maybe-root root?)
+                          maybe-root
+                          (the-object maybe-root parent))))
               
-	      ;;(root-path (remove :root-object-object (the root-path)))
-	      (root-path (the root-path))
+              ;;(root-path (remove :root-object-object (the root-path)))
+              (root-path (the root-path))
               
-	      )
-	  ;;
-	  ;; FLAG -- this pushnew should never be necessary...
-	  ;;
-	  (pushnew (list root-path)
-		   (gdl-acc::%version-tree% root) :test #'equalp :key #'(lambda(item) (list (first item))))
-	  (setf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) 
-		(remove-plist-key  (rest (assoc root-path
-						(gdl-acc::%version-tree% root) :test #'equalp)) attribute))
+              )
+          ;;
+          ;; FLAG -- this pushnew should never be necessary...
+          ;;
+          (pushnew (list root-path)
+                   (gdl-acc::%version-tree% root) :test #'equalp :key #'(lambda(item) (list (first item))))
+          (setf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) 
+                (remove-plist-key  (rest (assoc root-path
+                                                (gdl-acc::%version-tree% root) :test #'equalp)) attribute))
 
-	  (setf (gdl-acc::%version-tree% root)
-		(double-length-sort (gdl-acc::%version-tree% root))))
+          (setf (gdl-acc::%version-tree% root)
+                (double-length-sort (gdl-acc::%version-tree% root))))
 
-	(when *eager-setting-enabled?*
-	  (dolist (reset *leaf-resets*)
-	    (the-object (first reset) (evaluate (second reset))))))))
+        (when *eager-setting-enabled?*
+          (dolist (reset *leaf-resets*)
+            (the-object (first reset) (evaluate (second reset))))))))
    
    
    (restore-attribute-default! (attribute) (the (restore-slot-default! attribute)))
@@ -518,31 +517,31 @@ error will be generated.
         (warn-on-non-toplevel? t) \"Boolean. Determines whether to warn if this is called from the body of a cached slot.\" )"
     set-slot!
     (attribute value &key (remember? t) (warn-on-non-toplevel? t) (override-non-settable? *override-non-settables?*)
-	       (re-sort? t) (keys-to-ignore (list :%primary?%)) (keys-to-forget (list :query-plist :cookies-received :view-toggle)))
+               (re-sort? t) (keys-to-ignore (list :%primary?%)) (keys-to-forget (list :query-plist :cookies-received :view-toggle)))
 
     (when (member attribute keys-to-forget) (setq remember? nil))
     
     (unless (member attribute keys-to-ignore)
       (unless (or (gethash attribute (the %settable-slots%))
-		  (member attribute (the (message-list :category :required-input-slots))))
-	(let ((message (format nil "The slot ~s is not settable in ~a of type ~a." 
-			       attribute
-			       (cons 'the (reverse (the root-path))) 
-			       (the type))))
-	  (if override-non-settable? 
-	      (warn (format nil "~a Setting it anyway... 
+                  (member attribute (the (message-list :category :required-input-slots))))
+        (let ((message (format nil "The slot ~s is not settable in ~a of type ~a." 
+                               attribute
+                               (cons 'the (reverse (the root-path))) 
+                               (the type))))
+          (if override-non-settable? 
+              (warn (format nil "~a Setting it anyway... 
 To get a continuable error instead, use :override-non-settable? t or 
 globally (setq *override-non-settables?* t).
 
 Note that this behavior may change to error by default in a future GDL release.
 
 " 
-			    message))
-	      (cerror  "Set the slot anyway." message))))
+                            message))
+              (cerror  "Set the slot anyway." message))))
     
       (when (and warn-on-non-toplevel?
-		 *notify-cons*)
-	(warn "It is not recommended to call set-slot! from within dependency-tracking context, e.g. from the body of a computed-slot. 
+                 *notify-cons*)
+        (warn "It is not recommended to call set-slot! from within dependency-tracking context, e.g. from the body of a computed-slot. 
 
 THIS CAN LEAD TO INCONSISTENT DEPENDENCY-TRACKING!!!
 
@@ -557,72 +556,72 @@ with value
 from 
 
   ~s.~%"
-	      (cons 'the (append (reverse (the root-path))
-				 (list (make-keyword attribute))))
-	      value
-	      (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
-				 (list (make-keyword (second *notify-cons*)))))))
+              (cons 'the (append (reverse (the root-path))
+                                 (list (make-keyword attribute))))
+              value
+              (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
+                                 (list (make-keyword (second *notify-cons*)))))))
       (glisp:with-lock-held (*binding-lock*)
-	(unless (eql attribute :%primary?%)
-	  (when (not *run-with-dependency-tracking?*)
-	    (error "Dependency Tracking must be enabled in order to forcibly
+        (unless (eql attribute :%primary?%)
+          (when (not *run-with-dependency-tracking?*)
+            (error "Dependency Tracking must be enabled in order to forcibly
 set slot values. 
 
 Please setq the variable `*run-with-dependency-tracking?*' to T,
 make a fresh root-level object, and start again."))
-	  (let (*leaf-resets*)
-	    (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-	      (unbind-dependent-slots self slot)
-	      (setf (slot-value self slot) 
-		    (list value nil t)))
-	    (when remember?
-	      (let ((root (let ((maybe-root (the :root)))
-			    (if (the-object maybe-root root?)
-				maybe-root
-				(the-object maybe-root parent))))
-		    (root-path (the root-path)
-		      ;;(remove :root-object-object (the root-path))
-		      ;;(the root-path)
-		      ))
+          (let (*leaf-resets*)
+            (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
+              (unbind-dependent-slots self slot)
+              (setf (slot-value self slot) 
+                    (list value nil t)))
+            (when remember?
+              (let ((root (let ((maybe-root (the :root)))
+                            (if (the-object maybe-root root?)
+                                maybe-root
+                                (the-object maybe-root parent))))
+                    (root-path (the root-path)
+                      ;;(remove :root-object-object (the root-path))
+                      ;;(the root-path)
+                      ))
 
-		(cond ((and (gdl-acc::%version-tree% root)
-			    (not (find root-path (gdl-acc::%version-tree% root)
-				       :test #'equalp :key #'first)))
-		       (nconc (gdl-acc::%version-tree% root)
-			      (list (list root-path))))
-		      ((null (gdl-acc::%version-tree% root))
-		       (setf (gdl-acc::%version-tree% root) 
-			     (list (list root-path)))))
+                (cond ((and (gdl-acc::%version-tree% root)
+                            (not (find root-path (gdl-acc::%version-tree% root)
+                                       :test #'equalp :key #'first)))
+                       (nconc (gdl-acc::%version-tree% root)
+                              (list (list root-path))))
+                      ((null (gdl-acc::%version-tree% root))
+                       (setf (gdl-acc::%version-tree% root) 
+                             (list (list root-path)))))
 
-		(when (the primary?)
-		  (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) :%primary?%)
-			t))
-	      
-		(when re-sort?
-		  
-		  (setf (gdl-acc::%version-tree% root)
-			(double-length-sort (gdl-acc::%version-tree% root)))
-		
-		  (let ((non-root (remove nil (gdl-acc::%version-tree% root) :key #'first))
-			(root-list (find nil (gdl-acc::%version-tree% root) :key #'first)))
-		    (let ((primaries (remove-if-not #'(lambda(item)
-							(or (getf (rest item) :%primary?%)
-							    (getf (rest item) :element-index-list)))
-						    non-root))
-			  (non-primaries (remove-if #'(lambda(item)
-							(or (getf (rest item) :%primary?%)
-							    (getf (rest item) :element-index-list)))
-						    non-root)))
-		      (setf (gdl-acc::%version-tree% root)
-			    (cons (or root-list (list nil))
-				  (append primaries non-primaries))))))
+                (when (the primary?)
+                  (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) :%primary?%)
+                        t))
+              
+                (when re-sort?
+                  
+                  (setf (gdl-acc::%version-tree% root)
+                        (double-length-sort (gdl-acc::%version-tree% root)))
+                
+                  (let ((non-root (remove nil (gdl-acc::%version-tree% root) :key #'first))
+                        (root-list (find nil (gdl-acc::%version-tree% root) :key #'first)))
+                    (let ((primaries (remove-if-not #'(lambda(item)
+                                                        (or (getf (rest item) :%primary?%)
+                                                            (getf (rest item) :element-index-list)))
+                                                    non-root))
+                          (non-primaries (remove-if #'(lambda(item)
+                                                        (or (getf (rest item) :%primary?%)
+                                                            (getf (rest item) :element-index-list)))
+                                                    non-root)))
+                      (setf (gdl-acc::%version-tree% root)
+                            (cons (or root-list (list nil))
+                                  (append primaries non-primaries))))))
             
-		(setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) attribute)
-		      value)))
+                (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) attribute)
+                      value)))
       
-	    (when *eager-setting-enabled?*
-	      (dolist (reset *leaf-resets*)
-		(the-object (first reset) (evaluate (second reset))))))))))
+            (when *eager-setting-enabled?*
+              (dolist (reset *leaf-resets*)
+                (the-object (first reset) (evaluate (second reset))))))))))
    
    ;;
    ;; FLAG -- remove this defunct version. 
@@ -650,24 +649,24 @@ error will be generated.
     (attribute value &key (remember? t) (warn-on-non-toplevel? t) (override-non-settable? *override-non-settables?*))
 
     (unless (or (gethash attribute (the %settable-slots%))
-		(member attribute (the (message-list :category :required-input-slots))))
+                (member attribute (the (message-list :category :required-input-slots))))
       (let ((message (format nil "The slot ~s is not settable in ~a of type ~a." 
-			     attribute
-			     (cons 'the (reverse (the root-path))) 
-			     (the type))))
-	(if override-non-settable? 
-	    (warn (format nil "~a Setting it anyway... 
+                             attribute
+                             (cons 'the (reverse (the root-path))) 
+                             (the type))))
+        (if override-non-settable? 
+            (warn (format nil "~a Setting it anyway... 
 To get a continuable error instead, use :override-non-settable? t or 
 globally (setq *override-non-settables?* t).
 
 Note that this behavior may change to error by default in a future GDL release.
 
 " 
-			  message))
-	    (cerror  "Set the slot anyway." message))))
+                          message))
+            (cerror  "Set the slot anyway." message))))
     
     (when (and warn-on-non-toplevel?
-	       *notify-cons*)
+               *notify-cons*)
       (warn "It is not recommended to call set-slot! from within dependency-tracking context, e.g. from the body of a computed-slot. 
 
 THIS CAN LEAD TO INCONSISTENT DEPENDENCY-TRACKING!!!
@@ -683,67 +682,67 @@ with value
 from 
 
   ~s.~%"
-			       (cons 'the (append (reverse (the root-path))
-						  (list (make-keyword attribute))))
-			       value
-			       (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
-						  (list (make-keyword (second *notify-cons*)))))))
+                               (cons 'the (append (reverse (the root-path))
+                                                  (list (make-keyword attribute))))
+                               value
+                               (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
+                                                  (list (make-keyword (second *notify-cons*)))))))
     (glisp:with-lock-held (*binding-lock*)
       (unless (eql attribute :%primary?%)
-	(when (not *run-with-dependency-tracking?*)
-	  (error "Dependency Tracking must be enabled in order to forcibly
+        (when (not *run-with-dependency-tracking?*)
+          (error "Dependency Tracking must be enabled in order to forcibly
 set slot values. 
 
 Please setq the variable `*run-with-dependency-tracking?*' to T,
 make a fresh root-level object, and start again."))
-	(let (*leaf-resets*)
-	  (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-	    (unbind-dependent-slots self slot)
-	    (setf (slot-value self slot) 
-		  (list value nil t)))
-	  (when remember?
-	    (let ((root (let ((maybe-root (the :root)))
-			  (if (the-object maybe-root root?)
-			      maybe-root
-			      (the-object maybe-root parent))))
-		  (root-path (the root-path)
-		    ;;(remove :root-object-object (the root-path))
-		    ;;(the root-path)
-		    ))
+        (let (*leaf-resets*)
+          (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
+            (unbind-dependent-slots self slot)
+            (setf (slot-value self slot) 
+                  (list value nil t)))
+          (when remember?
+            (let ((root (let ((maybe-root (the :root)))
+                          (if (the-object maybe-root root?)
+                              maybe-root
+                              (the-object maybe-root parent))))
+                  (root-path (the root-path)
+                    ;;(remove :root-object-object (the root-path))
+                    ;;(the root-path)
+                    ))
 
-	      (pushnew (list root-path)
-		       (gdl-acc::%version-tree% root)
-		       :test #'equalp
-		       :key #'(lambda(item) (list (first item))))
+              (pushnew (list root-path)
+                       (gdl-acc::%version-tree% root)
+                       :test #'equalp
+                       :key #'(lambda(item) (list (first item))))
 
           
-	      (setf (gdl-acc::%version-tree% root)
-		    (sort (gdl-acc::%version-tree% root)
-			  #'(lambda(item1 item2)
-			      (< (length (first item1)) (length (first item2))))))
+              (setf (gdl-acc::%version-tree% root)
+                    (sort (gdl-acc::%version-tree% root)
+                          #'(lambda(item1 item2)
+                              (< (length (first item1)) (length (first item2))))))
           
-	      (when (the primary?)
-		(setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) :%primary?%)
-		      t))
+              (when (the primary?)
+                (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) :%primary?%)
+                      t))
 
-	      (let ((non-root (remove nil (gdl-acc::%version-tree% root) :key #'first))
-		    (root-list (find nil (gdl-acc::%version-tree% root) :key #'first)))
-		(let ((primaries (remove-if-not #'(lambda(item)
-						    (getf (rest item) :%primary?%))
-						non-root))
-		      (non-primaries (remove-if #'(lambda(item)
-						    (getf (rest item) :%primary?%))
-						non-root)))
-		  (setf (gdl-acc::%version-tree% root)
-			(cons (or root-list (list nil))
-			      (append primaries non-primaries)))))
+              (let ((non-root (remove nil (gdl-acc::%version-tree% root) :key #'first))
+                    (root-list (find nil (gdl-acc::%version-tree% root) :key #'first)))
+                (let ((primaries (remove-if-not #'(lambda(item)
+                                                    (getf (rest item) :%primary?%))
+                                                non-root))
+                      (non-primaries (remove-if #'(lambda(item)
+                                                    (getf (rest item) :%primary?%))
+                                                non-root)))
+                  (setf (gdl-acc::%version-tree% root)
+                        (cons (or root-list (list nil))
+                              (append primaries non-primaries)))))
             
-	      (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) attribute)
-		    value)))
+              (setf (getf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) attribute)
+                    value)))
       
-	  (when *eager-setting-enabled?*
-	    (dolist (reset *leaf-resets*)
-	      (the-object (first reset) (evaluate (second reset)))))))))
+          (when *eager-setting-enabled?*
+            (dolist (reset *leaf-resets*)
+              (the-object (first reset) (evaluate (second reset)))))))))
 
    
    (modify-attribute!
@@ -842,7 +841,7 @@ the function returns NIL. If <tt>:normal</tt> (the default), then no filtering i
                          (otherwise (let ((category (normalize-category-name category)))
                                       (remove-if-not #'(lambda(pair) (eql (second pair) category)) whittled)))))
 
-	     (filtered (if (functionp filter)
+             (filtered (if (functionp filter)
                            (remove-if-not #'(lambda(message-and-category)
                                               (apply filter (reverse message-and-category)))
                                           chiseled) chiseled)))
@@ -864,49 +863,49 @@ by the update."
     update!
     (&key (replace-bashed-values? t) immune-message-keys)
     (let ((all-messages (the (:message-list)))
-	  (methods (the (:message-list :category :functions)))
-	  (immune-messages (append (list :$$ta2 :$$ta2-object 
-					 :$$tatu :$$tatu-object)
-				   (ensure-list immune-message-keys)))
-	  (true-root (if (and (the root parent) (the root parent root?)
-			      (defaulting (the root parent root-object-object))
-			      (eql (the root parent root-object-object) self))
-			 (the root parent) (the root))))
+          (methods (the (:message-list :category :functions)))
+          (immune-messages (append (list :$$ta2 :$$ta2-object 
+                                         :$$tatu :$$tatu-object)
+                                   (ensure-list immune-message-keys)))
+          (true-root (if (and (the root parent) (the root parent root?)
+                              (defaulting (the root parent root-object-object))
+                              (eql (the root parent root-object-object) self))
+                         (the root parent) (the root))))
       (let ((cached-messages 
-	     (set-difference all-messages (append methods immune-messages))))
+             (set-difference all-messages (append methods immune-messages))))
         
-	(dolist (key cached-messages)
-	  (let ((key (glisp:intern (symbol-name key) :gdl-acc)))
-	    (unbind-dependent-slots self key :updating? t))))
+        (dolist (key cached-messages)
+          (let ((key (glisp:intern (symbol-name key) :gdl-acc)))
+            (unbind-dependent-slots self key :updating? t))))
       (let* ( ;;(root-path (remove :root-object-object (the root-path))) 
-	     (root-path (the root-path))
-	     (root-path-length (length root-path))
-	     (version-tree
-	      (when replace-bashed-values?
-		(remove-if-not #'(lambda(node) 
-				   (let ((local-root-path (first node)))
-				     (and (> (length local-root-path) root-path-length)
-					  (equalp (subseq local-root-path
-							  (- (length local-root-path) 
-							     root-path-length))
-						  root-path))))
-			       (gdl-acc::%version-tree% true-root)))))
+             (root-path (the root-path))
+             (root-path-length (length root-path))
+             (version-tree
+              (when replace-bashed-values?
+                (remove-if-not #'(lambda(node) 
+                                   (let ((local-root-path (first node)))
+                                     (and (> (length local-root-path) root-path-length)
+                                          (equalp (subseq local-root-path
+                                                          (- (length local-root-path) 
+                                                             root-path-length))
+                                                  root-path))))
+                               (gdl-acc::%version-tree% true-root)))))
 
-	(dolist (version-node version-tree (values))
-	  (let ((root true-root)
-		(root-path (first version-node)) (value-plist (rest version-node)))
-	    (mapc #'(lambda(key value)
+        (dolist (version-node version-tree (values))
+          (let ((root true-root)
+                (root-path (first version-node)) (value-plist (rest version-node)))
+            (mapc #'(lambda(key value)
                       
-		      (when (not (eql value 'gdl-acc::%default%))
-			;;
-			;; FLAG - make this into a more specific error check for 
-			;;        nonexistence of the object (e.g. not handled error).
-			;;
-			 
-			(with-error-handling (:timeout nil)
-			  (the-object root (:follow-root-path root-path) 
-				      (:set-slot! key value :re-sort? nil)))))
-		  (plist-keys value-plist) (plist-values value-plist)))))))
+                      (when (not (eql value 'gdl-acc::%default%))
+                        ;;
+                        ;; FLAG - make this into a more specific error check for 
+                        ;;        nonexistence of the object (e.g. not handled error).
+                        ;;
+                         
+                        (with-error-handling (:timeout nil)
+                          (the-object root (:follow-root-path root-path) 
+                                      (:set-slot! key value :re-sort? nil)))))
+                  (plist-keys value-plist) (plist-values value-plist)))))))
    
 
    ;;
@@ -922,63 +921,63 @@ by the update."
      update!
      (&key (replace-bashed-values? t) immune-message-keys)
      (let ((all-messages (the (:message-list)))
-	   (methods (the (:message-list :category :functions)))
-	   (immune-messages (append (list :$$ta2 :$$ta2-object 
-					  :$$tatu :$$tatu-object)
-				    (ensure-list immune-message-keys)))
-	   (true-root (if (and (the root parent) (the root parent root?)
-			       (defaulting (the root parent root-object-object))
-			       (eql (the root parent root-object-object) self))
-			  (the root parent) (the root))))
+           (methods (the (:message-list :category :functions)))
+           (immune-messages (append (list :$$ta2 :$$ta2-object 
+                                          :$$tatu :$$tatu-object)
+                                    (ensure-list immune-message-keys)))
+           (true-root (if (and (the root parent) (the root parent root?)
+                               (defaulting (the root parent root-object-object))
+                               (eql (the root parent root-object-object) self))
+                          (the root parent) (the root))))
        (let ((cached-messages 
-	      (set-difference all-messages (append methods immune-messages))))
+              (set-difference all-messages (append methods immune-messages))))
         
-	 (dolist (key cached-messages)
-	   (let ((key (glisp:intern (symbol-name key) :gdl-acc)))
-	     (unbind-dependent-slots self key :updating? t))))
+         (dolist (key cached-messages)
+           (let ((key (glisp:intern (symbol-name key) :gdl-acc)))
+             (unbind-dependent-slots self key :updating? t))))
        (let* ( ;;(root-path (remove :root-object-object (the root-path))) 
-	      (root-path (the root-path))
-	      (root-path-length (length root-path))
-	      (version-tree
-	       (when replace-bashed-values?
-		 (remove-if-not #'(lambda(node) 
-				    (let ((local-root-path (first node)))
-				      (and (> (length local-root-path) root-path-length)
-					   (equalp (subseq local-root-path
-							   (- (length local-root-path) 
-							      root-path-length))
-						   root-path))))
-				(gdl-acc::%version-tree% true-root)))))
+              (root-path (the root-path))
+              (root-path-length (length root-path))
+              (version-tree
+               (when replace-bashed-values?
+                 (remove-if-not #'(lambda(node) 
+                                    (let ((local-root-path (first node)))
+                                      (and (> (length local-root-path) root-path-length)
+                                           (equalp (subseq local-root-path
+                                                           (- (length local-root-path) 
+                                                              root-path-length))
+                                                   root-path))))
+                                (gdl-acc::%version-tree% true-root)))))
 
-	 (dolist (version-node version-tree (values))
-	   (let ((root true-root)
-		 (root-path (first version-node)) (value-plist (rest version-node)))
-	     (mapc #'(lambda(key value)
+         (dolist (version-node version-tree (values))
+           (let ((root true-root)
+                 (root-path (first version-node)) (value-plist (rest version-node)))
+             (mapc #'(lambda(key value)
                       
-		       (when (not (eql value 'gdl-acc::%default%))
-			 ;;
-			 ;; FLAG - make this into a more specific error check for 
-			 ;;        nonexistence of the object (e.g. not handled error).
-			 ;;
-			 
-			 (with-error-handling (:timeout nil)
-			   (the-object root (:follow-root-path root-path) 
-				       (:set-slot! key value :re-sort? nil)))))
-		   (plist-keys value-plist) (plist-values value-plist)))))))
+                       (when (not (eql value 'gdl-acc::%default%))
+                         ;;
+                         ;; FLAG - make this into a more specific error check for 
+                         ;;        nonexistence of the object (e.g. not handled error).
+                         ;;
+                         
+                         (with-error-handling (:timeout nil)
+                           (the-object root (:follow-root-path root-path) 
+                                       (:set-slot! key value :re-sort? nil)))))
+                   (plist-keys value-plist) (plist-values value-plist)))))))
 
    
    (active-inputs
     ()
     (let ((inputs (append (the (message-list :category :optional-input-slots))
-			  (the (message-list :category :settable-optional-input-slots))
-			  (the (message-list :category :settable-defaulted-input-slots))
+                          (the (message-list :category :settable-optional-input-slots))
+                          (the (message-list :category :settable-defaulted-input-slots))
                           (the (message-list :category :required-input-slots))
                           (the (message-list :category :defaulted-input-slots)))) result)
       (mapc #'(lambda (slot)
-		(unless (member slot '(:%name% :%parent% :%aggregate% :%index% :$$tatu-object))
-		  (let ((contents (funcall (read-from-string (format nil "gdl-acc::~a" slot)) self)))
-		    (when (and (consp contents) (third contents))
-		      (push slot result) (push (readable-expression (first contents) self) result))))) inputs)
+                (unless (member slot '(:%name% :%parent% :%aggregate% :%index% :$$tatu-object))
+                  (let ((contents (funcall (read-from-string (format nil "gdl-acc::~a" slot)) self)))
+                    (when (and (consp contents) (third contents))
+                      (push slot result) (push (readable-expression (first contents) self) result))))) inputs)
       (nreverse result)))
    
 
@@ -994,67 +993,67 @@ by the update."
 
     
     (let (*print-level*
-	  (root-object-object? (and (the parent) (the parent root?)
-				    (defaulting (the parent root-object-object))
-				    (eql (the parent root-object-object) self))))
+          (root-object-object? (and (the parent) (the parent root?)
+                                    (defaulting (the parent root-object-object))
+                                    (eql (the parent root-object-object) self))))
        
       (let ((root (if root-object-object? (the root parent) (the root))))
 
-	;;
-	;; Should always be sorted now. 
-	;;
-	#+nil
-	(setf (gdl-acc::%version-tree% root)
-	      (sort (gdl-acc::%version-tree% root)
-		    #'(lambda(item1 item2)
-			(< (length (first item1)) (length (first item2))))))
-	 
-	(let* ((root-object-entry (when root-object-object?
-				    (find :root-object-object (gdl-acc::%version-tree% root) 
-					  :key #'(lambda(item) (first (first item))))))
-	       (version-tree (if root-object-entry
-				 (cons root-object-entry
-				       (remove :root-object-object (gdl-acc::%version-tree% root) 
-					       :key #'(lambda(item) (first (first item)))))
-				 (gdl-acc::%version-tree% root))))
-	 
-	  (with-open-file (out filename :direction :output :if-exists :supersede :if-does-not-exist :create)
-	    (print `(in-package ,(make-keyword (package-name *package*))) out)
-	    (mapcar #'(lambda(node)
-			(let ((root-path (first node)) (value-plist (rest node)))
-			 
-			  (unless (or (member root-path root-paths-to-ignore :test #'equalp)
-				      (and root-object-object? 
-					   (not (eql (lastcar root-path) :root-object-object))))
+        ;;
+        ;; Should always be sorted now. 
+        ;;
+        #+nil
+        (setf (gdl-acc::%version-tree% root)
+              (sort (gdl-acc::%version-tree% root)
+                    #'(lambda(item1 item2)
+                        (< (length (first item1)) (length (first item2))))))
+         
+        (let* ((root-object-entry (when root-object-object?
+                                    (find :root-object-object (gdl-acc::%version-tree% root) 
+                                          :key #'(lambda(item) (first (first item))))))
+               (version-tree (if root-object-entry
+                                 (cons root-object-entry
+                                       (remove :root-object-object (gdl-acc::%version-tree% root) 
+                                               :key #'(lambda(item) (first (first item)))))
+                                 (gdl-acc::%version-tree% root))))
+         
+          (with-open-file (out filename :direction :output :if-exists :supersede :if-does-not-exist :create)
+            (print `(in-package ,(make-keyword (package-name *package*))) out)
+            (mapcar #'(lambda(node)
+                        (let ((root-path (first node)) (value-plist (rest node)))
+                         
+                          (unless (or (member root-path root-paths-to-ignore :test #'equalp)
+                                      (and root-object-object? 
+                                           (not (eql (lastcar root-path) :root-object-object))))
 
-			    (when (or (and root-object-object? (null (rest root-path)))
-				      (and (not root-object-object?) (null root-path)))
-			      (setq root-path (the type)))
+                            (when (or (and root-object-object? (null (rest root-path)))
+                                      (and (not root-object-object?) (null root-path)))
+                              (setq root-path (the type)))
 
-			    (when (and root-object-object? (consp root-path) (consp (rest root-path)))
-			      (setq root-path (butlast root-path)))
-			   
-			    (let ((keys (plist-keys value-plist)) (values (plist-values value-plist)))
-			      (let ((snap (cons root-path 
-						(append (when (atom root-path)
-							  (let (result)
-							    (let* ((toplevel-inputs 
-								    (remove-plist-key (the root active-inputs)
-										      :remote-id))
-								   (toplevel-input-keys (plist-keys toplevel-inputs))
-								   (toplevel-input-values (plist-values toplevel-inputs)))
-							      (mapc #'(lambda(key value) 
-									(when (not (member key keys)) 
-									  (push key result) (push value result)))
-								    toplevel-input-keys toplevel-input-values))
-							    (nreverse result)))
-							(mapcan #'(lambda(key val)
-								    (let ((expression (readable-expression val self)))
-								      (unless (eql expression :%unreadable%)
-									(list key expression))))
-								keys values))))) (print snap out))))))
-		
-		    (or version-tree (list nil)))))))
+                            (when (and root-object-object? (consp root-path) (consp (rest root-path)))
+                              (setq root-path (butlast root-path)))
+                           
+                            (let ((keys (plist-keys value-plist)) (values (plist-values value-plist)))
+                              (let ((snap (cons root-path 
+                                                (append (when (atom root-path)
+                                                          (let (result)
+                                                            (let* ((toplevel-inputs 
+                                                                    (remove-plist-key (the root active-inputs)
+                                                                                      :remote-id))
+                                                                   (toplevel-input-keys (plist-keys toplevel-inputs))
+                                                                   (toplevel-input-values (plist-values toplevel-inputs)))
+                                                              (mapc #'(lambda(key value) 
+                                                                        (when (not (member key keys)) 
+                                                                          (push key result) (push value result)))
+                                                                    toplevel-input-keys toplevel-input-values))
+                                                            (nreverse result)))
+                                                        (mapcan #'(lambda(key val)
+                                                                    (let ((expression (readable-expression val self)))
+                                                                      (unless (eql expression :%unreadable%)
+                                                                        (list key expression))))
+                                                                keys values))))) (print snap out))))))
+                
+                    (or version-tree (list nil)))))))
     filename)
    
 
@@ -1072,32 +1071,32 @@ current instance. Typically this file can be read back into the system using the
     (&key (filename "/tmp/snap.gdl") (root-paths-to-ignore nil))
     (let (*print-level*)
       (with-open-file (out filename :direction :output :if-exists :supersede :if-does-not-exist :create)
-	(print `(in-package ,(make-keyword (package-name *package*))) out)
-	(mapcar #'(lambda(node)
-		    (let ((root-path (or (first node) (the type))) (value-plist (rest node)))
-		      (unless (member root-path root-paths-to-ignore :test #'equalp)
-			(let ((keys (plist-keys value-plist)) (values (plist-values value-plist)))
-			  (let ((snap (cons root-path 
-					    (append (when (atom root-path)
-						      (let (result)
-							(let* ((toplevel-inputs 
-								(remove-plist-key (the root active-inputs)
-										  :remote-id))
-							       (toplevel-input-keys (plist-keys toplevel-inputs))
-							       (toplevel-input-values (plist-values toplevel-inputs)))
-							  (mapc #'(lambda(key value) 
-								    (when (not (member key keys)) 
-								      (push key result) (push value result)))
-								toplevel-input-keys toplevel-input-values))
-							(nreverse result)))
-						    (mapcan #'(lambda(key val)
-								(let ((expression (readable-expression val self)))
-								  (unless (eql expression :%unreadable%)
-								    (list key expression))))
-							    keys values))))) (print snap out))))))
+        (print `(in-package ,(make-keyword (package-name *package*))) out)
+        (mapcar #'(lambda(node)
+                    (let ((root-path (or (first node) (the type))) (value-plist (rest node)))
+                      (unless (member root-path root-paths-to-ignore :test #'equalp)
+                        (let ((keys (plist-keys value-plist)) (values (plist-values value-plist)))
+                          (let ((snap (cons root-path 
+                                            (append (when (atom root-path)
+                                                      (let (result)
+                                                        (let* ((toplevel-inputs 
+                                                                (remove-plist-key (the root active-inputs)
+                                                                                  :remote-id))
+                                                               (toplevel-input-keys (plist-keys toplevel-inputs))
+                                                               (toplevel-input-values (plist-values toplevel-inputs)))
+                                                          (mapc #'(lambda(key value) 
+                                                                    (when (not (member key keys)) 
+                                                                      (push key result) (push value result)))
+                                                                toplevel-input-keys toplevel-input-values))
+                                                        (nreverse result)))
+                                                    (mapcan #'(lambda(key val)
+                                                                (let ((expression (readable-expression val self)))
+                                                                  (unless (eql expression :%unreadable%)
+                                                                    (list key expression))))
+                                                            keys values))))) (print snap out))))))
 
 
-		(or (gdl-acc::%version-tree% (the root)) (list nil)))))
+                (or (gdl-acc::%version-tree% (the root)) (list nil)))))
     filename)
    
    
@@ -1201,6 +1200,50 @@ a separate object hierarchy." object self)))
 
 
 
+;;
+;; Current one which works for production uses. This still needs to be
+;; fixed because it's not respecting the global
+;; *remember-previous-slot-values?*. 
+;;
+(defun %unbind-dependent-slots% (object slot &key updating?)
+  
+      (let ((current (gethash (list object slot) *unbound-slots*)))
+	(unless current
+	  (setf (gethash (list object slot) *unbound-slots*) t)
+	  (if (slot-exists-p object slot)
+	      (let ((slot-value (slot-value object slot)))
+		(when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
+		  (when (and *eager-setting-enabled?* (null (second slot-value)))
+		    (push (list object slot) *leaf-resets*))
+
+		  (let ((list-or-hash (second slot-value)))
+		    (if (listp list-or-hash)
+			(mapc #'(lambda(notify-cons)
+				  (destructuring-bind (node . messages) notify-cons
+				    (mapc #'(lambda(message) 
+					      (%unbind-dependent-slots% node message 
+									:updating? updating?)) 
+					  messages))) list-or-hash)
+			(maphash #'(lambda(node messages)
+				     (mapc #'(lambda(message) 
+					       (%unbind-dependent-slots%  node message 
+									  :updating? updating?)) 
+					   messages)) list-or-hash)))
+	      
+		  (if (third slot-value)
+		      (setf (second (slot-value object slot)) nil)
+		      (setf (slot-value object slot) 
+			    (if (and (not (the-object object remember-children?))
+				     (or updating? (not *remember-previous-slot-values?*)))
+				'gdl-rule::%unbound%
+				(list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
+	      (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
+		(the-object object (unbind-remote-slot slot)))))))
+
+;;
+;; Broken one originally released with 1596:
+;;
+#+nil
 (defun %unbind-dependent-slots% (object slot &key updating?)
   (let ((current (gethash (list object slot) *unbound-slots*)))
     (unless current
@@ -1234,6 +1277,9 @@ a separate object hierarchy." object self)))
             (the-object object (unbind-remote-slot slot)))))))
 
 
+;;
+;; Old broken ones. 
+;;
 #+nil
 (defun %unbind-dependent-slots% (object slot &key updating?)
   
@@ -1294,11 +1340,11 @@ a separate object hierarchy." object self)))
 
 (define-format base-format ()
   :slots ((foreground-color nil) (background-color nil) 
-	  (if-exists *with-format-if-exists*)
-	  (if-does-not-exist *with-format-if-does-not-exist*)
-	  (direction *with-format-direction)
-	  (external-format *with-format-external-format*)
-	  (element-type *with-format-element-type*))
+          (if-exists *with-format-if-exists*)
+          (if-does-not-exist *with-format-if-does-not-exist*)
+          (direction *with-format-direction)
+          (external-format *with-format-external-format*)
+          (element-type *with-format-element-type*))
   
   :functions
   ((initialize-output ())
@@ -1312,7 +1358,7 @@ a separate object hierarchy." object self)))
    (:f 
     (number &optional columns fraction-columns)
     (let ((format-str (format nil "~~~{~a~^,~}f"
-			      (remove nil (list columns fraction-columns)))))
+                              (remove nil (list columns fraction-columns)))))
       (format *stream* format-str number)))
    
    (:line-feed 
