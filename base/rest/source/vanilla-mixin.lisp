@@ -36,7 +36,8 @@ toplevel of the define-object form.")
   
   :input-slots
   (
-
+   (remember-children? nil)
+   
    (remote-id nil :settable)
    
    (quantify-box (or (the parent) self))
