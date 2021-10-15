@@ -108,7 +108,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
     (when (the root-object-type-valid?)
       (make-object (the root-object-type)
 		   :god-parents (list self)
-		   :strings-for-display (format nil "~s" (the root-object-type)))))
+		   :strings-for-display (format nil "~s" (the root-object-type)))) :settable)
 
    (ui-object nil :settable)
 
@@ -360,7 +360,32 @@ function gdlResize()
        (when (and type (typep (find-class type) 'gdl-class))
 	 (the viewport clear!)
 	 (the (set-slot! :root-object-type type)))))
-     
+
+    (open-instance-from-expression!
+     (instance-expression)
+     (let ((value (ignore-errors (eval (read-safe-string instance-expression)))))
+       ;;
+       ;; FLAG -- throw an error (which gets displayed) if an invalid
+       ;; object instance is entered.
+       ;;
+       (when (and value (typep (class-of value) 'gdl-class))
+	 (the viewport clear!)
+	 (the (set-slot! :root-object-object value))
+         (add-godparent (the root-object) self))))
+
+    
+    (open-instance-from-snapshot!
+     (snapshot-file)
+     (let ((value (read-snapshot :filename snapshot-file)))
+       ;;
+       ;; FLAG -- throw an error (which gets displayed) if an invalid
+       ;; object instance is entered.
+       ;;
+       (when (and value (typep (class-of value) 'gdl-class))
+	 (the viewport clear!)
+	 (the (set-slot! :root-object-object value))
+         (add-godparent (the root-object) self))))
+    
     ;;
     ;; FLAG -- change this to accept the actual single menu object in
     ;; question, then compute a list of it and its parents' ids up

@@ -181,17 +181,29 @@ function addVisible(event, level)
 
 (define-object file-menu (menu-node)
   :input-slots ((label "File"))
+
+  :computed-slots ((items-to-be-restored (append (ensure-list (the file-new-menu items-to-be-restored))
+                                                 (ensure-list (the file-open-menu items-to-be-restored))))
+                   (restorable-items (the items-to-be-restored)))
+
+  :trickle-down-slots (restorable-items)
+  
   :objects ((file-new-menu) (file-open-menu) (file-save-menu)))
 
 (define-object file-new-menu (menu-node)
-  :computed-slots ((label "New"))
+  :computed-slots ((label "New")
+                   (items-to-be-restored (the file-new-typein file-new-typein-control)))
   :objects ((file-new-typein)))
+            
 
 (define-object file-new-typein (menu-node sheet-section)
 
   :computed-slots ((label (with-cl-who-string ()
 			    (str (the file-new-typein-control form-control-string))))
 
+                   (title "Make a new instance of a certain type. Give as a symbol package:name (double colon for 
+non-exported symbols) ")
+                   
 		   (ajax-call (the (gdl-ajax-call   
 				    :function-key :set-new-geysr-object!
 				    :form-controls (list (the file-new-typein-control))))))
@@ -205,16 +217,88 @@ function addVisible(event, level)
 				     :onchange (the ajax-call)
 				     :placeholder "package:type"
 				     :default ""))
-
   :functions
   ((set-new-geysr-object!
     ()
-    (the menu-object geysr (set-new-geysr-object! (the file-new-typein-control value))))))
+    (let ((geysr (the menu-object geysr)))
+      (dolist (item (remove (the file-new-typein-control) (the restorable-items)))
+        (theo item restore-defaults!))
+      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+      (theo geysr (set-new-geysr-object! (the file-new-typein-control value)))))))
 
 
 
 (define-object file-open-menu (menu-node)
-  :computed-slots ((label "Open")))
+  :computed-slots ((label "Open") (items-to-be-restored (list (the from-expression open-instance-from-expression-typein-control)
+                                                              (the from-snapshot open-instance-from-snapshot-typein-control))))
+                                                              
+  :objects ((from-expression :type 'open-instance-from-expression-typein)
+            (from-snapshot :type 'open-instance-from-snapshot-typein)))
+
+(define-object open-instance-from-expression-typein (menu-node sheet-section)
+  
+  :computed-slots ((label (with-cl-who-string ()
+			    (str (the open-instance-from-expression-typein-control form-control-string))))
+
+                   (title "Specify an existing instance using an expression (e.g. a global variable or self). ")
+                   
+		   (ajax-call (the (gdl-ajax-call   
+				    :function-key :geysr-open-instance-from-expression!
+				    :form-controls (list (the open-instance-from-expression-typein-control))))))
+
+
+  :objects (;;
+	    ;; FLAG - implement a dropdown ("combo box") to pick from existing defs. 
+	    ;;
+	    (open-instance-from-expression-typein-control :type 'text-form-control
+				                          ;;:onblur (the ajax-call)
+				                          :onchange (the ajax-call)
+				                          :placeholder "<instance-expression>"
+				                          :default ""))
+
+  :functions
+  ((geysr-open-instance-from-expression!
+    ()
+    (let ((geysr (the menu-object geysr)))
+      (dolist (item (remove (the open-instance-from-expression-typein-control) (the restorable-items)))
+        (theo item restore-defaults!))
+      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+      (theo geysr (open-instance-from-expression! (the open-instance-from-expression-typein-control value)))))))
+
+
+  
+(define-object open-instance-from-snapshot-typein (menu-node sheet-section)
+  
+  :computed-slots ((label (with-cl-who-string ()
+			    (str (the open-instance-from-snapshot-typein-control form-control-string))))
+
+                   (title "Specify an existing instance using an expression (e.g. a global variable or self). ")
+                   
+		   (ajax-call (the (gdl-ajax-call   
+				    :function-key :geysr-open-instance-from-snapshot!
+				    :form-controls (list (the open-instance-from-snapshot-typein-control))))))
+
+
+  :objects (;;
+	    ;; FLAG - implement a dropdown ("combo box") to pick from existing defs. 
+	    ;;
+	    (open-instance-from-snapshot-typein-control :type 'text-form-control
+				                          ;;:onblur (the ajax-call)
+				                          :onchange (the ajax-call)
+				                          :placeholder "<snapsot-file>"
+				                          :default ""))
+
+  :functions
+  ((geysr-open-instance-from-snapshot!
+    ()
+    (let ((geysr (the menu-object geysr)))
+      (dolist (item (remove (the open-instance-from-snapshot-typein-control) (the restorable-items)))
+        (the-object item restore-defaults!))
+      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+      (theo geysr (open-instance-from-snapshot! (the open-instance-from-snapshot-typein-control value)))))))
+
+
+
 
 (define-object file-save-menu (menu-node)
   :computed-slots ((label "Save")))
@@ -528,3 +612,4 @@ function addVisible(event, level)
 		      
 		      (when selected? (htm ((:i :class "fas fa-check"))))
 		      (str (format nil " ~a" (the label))))))))))))
+
