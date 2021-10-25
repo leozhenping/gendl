@@ -12,6 +12,9 @@ stages:
 
 update:
   stage: update
+  only:
+   - master
+   - devo
   script:
     - bash -x ./.ci-script.sh linux git-pull
 
@@ -25,8 +28,9 @@ windows-update:
 
 linux-build:
   stage: build
-#  only:
-#    - master
+  only:
+    - master
+    - devo
   script:
     - bash -x ./.ci-script.sh linux build-gendl
 
@@ -48,9 +52,11 @@ windows-build:
 #    - bash -x ./.ci-script.sh macos build-gendl
 
 
-
 containerize:
   stage: containerize
+  only:
+   - master
+   - devo
   script:
     - bash -x ./docker/build
 
