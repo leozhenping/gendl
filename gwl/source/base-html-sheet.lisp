@@ -384,11 +384,11 @@ values are set into the specified bashee."
     
     (let ((url
            (let ((escaped-strings-for-display (html-escape (the strings-for-display))))
-             (if (the parent)
+             (if (and (the parent) (typep (the parent) 'base-html-sheet))
                  (string-append (the parent descriptive-url-base)
                                 "/"
                                 escaped-strings-for-display)
-               escaped-strings-for-display))))
+                 escaped-strings-for-display))))
       (string-downcase url)))
 
 
