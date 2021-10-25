@@ -1,6 +1,7 @@
 
 stages:
   - update
+  - rsync
   - build
   - containerize
 #  - inno
@@ -21,9 +22,9 @@ update:
 windows-update:
   only:
     - master
-  stage: update
+  stage: rsync
   script:
-    - bash -x ./.ci-script.sh windows git-pull
+    - bash -x ./ci-script.sh windows rsync-from-manager
 
 
 linux-build:
