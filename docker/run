@@ -17,15 +17,29 @@
 # Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
 #
 
-# FLAG orig
-#CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl \
-#      --name gendl --mount type=bind,src=${gendl},dst=/home/${gendl_user}/gendl/ dcooper8/gendl:latest)
 
-# CID=$(docker run -d -it --rm -p 9000:9000 -p 4200:4200 -h gendl --name gendl dcooper8/gendl:latest)  # works. 
+CURRDIR=`dirname $0`
+GENDL_SRC="`cd "${CURRDIR}/..";pwd`"
 
-#  CID=$(docker run -d -it --rm dcooper8/gendl:latest)  #  starts but hangs (bad). No port 4200.
+echo "GENDL_SRC is $GENDL_SRC"
 
-CID=$(docker run -id --rm -h gendl --name gendl -p 9000:9000 -p 4200:4200 dcooper8/gendl:latest)  #  works.
+pushd .
+
+cd $GENDL_SRC
+
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+ret_code=$?
+branch=${branch//\//--}
+
+
+if [ "$ret_code" -ne "0" ];
+then
+    branch="unspecified"
+fi
+
+
+
+CID=$(docker run -id --rm -h gendl --name gendl -p 9000:9000 -p 4200:4200 dcooper8/gendl:${branch})
 
 
 
@@ -40,3 +54,4 @@ else
   echo ${CID}
 fi
 
+popd
