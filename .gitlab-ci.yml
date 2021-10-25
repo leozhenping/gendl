@@ -12,15 +12,25 @@ stages:
 
 update:
   stage: update
+  only:
+   - master
+   - devo
   script:
     - bash -x ./.ci-script.sh linux git-pull
-#    - bash -x ./.ci-script.sh windows rsync-from-manager
-#    - bash -x ./.ci-script.sh macos rsync-from-manager
+
+windows-update:
+  only:
+    - master
+  stage: update
+  script:
+    - bash -x ./.ci-script.sh windows git-pull
+
 
 linux-build:
   stage: build
-#  only:
-#    - master
+  only:
+    - master
+    - devo
   script:
     - bash -x ./.ci-script.sh linux build-gendl
 
@@ -42,9 +52,11 @@ windows-build:
 #    - bash -x ./.ci-script.sh macos build-gendl
 
 
-
 containerize:
   stage: containerize
+  only:
+   - master
+   - devo
   script:
     - bash -x ./docker/build
 
