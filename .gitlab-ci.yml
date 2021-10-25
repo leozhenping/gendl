@@ -24,7 +24,7 @@ windows-update:
     - master
   stage: rsync
   script:
-    - bash -x ./ci-script.sh windows rsync-from-manager
+    - bash -x ./.ci-script.sh windows rsync-from-manager
 
 
 linux-build:
