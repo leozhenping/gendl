@@ -10,6 +10,22 @@
 #
 
 
+
+set -e
+
+echo "CI_BUILD_REF_NAME is: ${CI_BUILD_REF_NAME}" 
+
+if [ -z "${CI_BUILD_REF_NAME}" ];
+then
+    branch="unspecified"
+else
+    branch=${CI_BUILD_REF_NAME//\//--}
+fi
+
+
+echo "branch is: ${branch}" 
+
+
 cd `dirname $0`/../../
 
 echo "Present Working Directory: " `pwd`
@@ -45,9 +61,9 @@ rm ${dist_name}.zip
 
 mv ${dist_name} gendl-build/
 
-docker build -t dcooper8/gendl:latest -f ./gendl/docker/Dockerfile .
+docker build -t dcooper8/gendl:${branch} -f ./gendl/docker/Dockerfile .
 
 rm -rf gendl-build/
 
-docker push dcooper8/gendl:latest
+docker push dcooper8/gendl:${branch}
 
