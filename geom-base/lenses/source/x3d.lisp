@@ -151,6 +151,7 @@
            (color  (or color (getf (the display-controls) :color) (the color-decimal) :black)))
 
       (cl-who:with-html-output (*stream* nil :indent nil)
+        (:|LineProperties| :|linetype| 1 :|linewidthScaleFactor| 3 :|applied| "true" :|containerField| "lineProperties")
 	(:|Material| :|diffuseColor| (write-the (rgb-color color))
 	  :|ambientIntensity| (getf (the display-controls) :ambient-intensity)
 	  :|emissiveColor| (write-the (rgb-color (getf (the display-controls) :emissive-color)))

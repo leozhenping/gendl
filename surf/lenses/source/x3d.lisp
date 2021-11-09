@@ -72,29 +72,58 @@
 								  ))
 						      3d-points)))))))))))
 
+
+;;
+;; FLAG -- reduce number of points for short and straight curves. 
+;;
 (define-lens (x3d curve)()
   :output-functions
   ((shape
     ()
     (let* ((total-points *curve-chords* ;;(floor (the total-length))
-	     )
+	                 )
+           (thickness (getf (the display-controls) :line-thickness 1))
            (points (the (equi-spaced-points total-points)))
 	   (3d-points (mapcar #'(lambda(point) (the (global-to-local* point))) points)))
+      (declare (ignore thickness))
       (let ((indices (list-of-numbers 0 (1- (length points)))))
-        (cl-who:with-html-output (*stream* nil :indent nil)
-          (:|Shape|
-           (:|Appearance| (write-the material-properties))
-           (:|IndexedLineSet| :|coordIndex| (format nil "~{~a ~}-1" indices)
-	     (:|Coordinate| :|point| (format nil "~{~a~^, ~}"
-					     (let ((*read-default-float-format* 'single-float))
-					       (mapcar #'(lambda(point) 
-							   (format nil "~a ~a ~a" 
-								   (coerce (get-x point) 'single-float)
-								   (coerce (get-y point) 'single-float) 
-								   (coerce (get-z point) 'single-float)))
-						       3d-points))))))))))))
-
-
+        (if t ;;(or (null thickness) (not (numberp thickness)) (= thickness 1))
+            (cl-who:with-html-output (*stream* nil :indent nil)
+              (:|Shape|
+                (:|Appearance| (write-the material-properties))
+                (:|IndexedLineSet| :|coordIndex| (format nil "~{~a ~}-1" indices)
+	          (:|Coordinate| :|point| (format nil "~{~a~^, ~}"
+					          (let ((*read-default-float-format* 'single-float))
+					            (mapcar #'(lambda(point) 
+							        (format nil "~a ~a ~a"
+								        (coerce (get-x point) 'single-float)
+								        (coerce (get-y point) 'single-float) 
+								        (coerce (get-z point) 'single-float)))
+						            3d-points)))))))
+            (cl-who:with-html-output (*stream* nil :indent nil)
+              (mapc #'(lambda(p1 p2)
+                        (unless (coincident-point? p1 p2)
+                          (let ((center (midpoint p1 p2)))
+                            (cl-who:htm
+                             (:|Transform| :|translation| (format nil "~a ~a ~a~%"
+                                                                  (to-single-float (get-x center))
+                                                                  (to-single-float (get-y center))
+                                                                  (to-single-float (get-z center)))
+                               :|rotation| (let ((rotation
+                                                   (quaternion-to-rotation
+                                                    (matrix-to-quaternion
+                                                     (progn
+                                                       (alignment :front (subtract-vectors p2 p1)
+                                                                  :top (the (face-normal-vector :top))))))))
+                                             (format nil "~a ~a ~a ~a~%"
+                                                     (to-single-float (get-x rotation))
+                                                     (to-single-float (get-y rotation))
+                                                     (to-single-float (get-z rotation))
+                                                     (to-single-float (get-w rotation))))
+                               (:|Appearance| (write-the material-properties))
+                               (:|Shape|
+                                 (:|Cylinder| :|radius| thickness :|height| (3d-distance p1 p2))))))))
+                    3d-points (rest 3d-points)))))))))
 
 
 (defun make-triplet-strings (list)
