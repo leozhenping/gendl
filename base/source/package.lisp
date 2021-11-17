@@ -688,6 +688,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*geometry-kernel* 
            #:*finalize-lofted-surfaces?*
            #:*chain-beziers-for-display?*
+           #:*display-shaded-edges?*
            #:curve 
            #:iso-curve
            #:trimmed-curve
