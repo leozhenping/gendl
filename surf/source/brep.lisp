@@ -34,7 +34,8 @@
 
 (defparameter *display-shaded-edges?* nil)
 
-(define-object brep (geometry-kernel-object-mixin ifs-output-mixin outline-specialization-mixin)
+(define-object brep ;;(geometry-kernel-object-mixin ifs-output-mixin outline-specialization-mixin)
+  (geometry-kernel-object-mixin ifs-output-mixin)
 
   
   :documentation (:description "A general superclass for all boundary representation geometric entities. 
@@ -46,7 +47,9 @@ to make up a solid brep."
                   )
   
   :input-slots 
-  ((outline-objects (when (or *display-shaded-edges?* (getf (the display-controls) :shaded-edges))
+  (
+   #+nil
+   (outline-objects (when (or *display-shaded-edges?* (getf (the display-controls) :shaded-edges))
                       (list-elements (the edges))))
    (hide-faces? t)
 
