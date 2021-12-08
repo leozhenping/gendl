@@ -1,3 +1,9 @@
+
+
+NOTE The contents of this file have been updated and formatted and it
+     is now available as "output-formats.md" in the parent directory of
+     the one containing this file.
+
 ;;
 ;; Copyright 2002, 2009 Genworks International
 ;;
@@ -20,10 +26,9 @@
 ;; 
 
 
-      Creating Output from GDL Object Hierarchies
-      ===========================================
+# Creating Output from GDL Object Hierarchies
 
-Output formats can be used in conjunction with the "with-format" macro
+Output formats can be used in conjunction with the `with-format` macro
 to produce customized output from GDL objects, as shown in the
 examples below.
 
@@ -135,7 +140,7 @@ details.
  We supply an IGES output-format with the optional GDL NURBS Surfaces
  Facility. The IGES format will also convert certain GDL wireframe
  primitives into appropriate curve and surface objects for IGES output
- (e.g. l-lines into linear-curves, arcs into arc-curves). 
+ (e.g. lines into linear-curves, arcs into arc-curves). 
 
  Here are some examples of simple use:
 
@@ -177,4 +182,8 @@ details.
 
  The default is :inches.
 
+ 5.4 scale in iges
+ =================
+
+ The iges scale can be specified with the format variable :units-scale, e.g.: 
 
