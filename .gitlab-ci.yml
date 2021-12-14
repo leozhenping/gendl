@@ -10,7 +10,6 @@ stages:
 #  - deploy
 
 
-
 update:
   stage: update
   only:
@@ -22,6 +21,7 @@ update:
 windows-update:
   only:
     - master
+    - devo
   stage: rsync
   script:
     - bash -x ./.ci-script.sh windows rsync-from-manager
@@ -40,8 +40,10 @@ windows-build:
   stage: build
   only:
     - master
+    - devo
   script:
     - bash -x ./.ci-script.sh windows build-gendl
+    
 #
 # FLAG - Maybe put back later. 
 #
