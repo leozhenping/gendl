@@ -209,18 +209,20 @@ function encode64(input) {
 //
 var resizeTimer;
 
-function gdlResize()
+function gdlResize(rp = 'nil')
 {
 
     // if  (document.getElementById('x3dom-1'))
     // {}
     //else
     //{
-	      
+
+    console.log('Starting gdlResize');
+    
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function () {
     
-	gdlAjax(null, 'args=' + encode64('(:|iid| '+ doublequote + gdliid + doublequote + ' :|bashee| (:%rp% nil) :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );}, 250);
+	gdlAjax(null, 'args=' + encode64('(:|iid| '+ doublequote + gdliid + doublequote + ' :|bashee| (:%rp% '+ rp + ') :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );}, 250);
 
 // }
 
