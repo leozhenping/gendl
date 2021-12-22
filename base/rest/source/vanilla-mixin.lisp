@@ -340,7 +340,6 @@ slots would not be affected by this function." restore-root! ()
           (setf (gdl-acc::%version-tree% (the root)) nil) (values root-paths messages)))
 
    
-   #+nil
    ;;
    ;; restore-tree! has been sunsetted. 
    ;;
