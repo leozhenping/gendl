@@ -57,27 +57,6 @@
 	   :return-value ,(sqrt -25))))))
 
      
-      (:title "Comparison: ``=''"
-	      :bullet-points 
-	      ((:description "Any number of arguments")
-	       (:description "Returns <i>T</i> if difference among arguments is Zero")
-	       (:description "More than two args same as conjunction"
-			     :examples ((:code (= 3 3.0 3.00))
-					(:code (and (= 3 3.0) (= 3.0 3.00)))))
-	       (:description "Do not use ``='' for floating-point numbers:"
-			     :examples ((:code (= 1.599999999 1.6)
-					       :return-value nil)))
-	       (:description "Check the magnitude of the difference or GDL defines ``near-to?'' for this purpose:"
-			     :examples ((:code (near-to? 1.555555559 1.6)
-					       :return-value t)))))
-     
-
-      (:title "Comparison, cont'd: ``&gt;,'' ``&lt;,'' ``&lt;=,'' ``&gt;=,'' and ``/=''"
-	      :bullet-points
-	      ((:description "Any number of arguments")
-	       (:description "More than two args same as conjunction"
-			     :examples ((:code (> 3 4 5))
-					(:code (and (> 3 4) (> 4 5)))))))
      
       (:title "Predicates"
 	      :bullet-points

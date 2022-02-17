@@ -37,6 +37,7 @@
   ((introduction    :type 'introduction)
    (welcome         :type 'welcome)
    (lists           :type 'lists)
+   (equality        :type 'equality)
    (control         :type 'control)
    (functions       :type 'functions)
    (input-output    :type 'input-output)
