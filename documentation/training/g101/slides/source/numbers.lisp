@@ -24,11 +24,11 @@
 (define-object numbers (slide-show-leaf)
   
   :computed-slots
-  ((strings-for-display "Numbers" :uncached)
+  ((strings-for-display "Numbers and Strings" :uncached)
   
    (slide-data 
     `((:title 
-       "Types"
+       "Number Types"
        :bullet-points
        ((:description
 	 "Integers"
@@ -58,7 +58,7 @@
 
      
      
-      (:title "Predicates"
+      (:title "Numeric Predicates"
 	      :bullet-points
 	      ((:description "plusp"
 			     :examples ((:code (plusp 7)
@@ -141,6 +141,56 @@
 		       (:code (decf num)
 			      :return-value 7)
 		       (:code num
-			      :return-value 7)))))))))
+			:return-value 7)))))
+
+      (:title 
+       "Strings"
+       :bullet-points
+       ((:description
+	  "Individual characters are denoted with a <i>#\\</i> prefix. Strings are a series of characters between double quotes")
+	  (:description
+	 "Because Strings are vectors (sequences) of Characters, any function which acts on a sequence is applicable to a string"
+	 :examples
+	 ((:code (setq list-of-numbers (list 1 2 3 4))
+	   :return-value (1 2 3 4))
+	  (:code (setq str "My string")
+	   :return-value "My string")
+	  (:code (reverse list-of-numbers)
+	   :return-value (4 3 2 1))
+	  (:code (reverse str)
+	   :return-value "gnirts yM")))
+	
+	(:description
+	 "However, some additional arguments may be required, for example when searching or ordering"
+	 :examples
+	 ((:code (position 3 list-of-numbers)
+	   :return-value 2)
+	  (:code (position "y" str)
+	   :return-value NIL)
+	  (:code (position "y" str :test 'string-equal)
+	   :return-value 1)
+	  ))
+	
+	(:description
+	 "Because strings are vectors, array functions will also work on them"
+	 :examples
+	 ((:code (aref str 5)
+	   :return-value #\r)
+	  (:code (setf (aref str 5) #\o)
+	   :return-value #\o)
+	  (:code str
+	   :return-value "My strong")))
+
+	(:description
+	 "There are a number of ways to build strings, but the most general, and probably useful, is using <i>format</i>. More about formatting later. However, <i>concatenate</i> is also an option if you just want to join several strings together"
+	 :examples
+	 ((:code (setq a "Red")
+	   :return-value "Red")
+	  (:code (setq b "Green")
+	   :return-value "Green")
+	  (:code (format nil "~a and ~a" a b)
+	   :return-value "Red and Green")
+	  (:code (concatenate 'string a " and " b)
+	:return-value "Red and Green")))))))))	 
 
 
