@@ -202,7 +202,9 @@ the preceding element will be the last element in the result.</font></i><br><br>
          :examples
          ((:code 
            (cons 'a '(b c d))
-           :return-value (a b c d))))))
+           :return-value (a b c d))
+	  (:code (append '(a) '(b c d))
+	   :return-value (a b c d))))))
       
 
       (:title
@@ -278,9 +280,9 @@ development to save on memory and improve performance.")
            :return-value
            (1 2 3 4))
           (:code
-           (union '(1 2 3) '(2 3 4))
+           (union '(2 3 4) '(1 2 3))
            :return-value
-           (2 3 4 1))))
+           (4 1 2 3))))
         (:description
          "<i>intersection list1 list2</i>"
          :examples
