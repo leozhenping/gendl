@@ -13,9 +13,8 @@
 		   :destination (format nil "~a" (translate-logical-pathname "~/genworks/gendl/documentation/training/g101/style/")))
 
 
-(defun make! ()
-  (gwl:crawl "training-g101:assembly")
-  (glisp:rsync "/tmp/sites/assembly/"
-	       "genworks.com:kitchen/downloads/training-g101/"
-	       :options (list "zav")))
+(defun make! (&key (output-root (merge-pathnames "g101/" (glisp:temporary-folder))))
+  (gwl:crawl :part "training-g101:assembly" :output-root output-root)
+  (format t"Done. Your HTML file tree has been created or refreshed in ~a.~%" output-root))
+
 	       
