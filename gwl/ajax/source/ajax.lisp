@@ -223,7 +223,8 @@
    
    (replace-lists (mapsend (the html-sections-stale) :replace-list))
    
-   (html-section-objects (the respondent html-sections))
+   (html-section-objects (the respondent html-sections-valid))
+   
    (mismatch? (< (length (the js-to-eval-previi)) (length (the replace-lists)))))
 
   :objects
@@ -241,30 +242,48 @@
     (when (the mismatch?)
       (warn "the js-to-eval-previous is not the same length as html-section-objects in ~s~%" 
 	    (the respondent)))
-    (with-http-response ((the req) (the ent) :content-type "text/xml")
-      (with-http-body ((the req) (the ent))
-	(with-html-output (*html-stream* nil)
 
-	  (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket (the req)))))
-	  
-	  (:document
-	   (mapc #'(lambda(replace-pair js-to-eval-status)
+    (let* ((replace-lists (the replace-lists))
 
-		     (declare (ignore js-to-eval-status)) ;; this can play into the flag
+           (layed-out-root-paths-before-after
+             (let ((before (the respondent %html-section-root-paths%)))
+               (the respondent reset-html-sections!)
+               (the respondent main-sheet-body) ;; evaluate it to force setting
+               (list before (the respondent %html-section-root-paths%))))
+           (layout-same? (destructuring-bind (before after) layed-out-root-paths-before-after
+                              (equalp before after))))
+      
+      (with-http-response ((the req) (the ent) :content-type "text/xml")
+        (with-http-body ((the req) (the ent))
+	  (with-html-output (*html-stream* nil)
 
-		     (when *debug?* (print-variables (base64-decode-safe (getf replace-pair :dom-id))))
-		     (destructuring-bind (&key dom-id inner-html js-to-eval) replace-pair
-		       (let ((js-to-eval? (and js-to-eval (not (string-equal js-to-eval "")))))
-			 (when (or inner-html js-to-eval?)
-			   (htm
-			    (:html-section (:|replaceId| (str dom-id))
-					   (:|newHTML| (str (if inner-html
-								(wrap-cdata (if (the security-ok?) inner-html
-										(with-cl-who-string ()
-										  (:i "Security Error")))) "")))
-					   (:|jsToEval| (str (if (and js-to-eval? (the security-ok?))
-								 (wrap-cdata js-to-eval) "")))))))))
-		 (the replace-lists) (the js-to-eval-previi)))))))))
+	    (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket (the req)))))
+            (if layout-same?
+                (htm
+                 (:document
+	          (mapc #'(lambda(replace-pair js-to-eval-status)
+
+		            (declare (ignore js-to-eval-status)) ;; this can play into the flag
+
+		            (when *debug?* (print-variables (base64-decode-safe (getf replace-pair :dom-id))))
+		            (destructuring-bind (&key dom-id inner-html js-to-eval) replace-pair
+		              (let ((js-to-eval? (and js-to-eval (not (string-equal js-to-eval "")))))
+			        (when (or inner-html js-to-eval?)
+			          (htm
+			           (:html-section (:|replaceId| (str dom-id))
+					          (:|newHTML| (str (if inner-html
+								       (wrap-cdata (if (the security-ok?) inner-html
+										       (with-cl-who-string ()
+										         (:i "Security Error")))) "")))
+					          (:|jsToEval| (str (if (and js-to-eval? (the security-ok?))
+								        (wrap-cdata js-to-eval) "")))))))))
+		        replace-lists (the js-to-eval-previi))))
+
+                (htm (:document (:html-section (:|replaceId| nil)
+                                               (:|newHTML| nil)
+                                               (:|jsToEval| "location.reload(true);"))))
+
+                ))))))))
 
 
 (define-object html-replacement-section ()

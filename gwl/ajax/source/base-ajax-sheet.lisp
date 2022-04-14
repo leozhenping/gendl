@@ -344,7 +344,7 @@ interface. Defaults to nil."
 
                (reset-html-sections! 
 		()
-		;;(the (restore-slot-default! :%html-sections%))
+		(the (restore-slot-default! :%html-section-root-paths%))
 		)
               
                (self-link 
