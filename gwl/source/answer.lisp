@@ -461,10 +461,11 @@ being generated dynamically.
   
   :computed-slots
   (
-   (form-element-objects (the bashee form-controls))
+   ;;(form-element-objects (the bashee form-controls))
    
-   (force-validation-for (the bashee force-validation-for))
-   
+   (force-validation-for (when (the bashee) (the bashee force-validation-for)))
+
+   #+nil
    (form-element-keys (mapcar #'(lambda(object) (the-object object field-name))
                               (the form-element-objects)))
    
