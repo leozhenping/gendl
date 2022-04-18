@@ -150,11 +150,11 @@ Further documentation is published
 
 ### Support/Community
 
-* #gendl on freenode.irc.net (irc://irc.freenode.net/gendl)
+* #gendl on libera.chat 
 * @gendl and @genworks on Twitter
 * (common-lisp.net mailing list hopefully/possibly coming soon)
-* [Genworks Google Group](http://groups.google.com/group/genworks)
-* #lisp, #quicklisp, #emacs channels on irc.freenode.net
+* [Genworks Google Group](http://groups.google.com/group/genworks)(mostly archival)
+* #commonlisp, #common-lisp.net channels on libera.chat
 
 ### Training/Coaching
 
