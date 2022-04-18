@@ -25,6 +25,15 @@
 
 (defparameter *self* nil)
 
+(let ((timeout-counter nil) (lockout-lock (bt:make-lock)))
+  (defun set-layout-refresh-lockout (&key (timeout 1))
+    (bt:with-lock-held (lockout-lock)
+      (setq timeout-counter (bt:make-thread #'(lambda()
+						(sleep timeout)
+						(setq timeout-counter nil))))))
+  (defun get-layout-refresh-lockout () timeout-counter))
+
+
 (defun quick-save (self &key (snap-folder (glisp:snap-folder)))
   (when *ajax-snap-restore?*
     (let ((snap-file 
@@ -244,22 +253,26 @@
 	    (the respondent)))
 
     (let* ((replace-lists (the replace-lists))
-
            (layed-out-root-paths-before-after
-             (let ((before (the respondent %html-section-root-paths%)))
-               (the respondent reset-html-sections!)
-               (the respondent main-sheet-body) ;; evaluate it to force setting
-               (list before (the respondent %html-section-root-paths%))))
-           (layout-same? (destructuring-bind (before after) layed-out-root-paths-before-after
-                              (equalp before after))))
-      
+	     (when (the respondent evaluate-html-sections?)
+	       (let ((before (the respondent %html-section-root-paths%)))
+		 (the respondent reset-html-sections!)
+		 (the respondent (restore-slot-default! :main-sheet-body))
+		 (the respondent main-sheet-body) ;; evaluate it to force setting
+		 (list before (the respondent %html-section-root-paths%)))))
+           (layout-same? (or (null layed-out-root-paths-before-after)
+			     (destructuring-bind (before after) layed-out-root-paths-before-after
+			       (let ((same? (equalp before after)))
+				 (unless same? (when *debug?* (print-variables  before after)))
+				 same?)))))
       (with-http-response ((the req) (the ent) :content-type "text/xml")
         (with-http-body ((the req) (the ent))
 	  (with-html-output (*html-stream* nil)
 
 	    (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket (the req)))))
-            (if layout-same?
+	    (if (or layout-same? (get-layout-refresh-lockout))
                 (htm
+		 (set-layout-refresh-lockout :timeout 1)
                  (:document
 	          (mapc #'(lambda(replace-pair js-to-eval-status)
 
@@ -280,8 +293,8 @@
 		        replace-lists (the js-to-eval-previi))))
 
                 (htm (:document (:html-section (:|replaceId| nil)
-                                               (:|newHTML| nil)
-                                               (:|jsToEval| "location.reload(true);"))))
+					       (:|newHTML| nil)
+					       (:|jsToEval| "location.reload(true);"))))
 
                 ))))))))
 

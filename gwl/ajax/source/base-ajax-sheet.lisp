@@ -228,12 +228,15 @@ is the intended use of the base-ajax-sheet primitive."
                 ("valid javascript. This javascript is added to the head of the page, just before the body."
 
                  additional-header-js-content nil :settable)
-                
+
 
                 ("Absolute URI in the browser.
 This is additional JavaScript that needs to be loaded in order to initiate the layout of a user 
 interface. Defaults to nil."
                  ui-specific-layout-js nil :settable)
+
+
+		(evaluate-html-sections? nil)
                 
                 
                 ;;(respondent (the bashee) :defaulting) 

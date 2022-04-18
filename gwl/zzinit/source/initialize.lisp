@@ -121,17 +121,40 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		      (format nil "http://127.0.0.1:~a" port)))) port)))
 
 
+(defparameter *aserve-ssl-port* 12443)
 
 
-(defun start-gwl (&key (port *aserve-port*) (listeners *aserve-listeners*)
+(defun start-gwl (&key ssl?
+		    (port (if ssl? *aserve-ssl-port* *aserve-port*))
+		    (listeners *aserve-listeners*)
 		    ;;
 		    ;; FLAG -- figure out external-format for the other Lisps. 
 		    ;;
-		    (external-format #+allegro :utf8-base #-allegro :utf8) aserve-start-args)
-  (net.aserve:shutdown)
+		    (external-format #+allegro :utf8-base #-allegro :utf8)
+		    aserve-start-args
+		    (fullchain-pem
+		     (let ((path
+			     (or (probe-file "/etc/certs/fullchain.pem")
+				 (probe-file "~/genworks/certs/fullchain.pem"))))
+		       (when path (namestring path))))
+		    (privkey-pem
+		     (let ((path
+			     (or (probe-file "/etc/certs/privkey.pem")
+				 (probe-file "~/genworks/certs/privkey.pem"))))
+		       (when path (namestring path)))))
+
+  (unless (and fullchain-pem privkey-pem) (setq ssl? nil))
+
+  (cond ((and (not ssl?) *wserver*)
+	 (net.aserve:shutdown))
+	((and ssl? *ssl-server*)
+	 (net.aserve:shutdown :server *ssl-server*)))
+  
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
-    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
+    (if ssl?
+	(setq *ssl-server* (make-instance 'net.aserve:wserver))
+	(setq net.aserve:*wserver* (make-instance 'net.aserve:wserver))))
   (let ((wait-time 1))
     (block :outer
       (do () (nil)
@@ -142,11 +165,27 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
-                      (apply #'net.aserve:start
-                             #+clasp :host #+clasp "localhost"
-			      :port port :listeners listeners
-			      :external-format external-format
-			      aserve-start-args))
+		      (if ssl?
+			  (setq *ssl-server*
+				(apply #'net.aserve:start 
+				       #+clasp :host #+clasp "localhost"
+				       :port port :listeners listeners
+				       :external-format external-format
+				       :server :new
+				       :ssl-key privkey-pem
+				       :ssl-args (list :method :tls
+						       :key privkey-pem
+						       :certificate fullchain-pem)
+				       aserve-start-args))
+
+			  (setq *wserver*
+				(apply #'net.aserve:start 
+				       #+clasp :host #+clasp "localhost"
+				       :port port :listeners listeners
+				       :external-format external-format
+				       :server :new
+				       aserve-start-args))))
+			  
 		     (return-from :outer port)
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))

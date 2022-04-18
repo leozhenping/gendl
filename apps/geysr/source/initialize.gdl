@@ -69,12 +69,6 @@
 				(publish-directory :prefix prefix :server server :destination file))
 			    `("/geysr-static")
 			    `(,*static*))
-      
-		      (publish-gwl-app "/geysr" 'assembly)
-
-		      (publish-gwl-app "/geysr-house" 'geysr-house)
-		      (publish-gwl-app "/geysr-bus" 'geysr-bus)
-		      (publish-gwl-app "/geysr-try" 'geysr-try)
-		      (publish-gwl-app "/geysr-robot" 'geysr-robot))
+		      (publish-gwl-app "/geysr" 'assembly :server server))
     anything-changed?))
 

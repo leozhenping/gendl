@@ -89,7 +89,7 @@ ToDO:
    (use-fontawesome? t)
    ;;(use-anyresize? (not (the design-mode?)))
    (use-anyresize? t)
-
+ 
 
    (root-object-type nil :settable)
 
@@ -128,7 +128,7 @@ ToDO:
 
    (body-onpageshow (when (the use-ajax?) "gdlResize();"))
    (body-onresize (when (the use-ajax?) "gdlResize();"))
-   (body-onpageload "gdlResize();")
+   (body-onpageload (when (the use-ajax?) "gdlResize();"))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))
@@ -153,51 +153,27 @@ ToDO:
 	(str (the menu main-div)))
        ((:div :id "tree" :class "cell tree") (str (the tree main-div)))
        ((:div :id "inspector" :class "cell inspector")
-	(str (the inspector-or-inputs-section main-div)))
-
-
+	(str (if (the user-mode?) (the user-inputs main-div)
+		 (the inspector main-div))))
        ((:div :id "viewport" :class "cell viewport")
 	(str (the viewport main-div)))
-       
-       #+nil
-       ((:div :id "viewport" :class "cell viewport")
-	(str (the viewport-section main-div))
-	
-	#+nil
-	(str (case (the click-mode)
-	       (:user-interface (the ui main-div)) (otherwise (the viewport main-div)))))
-       
-
-       #+nil
-       ((:div :id "viewport" :class "cell viewport")
-	(str (the ui main-div)) (str (the viewport main-div))
-	
-	#+nil
-	(str (case (the click-mode)
-	       (:user-interface (the ui main-div)) (otherwise (the viewport main-div)))))
        ((:div :id "viewport-script") (str (the viewport-script main-div)))
        ((:div :id "menu-script") (str (the menu-script main-div))))
       (unless (the design-mode?)
 	(htm
 	 (:script "
 
-function gdlResize()
-{
+const debounceEvent = (callback, time = 250, interval) =>
+ (...args) => 
+   clearTimeout(interval, interval = setTimeout(() => callback(...args), time))
 
-    console.log('inside gdlResize()');
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-    
-    gdlAjax(null, 'args=' + encode64('(:|iid| '+ doublequote + gdliid + doublequote + ' :|bashee| (:%rp% nil) :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );}, 250);
-
-// }
-
-}
+var gdlResize = debounceEvent(() => {
+ gdlAjax(null, 'args=' + encode64('(:|iid| ' + doublequote + gdliid + doublequote + ' :|bashee| (:%rp% nil) :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );
+}, 250);
 
 
-
- tree = document.getElementById('tree'); 
- tree.addEventListener('onresize', function(){gdlResize();});
+tree = document.getElementById('tree'); 
+tree.addEventListener('onresize', function(){gdlResize();});
 
 "))))))
 
