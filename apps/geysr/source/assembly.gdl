@@ -120,6 +120,7 @@ ToDO:
 	 ((:meta :name "keywords" :content "KBE, CL"))
 	 ((:meta :name "mobile-web-app-capable" :content "yes"))
 	 ((:meta :name "viewport" :content "width=device-width, initial-scale=1.0"))
+         ((:script :src "/static/3rdpty/aframe/aframe.min.js"))
 	 (unless *developing?*
 	   (htm ((:script :type "text/javascript")
 		 "window.onerror = function(){location.reload()};")))))
@@ -216,8 +217,9 @@ tree.addEventListener('onresize', function(){gdlResize();});
 	 :image-format-plist (list :png "PNG image"
 				   :jpeg "jpeg image"
 				   :x3dom "Shaded"
+                                   :a-frame "VR"
 				   ;;:web3d "VRML/X3D"
-				   :svg "Wireframe")
+			   :svg "Wireframe")
 
 	 )
 
@@ -275,11 +277,13 @@ tree.addEventListener('onresize', function(){gdlResize();});
 		   (:i ((:a :class "menu-show" :href "#"
 			    :onclick (the (menu-control-js
 					   (list "the__view" "the__view__graphics-format-menu"))))
-			(fmt "~a" (the menu image-format))))
+			(fmt "~a. " (getf (the menu image-format-plist)(the menu image-format)))))
 
 		   (let ((graphics-format-show (the (menu-control-js
 						     (list "the__view" "the__view__graphics-format-menu")))))
 		     (ecase (the menu image-format)
+                       (:a-frame
+                        (htm "You are in VR graphics mode. Look for a [VR] button in the viewport after adding leaves."))
 		       (:svg
 			(htm ". You can try "
 			     

@@ -490,7 +490,55 @@ console.log('Done running x3draw');
 
 (define-lens (html-format viewport)()
   :output-functions
-  (("Void. Writes an embedded X3D tag and included content for the <tt>view-object</tt> child of this object. 
+  (
+
+   (embedded-a-frame-world
+    ()
+    (with-cl-who ()
+      (when (typep (the :view-object) 'null-part)
+	(error "A valid :view-object of type web-drawing is required in the sheet 
+to call the :embedded-a-frame-world output-function."))
+	  
+      (cond ((the no-graphics?)
+	     (htm
+	      ((:div :id "empty-viewport" :class "empty-viewport")
+	       (str (the empty-display-list-message)))))
+	    (t
+	     (let ((*display-controls* (the display-controls-hash)))
+	       (htm
+                ((:a-scene :id "a-frame-1" :style "background: #b1b1b1"
+                           ;;:width (if (numberp (the width)) (format nil "~apx" (the width)) (the width))
+                           ;;:height (if (numberp (the length)) (format nil "~apx" (the length)) (the length))
+                           )
+                 (with-format (geom-base::a-frame *stream*)
+                   (write-the view-object cad-output)))))))))
+   
+   #+nil
+   ("Void. Writes an embedded a-scene tag and included content for the <tt>view-object</tt> child of this object. 
+The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+
+    embedded-a-frame-world
+    ()
+    (with-cl-who ()
+      (when (typep (the :view-object) 'null-part)
+	(error "A valid :view-object of type web-drawing is required in the sheet 
+to call the :embedded-a-frame-world output-function."))
+	  
+      (cond ((the no-graphics?)
+	     (htm
+	      ((:div :id "empty-viewport" :class "empty-viewport")
+	       (str (the empty-display-list-message)))))
+	    (t
+	     (let ((*display-controls* (the display-controls-hash)))
+	       (htm
+                ((:a-scene :id "a-frame-1" :style "background: #b1b1b1"
+                           :width (if (numberp (the width)) (format nil "~apx" (the width)) (the width))
+                           :height (if (numberp (the length)) (format nil "~apx" (the length)) (the length)))
+                 (with-format (geom-base::a-frame *stream*)
+                   (write-the view-object cad-output)))))))))
+
+   
+   ("Void. Writes an embedded X3D tag and included content for the <tt>view-object</tt> child of this object. 
 The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
 
     embedded-x3dom-world
@@ -538,6 +586,7 @@ to call the :write-embedded-x3d-world function."))
       (let ((*display-controls* (the display-controls-hash)))
         (let ((image-format (if (the 2d-boxes?) (the image-format) :png)))
 	  (ecase image-format
+            (:a-frame (write-the embedded-a-frame-world))
             (:links (the (write-geometry-links)))
 	    (:svg (write-the svg-vector-graphics))
             (:raphael (write-the vector-graphics))

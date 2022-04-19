@@ -459,25 +459,22 @@ non-exported symbols) ")
 
 (define-object view-menu (menu-node)
   :input-slots ((label "View"))
-  :objects ((camera-point-menu)(menu-divider)
-	    (reset-zoom-menu :type (ecase (the menu-object :image-format)
+  :objects ((camera-point-menu)
+            (menu-divider)
+            #+nil
+            (reset-zoom-menu :type (ecase (the menu-object :image-format)
 				     ((:png :jpeg) 'menu-function-node)
-				     ((:svg :x3dom) 'immediate-function-node))
+				     ((:svg :x3dom :a-frame) 'immediate-function-node))
 			     ;;:label "Fit this little guy to the whole View right now!"
 			     :label "Fit to View!"
 			     :function-key (ecase (the menu-object :image-format)
 					     ((:png :jpeg) :reset-zoom!)
-					     ((:svg :x3dom) nil))
+					     ((:svg :x3dom :a-frame) nil))
 			     :js-text (ecase (the menu-object :image-format)
 					((:png :jpeg) nil)
 					(:svg "panZoomSVG1.reset();")
-					(:x3dom (the menu-object viewport-js-text))))
+					((:x3dom :a-frame) (the menu-object viewport-js-text))))
 	    (clear!-menu)
-	    ;;(clear!-menu-2 :type 'clear!-menu :label "Clear 2!")
-	    ;;(clear!-menu-3 :type 'clear!-menu :label "Clear 3!")
-	    ;;(clear!-menu-4 :type 'clear!-menu :label "Clear 4!")
-	    ;;(clear!-menu-5 :type 'clear!-menu :label "Clear 5!")
-	    ;;(clear!-menu-6 :type 'clear!-menu :label "Clear 6!")
 	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu)))
 
 
@@ -523,6 +520,10 @@ non-exported symbols) ")
 	    
 	    (x3dom :type 'menu-function-node :label (getf (the image-format-plist) :x3dom)
 		   :function-key :set-image-format! :args (list :x3dom))
+
+            (a-frame :type 'menu-function-node :label (getf (the image-format-plist) :a-frame)
+                     :function-key :set-image-format! :args (list :a-frame))
+            
 	    (png  :type 'menu-function-node :label (getf (the image-format-plist) :png)
 		  :function-key :set-image-format! :args (list :png))
 	    
