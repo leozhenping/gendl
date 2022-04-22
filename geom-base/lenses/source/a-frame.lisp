@@ -25,6 +25,25 @@
 
 (defparameter *onclick* nil)
 
+(defun orientation-to-euler (orientation)
+
+  (let* ((sy (sqrt (+ (* (aref orientation 0 0)
+                         (aref orientation 0 0))
+                      (* (aref orientation 1 0)
+                         (aref orientation 0 1)))))
+         (singular (< sy 1e-6)))
+    (let (x y z)
+      (if (not singular)
+          (setq x (atan (aref orientation 2 1) (aref orientation 2 2))
+                y (atan (- (aref orientation 2 0)) sy)
+                z (atan (aref orientation 1 0) (aref orientation 0 0)))
+          (setq x (atan (- (aref orientation 1 2)) (aref orientation 1 1))
+                y (atan (- (aref orientation 2 0) sy))
+                z 0))
+      (setq x (- (radians-to-degrees x)) y (- (radians-to-degrees y)) z (- (radians-to-degrees z)))
+      (make-vector x y z))))
+
+
 (define-lens (a-frame base-drawing)()
   :output-functions
   ((cad-output
@@ -33,31 +52,36 @@
       (let ((background (lookup-color (the background-color))))
         (declare (ignore background))
         ;; set skycolor based on this background
-	   (mapc #'(lambda(view)
-		     (let ((object-roots
-                             (ensure-list
-                              (the-object view object-roots)))
-			   (objects
-                             (ensure-list
-                              (the-object view  objects))))
-		       (when *debug?* (print-variables
-                                       object-roots objects))
-		       (mapc #'(lambda(root)
-                                 (write-the-object
-                                  root cad-output-tree))
-                             object-roots)
-		       (mapc #'(lambda(leaf)
-                                 (write-the-object leaf
-                                                   cad-output))
-                             objects)))
-		 (the views)))))))
+
+        (let ((viewpoint (second (the viewpoints))))
+          (let ((position (getf viewpoint :point))
+                (euler (make-vector 90 0 0)))
+            (declare (ignore viewpoint position euler))
+            (mapc #'(lambda(view)
+		      (let ((object-roots
+                              (ensure-list
+                               (the-object view object-roots)))
+			    (objects
+                              (ensure-list
+                               (the-object view  objects))))
+		        (when *debug?* (print-variables
+                                        object-roots objects))
+		        (mapc #'(lambda(root)
+                                  (write-the-object
+                                   root cad-output-tree))
+                              object-roots)
+		        (mapc #'(lambda(leaf)
+                                  (write-the-object leaf
+                                                    cad-output))
+                              objects)))
+	          (the views)))))))))
 
 (define-lens (a-frame base-object)()
   :output-functions
   ((cad-output
-    ()
+     (&key euler position)
     (cl-who:with-html-output (*stream* nil :indent nil)
-      (write-the shape)))
+      (write-the (shape  :euler euler :position position))))
    
    (cad-output-tree
     (&key (from-root? t))
@@ -67,39 +91,52 @@
                         (the local-center*)))
             (orientation (if from-root? (the orientation*)
                              (the local-orientation*))))
-        (let ((rotation (quaternion-to-rotation
-                         (matrix-to-quaternion orientation)))
+        (let ((euler (when orientation (orientation-to-euler orientation)))
               (x (get-x center)) (y (get-y center))
               (z (get-z center)))
-          
-          (declare (ignore rotation))
 
-          (cl-who:htm
-           ((:a-box :position (format nil "~a ~a ~a" x y z))
+          (let ((euler (when euler (format nil "~a ~a ~a" (svref euler 0) (svref euler 1) (svref euler 2))))
+                (position (format nil "~a ~a ~a" x y z)))
             (if children
-                (mapc
-                 #'(lambda(child)
-                     (write-the-object
-                      child
-                      (cad-output-tree :from-root? nil)))
-                 (the children))
-                (write-the cad-output))))))))))
+                (cl-who:htm ((:a-entity :position position
+                                        :rotation euler)
+                             (mapc
+                              #'(lambda(child)
+                                  (write-the-object
+                                   child
+                                   (cad-output-tree :from-root? nil))) (the children))))
+                (write-the (cad-output :euler euler :position position))))))))))
 
 (define-lens (a-frame t)()
   :output-functions
-  ((cad-output ())
-   (cad-output-tree ())))
+  ((cad-output (&key euler position) (declare (ignore euler position)))
+   (cad-output-tree ())
+   (shape (&key euler position) (declare (ignore euler position)))))
 
 
 (define-lens (a-frame box)()
   :output-functions
   ((shape
-    ()
+    (&key position euler)
     (cl-who:with-html-output (*stream* nil :indent nil)
-      ((:a-box 
+      ((:a-box
+        :position position :rotation euler
         :width (number-round (the width) 5)
-        :depth (number-round (the length) 5)
-        :height (number-round (the height) 5)
+        :depth (number-round (the height) 5)
+        :height (number-round (the length) 5)
+        :color (lookup-color (getf (the display-controls)
+                                   :color) :format :hex)))
+      ))))
+
+(define-lens (a-frame cylinder)()
+  :output-functions
+  ((shape
+    (&key position euler)
+    (cl-who:with-html-output (*stream* nil :indent nil)
+      ((:a-cylinder
+        :position position :rotation euler
+        :radius (number-round (the radius) 5)
+        :height (number-round (the length) 5)
         :color (lookup-color (getf (the display-controls)
                                    :color) :format :hex)))
       ))))
