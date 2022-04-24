@@ -79,7 +79,14 @@
 (define-lens (a-frame base-object)()
   :output-functions
   ((cad-output
-     (&key euler position)
+    (&key euler position (from-root? t))
+    (unless (and euler position)
+      (let ((center (if from-root? (the center) (the local-center*)))
+            (orientation (if from-root? (the orientation*) (the local-orientation*))))
+        (setq euler (when orientation (let ((euler (orientation-to-euler orientation)))
+                                        (format nil "~a ~a ~a" (svref euler 0) (svref euler 1) (svref euler 2))))
+              position (format nil "~a ~a ~a" (get-x center) (get-y center) (get-z center)))))
+    
     (cl-who:with-html-output (*stream* nil :indent nil)
       (write-the (shape  :euler euler :position position))))
    
@@ -105,7 +112,7 @@
                                   (write-the-object
                                    child
                                    (cad-output-tree :from-root? nil))) (the children))))
-                (write-the (cad-output :euler euler :position position))))))))))
+                (write-the (cad-output :euler euler :position position :from-root? nil))))))))))
 
 (define-lens (a-frame t)()
   :output-functions
@@ -142,7 +149,16 @@
       ))))
 
 
-
+(define-lens (a-frame circle)()
+  :output-functions
+  ((shape
+    (&key position euler)
+    (cl-who:with-html-output  (*stream* nil :indent nil)
+      ((:a-circle
+        :position position :rotation euler
+        :radius (number-round (the radius) 5)
+        :color (lookup-color (or (getf (the display-controls) :fill-color)
+                                 (getf (the display-controls) :color)) :format :hex)))))))
 
 
 
