@@ -41,7 +41,7 @@
                 y (atan (- (aref orientation 2 0) sy))
                 z 0))
       (setq x (- (radians-to-degrees x)) y (- (radians-to-degrees y)) z (- (radians-to-degrees z)))
-      (make-vector x y z))))
+      (let ((candidate (make-vector x y z))) (unless (every #'zerop candidate) candidate)))))
 
 
 (define-lens (a-frame base-drawing)()
@@ -84,12 +84,14 @@
       (let ((center (if from-root? (the center) (the local-center*)))
             (orientation (if from-root? (the orientation*) (the local-orientation*))))
         (setq euler (when orientation (let ((euler (orientation-to-euler orientation)))
-                                        (format nil "~a ~a ~a" (svref euler 0) (svref euler 1) (svref euler 2))))
-              position (format nil "~a ~a ~a" (get-x center) (get-y center) (get-z center)))))
-    
+                                        (when euler
+                                          (format nil "~a ~a ~a" (svref euler 0) (svref euler 1) (svref euler 2)))))
+              position (unless (every #'zerop center) (format nil "~a ~a ~a" (get-x center) (get-y center) (get-z center))))))
     (cl-who:with-html-output (*stream* nil :indent nil)
-      (write-the (shape  :euler euler :position position))))
-   
+      (write-the (shape :euler euler :position position
+                        :outline-nodes (when (typep self 'outline-specialization-mixin)
+                                         (the outline-nodes))))))
+                        
    (cad-output-tree
     (&key (from-root? t))
     (cl-who:with-html-output (*stream* nil :indent nil)
@@ -98,15 +100,18 @@
                         (the local-center*)))
             (orientation (if from-root? (the orientation*)
                              (the local-orientation*))))
+        (when (every #'zerop center) (setq center nil))
         (let ((euler (when orientation (orientation-to-euler orientation)))
-              (x (get-x center)) (y (get-y center))
-              (z (get-z center)))
-
+              (x (when center (get-x center))) (y (when center (get-y center)))
+              (z (when center (get-z center))))
           (let ((euler (when euler (format nil "~a ~a ~a" (svref euler 0) (svref euler 1) (svref euler 2))))
-                (position (format nil "~a ~a ~a" x y z)))
+                (position (when center (format nil "~a ~a ~a" x y z))))
             (if children
                 (cl-who:htm ((:a-entity :position position
                                         :rotation euler)
+
+                             (format t "~&Inside a-entity tag content for ~a..~%" self)
+                             
                              (mapc
                               #'(lambda(child)
                                   (write-the-object
@@ -118,13 +123,19 @@
   :output-functions
   ((cad-output (&key euler position) (declare (ignore euler position)))
    (cad-output-tree ())
-   (shape (&key euler position) (declare (ignore euler position)))))
+   (shape (&key euler position outline-nodes) (declare (ignore euler position outline-nodes)))
+   (outline-nodes
+    (&key nodes)
+    (when nodes
+      (cl-who:with-html-output (*stream* nil :indent nil)
+        (mapc #'(lambda(node) (write-the-object node (cad-output :from-root? nil)))
+              (the outline-nodes)))))))
 
 
 (define-lens (a-frame box)()
   :output-functions
   ((shape
-    (&key position euler)
+    (&key position euler outline-nodes)
     (cl-who:with-html-output (*stream* nil :indent nil)
       ((:a-box
         :position position :rotation euler
@@ -132,33 +143,35 @@
         :depth (number-round (the height) 5)
         :height (number-round (the length) 5)
         :color (lookup-color (getf (the display-controls)
-                                   :color) :format :hex)))
-      ))))
+                                   :color) :format :hex))
+       (write-the (outline-nodes :nodes outline-nodes)))))))
 
 (define-lens (a-frame cylinder)()
   :output-functions
   ((shape
-    (&key position euler)
+    (&key position euler outline-nodes)
     (cl-who:with-html-output (*stream* nil :indent nil)
       ((:a-cylinder
         :position position :rotation euler
         :radius (number-round (the radius) 5)
         :height (number-round (the length) 5)
         :color (lookup-color (getf (the display-controls)
-                                   :color) :format :hex)))
-      ))))
-
+                                   :color) :format :hex))
+       (write-the (outline-nodes :nodes outline-nodes)))))))
 
 (define-lens (a-frame circle)()
   :output-functions
   ((shape
-    (&key position euler)
+    (&key position euler outline-nodes)
     (cl-who:with-html-output  (*stream* nil :indent nil)
       ((:a-circle
+        :side :double ;; make this configurable
         :position position :rotation euler
         :radius (number-round (the radius) 5)
         :color (lookup-color (or (getf (the display-controls) :fill-color)
-                                 (getf (the display-controls) :color)) :format :hex)))))))
+                                 (getf (the display-controls) :color)) :format :hex))
+       (write-the (outline-nodes :nodes outline-nodes)))))))
+
 
 
 

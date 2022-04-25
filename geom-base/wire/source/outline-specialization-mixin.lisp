@@ -28,6 +28,12 @@
   :computed-slots
   ((local-box (bounding-box-from-list (the outline-objects)))
 
+   (outline-nodes (apply #'append
+                          (mapcar #'(lambda(object)
+                                      (cond ((typep object 'outline-specialization-mixin)
+                                             (cons object (the-object object outline-leaves)))
+                                            (t (list object))))
+                                  (the outline-objects))))
    
    (outline-leaves (apply #'append
                           (mapcar #'(lambda(object)
