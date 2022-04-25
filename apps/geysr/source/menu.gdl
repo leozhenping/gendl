@@ -22,6 +22,7 @@
 
 (in-package :geysr)
 
+(defparameter *enable-experimental-vr-mode?* nil)
 
 (define-object menu (sheet-section)
 
@@ -520,8 +521,9 @@ non-exported symbols) ")
 	    
 	    (x3dom :type 'menu-function-node :label (getf (the image-format-plist) :x3dom)
 		   :function-key :set-image-format! :args (list :x3dom))
-
-            (a-frame :type 'menu-function-node :label (getf (the image-format-plist) :a-frame)
+            
+            (a-frame :type (if *enable-experimental-vr-mode?* 'menu-function-node 'null-object)
+                     :label (getf (the image-format-plist) :a-frame)
                      :function-key :set-image-format! :args (list :a-frame))
             
 	    (png  :type 'menu-function-node :label (getf (the image-format-plist) :png)
