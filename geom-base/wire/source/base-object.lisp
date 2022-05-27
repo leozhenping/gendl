@@ -474,19 +474,31 @@ based on the orientation and center of the object to which the local-to-global m
 
  
    (distance-along-axis
-    (axis point &key (from (the center)))
-    (let ((u-plane-1 (ecase axis
-                       ((:front :rear :longitudinal :right :left :lateral) (the (face-normal-vector :top)))
-                       ((:top :bottom :vertical) (the (face-normal-vector :rear)))))
-          (u-plane-2 (ecase axis
-                       ((:front :rear :longitudinal :top :bottom :vertical) (the (face-normal-vector :right)))
-                       ((:right :left :lateral) (the (face-normal-vector :rear)))))
-          (p-plane (the center)))
-      (let ((start (inter-line-plane point u-plane-1 p-plane u-plane-1))
-            (end   (inter-line-plane from u-plane-1 p-plane u-plane-1)))
-        (let ((start (inter-line-plane start u-plane-2 p-plane u-plane-2))
-              (end (inter-line-plane end u-plane-2 p-plane u-plane-2)))
-          (3d-distance start end)))))
+    (axis point &key (from (the center)) signed?)
+
+    (let ((axis (ecase axis
+		  ((:front :rear :longitudinal) :rear)
+		  ((:right :left :lateral) :right)
+		  ((:top :bottom :up :down :vertical) :top))))
+      (let ((u-plane-1 (ecase axis
+			 ((:rear :right) (the (face-normal-vector :top)))
+			 (:top (the (face-normal-vector :rear)))))
+	    (u-plane-2 (ecase axis
+			 ((:rear :top) (the (face-normal-vector :right)))
+			 (:right (the (face-normal-vector :rear)))))
+	    (p-plane (the center)))
+	(let ((start (inter-line-plane point u-plane-1 p-plane u-plane-1))
+	      (end   (inter-line-plane from u-plane-1 p-plane u-plane-1)))
+	  (let ((start (inter-line-plane start u-plane-2 p-plane u-plane-2))
+		(end (inter-line-plane end u-plane-2 p-plane u-plane-2)))
+	    (let ((absolute-value (3d-distance start end)))
+	      (if (not signed?) absolute-value
+		  (let ((start-end-vector (subtract-vectors end start))
+			(positive-axis-vector (the (face-normal-vector axis))))
+		    (if (same-direction-vectors? start-end-vector positive-axis-vector)
+			absolute-value (- absolute-value))))))))))
+
+
 
    
    (parallel-dimension
@@ -636,18 +648,39 @@ based on the orientation and center of the object to which the local-to-global m
    
   :functions
   (
+
+   (find-closest-direction (direction &key wrt)
+			   (let ((wrt-vector (theo wrt (face-normal-vector direction)))
+				 theta local-direction)
+			     (dolist (box-dir (list :right :left :rear :front :top :bottom))
+			       (let ((self-vector (the (face-normal-vector box-dir))))
+				 (let ((delta (angle-between-vectors-d wrt-vector self-vector)))
+
+				   (when (or (null theta) (< delta theta))
+				     (setq theta delta local-direction box-dir)))))
+			     local-direction))
+   
    ;;
    ;; FLAG -- performance -- if %face-ht% always has unit vectors pass optional T arg into translate-along-vector.
    ;;
-   ("3D Point. Returns the center of the requested face of this object's reference box.
-:arguments (direction \"Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.\")"
+   ("3D Point. Returns the center of the requested face (the
+requested face with respect to the `wrt` argument if present, or self
+if `wrt` is nil) of this object's reference box.
+:arguments (direction \"Keyword. One of the standard direction
+keywords: :right, :left, :rear, :front, :top, :bottom.\")
+
+  (wrt \"GDL object instance. Reference object for axes\")"
     face-center
-    (direction)
-    (translate-along-vector (the :center) (gethash direction (the :%face-ht%))
-                            (ecase direction
-                              ((:top :bottom) (the half-height))
-                              ((:left :right) (the half-width))
-                              ((:front :rear) (the half-length)))))
+    (direction &key wrt)
+
+    (if wrt
+	(let ((axis (the (find-closest-direction direction :wrt wrt))))
+	  (the (face-center axis)))
+	(translate-along-vector (the :center) (gethash direction (the :%face-ht%))
+				(ecase direction
+				  ((:top :bottom) (the half-height))
+				  ((:left :right) (the half-width))
+				  ((:front :rear) (the half-length))))))
 
    ("3D Point. Returns the center of the requested edge of this object's reference box.
 :arguments (direction-1 \"Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.\"
@@ -694,9 +727,10 @@ based on the orientation and center of the object to which the local-to-global m
            *nominal-z-vector*)))))
 
    ("3D Vector. Returns the vector pointing from this object's reference box center to its requested face-center.
-:arguments (axis \"Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.\")"
+:arguments (direction \"Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.\")"
     face-normal-vector
-    (direction)
+    (direction &key wrt)
+    (when wrt (setq direction (the (find-closest-direction direction :wrt wrt))))
     (gethash direction (the :%face-ht%)))
 
    (%lines-to-draw%
