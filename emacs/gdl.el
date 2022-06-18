@@ -176,15 +176,15 @@
 
       (unless quicklisp-slime-helper
 	(setq quicklisp-slime-helper (file-truename (let ((ql-directory (concat *gendl-home* "../quicklisp/")))
-						      (concat ql-directory "slime-helper.el")))))
-      
+					      (concat ql-directory "slime-helper.el")))))
+
       ;;
       ;; path-to-quicklisp-helper should have been set by config-file,
       ;; or slime must already be set up.
       ;;
       (when (file-exists-p quicklisp-slime-helper)
 
-
+        
 	
 	(load-file quicklisp-slime-helper)))))
 
