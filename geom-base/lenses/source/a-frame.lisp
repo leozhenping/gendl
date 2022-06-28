@@ -139,9 +139,11 @@
     (cl-who:with-html-output (*stream* nil :indent nil)
       ((:a-box
         :position position :rotation euler
+        :src (getf (the display-controls) :texture-src)
         :width (number-round (the width) 5)
         :depth (number-round (the height) 5)
         :height (number-round (the length) 5)
+        :scale (getf (the display-controls) :scale)
         :color (lookup-color (getf (the display-controls)
                                    :color) :format :hex))
        (write-the (outline-nodes :nodes outline-nodes)))))))
@@ -152,9 +154,12 @@
     (&key position euler outline-nodes)
     (cl-who:with-html-output (*stream* nil :indent nil)
       ((:a-cylinder
+        :side "double"
+        :open-ended (when (getf (the display-controls) :open-ended?) "true")
         :position position :rotation euler
         :radius (number-round (the radius) 5)
         :height (number-round (the length) 5)
+        :scale (getf (the display-controls) :scale)
         :color (lookup-color (getf (the display-controls)
                                    :color) :format :hex))
        (write-the (outline-nodes :nodes outline-nodes)))))))
@@ -165,9 +170,10 @@
     (&key position euler outline-nodes)
     (cl-who:with-html-output  (*stream* nil :indent nil)
       ((:a-circle
-        :side :double ;; make this configurable
+        :side "double" ;; make this configurable
         :position position :rotation euler
         :radius (number-round (the radius) 5)
+        :scale (getf (the display-controls) :scale)
         :color (lookup-color (or (getf (the display-controls) :fill-color)
                                  (getf (the display-controls) :color)) :format :hex))
        (write-the (outline-nodes :nodes outline-nodes)))))))
