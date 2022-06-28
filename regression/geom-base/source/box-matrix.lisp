@@ -52,7 +52,17 @@
 	   :sequence (:matrix :longitudinal (the rows) 
 			      :lateral (the columns)))))
 
-#+nil
+
+(define-object box-container-sample (box-container) 
+  :input-slots ((box-length 10 :settable)
+                (box-width 10 :settable)
+                (box-height 1 :settable)
+                (width (twice (* (the box-width) (the columns))) :settable)
+                (length (twice (* (the box-length) (the rows))) :settable)
+                (rows 3)
+                (columns 4)))
+  
+
 (define-object box-container (base-object)
   
   :input-slots (box-length box-width box-height rows columns)

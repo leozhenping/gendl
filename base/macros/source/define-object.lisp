@@ -36,6 +36,7 @@
           keys))
 
 (defmacro with-gdl-message-symbols ((&rest specs) &rest body)
+  
   `(let ((messages (mapcan #'(lambda(section)
                                (mapcar #'(lambda(item)
                                            (make-rule-symbol (if (symbolp item) item (first-symbol item))))
