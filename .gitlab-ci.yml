@@ -12,7 +12,7 @@ stages:
 
 update:
   tags:
-   - genworks-builder-hold
+   - genworks-builder
   stage: update
   only:
    - master
