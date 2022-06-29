@@ -12,8 +12,8 @@
 ;; This document is not confidential. See end for copyright
 ;; information.
 
-;;(require 'cl-lib)
-(require 'cl)
+(require 'cl-lib)
+;;(require 'cl)
 
 (defvar *default-font-size* 15)
 

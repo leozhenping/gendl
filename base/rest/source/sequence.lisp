@@ -159,7 +159,7 @@ with <tt>:sequence (:size ...))</tt>), elements can be surgically inserted and d
    :child-types)
 
   :computed-slots
-  ((lock (glisp:make-lock))
+  ((lock (glisp:make-lock (format nil "sequence lock for ~s" (the root-path))))
 
    (ht (progn (the :child-types)
               ;;
@@ -285,6 +285,18 @@ re-evaluates the expression to compute the original list of indices)"
    ))
 
 
+(define-object matrix-sequence-with-box (box matrix-sequence)
+  :input-slots
+  ((quantify-box  nil))
+
+  :computed-slots
+  ((length (if (the quantify-box) (call-next-method) (getf (the quantify-box) :length)))
+   (width (if (the quantify-box) (call-next-method) (getf (the quantify-box) :width)))
+   (height (if (the quantify-box) (call-next-method) (getf (the quantify-box) :height)))
+   (center (if (the quantify-box) (call-next-method) (getf (the quantify-box) :center)))
+   (orientation (if (the quantify-box) (call-next-method) (getf (the quantify-box) :orientation)))))
+
+
 (define-object matrix-sequence (standard-sequence)
   :documentation (:description "A matrix sequence quantification is
 generated as a result of specifying <tt>:sequence (:matrix
@@ -295,6 +307,7 @@ items will be arranged spread out evenly in the directions specified.
 Centers can also be provided explicitly based on the indices.  The
 indices to a matrix sequence consist of a list of numbers rather than
 a single number as with a normal sequence.")
+
 
                
   :computed-slots
