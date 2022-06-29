@@ -11,6 +11,8 @@ stages:
 
 
 update:
+  tags:
+   - genworks-builder-hold
   stage: update
   only:
    - master
@@ -19,6 +21,8 @@ update:
     - bash -x ./.ci-script.sh linux git-pull
 
 windows-update:
+  tags:
+   - genworks-builder-hold
   only:
     - master
     - devo
@@ -28,6 +32,8 @@ windows-update:
 
 
 linux-build:
+  tags:
+   - genworks-builder-hold
   stage: build
   only:
     - master
@@ -37,6 +43,8 @@ linux-build:
 
 
 windows-build:
+  tags:
+   - genworks-builder-hold
   stage: build
   only:
     - master
@@ -56,6 +64,8 @@ windows-build:
 
 
 containerize:
+  tags:
+   - genworks-builder
   stage: containerize
   only:
    - master
