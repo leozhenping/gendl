@@ -159,7 +159,7 @@ with <tt>:sequence (:size ...))</tt>), elements can be surgically inserted and d
    :child-types)
 
   :computed-slots
-  ((lock (glisp:make-lock))
+  ((lock (glisp:make-lock (format nil "sequence lock for ~s" (the root-path))))
 
    (ht (progn (the :child-types)
               ;;
@@ -265,8 +265,6 @@ re-evaluates the expression to compute the original list of indices)"
 
 
 
-
-
 (define-object radial-sequence (standard-sequence)
   :documentation (:description "A radial sequence quantification is generated as a result of specifying 
 <tt>:sequence (:radial [number-expression]))</tt> in an <tt>:objects</tt> specification.")
@@ -295,6 +293,7 @@ items will be arranged spread out evenly in the directions specified.
 Centers can also be provided explicitly based on the indices.  The
 indices to a matrix sequence consist of a list of numbers rather than
 a single number as with a normal sequence.")
+
 
                
   :computed-slots

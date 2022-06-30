@@ -21,6 +21,8 @@
 
 (in-package :geom-base)
 
+
+
 (define-object global-polyline-mixin (base-object)
   
   :documentation (:description "Makes a connected polyline with vertices connected by straight line segments.")
@@ -115,4 +117,6 @@ global-polyline-mixin for documentation on the messages."
 
 
 
+
                              
+
