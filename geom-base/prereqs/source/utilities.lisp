@@ -1547,17 +1547,18 @@ add any new keys.
 						 (the-child %radial-radius%))))))
 
 
-
-
 (defun gdl::convert-to-matrix (plist)
   
   (let ((matrix-axis-1 (second (getf plist :sequence)))
 	(matrix-axis-2 (fourth (getf plist :sequence)))
 	(has-center? (getf plist :center))
-	(base-plist (remove-plist-key plist :sequence)))
+	(base-plist (remove-plist-keys plist (list :sequence :quantify-box))))
     
     (append (matrix-special-inputs matrix-axis-1 matrix-axis-2
 				   :has-center? has-center?)
+            (when (getf plist :quantify-box)
+              `(:quantify-box (gdl::make-object 'geom-base:base-object
+                                                         ,@(getf plist :quantify-box))))
 	    base-plist
 	    `(:sequence ,(getf plist :sequence)))))
 
@@ -1635,7 +1636,8 @@ add any new keys.
 						   (* (first (the-child index)) (the-child %matrix-increment-1%)))
 		 (the-child %matrix-vector-2%)
 		 (* (second (the-child index)) (the-child %matrix-increment-2%)))))))
-						
+
+
 
 (defun point-on-plane? (3d-point plane-point plane-normal &key (tolerance *zero-epsilon*))
 

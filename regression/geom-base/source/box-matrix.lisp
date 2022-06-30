@@ -1,4 +1,3 @@
-(in-package :gdl-user)
 
 #+nil
 (define-object box-matrix (base-object)
@@ -57,8 +56,8 @@
   :input-slots ((box-length 10 :settable)
                 (box-width 10 :settable)
                 (box-height 1 :settable)
-                (width (twice (* (the box-width) (the columns))) :settable)
-                (length (twice (* (the box-length) (the rows))) :settable)
+                (width (* (the box-width) (the columns)))
+                (length (* (the box-length) (the rows)))
                 (rows 3)
                 (columns 4)))
   
@@ -75,6 +74,7 @@
 	  :length (the box-length)
 	  :width (the box-width)
 	  :height (the box-height)
+          :quantify-box (:width (twice (the width)) :length (twice (the length)))
 	  :sequence (:matrix :longitudinal (the rows) 
 			     :lateral (the columns)))))
 

@@ -234,17 +234,6 @@ special input keyword for the child object, i.e:
 					   :%name% (list ',attr-sym nil t)
 					   :%parent% (list self nil t)
 					   :%root% (gdl-acc::%root% self)))
-
-                   ((and (eql (first part-quantify-expr) :matrix)
-                         (getf part-quantify-expr :quantify-box))
-
-                    `(make-object-internal 'matrix-sequence-with-box
-                                           :quantify-box (list ,@(getf part-quantify-expr :quantify-box))
-                                           :%name% (list ',attr-sym nil t)
-					   :%parent% (list self nil t)
-					   :%root% (gdl-acc::%root% self)))
-
-                   
 		   ((eql (first part-quantify-expr) :matrix)
 		    `(make-object-internal 'matrix-sequence
 					   :%name% (list ',attr-sym nil t)

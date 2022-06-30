@@ -265,8 +265,6 @@ re-evaluates the expression to compute the original list of indices)"
 
 
 
-
-
 (define-object radial-sequence (standard-sequence)
   :documentation (:description "A radial sequence quantification is generated as a result of specifying 
 <tt>:sequence (:radial [number-expression]))</tt> in an <tt>:objects</tt> specification.")
@@ -283,18 +281,6 @@ re-evaluates the expression to compute the original list of indices)"
    
    
    ))
-
-
-(define-object matrix-sequence-with-box (box matrix-sequence)
-  :input-slots
-  ((quantify-box  nil))
-
-  :computed-slots
-  ((length (if (the quantify-box) (call-next-method) (getf (the quantify-box) :length)))
-   (width (if (the quantify-box) (call-next-method) (getf (the quantify-box) :width)))
-   (height (if (the quantify-box) (call-next-method) (getf (the quantify-box) :height)))
-   (center (if (the quantify-box) (call-next-method) (getf (the quantify-box) :center)))
-   (orientation (if (the quantify-box) (call-next-method) (getf (the quantify-box) :orientation)))))
 
 
 (define-object matrix-sequence (standard-sequence)
