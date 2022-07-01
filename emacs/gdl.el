@@ -77,9 +77,9 @@
 ;; 3.4. Some handy global keybindings
 
 (defun gdl:global-keys ()
-  (global-set-key "\M-p" 'fi:pop-input)
-  (global-set-key "\M-n" 'fi:push-input)
-  (global-set-key "\C-xy" '(lambda() (interactive) (other-window -1)))
+  (global-set-key "\M-p" #'fi:pop-input)
+  (global-set-key "\M-n" #'fi:push-input)
+  (global-set-key "\C-xy" #'(lambda() (interactive) (other-window -1)))
   ;;
   ;; Use C-j for newline-and-indent. If you really like it, you can bind
   ;; it to [Enter] by uncommenting the following line (from
@@ -194,7 +194,7 @@
 (configure-slime)
 
 
-(require 'slime-autoloads)
+;;(require 'slime-autoloads)
 
 
 
@@ -277,8 +277,8 @@
 (defun set-slime-shortcuts ()
   "Set keybindings for switching to slime buffers"
   (interactive)
-  (global-set-key "\C-x&" '(lambda()(interactive) (switch-to-buffer (slime-repl-buffer))))
-  (global-set-key "\C-x*" '(lambda()(interactive) (switch-to-buffer "*inferior-lisp*"))))
+  (global-set-key "\C-x&" #'(lambda()(interactive) (switch-to-buffer (slime-repl-buffer))))
+  (global-set-key "\C-x*" #'(lambda()(interactive) (switch-to-buffer "*inferior-lisp*"))))
 
 (defun customise-slime ()
   (setq slime-autodoc-use-multiline-p t))
@@ -384,7 +384,7 @@
     (fi:common-lisp gdl:*gdl-toplevel* *gendl-home* executable nil)
 
 
-    (global-set-key "\C-x&" '(lambda()(interactive) (switch-to-buffer gdl:*gdl-toplevel*)))
+    (global-set-key "\C-x&" #'(lambda()(interactive) (switch-to-buffer gdl:*gdl-toplevel*)))
 
     (switch-to-buffer gdl:*gdl-toplevel*)
     (end-of-buffer)
@@ -414,14 +414,14 @@
   (timestamp)
   (insert (format-time-string ";%Y-%m-%dT%H:%M:%S;" 
 			      (time-add (current-time) (seconds-to-time (* 25 60))))))
-(global-set-key "\C-t" '(lambda() (interactive) (pomodoro)))
+(global-set-key "\C-t" #'(lambda() (interactive) (pomodoro)))
 
 (defun post-pomodoro ()
   (insert (format-time-string "%Y-%m-%dT%H:%M:%S" 
 			      (time-subtract (current-time) (seconds-to-time (* 25 60)))))
   (insert (format-time-string ";%Y-%m-%dT%H:%M:%S;" (current-time))))
 
-(global-set-key "\M-t" '(lambda() (interactive) (post-pomodoro)))
+(global-set-key "\M-t" #'(lambda() (interactive) (post-pomodoro)))
 
 
 
