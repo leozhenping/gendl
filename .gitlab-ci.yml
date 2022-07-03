@@ -22,7 +22,7 @@ update:
 
 windows-update:
   tags:
-   - genworks-builder-hold
+   - genworks-builder
   only:
     - master
     - devo
@@ -33,7 +33,7 @@ windows-update:
 
 linux-build:
   tags:
-   - genworks-builder-hold
+   - genworks-builder
   stage: build
   only:
     - master
@@ -44,7 +44,7 @@ linux-build:
 
 windows-build:
   tags:
-   - genworks-builder-hold
+   - genworks-builder
   stage: build
   only:
     - master
