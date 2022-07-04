@@ -55,7 +55,7 @@
 
 ;; 3.2. Set up color-theme and solarized color-themes
 
-(load-theme 'tango-dark)
+;;(load-theme 'tango-dark)
 
 ;; 3.3. Indents
 
