@@ -243,7 +243,9 @@
                     (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
                                from .load-gendl.lisp in your home directory.~%%***~%%~%%\")))))
           (when (find-package :gendl) (in-package :gdl-user))
-          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\"))))
+          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\")))
+          ;; (setq *read-default-float-format* 'single-float)  ;; ANSI standard value for use with 3rdpty libs
+          )
 "
    *gendl-home*))
 
