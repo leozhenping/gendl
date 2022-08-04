@@ -8,7 +8,11 @@
    (length (* (the width) +phi+)))
 
   :computed-slots
-  ((number-of-blocks (floor (the height)
+  ((color :blue :settable)
+
+   (display-controls (list :color (the color) :transparency 0.5))
+   
+   (number-of-blocks (floor (the height)
                             (the block-height))))
 
   :objects
