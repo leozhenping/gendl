@@ -24,7 +24,7 @@
 
 
 
-(defparameter *gendl-version* "1596")
+(defparameter *gendl-version* "1598")
 
 (defparameter *gendl-patch-level* "001")
 
