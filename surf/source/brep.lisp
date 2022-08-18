@@ -34,8 +34,7 @@
 
 (defparameter *display-shaded-edges?* nil)
 
-(define-object brep ;;(geometry-kernel-object-mixin ifs-output-mixin outline-specialization-mixin)
-  (geometry-kernel-object-mixin ifs-output-mixin)
+(define-object brep (geometry-kernel-object-mixin ifs-output-mixin base-object)
 
   
   :documentation (:description "A general superclass for all boundary representation geometric entities. 
