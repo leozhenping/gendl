@@ -55,7 +55,7 @@
 
 ;; 3.2. Set up color-theme and solarized color-themes
 
-;;(load-theme 'tango-dark)
+(load-theme 'deeper-blue)
 
 ;; 3.3. Indents
 
@@ -296,8 +296,6 @@
 
 
 ;; 4.4. Prior to SLIME
-
-
 
 (defun prior-to-glime ()
   (find-file (concat *gendl-home* "emacs/README.txt"))
