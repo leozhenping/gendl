@@ -104,7 +104,7 @@ object.")
    ;;
    ;; FLAG -- make a switch to turn off descriptive urls. 
    ;;
-   (compute-urls (let ((url-base (format nil "~{~(~a~)~}"
+   (compute-urls (let ((url-base (format nil "~{~(~a~)~^/~}"
 					 (mapcar #'(lambda(component)
 						     (if (listp component)
 							 (format nil "~a/~a" (first component) (second component))
