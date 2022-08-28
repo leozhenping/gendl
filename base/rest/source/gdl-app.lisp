@@ -132,6 +132,8 @@ This function will be run in the initiating image after the build is finished."
    (save-appliction-and-die-form
     #+ccl
     `(progn
+       (with-error-handling () (cffi:close-foreign-library cl+ssl::libcrypto))
+       (with-error-handling () (cffi:close-foreign-library cl+ssl::libssl))
        (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
 				    ,(the destination-exe))
 			     :prepend-kernel t

@@ -8,11 +8,6 @@
 #
 
 
-# FLAG orig
-#cd `dirname "$0"`/../
-#gendl=`pwd`
-#gendl_user="gendl-user"
-
 #
 # Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
 #
