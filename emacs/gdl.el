@@ -107,7 +107,7 @@
 	(gnu/linux "-bitstream-Courier 10 Pitch-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1"))
       font-size))))
 
-(ignore-errors (gdl:set-font))
+;;(ignore-errors (gdl:set-font))
 
 
 ;; 3.6. Miscellania
@@ -225,29 +225,24 @@
 (defvar gdl-startup-string nil)
 
 
-
-
-
 (setq gdl-startup-string 
   (format 
    "
-(progn (unless (find-package :gendl)
-         (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
-           (load load-file)))
-          (unless (funcall (read-from-string \"gwl::server-port\"))
+ (defun bootstrap-gdl ()
+   (progn (unless (find-package :gendl)
+            (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
+              (load load-file)))
+  	(unless (funcall (read-from-string \"gwl::server-port\"))
             (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
-              (when (or gendl-loaded? genworks-gdl-loaded?)
-                (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
-              (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
-                    (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\"))))
-                    (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
-                               from .load-gendl.lisp in your home directory.~%%***~%%~%%\")))))
-          (when (find-package :gendl) (in-package :gdl-user))
-          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\")))
-          ;; (setq *read-default-float-format* 'single-float)  ;; ANSI standard value for use with 3rdpty libs
-          )
+            (when (or gendl-loaded? genworks-gdl-loaded?)
+              (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
+            (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
+                  (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\")))))))
+        (when (find-package :gendl) (in-package :gdl-user))
+        (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\")))))
 "
    *gendl-home*))
+
 
 ;;
 ;; uncomment below for debugging M-x gdl.
@@ -260,18 +255,19 @@
 (defvar user-startup-string "")
 
 (defun load-and-or-start-gendl ()
-  (setq slime-enable-evaluate-in-emacs t)
-  (slime-repl)
-  (insert gdl-startup-string)
-  (slime-repl-return)
-  (end-of-buffer)
+  ;;(setq slime-enable-evaluate-in-emacs t)
+  ;;(slime-repl)
+  ;;(insert gdl-startup-string)
+  ;;(slime-repl-return)
 
+  ;;(insert "Welcome.")
   ;;
   ;; DAP  -- Added to support user-startup-string
   ;;
-  (slime-repl-return)
-  (insert user-startup-string)
-  (slime-repl-return)
+  ;;(slime-repl-return)
+  ;; (insert user-startup-string)
+  ;;(slime-repl-return)
+
   )
 
 
