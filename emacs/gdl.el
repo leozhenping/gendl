@@ -13,9 +13,10 @@
 ;; information.
 
 (require 'cl-lib)
-;;(require 'cl)
+(defvar inhibit-gendl-splash-p nil)
 
 (defvar *default-font-size* 15)
+
 
 (defun maximize-frame ()
   "Maximizes the active frame in Windows"
@@ -293,13 +294,14 @@
 
 
 (defun prior-to-glime ()
-  (find-file (concat *gendl-home* "emacs/README.txt"))
-  (toggle-read-only)
-  (let ((frame-title "Genworks® GDL Interactive Authoring Environment"))
-    (modify-frame-parameters nil (list (cons 'name frame-title))))
-  (setq inhibit-splash-screen t)
-  (cd "~/"))
-
+  (unless inhibit-gendl-splash-p
+    (find-file (concat *gendl-home* "emacs/README.txt"))
+    (toggle-read-only)
+    (let ((frame-title "Genworks® GDL Interactive Authoring Environment"))
+      (modify-frame-parameters nil (list (cons 'name frame-title))))
+    (setq inhibit-splash-screen t)
+    (cd "~/")))
+  
 
 (defun load-user-emacs-glime ()
   (interactive)
