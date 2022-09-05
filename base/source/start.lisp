@@ -51,7 +51,23 @@
 	  (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature))))
   (when banner? (startup-banner))
   (when init-files? (load-gdl-init-files) )
+
+  (when (find-package :uiop)
+    (funcall (read-from-string "uiop:setup-temporary-directory")))
+    
+  (in-package :gdl-user)
+
+  (when (and (find-package :net.aserve)
+             (boundp (read-from-string "net.aserve:*wserver*")))
+    (gwl:announce-server-port))
+  
   (values))
+
+;;
+;; Below function gets redefined in commercial Genworks GDL.
+;;
+(defun start-gdl! (&rest args) (apply #'start-gendl! args)) 
+
 
 
 (defun load-gdl-init-files ()

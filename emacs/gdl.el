@@ -217,38 +217,14 @@
      (add-hook 'slime-connected-hook 'load-user-emacs-glime)))
 
 
-
 (defun load-base-ql ()
   (slime-repl)
   (insert "(load (merge-pathnames \".load-base-ql.lisp\" (user-homedir-pathname)))")
   (slime-repl-return))
 
 (defvar gdl-startup-string nil)
+(setq gdl-startup-string "(gdl:start-gdl!)")
 
-
-(setq gdl-startup-string 
-  (format 
-   "
- (defun bootstrap-gdl ()
-   (progn (unless (find-package :gendl)
-            (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
-              (load load-file)))
-  	(unless (funcall (read-from-string \"gwl::server-port\"))
-            (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
-            (when (or gendl-loaded? genworks-gdl-loaded?)
-              (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
-            (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
-                  (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\")))))))
-        (when (find-package :gendl) (in-package :gdl-user))
-        (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\")))))
-"
-   *gendl-home*))
-
-
-;;
-;; uncomment below for debugging M-x gdl.
-;;
-;;(setq gdl-startup-string "")
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
@@ -256,21 +232,12 @@
 (defvar user-startup-string "")
 
 (defun load-and-or-start-gendl ()
-  ;;(setq slime-enable-evaluate-in-emacs t)
-  ;;(slime-repl)
-  ;;(insert gdl-startup-string)
-  ;;(slime-repl-return)
-
-  ;;(insert "Welcome.")
-  ;;
-  ;; DAP  -- Added to support user-startup-string
-  ;;
-  ;;(slime-repl-return)
-  ;; (insert user-startup-string)
-  ;;(slime-repl-return)
-
-  )
-
+  (setq slime-enable-evaluate-in-emacs t)
+  (slime-repl)
+  (insert gdl-startup-string)
+  (dotimes (n 2) (slime-repl-return))
+  (insert user-startup-string)
+  (slime-repl-return))
 
 
 (defun set-slime-shortcuts ()
