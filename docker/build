@@ -33,14 +33,20 @@ echo "Present Working Directory: " `pwd`
 
 CI_PIPELINE_ID=${CI_PIPELINE_ID:="3787"}
 dist_name=gendl-build${CI_PIPELINE_ID}L-linux64
-dist_name_release=gendl1596-linux64
+dist_name_release=gendl1598-linux64
+dist_name_release_beta=gendl1598-beta-linux64
 
 dist_zip_server=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name}.zip
 dist_zip_server_release=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release}.zip
+dist_zip_server_release_beta=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release_beta}.zip
 
 dist_zip_local=~/genworks/builds/${dist_name}.zip
 
-if [ -f "$dist_zip_server_release" ]; then
+
+if [ -f "$dist_zip_server_release_beta" ]; then
+    dist_zip=$dist_zip_server_release_beta
+    dist_name=$dist_name_release_beta
+elif [ -f "$dist_zip_server_release" ]; then
     dist_zip=$dist_zip_server_release
     dist_name=$dist_name_release
 elif [ -f "$dist_zip_server" ]; then

@@ -171,7 +171,7 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 				       #+clasp :host #+clasp "localhost"
 				       :port port :listeners listeners
 				       :external-format external-format
-				       :server :new
+				       :server (or *ssl-server* :new)
 				       :ssl-key privkey-pem
 				       :ssl-args (list :method :tls
 						       :key privkey-pem
@@ -181,9 +181,9 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 			  (setq *wserver*
 				(apply #'net.aserve:start 
 				       #+clasp :host #+clasp "localhost"
+                                       ;; :server defaults to *wserver*.
 				       :port port :listeners listeners
 				       :external-format external-format
-				       :server :new
 				       aserve-start-args))))
 			  
 		     (return-from :outer port)

@@ -56,7 +56,7 @@
 
 ;; 3.2. Set up color-theme and solarized color-themes
 
-;;(load-theme 'tango-dark)
+(load-theme 'deeper-blue)
 
 ;; 3.3. Indents
 
@@ -177,19 +177,22 @@
 
       (unless quicklisp-slime-helper
 	(setq quicklisp-slime-helper (file-truename (let ((ql-directory (concat *gendl-home* "../quicklisp/")))
-					      (concat ql-directory "slime-helper.el")))))
+					              (concat ql-directory "slime-helper.el")))))
 
       ;;
       ;; path-to-quicklisp-helper should have been set by config-file,
       ;; or slime must already be set up.
       ;;
-      (when (file-exists-p quicklisp-slime-helper)
-
-        
-	
-	(load-file quicklisp-slime-helper)))))
-
-
+      (if (file-exists-p quicklisp-slime-helper)
+	  (load-file quicklisp-slime-helper)
+        ;;
+        ;; else set up path to slime manually, assume gendl directory exists.
+        ;;
+        (let ((slime-dir (concat *gendl-home* "/docker/slime/")))
+          (add-to-list 'load-path slime-dir)
+          (require 'slime-autoloads)
+          (setq slime-backend (expand-file-name "swank-loader.lisp" slime-dir))
+          (slime-setup '(slime-fancy)))))))
 
 
 (configure-slime)
@@ -257,8 +260,6 @@
 
 
 ;; 4.4. Prior to SLIME
-
-
 
 (defun prior-to-glime ()
   (unless inhibit-gendl-splash-p
