@@ -1,4 +1,3 @@
-;;(when (find-package :cffi) (in-package :cffi))
 #-allegro
 (in-package :cffi)
 
@@ -10,12 +9,5 @@
   #+lispworks (make-pathname :name nil :type nil :defaults (first system:*line-arguments-list*)))
 
 #-allegro
-(when (find-package :cffi)
-  (pushnew (merge-pathnames (format nil "dlls/~a/" (if (member :32-bit-host *features*) "32" "64"))
-			    (%exe-path%))
-	   (symbol-value (read-from-string "cffi:*foreign-library-directories*")))
+(pushnew (merge-pathnames "openssl-bin/" (%exe-path%)) cffi:*foreign-library-directories*)
 
-  (define-foreign-library libeay32
-    (:windows "libeay32.dll"))
-
-  (use-foreign-library libeay32))
