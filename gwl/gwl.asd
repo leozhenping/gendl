@@ -5,7 +5,7 @@
  "Dave Cooper, Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
  :version "20220911" :depends-on
- (#-allegro #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :glisp :cl-markdown)
+ (#-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :glisp :cl-markdown)
  :defsystem-depends-on nil :components
  ((:file "source/package") (:file "source/with-all-servers")
   (:file "source/defparameters") (:file "source/base-html-sheet")
