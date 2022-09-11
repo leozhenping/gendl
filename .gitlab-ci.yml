@@ -17,7 +17,7 @@ update:
   only:
    - master
    - devo
-   - release/1598
+#   - release/1598
   script:
     - bash -x ./.ci-script.sh linux git-pull
 
@@ -27,7 +27,7 @@ windows-update:
   only:
     - master
     - devo
-    - release/1598   
+#   - release/1598   
   stage: rsync
   script:
     - bash -x ./.ci-script.sh windows rsync-from-manager
@@ -40,7 +40,7 @@ linux-build:
   only:
     - master
     - devo
-    - release/1598
+#    - release/1598
   script:
     - bash -x ./.ci-script.sh linux build-gendl
 
@@ -52,7 +52,7 @@ windows-build:
   only:
     - master
     - devo
-    - release/1598
+#    - release/1598
   script:
     - bash -x ./.ci-script.sh windows build-gendl
     
@@ -74,7 +74,7 @@ containerize:
   only:
    - master
    - devo
-   - release/1598
+#   - release/1598
   script:
     - bash -x ./docker/build
 
