@@ -123,6 +123,11 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 (defparameter *aserve-ssl-port* 12443)
 
+(defparameter *fullchain-pem-path* (or (probe-file "/etc/certs/fullchain.pem")
+				       (probe-file "~/genworks/certs/fullchain.pem")))
+
+(defparameter *privkey-pem-path* (or (probe-file "/etc/certs/privkey.pem")
+				     (probe-file "~/genworks/certs/privkey.pem")))
 
 (defun start-gwl (&key ssl?
 		    (port (if ssl? *aserve-ssl-port* *aserve-port*))
@@ -132,19 +137,32 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		    ;;
 		    (external-format #+allegro :utf8-base #-allegro :utf8)
 		    aserve-start-args
+                    ;;
+                    ;; FLAG give proper continuations here to allow
+                    ;; user to set the paths.
+                    ;;
 		    (fullchain-pem
-		     (let ((path
-			     (or (probe-file "/etc/certs/fullchain.pem")
-				 (probe-file "~/genworks/certs/fullchain.pem"))))
-		       (when path (namestring path))))
+		     (let ((path *fullchain-pem-path*))
+		       (if path (namestring path)
+                           (warn "~%Your fullchain.pem is missing.
+Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
+obtained from letsencrypt certbot.~&"))))
 		    (privkey-pem
-		     (let ((path
-			     (or (probe-file "/etc/certs/privkey.pem")
-				 (probe-file "~/genworks/certs/privkey.pem"))))
-		       (when path (namestring path)))))
+		     (let ((path *privkey-pem-path*))
+		       (if path (namestring path)
+                           (warn "~%Your privkey.pem is missing.
+Please set gwl:*privkey-pem-path* to a valid privkey.pem as
+obtained from letsencrypt certbot.~&")))))
 
-  (unless (and fullchain-pem privkey-pem) (setq ssl? nil))
-
+  ;;
+  ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
+  ;; or finally set valid paths into the parameters. 
+  ;;
+  (when (and ssl? (not (and fullchain-pem privkey-pem)))
+    (error "~%ERROR: Can't start SSL server due to missing cert files, and
+we're not gonna guess what it is you're trying to do and risk stepping on
+other servers. Bailing.~&"))
+    
   (cond ((and (not ssl?) *wserver*)
 	 (net.aserve:shutdown))
 	((and ssl? *ssl-server*)
