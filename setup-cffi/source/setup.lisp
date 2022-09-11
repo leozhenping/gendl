@@ -18,7 +18,14 @@
 #-(or allegro (not windows))
 (let ((openssl-path (merge-pathnames "openssl-bin/" (%exe-path%))))
   (if (probe-file openssl-path)
-      (pushnew openssl-path  cffi:*foreign-library-directories* :test #'equalp)
+      (progn
+        (let ((path #+ccl (ccl:getenv "PATH") #-ccl (error "need getenv impl for ~a.~%"
+                                                           (lisp-implementation-type)))
+              (openssl-component (format nil "~a;" openssl-path)))
+          (unless (search openssl-component path)
+            #+ccl (ccl:setenv "PATH" (concatenate 'string openssl-component path))
+            #-ccl (error "Need setenv impl for ~a.~%" (lisp-implementation-type))))
+        (pushnew openssl-path  cffi:*foreign-library-directories* :test #'equalp))
       (warn "Openssl libs and binary are expected at ~s but were not found, so
 they were not pushed onto cffi:*foreign-library-directories* and
 subsequent load of zacl/zaserve may fail. You will want to put the
