@@ -1,11 +1,10 @@
 ;;;; -*- coding: utf-8 -*-
 
 (asdf:defsystem #:gwl :description
- "The Gendl® Generative Web Language (GWL)" :author
- "Dave Cooper, Genworks International" :license
+ "The Gendl® gwl Subsystem" :author "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20210427" :depends-on
- (#-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :glisp :cl-markdown)
+ :version "20220911" :depends-on
+ (#-allegro :setup-cl+ssl #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :glisp :cl-markdown)
  :defsystem-depends-on nil :components
  ((:file "source/package") (:file "source/with-all-servers")
   (:file "source/defparameters") (:file "source/base-html-sheet")

@@ -1,1 +1,1 @@
-(:setup-cffi :gwl-graphics :geysr :robot :yadd :cl-lite)
+(:gwl-graphics :geysr :robot :yadd :cl-lite)

@@ -3,6 +3,6 @@
 (asdf:defsystem #:gendl :description
  "The Gendl® gendl Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20220910" :depends-on
- (:setup-cffi :gwl-graphics :geysr :robot :yadd :cl-lite)
- :defsystem-depends-on nil :components nil)
+ :serial t :version "20220911" :depends-on
+ (:gwl-graphics :geysr :robot :yadd :cl-lite) :defsystem-depends-on
+ nil :components nil)
