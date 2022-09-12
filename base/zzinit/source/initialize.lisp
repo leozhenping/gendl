@@ -56,3 +56,17 @@
   (glisp:set-default-package)
   (glisp:set-window-titles))
 
+
+(defun deinitialize ()
+  (setq glisp:*gdl-program-home* nil
+        glisp:*gdl-home* nil
+        glisp:*gendl-home* nil
+        *quicklisp-home* nil
+        ;; FLAG deal with ql:*quicklisp-home*
+
+        *genworks-source-home* nil
+        *gendl-source-home* nil
+        
+        gwl::*fullchain-pem-path* nil
+        gwl::*privkey-pem-path* nil))
+        
