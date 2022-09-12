@@ -123,11 +123,10 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 (defparameter *aserve-ssl-port* 12443)
 
-(defparameter *fullchain-pem-path* (or (probe-file "/etc/certs/fullchain.pem")
-				       (probe-file "~/genworks/certs/fullchain.pem")))
+(defvar *fullchain-pem-path* nil)
+(defvar *privkey-pem-path* nil)
 
-(defparameter *privkey-pem-path* (or (probe-file "/etc/certs/privkey.pem")
-				     (probe-file "~/genworks/certs/privkey.pem")))
+
 
 (defun start-gwl (&key ssl?
 		    (port (if ssl? *aserve-ssl-port* *aserve-port*))
@@ -142,17 +141,19 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     ;; user to set the paths.
                     ;;
 		    (fullchain-pem
-		     (let ((path *fullchain-pem-path*))
-		       (if path (namestring path)
-                           (warn "~%Your fullchain.pem is missing.
+                     (when ssl?
+		       (let ((path *fullchain-pem-path*))
+		         (if path (namestring path)
+                             (warn "~%Your fullchain.pem is missing.
 Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
-obtained from letsencrypt certbot.~&~%"))))
+can be obtained for example from letsencrypt certbot.~&~%")))))
 		    (privkey-pem
-		     (let ((path *privkey-pem-path*))
-		       (if path (namestring path)
-                           (warn "~%Your privkey.pem is missing.
+                     (when ssl?
+		       (let ((path *privkey-pem-path*))
+		         (if path (namestring path)
+                             (warn "~%Your privkey.pem is missing.
 Please set gwl:*privkey-pem-path* to a valid privkey.pem as
-obtained from letsencrypt certbot.~&~%")))))
+can be obtained for example from letsencrypt certbot.~&~%"))))))
 
   ;;
   ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
@@ -213,20 +214,36 @@ other servers. Bailing.~&"))
 
 
 (defvar *settings* 
-  (list (list '*static-home* *static-home* 
-	      #'(lambda()
-		  (or (and glisp:*gendl-source-home*
-			   (probe-file (merge-pathnames "gwl/static/" 
-							glisp:*gendl-source-home*)))
-		      (and glisp:*gdl-home*
-			   (probe-file (merge-pathnames "static/"
-							glisp:*gdl-home*)))
+  (list
+   (list '*privkey-pem-path* *privkey-pem-path*
+         #'(lambda()
+             (or (probe-file "/etc/certs/privkey.pem")
+		 (probe-file "~/genworks/certs/privkey.pem")
+                 (probe-file (merge-pathnames
+                              "quicklisp/local-projects/zacl/test-certs/privkey.pem"
+                              glisp:*gendl-home*)))))
+   
+   (list '*fullchain-pem-path* *fullchain-pem-path*
+         (or (probe-file "/etc/certs/fullchain.pem")
+	     (probe-file "~/genworks/certs/fullchain.pem")
+             (probe-file (merge-pathnames
+                          "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
+                          glisp:*gendl-home*))))
+         
+   (list '*static-home* *static-home* 
+	 #'(lambda()
+	     (or (and glisp:*gendl-source-home*
+		      (probe-file (merge-pathnames "gwl/static/" 
+						   glisp:*gendl-source-home*)))
+		 (and glisp:*gdl-home*
+		      (probe-file (merge-pathnames "static/"
+						   glisp:*gdl-home*)))
 
-		      (and glisp:*gdl-program-home*
-			   (probe-file (merge-pathnames "static/"
-							glisp:*gdl-program-home*)))
+		 (and glisp:*gdl-program-home*
+		      (probe-file (merge-pathnames "static/"
+						   glisp:*gdl-program-home*)))
 		      
-		      (warn "~%Static home not found in source directory or parent of program directory.~%"))))))
+		 (warn "~%Static home not found in source directory or parent of program directory.~%"))))))
 
 
 ;;
