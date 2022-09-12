@@ -68,5 +68,14 @@
         *gendl-source-home* nil
         
         gwl::*fullchain-pem-path* nil
-        gwl::*privkey-pem-path* nil))
+        gwl::*privkey-pem-path* nil
+
+        ;;
+        ;; FLAG -- cffi prolly has one function to call to do all this & more.
+        ;;
+        (when (find-package :cffi)
+          (setf (symbol-value (read-from-string "cffi:*foreign-library-directories*")) nil)
+          (dolist (library (funcall (read-from-string "cffi:list-foreign-libraries")))
+            (funcall (read-from-string "cffi:close-foreign-library") library)))))
+
         
