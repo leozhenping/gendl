@@ -469,10 +469,11 @@
             :load-toplevel
             :execute)
   (defclass gendl:gendl-development-system
-      (ccl::lisp-development-system)))
+      (ccl::lisp-development-system) ()))
 
 #+ccl
 (defmethod ccl:toplevel-function
     :before ((a gendl:gendl-development-system) init-file)
+  (declare (ignore init-file))
   (gendl::initialize))
 
