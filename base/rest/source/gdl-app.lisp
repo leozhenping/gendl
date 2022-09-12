@@ -132,7 +132,7 @@ This function will be run in the initiating image after the build is finished."
    (save-appliction-and-die-form
     #+ccl
     `(progn
-       (dolist (library (cffi:list-foreign-libraries)) (cffi:close-foreign-library library))
+       (gendl::deinitialize)
        (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
 				    ,(the destination-exe))
 			     :prepend-kernel t
@@ -168,6 +168,7 @@ This function will be run in the initiating image after the build is finished."
 	    ;; FLAG -- sort out initialization so we don't have to do it
             ;;     surgically/internally like this.
 	    ;;
+            (cl-user::setup-cl+ssl)
 	    (gendl::initialize)
 	    (setq glisp:*gdl-home* glisp:*gdl-program-home*)
 	    ;;
@@ -190,7 +191,8 @@ This function will be run in the initiating image after the build is finished."
 			      
 	    ,(when (member (the build-level)
 			   (list :runtime :pro :geom-base :gwl-graphics)) 
-	       `(setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) glisp:*gdl-program-home*))
+	       `(setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*"))
+                      glisp:*gdl-program-home*))
 	    ,(when (member (the build-level)
 			   (list :runtime :pro :geom-base :gwl-graphics))
 	       `(setf (symbol-value (read-from-string "pdf::*afm-files-directories*"))
@@ -199,20 +201,25 @@ This function will be run in the initiating image after the build is finished."
 					      (read-from-string "pdf::*cl-pdf-base-directory*"))))))
 	    ,(when (member (the build-level)
 			   (list :runtime :pro :geom-base :gwl-graphics))
-	       `(setf (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*"))
+	       `(setf (symbol-value (read-from-string
+                                     "cl-typesetting-hyphen::*cl-typesetting-base-directory*"))
 		      glisp:*gdl-program-home*))
 	    ,(when (member (the build-level)
 			   (list :runtime :pro :geom-base :gwl-graphics))
-	       `(setf (symbol-value (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) 
+	       `(setf (symbol-value (read-from-string
+                                     "cl-typesetting-hyphen::*hyphen-patterns-directory*")) 
 		      (merge-pathnames
 		       "hyphen-patterns/"
-		       (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")))))
+		       (symbol-value (read-from-string
+                                      "cl-typesetting-hyphen::*cl-typesetting-base-directory*")))))
 	    ,(when (member (the build-level)
 			   (list :runtime :pro :geom-base :gwl-graphics))
 	       `(funcall (read-from-string "cl-typesetting::initialize!")
-			 :afm-files-directories (symbol-value (read-from-string "pdf::*afm-files-directories*"))
+			 :afm-files-directories
+                         (symbol-value (read-from-string "pdf::*afm-files-directories*"))
 			 :hyphen-patterns-directory 
-			 (symbol-value (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*"))))
+			 (symbol-value (read-from-string
+                                        "cl-typesetting-hyphen::*hyphen-patterns-directory*"))))
 
 	    ,(when (the restart-init-function) `(funcall #',(the restart-init-function)))
 				
