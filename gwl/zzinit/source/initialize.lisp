@@ -146,13 +146,13 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		       (if path (namestring path)
                            (warn "~%Your fullchain.pem is missing.
 Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
-obtained from letsencrypt certbot.~&"))))
+obtained from letsencrypt certbot.~&~%"))))
 		    (privkey-pem
 		     (let ((path *privkey-pem-path*))
 		       (if path (namestring path)
                            (warn "~%Your privkey.pem is missing.
 Please set gwl:*privkey-pem-path* to a valid privkey.pem as
-obtained from letsencrypt certbot.~&")))))
+obtained from letsencrypt certbot.~&~%")))))
 
   ;;
   ;; FLAG -- make this into one last continuation where they have a choice to start a normal server

@@ -464,7 +464,15 @@
 (defun make-lock (name)
   name)
 
+#+ccl
+(eval-when (:compile-toplevel
+            :load-toplevel
+            :execute)
+  (defclass gendl:gendl-development-system
+      (ccl::lisp-development-system)))
 
-
-
+#+ccl
+(defmethod ccl:toplevel-function
+    :before ((a gendl:gendl-development-system) init-file)
+  (gendl::initialize))
 

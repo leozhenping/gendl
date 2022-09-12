@@ -181,6 +181,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:gdl-remote
            #:gdl-skin-class
            #:get-version
+           #:gendl-development-system
            #:half
            #:ignore-errors-with-backtrace
            #:index-filter
@@ -897,6 +898,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*jump-to-toplevel-on-set-self?*
      #:*process-cookies?*
      #:*static-home*
+     #:*privkey-pem-path*
+     #:*fullchain-pem-path*
      #:announce-server-port
      #:encode-root-path
      #:base-html-sheet

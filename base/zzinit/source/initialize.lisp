@@ -47,6 +47,8 @@
   (when (and (find-package :ql) (boundp (read-from-string "ql:*quicklisp-home*"))
 	     (not (probe-file (symbol-value (read-from-string "ql:*quicklisp-home*")))))
     (setf (symbol-value (read-from-string "ql:*quicklisp-home*")) *quicklisp-home*))
+
+  (when (fboundp 'cl-user::setup-cl+ssl) (funcall #'cl-user::setup-cl+ssl))
   
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
   (glisp::set-genworks-source-home-if-known)
