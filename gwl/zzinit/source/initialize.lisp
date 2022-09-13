@@ -269,6 +269,11 @@ other servers. Bailing.~&"))
     (start-gwl) 
     anything-changed?))
 
+(defun renew-wserver (&key (global-var-sym '*wserver*))
+  (let ((new-wserver (make-instance 'net.aserve:wserver)))
+    (setf (net.aserve:wserver-locators new-wserver)
+          (net.aserve:wserver-locators (symbol-value global-var-sym)))
+    (setf (symbol-value global-var-sym) new-wserver)))
 
 
 ;;

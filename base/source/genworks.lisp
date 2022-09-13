@@ -472,9 +472,9 @@
       (ccl::lisp-development-system) ()))
 
 #+ccl
-(defmethod ccl:toplevel-function
-    :before ((a gendl:gendl-development-system) init-file)
+(defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
-  (gendl::initialize)(gendl::startup-banner))
+  (gwl::renew-wserver)(gendl::initialize)(gendl::startup-banner))
+
 
 
