@@ -163,21 +163,16 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
     (error "~%ERROR: Can't start SSL server due to missing cert files, and
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
-    
-  (cond ((and (not ssl?) *wserver*)
+
+  (cond ((and (not ssl?) *wserver* (server-port *wserver*))
          (format t "Shutting down ~s..." *wserver*)
 	 (net.aserve:shutdown)
-         (sleep 3))
-	((and ssl? *ssl-server*)
+         (sleep 2)) ;; dunno whether this helps recycle the port better
+	((and ssl? *ssl-server* (server-port *ssl-server*))
          (format t "Shutting down ~s..." *ssl-server*)
 	 (net.aserve:shutdown :server *ssl-server*)
-         (sleep 3)))
+         (sleep 2))) ;; dunno whether this helps recycle the port better
   
-  (when (find-package :zacl)
-    (setq excl:*initial-terminal-io* *terminal-io*)
-    (if ssl?
-	(setq *ssl-server* (make-instance 'net.aserve:wserver))
-	(setq net.aserve:*wserver* (make-instance 'net.aserve:wserver))))
   (let ((wait-time 1))
     (block :outer
       (do () (nil)
@@ -261,11 +256,11 @@ other servers. Bailing.~&"))
   ;; FLAG -- investigate if this initialize-multiprocessing business
   ;; is still needed, currently LW-only.
   ;;
-  (glisp:initialize-multiprocessing)
 
   (when (find-package :zacl)
-    (setq excl:*initial-terminal-io* *terminal-io*)
-    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
+    (setq excl:*initial-terminal-io* *terminal-io*))
+  
+  (glisp:initialize-multiprocessing)
   
   (setq *iid-random-state* (make-random-state t))
   

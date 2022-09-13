@@ -6,7 +6,7 @@
 
  The Continuous Integration for this repository at
  [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) maintains a
- cutting-edge docker image, based on the `devo` branch, at
+ cutting-edge docker image, based on each branch, at
  [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
 
  There are some convenience scripts in this repository which can help
@@ -25,7 +25,8 @@
     Swank listening on port 4200 mapped to port 4200 on your docker
     host. At this point, you can do `M-x slime-connect` and connect to
     `localhost` on port `4200`, and you'll be connected and ready to
-    start developing with Gendl!
+    start developing with Gendl! (do `(gendl:start-gendl!)` to
+    initiate services).
 
 
 ### Overview
