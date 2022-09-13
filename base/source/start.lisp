@@ -96,9 +96,9 @@ respective authors:
     (and version-int (numberp version-int) (oddp version-int))))
 
 
-(defun startup-banner ()
+(defun startup-banner (&key (stream *standard-output*))
 
-  (format t
+  (format stream
 	  "
 
 Gendl® Free Software (AGPL) Edition, version ~a~a

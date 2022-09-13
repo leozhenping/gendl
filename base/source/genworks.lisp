@@ -474,7 +474,7 @@
 #+ccl
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
-  (gwl::renew-wserver)(gendl::initialize)(gendl::startup-banner))
+  (gendl::initialize)(gwl::renew-wserver)(gendl::startup-banner))
 
 
 
