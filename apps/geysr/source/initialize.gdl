@@ -61,14 +61,12 @@
 							  glisp:*gdl-program-home*)))
 			(error "~%Geysr Static directory not found in source directory or parent of program directory.~%"))))))))
 
-(defun initialize ()
-  (let (anything-changed?)
-    (setq anything-changed? (glisp:set-settings *settings*))
-    (with-all-servers (server)
-		      (mapc #'(lambda(prefix file)
-				(publish-directory :prefix prefix :server server :destination file))
-			    `("/geysr-static")
-			    `(,*static*))
-		      (publish-gwl-app "/geysr" 'assembly :server server))
-    anything-changed?))
+(defun initialize () (glisp:set-settings *settings*))
 
+(defun publish-geysr (server)
+  (mapc #'(lambda(prefix file)
+	    (publish-directory :prefix prefix :server server :destination file))
+        `("/geysr-static") `(,*static*))
+  (publish-gwl-app "/geysr" 'assembly :server server))
+
+(pushnew 'publish-geysr *publishers*)

@@ -136,6 +136,9 @@ Defaults to t.")
 
 (defparameter *publishers* nil "List of functions which accept server argument to do any aserve publishings.")
 
+;;
+;; FLAG -- maybe need to add hosts to this. 
+;;
 (defun publish-uris ()
   (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
 

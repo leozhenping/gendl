@@ -475,5 +475,6 @@
 (defmethod ccl:toplevel-function
     :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
-  (gendl::initialize))
+  (gendl::initialize)(gendl::startup-banner))
+
 

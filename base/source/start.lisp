@@ -28,7 +28,7 @@
 						   :yadd :robot :cl-lite :geysr))
 
 (defun start-gendl! (&key (features *features-to-initialize*)
-		       (banner? t) (init-files? t))
+		       (banner? nil) (init-files? t))
   (glisp::set-gendl-source-home-if-known)
   (glisp::set-genworks-source-home-if-known)
   
@@ -123,6 +123,12 @@ You should have received a copy of the GNU Affero General Public
 License along with the source code for this program. If not, see:
 
 http://www.gnu.org/licenses/
+
+
+Now you can start the main services with
+
+  (gendl:start-gendl!)
+
 "
 	  *gendl-version*
 	  (let ((ci-data (when (boundp 'cl-user::*ci-data*) cl-user::*ci-data*)))

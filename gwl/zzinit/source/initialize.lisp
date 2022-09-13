@@ -165,9 +165,13 @@ we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
     
   (cond ((and (not ssl?) *wserver*)
-	 (net.aserve:shutdown))
+         (format t "Shutting down ~s..." *wserver*)
+	 (net.aserve:shutdown)
+         (sleep 3))
 	((and ssl? *ssl-server*)
-	 (net.aserve:shutdown :server *ssl-server*)))
+         (format t "Shutting down ~s..." *ssl-server*)
+	 (net.aserve:shutdown :server *ssl-server*)
+         (sleep 3)))
   
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
@@ -224,11 +228,12 @@ other servers. Bailing.~&"))
                               glisp:*gendl-home*)))))
    
    (list '*fullchain-pem-path* *fullchain-pem-path*
-         (or (probe-file "/etc/certs/fullchain.pem")
-	     (probe-file "~/genworks/certs/fullchain.pem")
-             (probe-file (merge-pathnames
-                          "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
-                          glisp:*gendl-home*))))
+         #'(lambda()
+             (or (probe-file "/etc/certs/fullchain.pem")
+	         (probe-file "~/genworks/certs/fullchain.pem")
+                 (probe-file (merge-pathnames
+                              "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
+                              glisp:*gendl-home*)))))
          
    (list '*static-home* *static-home* 
 	 #'(lambda()
