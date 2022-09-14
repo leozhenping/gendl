@@ -4,7 +4,7 @@
 # FLAG -- the (gendl::initialize) might not be needed but not sure if -e args below get eval'ed
 #         before or after toplevel-function. (my guess is before). 
 # 
-/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(gendl:load-quicklisp)(funcall (read-from-string \"ql:quickload\") :swank)(funcall (read-from-string \"swank:create-server\") :port 4200 :interface \"0.0.0.0\" :dont-close t))"
+/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(swank:create-server :port 4200 :interface \"0.0.0.0\" :dont-close t))"
 
 
 #
