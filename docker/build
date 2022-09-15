@@ -65,6 +65,8 @@ unzip -q ${dist_name}.zip
 
 rm ${dist_name}.zip
 
+rm -rf gendl-build/
+
 mv ${dist_name} gendl-build/
 
 docker build -t dcooper8/gendl:${branch} -f ./gendl/docker/Dockerfile .
