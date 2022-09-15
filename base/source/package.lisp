@@ -877,7 +877,12 @@ If you are interested in this effort we would love to hear from you at open-sour
     (:export
      #:define-package
      #:remote-object
-     #:*aserve-port*
+
+     #:*http-port*
+     #:*https-port*
+     #:*http-server*
+     #:*https-server*
+     #:*https?*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
@@ -1029,7 +1034,6 @@ If you are interested in this effort we would love to hear from you at open-sour
      )))
 
 
-
 (defpackage :gwl-graphics 
   (:use :common-lisp)
   (:documentation #.(gendl-boot:system-description :gwl-graphics)))
@@ -1038,4 +1042,37 @@ If you are interested in this effort we would love to hear from you at open-sour
 (gdl:define-package :enterprise (:export #:gdl-app #:make-gdl-app #:*newspace* #:*oldspace*))
 
 (gdl:define-package :glm (:export #:assembly))
+
+;;
+;; Some predefinitions in GWL needed by Gendl init
+;;
+(in-package :gwl)
+
+(defvar *http-port* 9000)
+(defvar *https-port* 9443)
+(defvar *aserve-listeners* 25)
+(defvar *aserve-start-args* nil)
+(defvar *publishers* nil)
+(defvar *http-server* nil)
+(defvar *https-server* nil)
+(defvar *https?* nil)
+
+(defmacro with-all-servers ((server &key (servers (list *http-server* *https-server*))) &rest body)
+  (let ((server-var (gensym)))
+    `(dolist (,server-var ,servers)
+       (when ,server-var
+         (let ((,server ,server-var)) ,@body)))))
+
+
+
+(defun publish-uris ()
+  (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
+
+
+
+
+
+
+
+
 

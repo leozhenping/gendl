@@ -57,10 +57,6 @@
   (pushnew func *publishers*))
 
 
-(defvar *aserve-listeners* 25)
-(defvar *aserve-port* 9000)
-(defvar *aserve-start-args* nil)
-
 
 ;;
 ;; FLAG -- get platform-specific stuff below into :glisp package. 
@@ -121,15 +117,13 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		      (format nil "http://127.0.0.1:~a" port)))) port)))
 
 
-(defparameter *aserve-ssl-port* 12443)
-
 (defvar *fullchain-pem-path* nil)
 (defvar *privkey-pem-path* nil)
 
 
 
-(defun start-gwl (&key ssl?
-		    (port (if ssl? *aserve-ssl-port* *aserve-port*))
+(defun start-gwl (&key (https? *https?*)
+		    (port (if https? *https-port* *http-port*))
 		    (listeners *aserve-listeners*)
 		    ;;
 		    ;; FLAG -- figure out external-format for the other Lisps. 
@@ -141,14 +135,14 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     ;; user to set the paths.
                     ;;
 		    (fullchain-pem
-                     (when ssl?
+                     (when https?
 		       (let ((path *fullchain-pem-path*))
 		         (if path (namestring path)
                              (warn "~%Your fullchain.pem is missing.
 Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
 can be obtained for example from letsencrypt certbot.~&~%")))))
 		    (privkey-pem
-                     (when ssl?
+                     (when https?
 		       (let ((path *privkey-pem-path*))
 		         (if path (namestring path)
                              (warn "~%Your privkey.pem is missing.
@@ -159,18 +153,18 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
   ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
   ;; or finally set valid paths into the parameters. 
   ;;
-  (when (and ssl? (not (and fullchain-pem privkey-pem)))
+  (when (and https? (not (and fullchain-pem privkey-pem)))
     (error "~%ERROR: Can't start SSL server due to missing cert files, and
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
-  (cond ((and (not ssl?) *wserver* (server-port *wserver*))
-         (format t "Shutting down ~s..." *wserver*)
+  (cond ((and (not https?) *http-server* (server-port *http-server*))
+         (format t "Shutting down ~s..." *http-server*)
 	 (net.aserve:shutdown)
          (sleep 2)) ;; dunno whether this helps recycle the port better
-	((and ssl? *ssl-server* (server-port *ssl-server*))
-         (format t "Shutting down ~s..." *ssl-server*)
-	 (net.aserve:shutdown :server *ssl-server*)
+	((and https? *https-server* (server-port *https-server*))
+         (format t "Shutting down ~s..." *https-server*)
+	 (net.aserve:shutdown :server *https-server*)
          (sleep 2))) ;; dunno whether this helps recycle the port better
   
   (let ((wait-time 1))
@@ -183,23 +177,24 @@ other servers. Bailing.~&"))
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
-		      (if ssl?
-			  (setq *ssl-server*
+		      (if https?
+			  (setq *https-server*
 				(apply #'net.aserve:start 
 				       #+clasp :host #+clasp "localhost"
 				       :port port :listeners listeners
 				       :external-format external-format
-				       :server (or *ssl-server* :new)
+				       :server (or *https-server* :new)
 				       :ssl-key privkey-pem
 				       :ssl-args (list :method :tls
 						       :key privkey-pem
 						       :certificate fullchain-pem)
 				       aserve-start-args))
 
-			  (setq *wserver*
+			  (setq *http-server*
 				(apply #'net.aserve:start 
 				       #+clasp :host #+clasp "localhost"
-                                       ;; :server defaults to *wserver*.
+                                       ;; :server defaults to *wserver*
+                                       :server (or *http-server* *wserver* :new)
 				       :port port :listeners listeners
 				       :external-format external-format
 				       aserve-start-args))))
@@ -208,7 +203,7 @@ other servers. Bailing.~&"))
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))
 	(incf wait-time 0.1))))
-  (publish-uris))
+  )
 
 
 

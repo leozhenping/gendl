@@ -38,7 +38,7 @@ A warning is given if an error condition occurs with <b>body</b>.
         (glisp:local-port socket)))))
 
 (defun announce-server-port ()
-  (let ((port (server-port))
+  (let ((port (server-port *http-server*))
         (ssl-port (server-port *ssl-server*)))
     (cond ((and port ssl-port)
            (format t "~&~%***** ~%Your http server is running on port ~a.~%*****~%" port)
@@ -50,4 +50,11 @@ A warning is given if an error condition occurs with <b>body</b>.
            (format t "~&~%***** ~%Your https server is running on port ~a.~%*****~%" ssl-port)
            (format t "~%You can start an http server with `(gwl:start-gwl)`~%~%"))
           (t (format t "~%~%You're not running any webservers that we know of.~%")
-             (format t "~%You can start one with `(gwl:start-gwl)`~%~%")))))
+             (format t "~%You can start one with `(gwl:start-gwl)`~%~%"))))
+
+  (format t "~%Any publishings should be done inside a `(gwl:with-all-servers (server) ...)`
+
+e.g. (gwl:with-all-servers (server)
+         (publish :path \"/\" :function #'your-response-func :server server))
+"
+          ))

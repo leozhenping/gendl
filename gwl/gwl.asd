@@ -4,13 +4,13 @@
  "The Gendl® Generative Web Language (GWL)" :author
  "Dave Cooper, Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20220911" :depends-on
+ :version "20220915" :depends-on
  (#-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :glisp :cl-markdown)
- :defsystem-depends-on nil :components
- ((:file "source/package") (:file "source/with-all-servers")
-  (:file "source/defparameters") (:file "source/base-html-sheet")
-  (:file "source/html-format") (:file "source/macros")
-  (:file "source/presets") (:file "source/base-html-utils")
+ :components
+ ((:file "source/package") (:file "source/defparameters")
+  (:file "source/base-html-sheet") (:file "source/html-format")
+  (:file "source/macros") (:file "source/presets")
+  (:file "source/base-html-utils")
   (:file "source/ignore-errors-with-backtrace")
   (:file "source/utilities") (:file "source/answer")
   (:file "source/accessories") (:file "source/gdl-remote")
