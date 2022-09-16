@@ -26,7 +26,7 @@ USER gendl-user
 WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 
-RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl:start-gendl!)(gendl:load-quicklisp)(funcall (read-from-string \"ql:quickload\") :swank))" < /dev/null
+RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 
 CMD /home/gendl-user/run-gendl-swank
 
