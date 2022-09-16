@@ -57,7 +57,8 @@
 			        (format nil " (no new global settings).")))))))
 	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
   
-  (gwl:publish-uris)
+  ;;(gwl:publish-uris)
+  
   (gwl:announce-server-port)
   
 

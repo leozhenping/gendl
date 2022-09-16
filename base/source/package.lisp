@@ -1048,22 +1048,21 @@ If you are interested in this effort we would love to hear from you at open-sour
 ;;
 (in-package :gwl)
 
-(defvar *http-port* 9000)
-(defvar *https-port* 9443)
-(defvar *aserve-listeners* 25)
-(defvar *aserve-start-args* nil)
-(defvar *publishers* nil)
-(defvar *http-server* nil)
-(defvar *https-server* nil)
-(defvar *https?* nil)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *http-port* 9000)
+  (defvar *https-port* 9443)
+  (defvar *aserve-listeners* 25)
+  (defvar *aserve-start-args* nil)
+  (defvar *publishers* nil)
+  (defvar *http-server* nil)
+  (defvar *https-server* nil)
+  (defvar *https?* nil))
 
-(defmacro with-all-servers ((server &key (servers (list *http-server* *https-server*))) &rest body)
+(defmacro with-all-servers ((server) &rest body)
   (let ((server-var (gensym)))
-    `(dolist (,server-var ,servers)
+    `(dolist (,server-var (list *http-server* *https-server*))
        (when ,server-var
          (let ((,server ,server-var)) ,@body)))))
-
-
 
 (defun publish-uris ()
   (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
