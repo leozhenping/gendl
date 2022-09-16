@@ -353,6 +353,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:gl-method-specializers
    #:hex-string-to-integer
    #:intern
+   #:load-swank
    #:make-sans-value-equalp-hash-table
    #:make-sans-value-hash-table
    #:make-weak-hash-table
