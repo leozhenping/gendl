@@ -252,6 +252,8 @@ other servers. Bailing.~&"))
   ;; is still needed, currently LW-only.
   ;;
 
+  (and (uiop:getenv "HTTP_PORT") (setq *http-port* (uiop:getenv "HTTP_PORT")))
+  (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (uiop:getenv "HTTPS_PORT")))
 
   
   (glisp:initialize-multiprocessing)
