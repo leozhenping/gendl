@@ -109,10 +109,14 @@ else
     #        docker exec -it --user root ${CID} chown -R ${gendl_user}:${gendl_user} /home/${gendl_user}/.ssh
     #    fi
 
-    echo "Making a symbolic link from /home/${HOST_USER_NAME}/ to /home/${gendl_user}/ "
-    echo "so the container will recognize paths given from emacs/slime under your /home/${gendl_user}/${SRC_BASENAME}/"
-    echo "mount when you access them on the host under /home/${HOST_USER_NAME}/..."
-    docker exec -it --user root ${CID} ln -s /home/${gendl_user} /home/${HOST_USER_NAME}
+#    echo "Making a symbolic link from /home/${HOST_USER_NAME}/ to /home/${gendl_user}/ "
+#    echo "so the container will recognize paths given from emacs/slime under your /home/${gendl_user}/${SRC_BASENAME}/"
+#    echo "mount when you access them on the host under /home/${HOST_USER_NAME}/..."
+#    if [ ${gendl_user} != ${HOST_USER_NAME} ];
+#       then
+#           docker exec -it --user root ${CID} ln -s /home/${gendl_user} /home/${HOST_USER_NAME}
+#    fi
+    
     
     echo ""
     echo "New container has been started and ${USER_SRC} from this host has been mounted to:"

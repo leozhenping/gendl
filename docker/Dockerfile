@@ -3,7 +3,7 @@ FROM ubuntu:latest
 ARG DEBIAN_FRONTEND=noninteractive
 
 ENV swank_port=4200
-ENV gwl_port=9000
+ENV gwl_port=9080
 
 
 EXPOSE $swank_port
@@ -23,6 +23,7 @@ COPY --chown=gendl-user:gendl-user gendl-build/  /opt/gendl/
 COPY --chown=gendl-user:gendl-user gendl/docker/run-gendl-swank /home/gendl-user/run-gendl-swank
 
 USER gendl-user
+
 WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 
