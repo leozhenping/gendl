@@ -1,28 +1,43 @@
 #!/bin/bash
 #
-# this will start a Swank listening on port 4200 and expose that to the host. 
+# this will start a Swank listening on port $SWANK_PORT and expose that to the host. 
 #
-# So you can do M-x slime-connect  to localhost on port 4200. 
+# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 4200).
 #
 #  (prerequisite:  docker and Gnu emacs with slime).
 #
 
 
+# You can change or preset before running this script USER_SRC to the
+# source directory you want to use inside the container.
+export USER_SRC=${USER_SRC:="`cd "${CURRDIR}/..";pwd`"}
+
+
+# You can change or preset any of the below to customize the various
+# ports used for services:
+export HTTP_HOST_PORT=${HTTP_HOST_PORT:=9080}
+export HTTPS_HOST_PORT=${HTTPS_HOST_PORT:=9443}
+export SWANK_HOST_PORT=${SWANK_HOST_PORT:=4200}
+export HTTP_PORT=${HTTP_PORT:=9080}
+export HTTPS_PORT=${HTTPS_PORT:=9443}
+export SWANK_PORT=${SWANK_PORT:=4200}
+
+
 #
-# Note gendl source home is being mounted from: ${gendl} to /home/${gendl_user}/gendl/ in the container.
+# Below here should not need to be changed.
 #
 
+SRC_BASENAME="$(basename $(dirname $USER_SRC))"
+
+HOST_USER_UID=$(id -u)
+HOST_USER_NAME=${USER}
+
+gendl_user="gendl-user"
 
 CURRDIR=`dirname $0`
-GENDL_SRC="`cd "${CURRDIR}/..";pwd`"
 
-echo "GENDL_SRC is $GENDL_SRC"
 
-pushd .
-
-cd $GENDL_SRC
-
-branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+branch=${1:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}
 ret_code=$?
 branch=${branch//\//--}
 
@@ -32,21 +47,76 @@ then
     branch="unspecified"
 fi
 
+gendl_container=$(docker ps -q --filter name=gendl)
+
+if ! [ -z ${gendl_container} ];
+then
+    echo "Container gendl already exists.  Stop it and start a new one? (Y/n)"
+    read y_or_n
+    if [ -z ${y_or_n} ]  || [ ${y_or_n} = "Y" ] || [ ${y_or_n} = "y" ];
+    then
+        echo "Stopping existing container gendl..."
+        docker stop gendl > /dev/null
+        echo "Done."
+    else
+        echo "Ok then. Please feel free to stop the gendl container and try again."
+        exit 1
+    fi
+fi
 
 
-CID=$(docker run -id --rm -h gendl --name gendl -p 9000:9000 -p 4200:4200 dcooper8/gendl:${branch})
+docker pull dcooper8/gendl:${branch} 2> /dev/null || true
 
 
+CID=$(docker run -id --rm -h gendl --name gendl --user root \
+             -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
+             -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT -e HOST_USER_UID
+             --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/\
+             --add-host host.docker.internal:172.17.0.1 \
+             dcooper8/gendl:${branch})
+
+ 
 
 if [ -z "$CID" ]
 then
-echo "" 
-  echo "Container did not start sucessfully, perhaps a name conflict with a running container?"
-  echo "Maybe try the ./stop script in this directory."
-  echo ""
+    echo "" 
+    echo "Container did not start sucessfully, perhaps a name conflict with a running container?"
+    echo "Maybe try the ./stop script in this directory."
+    echo ""
 else
-  # here you may add lines to have you way with the container using the ${CID}.
-  echo ${CID}
+
+    if [ -e ~/.ssh/ ];
+    then
+        echo "Copying your ~/.ssh/ directory into the container as /home/${gendl_user}/.ssh/"
+        docker cp ~/.ssh ${CID}:/home/${gendl_user}/.ssh
+        docker exec -it --user root ${CID} chown -R ${gendl_user}:${gendl_user} /home/${gendl_user}/.ssh
+    fi
+
+    echo "Making a symbolic link from /home/${HOST_USER_NAME}/ to /home/${gendl_user}/ "
+    echo "so the container will recognize paths given from emacs/slime under your /home/${gendl_user}/${SRC_BASENAME}/"
+    echo "mount when you access them on the host under /home/${HOST_USER_NAME}/..."
+    docker exec -it --user root ${CID} ln -s /home/${gendl_user} /home/${HOST_USER_NAME}
+
+    
+    # Uncomment the following if you want your own home directory mimicked
+    # in the container so you can do e.g. C-c C-k to compile a buffer with
+    # Slime:
+    #
+    # docker exec -it --user root ${CID} ln -s /home/gendl-user /home/my-user-name
+    #
+    echo ""
+    echo "New container has been started and ${USER_SRC} from this host has been mounted to:"
+    echo "/home/${gendl_user}/${SRC_BASENAME}/ in the container."
+    echo ""
+    echo "The new container ID is ${CID}."
+    echo ""
+    echo "If you need slime loaded into your emacs, you can get it with:"
+    echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
+    echo ""
+    echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
+    echo ""
+    echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
+    echo ""
 fi
 
-popd
+

@@ -1,10 +1,16 @@
 #!/bin/bash
 
+
+if ! [[ -z "${HOST_USER_UID}" ]]; then
+ usermod -u ${HOST_USER_UID} gendl-user
+fi
+
+
 #
 # FLAG -- the (gendl::initialize) might not be needed but not sure if -e args below get eval'ed
 #         before or after toplevel-function. (my guess is before). 
 #
 
-/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(glisp:load-swank)(swank:create-server :port 4200 :interface \"0.0.0.0\" :dont-close t))"
+su - gendl-user -c '/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(glisp:load-swank)(swank:create-server :port ${SWANK_PORT} :interface \"0.0.0.0\" :dont-close t))"'
 
 
