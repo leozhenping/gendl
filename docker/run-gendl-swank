@@ -1,9 +1,9 @@
 #!/bin/bash
 
 
-if ! [[ -z "${HOST_USER_UID}" ]]; then
- usermod -u ${HOST_USER_UID} gendl-user
-fi
+#if ! [[ -z "${HOST_USER_UID}" ]]; then
+# usermod -u ${HOST_USER_UID} gendl-user
+#fi
 
 
 #
@@ -11,6 +11,7 @@ fi
 #         before or after toplevel-function. (my guess is before). 
 #
 
-su - gendl-user -c '/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(glisp:load-swank)(swank:create-server :port ${SWANK_PORT} :interface \"0.0.0.0\" :dont-close t))"'
+/opt/gendl/gdl/program/gdl-ccl -e "(progn (gendl::initialize)(glisp:load-swank)(swank:create-server :port ${SWANK_PORT} :interface \"0.0.0.0\" :dont-close t))"
+
 
 

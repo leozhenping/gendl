@@ -28,10 +28,7 @@ ENV HOME=/home/gendl-user
 
 RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 
-USER root
-
 CMD /home/gendl-user/run-gendl-swank
-
 
 
 
