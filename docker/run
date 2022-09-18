@@ -67,15 +67,28 @@ fi
 
 docker pull dcooper8/gendl:${branch} 2> /dev/null || true
 
+echo "Starting container with following values:"
+echo ""
+echo "SWANK_HOST_PORT=${SWANK_HOST_PORT}"
+echo "SWANK_PORT=${SWANK_PORT}"
+echo "HTTP_HOST_PORT=${HTTP_HOST_PORT}"
+echo "HTTP_PORT=${HTTP_PORT}"
+echo "HTTPS_HOST_PORT=${HTTPS_HOST_PORT}"
+echo "HTTPS_PORT=${HTTPS_PORT}"
 
-CID=$(docker run -id --rm -h gendl --name gendl --user root \
-             -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
-             -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT -e HOST_USER_UID
-             --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/\
+
+CID=$(docker run -id --rm -h gendl --name gendl  \
+             -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
+             -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
+             -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
+             -e HOST_USER_UID -e SWANK_PORT -e SWANK_HOST_PORT \
+             --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/ \
              --add-host host.docker.internal:172.17.0.1 \
              dcooper8/gendl:${branch})
 
- 
+
+echo ${CID}
+
 
 if [ -z "$CID" ]
 then
@@ -85,25 +98,22 @@ then
     echo ""
 else
 
-    if [ -e ~/.ssh/ ];
-    then
-        echo "Copying your ~/.ssh/ directory into the container as /home/${gendl_user}/.ssh/"
-        docker cp ~/.ssh ${CID}:/home/${gendl_user}/.ssh
-        docker exec -it --user root ${CID} chown -R ${gendl_user}:${gendl_user} /home/${gendl_user}/.ssh
-    fi
+    #
+    # Uncomment the following to have your ~/.ssh copied into the container.
+    # 
+    
+    #    if [ -e ~/.ssh/ ];
+    #    then
+    #        echo "Copying your ~/.ssh/ directory into the container as /home/${gendl_user}/.ssh/"
+    #        docker cp ~/.ssh ${CID}:/home/${gendl_user}/.ssh
+    #        docker exec -it --user root ${CID} chown -R ${gendl_user}:${gendl_user} /home/${gendl_user}/.ssh
+    #    fi
 
     echo "Making a symbolic link from /home/${HOST_USER_NAME}/ to /home/${gendl_user}/ "
     echo "so the container will recognize paths given from emacs/slime under your /home/${gendl_user}/${SRC_BASENAME}/"
     echo "mount when you access them on the host under /home/${HOST_USER_NAME}/..."
     docker exec -it --user root ${CID} ln -s /home/${gendl_user} /home/${HOST_USER_NAME}
-
     
-    # Uncomment the following if you want your own home directory mimicked
-    # in the container so you can do e.g. C-c C-k to compile a buffer with
-    # Slime:
-    #
-    # docker exec -it --user root ${CID} ln -s /home/gendl-user /home/my-user-name
-    #
     echo ""
     echo "New container has been started and ${USER_SRC} from this host has been mounted to:"
     echo "/home/${gendl_user}/${SRC_BASENAME}/ in the container."
@@ -117,6 +127,8 @@ else
     echo ""
     echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
     echo ""
+    echo ${CID}
 fi
+
 
 
