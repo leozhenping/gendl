@@ -1270,7 +1270,7 @@ See `slime-start'."
     (format "%S\n\n"
             `(progn
                (gendl::initialize)
-               (glisp:load-swank)
+               (glisp:load-swank :from-emacs? t)
                (swank:start-server ,(slime-to-lisp-filename port-filename))))))
 
 
