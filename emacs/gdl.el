@@ -102,8 +102,9 @@
       (cl-case system-type
 	(darwin  "-*-Courier New-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1" ;; -apple-Courier_New-medium-normal-normal-*-%s-*-*-*-m-0-iso10646-1"
 		 )
-	;;(windows-nt "-outline-Courier New-normal-normal-normal-mono-%s-*-*-*-c-*-iso8859-1")
-	(windows-nt "-outline-Consolas-normal-r-normal-normal-14-97-96-96-c-*-utf8")
+
+        (windows-nt "Cascadia Code-12.0")
+        
 	(gnu/linux "-bitstream-Courier 10 Pitch-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1"))
       font-size))))
 
@@ -197,7 +198,7 @@
 (configure-slime)
 
 
-;;(require 'slime-autoloads)
+(require 'slime-autoloads)
 
 
 
@@ -229,38 +230,13 @@
 
 
 
+(setq gdl-startup-string "(gendl::startup-banner)(gendl:start-gendl!)")
 
-
-(setq gdl-startup-string 
-  (format 
-   "
-(progn (unless (find-package :gendl)
-         (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
-           (load load-file)))
-          (unless (funcall (read-from-string \"gwl::server-port\"))
-            (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
-              (when (or gendl-loaded? genworks-gdl-loaded?)
-                (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
-              (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
-                    (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\"))))
-                    (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
-                               from .load-gendl.lisp in your home directory.~%%***~%%~%%\")))))
-          (when (find-package :gendl) (in-package :gdl-user))
-          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\")))
-          ;; (setq *read-default-float-format* 'single-float)  ;; ANSI standard value for use with 3rdpty libs
-          )
-"
-   *gendl-home*))
-
-;;
-;; uncomment below for debugging M-x gdl.
-;;
-;;(setq gdl-startup-string "")
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
 ;;
-(defvar user-startup-string "")
+(defvar user-startup-string nil)
 
 (defun load-and-or-start-gendl ()
   (setq slime-enable-evaluate-in-emacs t)
@@ -272,10 +248,11 @@
   ;;
   ;; DAP  -- Added to support user-startup-string
   ;;
-  (slime-repl-return)
-  (insert user-startup-string)
-  (slime-repl-return)
-  )
+  (when user-startup-string 
+    (slime-repl-return)
+    (insert user-startup-string)
+    (slime-repl-return)))
+
 
 
 

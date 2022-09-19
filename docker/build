@@ -80,5 +80,9 @@ docker build -t dcooper8/gendl:${branch} -f ./gendl/docker/Dockerfile .
 
 rm -rf gendl-build/
 
-docker push dcooper8/gendl:${branch}
+if ! [ ${branch} = "unspecified" ];
+then
+    docker push dcooper8/gendl:${branch}
+fi
+
 

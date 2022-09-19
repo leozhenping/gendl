@@ -14,7 +14,6 @@
 CURRDIR=`dirname $0`
 
 
-
 # You can change or preset any of the below to customize the various
 # ports used for services:
 export HTTP_HOST_PORT=${HTTP_HOST_PORT:=9080}
@@ -24,26 +23,29 @@ export HTTP_PORT=${HTTP_PORT:=9080}
 export HTTPS_PORT=${HTTPS_PORT:=9443}
 export SWANK_PORT=${SWANK_PORT:=4200}
 
-USER_SRC=${USER_SRC:="`cd "${CURRDIR}/..";pwd`"}
+USER_SRC=${USER_SRC:="`cd "${CURRDIR}/../"; pwd`/"}
 
 #
 # Below here should not need to be changed.
 #
 
-SRC_BASENAME="$(basename $(dirname $USER_SRC))"
+SRC_BASENAME="$(basename $USER_SRC)"
 
 HOST_USER_UID=$(id -u)
 HOST_USER_NAME=${USER}
 
 gendl_user="gendl-user"
 
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); ret_code=$?; branch=${branch//\//--}
+if [ "$ret_code" -ne "0" ];
+then
+    branch="unspecified"
+fi
 
-
-
-branch="unspecified"
 
 
 gendl_container=$(docker ps -q --filter name=gendl)
+
 
 if ! [ -z ${gendl_container} ];
 then
@@ -63,7 +65,8 @@ fi
 
 docker pull dcooper8/gendl:${branch} 2> /dev/null || true
 
-echo "Starting container with following values:"
+echo ""
+echo "Starting container with following environmental values:"
 echo ""
 echo "SWANK_HOST_PORT=${SWANK_HOST_PORT}"
 echo "SWANK_PORT=${SWANK_PORT}"
@@ -85,10 +88,6 @@ CID=$(docker run -id --rm -h gendl --name gendl  \
              --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/ \
              --add-host host.docker.internal:172.17.0.1 \
              dcooper8/gendl:${branch})
-
-
-echo ${CID}
-
 
 if [ -z "$CID" ]
 then
@@ -130,6 +129,8 @@ else
     echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
     echo ""
     echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
+    echo ""
+    echo "Container ID is:"
     echo ""
     echo ${CID}
 fi

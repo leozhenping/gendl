@@ -38,8 +38,6 @@ HOST_USER_NAME=${USER}
 gendl_user="gendl-user"
 
 
-
-
 branch="unspecified"
 
 

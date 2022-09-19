@@ -44,11 +44,13 @@ A warning is given if an error condition occurs with <b>body</b>.
         (https-host-port (uiop:getenv "HTTPS_HOST_PORT")))
 
     (flet ((display-http-port ()
-             (format t "~&~%***** ~%Your http server is running on port ~a.~%(MAPPED to --> ~a on your host)~%*****~%"
-                     http-port (or http-host-port http-port))  )
+             (format t "~&~%***** ~%Your http server is running on port ~a.~%~a"
+                     http-port (if http-host-port
+                                   (format nil "(MAPPED to --> ~a on your host)~%*****~%" http-host-port) "")))
            (display-https-port ()
-             (format t "~&~%***** ~%Your https server is running on port ~a.~%(MAPPED to --> ~a on your host)~%*****~%"
-                     https-port (or https-host-port https-port))))
+             (format t "~&~%***** ~%Your https server is running on port ~a.~%"
+                     https-port (if https-host-port
+                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" https-host-port) ""))))
       (cond ((and http-port https-port) (display-http-port) (display-https-port))
             (http-port (display-http-port)
                        (format t "~%You can start an https server with (gendl:start-gendl :https? t)~%~%"))
