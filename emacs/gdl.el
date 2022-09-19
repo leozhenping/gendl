@@ -198,6 +198,19 @@
 (configure-slime)
 
 
+(defun slime-init-command (port-filename _coding-system)
+  "Return a string to initialize Lisp."
+  (let ((loader (if (file-name-absolute-p slime-backend)
+                    slime-backend
+                  (concat slime-path slime-backend))))
+    ;; Return a single form to avoid problems with buffered input.
+    (format "%S\n\n"
+            `(progn
+               (gendl::initialize)
+               (glisp:load-swank :from-emacs? t)
+               (swank:start-server ,(slime-to-lisp-filename port-filename))))))
+
+
 (require 'slime-autoloads)
 
 
