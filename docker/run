@@ -10,7 +10,9 @@
 
 # You can change or preset before running this script USER_SRC to the
 # source directory you want to use inside the container.
-export USER_SRC=${USER_SRC:="`cd "${CURRDIR}/..";pwd`"}
+
+CURRDIR=`dirname $0`
+
 
 
 # You can change or preset any of the below to customize the various
@@ -22,6 +24,7 @@ export HTTP_PORT=${HTTP_PORT:=9080}
 export HTTPS_PORT=${HTTPS_PORT:=9443}
 export SWANK_PORT=${SWANK_PORT:=4200}
 
+USER_SRC=${USER_SRC:="`cd "${CURRDIR}/..";pwd`"}
 
 #
 # Below here should not need to be changed.
@@ -34,18 +37,11 @@ HOST_USER_NAME=${USER}
 
 gendl_user="gendl-user"
 
-CURRDIR=`dirname $0`
 
 
-branch=${1:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}
-ret_code=$?
-branch=${branch//\//--}
 
+branch="unspecified"
 
-if [ "$ret_code" -ne "0" ];
-then
-    branch="unspecified"
-fi
 
 gendl_container=$(docker ps -q --filter name=gendl)
 
@@ -75,6 +71,10 @@ echo "HTTP_HOST_PORT=${HTTP_HOST_PORT}"
 echo "HTTP_PORT=${HTTP_PORT}"
 echo "HTTPS_HOST_PORT=${HTTPS_HOST_PORT}"
 echo "HTTPS_PORT=${HTTPS_PORT}"
+echo "USER_SRC=${USER_SRC}"
+echo "SRC_BASENAME=${SRC_BASENAME}"
+echo "gendl_user=${gendl_user}"
+
 
 
 CID=$(docker run -id --rm -h gendl --name gendl  \
