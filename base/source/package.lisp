@@ -1067,6 +1067,7 @@ If you are interested in this effort we would love to hear from you at open-sour
          (let ((,server ,server-var)) ,@body)))))
 
 (defun publish-uris ()
+  (format t "~&Publishing standard endpoints...~%")
   (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
 
 
