@@ -46,11 +46,13 @@ A warning is given if an error condition occurs with <b>body</b>.
     (flet ((display-http-port ()
              (format t "~&~%***** ~%Your http server is running on port ~a.~%~a"
                      http-port (if http-host-port
-                                   (format nil "(MAPPED to --> ~a on your host)~%*****~%" http-host-port) "")))
+                                   (format nil "(MAPPED to --> ~a on your host)~%*****~%" http-host-port)
+                                   (format nil "*****~%"))))
            (display-https-port ()
              (format t "~&~%***** ~%Your https server is running on port ~a.~%"
                      https-port (if https-host-port
-                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" https-host-port) ""))))
+                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" https-host-port)
+                                    (format nil "*****~%")))))
       (cond ((and http-port https-port) (display-http-port) (display-https-port))
             (http-port (display-http-port)
                        (format t "~%You can start an https server with (gendl:start-gendl :https? t)~%~%"))
