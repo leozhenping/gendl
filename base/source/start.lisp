@@ -66,6 +66,8 @@
   (when init-files? (load-gdl-init-files) )
   (values))
 
+(defun start-gdl! (&rest args) (apply #'start-gendl! args))
+
 
 (defun load-gdl-init-files ()
   (let* ((user-homedir (user-homedir-pathname))

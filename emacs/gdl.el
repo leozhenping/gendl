@@ -242,8 +242,7 @@
 (defvar gdl-startup-string nil)
 
 
-
-(setq gdl-startup-string "(gendl::startup-banner)(gendl:start-gendl!)")
+(setq gdl-startup-string "(gendl::startup-banner)(gdl:start-gdl!)")
 
 
 ;;
