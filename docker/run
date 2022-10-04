@@ -25,6 +25,8 @@ export SWANK_PORT=${SWANK_PORT:=4200}
 
 USER_SRC=${USER_SRC:="`cd "${CURRDIR}/../"; pwd`/"}
 
+cd ${CURRDIR}
+
 #
 # Below here should not need to be changed.
 #
