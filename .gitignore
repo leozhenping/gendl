@@ -4,9 +4,8 @@
 *.fasl
 *.fas
 *.xfasl
-*.dx64fsl
-*.lx64fsl
-*.wx64fsl
+*.*x64fsl
+*.*x32fsl
 *.64xfasl
 *.lib
 bin

@@ -343,12 +343,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
     (let ((sexpr (glisp:sexpr-from-file (merge-pathnames (make-pathname :name "defsystem-depends-on"
 									:type "isc")
 							 (the ppathname)))))
-      (if (and sexpr (not (or (stringp sexpr) (consp sexpr))))
-	  (error "defsystem-depends-on.isc should be either nil or a string containing the expression 
-to go inside the actual list form in the asdf file, or the list form for the asdf file. 
-It came in as ~s instead.~%"
-		 sexpr) sexpr)))
-   
+      (if (stringp sexpr) (format nil "%%remove%%~a%%remove%%" sexpr) sexpr)))
+
+
+
    (additional-asd-code (let ((asd-code-file 
 			       (merge-pathnames (make-pathname :name "additional-asd-code"
 							       :type "isc")
@@ -374,6 +372,7 @@ It came in as ~s instead.~%"
 			   (let (result)
 			     (do ((line (read-line in nil) (read-line in nil)))
 				 ((null line) (nreverse result))
+
 			       (push (glisp:replace-regexp 
 				      (glisp:replace-regexp line "%%remove%%\"" "")
 				      "\"%%remove%%" "") result))))))
@@ -389,11 +388,8 @@ It came in as ~s instead.~%"
 		:version ,(the version)
 
 		:depends-on ,(the asdf-depends-on)
-		:defsystem-depends-on ,(cond ((stringp (the asdf-defsystem-depends-on))
-					      (read-from-string (format nil "(~a)" (the asdf-defsystem-depends-on))))
-					     ((null (the asdf-defsystem-depends-on)) nil)
-					     (t (the asdf-defsystem-depends-on)))
-		
+		,@(when (the asdf-defsystem-depends-on)
+                    `(:defsystem-depends-on ,(the asdf-defsystem-depends-on)))
 		;;
 		;; FLAG -- maybe can get rid of binaries and need to call (the compile-and-load)
 		;;
@@ -464,15 +460,11 @@ It came in as ~s instead.~%"
 		     :external-format :utf-8)
       (let ((*print-right-margin* 70)
 	    (*print-case* :downcase))
-	
 	(write-string (the encoding-line) out)
 	(format out "~%")
-
-
 	(dolist (line (the asdf-system-lines))
 	  (write-string line out)
 	  (format out "~%"))
-
 	(when (the additional-asd-code)
 	  (format out "~%~%")
 	  (pprint (the additional-asd-code) out))))

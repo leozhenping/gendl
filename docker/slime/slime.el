@@ -1242,7 +1242,25 @@ See `slime-start'."
   (with-current-buffer (process-buffer process)
     slime-inferior-lisp-args))
 
-;; XXX load-server & start-server used to be separated. maybe that was  better.
+;;;; XXX load-server & start-server used to be separated. maybe that was  better.
+;;(defun slime-init-command (port-filename _coding-system)
+;;  "Return a string to initialize Lisp."
+;;  (let ((loader (if (file-name-absolute-p slime-backend)
+;;                    slime-backend
+;;                  (concat slime-path slime-backend))))
+;;    ;; Return a single form to avoid problems with buffered input.
+;;    (format "%S\n\n"
+;;            `(progn
+;;               (load ,(slime-to-lisp-filename (expand-file-name loader))
+;;                     :verbose t)
+;;               (funcall (read-from-string "swank-loader:init")
+;;                        :from-emacs t)
+;;               (funcall (read-from-string "swank:start-server")
+;;                        ,(slime-to-lisp-filename port-filename))))))
+;;
+
+;; in gendl/docker/slime
+
 (defun slime-init-command (port-filename _coding-system)
   "Return a string to initialize Lisp."
   (let ((loader (if (file-name-absolute-p slime-backend)
@@ -1251,12 +1269,11 @@ See `slime-start'."
     ;; Return a single form to avoid problems with buffered input.
     (format "%S\n\n"
             `(progn
-               (load ,(slime-to-lisp-filename (expand-file-name loader))
-                     :verbose t)
-               (funcall (read-from-string "swank-loader:init")
-                        :from-emacs t)
-               (funcall (read-from-string "swank:start-server")
-                        ,(slime-to-lisp-filename port-filename))))))
+               (gendl::initialize)
+               (glisp:load-swank :from-emacs? t)
+               (swank:start-server ,(slime-to-lisp-filename port-filename))))))
+
+
 
 (defun slime-swank-port-file ()
   "Filename where the SWANK server writes its TCP port number."

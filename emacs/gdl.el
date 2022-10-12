@@ -103,8 +103,9 @@
       (cl-case system-type
 	(darwin  "-*-Courier New-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1" ;; -apple-Courier_New-medium-normal-normal-*-%s-*-*-*-m-0-iso10646-1"
 		 )
-	;;(windows-nt "-outline-Courier New-normal-normal-normal-mono-%s-*-*-*-c-*-iso8859-1")
-	(windows-nt "-outline-Consolas-normal-r-normal-normal-14-97-96-96-c-*-utf8")
+
+        (windows-nt "Cascadia Code-12.0")
+        
 	(gnu/linux "-bitstream-Courier 10 Pitch-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1"))
       font-size))))
 
@@ -198,7 +199,20 @@
 (configure-slime)
 
 
-;;(require 'slime-autoloads)
+(defun slime-init-command (port-filename _coding-system)
+  "Return a string to initialize Lisp."
+  (let ((loader (if (file-name-absolute-p slime-backend)
+                    slime-backend
+                  (concat slime-path slime-backend))))
+    ;; Return a single form to avoid problems with buffered input.
+    (format "%S\n\n"
+            `(progn
+               (gendl::initialize)
+               (glisp:load-swank :from-emacs? t)
+               (swank:start-server ,(slime-to-lisp-filename port-filename))))))
+
+
+(require 'slime-autoloads)
 
 
 
@@ -226,21 +240,28 @@
   (slime-repl-return))
 
 (defvar gdl-startup-string nil)
-(setq gdl-startup-string "(gdl:start-gdl!)")
 
+(setq gdl-startup-string "(gendl::startup-banner)(gdl:start-gdl!)")
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
 ;;
-(defvar user-startup-string "")
+(defvar user-startup-string nil)
 
 (defun load-and-or-start-gendl ()
   (setq slime-enable-evaluate-in-emacs t)
   (slime-repl)
   (insert gdl-startup-string)
-  (dotimes (n 2) (slime-repl-return))
-  (insert user-startup-string)
-  (slime-repl-return))
+  (slime-repl-return)
+  (end-of-buffer)
+
+  ;;
+  ;; DAP  -- Added to support user-startup-string
+  ;;
+  (when user-startup-string 
+    (slime-repl-return)
+    (insert user-startup-string)
+    (slime-repl-return)))
 
 
 (defun set-slime-shortcuts ()

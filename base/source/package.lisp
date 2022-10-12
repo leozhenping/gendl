@@ -181,6 +181,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:gdl-remote
            #:gdl-skin-class
            #:get-version
+           #:gendl-development-system
            #:half
            #:ignore-errors-with-backtrace
            #:index-filter
@@ -263,6 +264,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:split
            #:standard-query
 	   #:start-gendl!
+           #:start-gdl!
            #:status-message
            #:string-append
            #:sum-elements
@@ -352,6 +354,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:gl-method-specializers
    #:hex-string-to-integer
    #:intern
+   #:load-swank
    #:make-sans-value-equalp-hash-table
    #:make-sans-value-hash-table
    #:make-weak-hash-table
@@ -876,7 +879,12 @@ If you are interested in this effort we would love to hear from you at open-sour
     (:export
      #:define-package
      #:remote-object
-     #:*aserve-port*
+
+     #:*http-port*
+     #:*https-port*
+     #:*http-server*
+     #:*https-server*
+     #:*https?*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
@@ -897,6 +905,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*jump-to-toplevel-on-set-self?*
      #:*process-cookies?*
      #:*static-home*
+     #:*privkey-pem-path*
+     #:*fullchain-pem-path*
      #:announce-server-port
      #:encode-root-path
      #:base-html-sheet
@@ -1022,8 +1032,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:publish-string-content
 
      #:wmd
+     #:renew-wserver
      )))
-
 
 
 (defpackage :gwl-graphics 
@@ -1034,4 +1044,37 @@ If you are interested in this effort we would love to hear from you at open-sour
 (gdl:define-package :enterprise (:export #:gdl-app #:make-gdl-app #:*newspace* #:*oldspace*))
 
 (gdl:define-package :glm (:export #:assembly))
+
+;;
+;; Some predefinitions in GWL needed by Gendl init
+;;
+(in-package :gwl)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *http-port* (or (uiop:getenv "HTTP_PORT") 9080))
+  (defvar *https-port* (or (uiop:getenv "HTTPS_PORT") 9443))
+  (defvar *aserve-listeners* 25)
+  (defvar *aserve-start-args* nil)
+  (defvar *publishers* nil)
+  (defvar *http-server* nil)
+  (defvar *https-server* nil)
+  (defvar *https?* nil))
+
+(defmacro with-all-servers ((server) &rest body)
+  (let ((server-var (gensym)))
+    `(dolist (,server-var (list *http-server* *https-server*))
+       (when ,server-var
+         (let ((,server ,server-var)) ,@body)))))
+
+(defun publish-uris ()
+  (format t "~&Publishing standard endpoints...~%")
+  (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
+
+
+
+
+
+
+
+
 
