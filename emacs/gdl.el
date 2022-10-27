@@ -240,8 +240,6 @@
   (slime-repl-return))
 
 (defvar gdl-startup-string nil)
-(setq gdl-startup-string "(gdl:start-gdl!)")
-
 
 (setq gdl-startup-string "(gendl::startup-banner)(gdl:start-gdl!)")
 
@@ -264,8 +262,6 @@
     (slime-repl-return)
     (insert user-startup-string)
     (slime-repl-return)))
-
-
 
 
 (defun set-slime-shortcuts ()

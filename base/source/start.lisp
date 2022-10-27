@@ -81,7 +81,6 @@
 ;;
 (defun start-gdl! (&rest args) (apply #'start-gendl! args)) 
 
-
 (defun load-gdl-init-files ()
   (let* ((user-homedir (user-homedir-pathname))
          (current-directory (glisp:current-directory))
