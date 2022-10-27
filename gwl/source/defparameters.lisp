@@ -136,9 +136,6 @@ Defaults to t.")
 
 (defparameter *publishers* nil "List of functions which accept server argument to do any aserve publishings.")
 
-(defun publish-uris ()
-  (with-all-servers (server) (dolist (publisher (reverse *publishers*)) (funcall publisher server))))
-
 (defparameter *default-ports* (list :http 80 :https 443))
 
 (defparameter *publish-directory-headers* (list (cons :cache-control "public, max-age=3600")))

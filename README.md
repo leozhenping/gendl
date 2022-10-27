@@ -4,28 +4,14 @@
 
 ### Docker Quick-start
 
- The Continuous Integration for this repository at
- [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) maintains a
- cutting-edge docker image, based on the `devo` branch, at
- [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
+1. Clone this repo.
+2. Check out desired branch (optional).
+3. `./docker/run`  # at shell prompt
+4. M-x slime-connect RET 4200 RET  ;; in emacs
+5. You should now be connected through Slime. 
 
- There are some convenience scripts in this repository which can help
- you use this image:
+See below for more detail on running Gendl in docker. 
 
- 1. Install Gnu emacs on your host if it's not already.
-
- 2. In Emacs, do `M-x load-file [Enter]` and specify
-    `gendl/emacs/gdl.el` to be loaded. This should set up your emacs
-    with Slime (needed to connect to the Gendl swank listener coming
-    in the next step). (if you already have Slime loaded into your
-    emacs environment, then this step may not be needed).
-
- 3. Invoke the `gendl/docker/run` script in this repository. This will
-    spin up a pre-built Gendl image based on CCL (Clozure CL), with
-    Swank listening on port 4200 mapped to port 4200 on your docker
-    host. At this point, you can do `M-x slime-connect` and connect to
-    `localhost` on port `4200`, and you'll be connected and ready to
-    start developing with Gendl!
 
 
 ### Overview
@@ -136,6 +122,45 @@ on the emacs side.
 Although not strictly necessary, the file `.../gendl/emacs/gdl.el` is
 also provided and can be used as a starting point or reference for
 loading Glime and Gendl into an emacs environment.
+
+
+### Docker Continuous Integration Builds
+
+ The Continuous Integration for this repository at
+ [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) is building 
+ docker images for each branch whenever code is pushed. These images are registered with
+ [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
+
+
+  Here are instructions which assume you have emacs but not yet Slime:
+
+ 1. Install Gnu emacs on your host if it's not already.
+
+ 2. In Emacs, do `M-x load-file [Enter]` and specify
+    `gendl/emacs/gdl.el` to be loaded. This should set up your emacs
+    with Slime (needed to connect to the Gendl swank listener coming
+    in the next step). (if you already have Slime loaded into your
+    emacs environment, then this step may not be needed).
+
+ 3. Invoke the `gendl/docker/run` script in this repository. This will
+    spin up a pre-built Gendl image based on CCL (Clozure CL), with
+    Swank listening on port 4200 mapped to port 4200 on your docker
+    host. At this point, you can do `M-x slime-connect` and connect to
+    `localhost` on port `4200`, and you'll be connected and ready to
+    start developing with Gendl! (do `(gendl:start-gendl!)` to
+    initiate services). 
+    
+    If you have a ~/genworks/ on your host, this will be mounted and
+    linked as /home/gendl-user/genworks/ in the container. You can
+    further make symbolic links in the container to your liking, for
+    example if you have a `/home/samiam` on your host you might do:
+    
+       `docker exec -d $cid ln -s /home/gendl-user /home/samiam`
+
+    and then your host emacs and the Gendl container will both see the
+    same files under `/home/samiam` so for example `C-c C-k` will work
+    as expected in Slime..
+
 
 ### Further Documentation
 

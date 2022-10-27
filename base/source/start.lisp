@@ -28,27 +28,40 @@
 						   :yadd :robot :cl-lite :geysr))
 
 (defun start-gendl! (&key (features *features-to-initialize*)
-		       (banner? t) (init-files? t))
+		       (banner? nil) (init-files? t)
+                       (http-port gwl:*http-port*)(https-port gwl:*https-port*)(https? gwl:*https?*))
+  
   (glisp::set-gendl-source-home-if-known)
   (glisp::set-genworks-source-home-if-known)
+
+
+  (let ((gwl:*http-port* http-port)
+        (gwl:*https-port* https-port)
+        (gwl:*https?* https?))
   
-  (dolist (feature features)
-    ;;
-    ;; This assumes feature name = package name of its initialize!
-    ;; function.  This is the case now. Let's hope we can keep it that
-    ;; way.
-    ;;
-    (let ((package feature))
-      (if (and (find-package package) (glisp:featurep feature))
-	  (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
-	    (when (fboundp function-sym)
-	      (let ((description (glisp:package-documentation package)))
-		(format t "~&Initializing ~a subsystem...~%" description)
-		(let ((anything-changed? (funcall function-sym)))
-		  (format t "~&...Done~a~%"
-			  (if anything-changed? "."
-			      (format nil " (no new global settings).")))))))
-	  (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature))))
+    (dolist (feature features)
+      ;;
+      ;; This assumes feature name = package name of its initialize!
+      ;; function.  This is the case now. Let's hope we can keep it that
+      ;; way.
+      ;;
+      (let ((package feature))
+        (if (and (find-package package) (glisp:featurep feature))
+	    (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
+	      (when (fboundp function-sym)
+	        (let ((description (glisp:package-documentation package)))
+		  (format t "~&Initializing ~a subsystem...~%" description)
+		  (let ((anything-changed? (funcall function-sym)))
+		    (format t "~&...Done~a~%"
+			    (if anything-changed? "."
+			        (format nil " (no new global settings).")))))))
+	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
+  
+  (gwl:publish-uris)
+  
+  (gwl:announce-server-port)
+  
+
   (when banner? (startup-banner))
   (when init-files? (load-gdl-init-files) )
 
@@ -67,7 +80,6 @@
 ;; Below function gets redefined in commercial Genworks GDL.
 ;;
 (defun start-gdl! (&rest args) (apply #'start-gendl! args)) 
-
 
 
 (defun load-gdl-init-files ()
@@ -94,17 +106,16 @@
 			      (append (list "asdf" "crypt" "quicklisp" "base" "ent" "validate" "glisp" 
 					    "monofasl" "pro" "enterprise")
 				      *packages-to-lock*)
-			      :key #'string :test #'string-equal) #'string-lessp))
-	    (ql-version (with-open-file (in (or (probe-file (merge-pathnames "dists/quicklisp/distinfo.txt" *quicklisp-home*))
-						(error "Quicklisp directory not found in gendl:*quicklisp-home*, 
-which is set to: ~a.~%" *quicklisp-home*)))
-			  (read-line in) (string-trim (list #\space) (second (glisp:split-regexp ":" (read-line in)))))))
+			      :key #'string :test #'string-equal) #'string-lessp)))
+        
 	(format nil "Also contains the following Common Lisp libraries
-from Quicklisp version ~a, whose source files are available in the
+from Quicklisp, whose source files are available in the
 Quicklisp repository at http://quicklisp.org, Copyright© their
 respective authors:
 
-~%~%~{~a~^, ~}.~%" ql-version ql-libs)) ""))
+~%~%~{~a~^, ~}.~%"
+                
+                ql-libs)) ""))
 
 (defun development-build? ()
 
@@ -112,9 +123,9 @@ respective authors:
     (and version-int (numberp version-int) (oddp version-int))))
 
 
-(defun startup-banner ()
+(defun startup-banner (&key (stream *standard-output*))
 
-  (format t
+  (format stream
 	  "
 
 Gendl® Free Software (AGPL) Edition, version ~a~a
@@ -139,6 +150,12 @@ You should have received a copy of the GNU Affero General Public
 License along with the source code for this program. If not, see:
 
 http://www.gnu.org/licenses/
+
+
+Now you can start the main services with
+
+  (gendl:start-gendl!)
+
 "
 	  *gendl-version*
 	  (let ((ci-data (when (boundp 'cl-user::*ci-data*) cl-user::*ci-data*)))

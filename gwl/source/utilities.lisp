@@ -38,6 +38,33 @@ A warning is given if an error condition occurs with <b>body</b>.
         (glisp:local-port socket)))))
 
 (defun announce-server-port ()
-  (let ((port (server-port)))
-    (when port
-      (format t "~&~%***** ~%Your Webserver is running on Port ~a.~%*****~%" port))))
+  (let ((http-port (server-port *http-server*))
+        (http-host-port (uiop:getenv "HTTP_HOST_PORT"))
+        (https-port (server-port *https-server*))
+        (https-host-port (uiop:getenv "HTTPS_HOST_PORT")))
+
+    (flet ((display-http-port ()
+             (format t "~&~%***** ~%Your http server is listening on port ~a.~%~a"
+                     http-port (if http-host-port
+                                   (format nil "(MAPPED to --> ~a on your host)~%*****~%" http-host-port)
+                                   (format nil "*****~%"))))
+           (display-https-port ()
+             (format t "~&~%***** ~%Your https server is listening on port ~a.~%"
+                     https-port (if https-host-port
+                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" https-host-port)
+                                    (format nil "*****~%")))))
+      (cond ((and http-port https-port) (display-http-port) (display-https-port))
+            (http-port (display-http-port)
+                       (format t "~%You can start an https server with (gendl:start-gendl :https? t)~%~%"))
+            (https-port (display-https-port)
+                        (format t "~%You can start an http server with (gendl:start-gendl)~%~%"))
+            (t (format t "~%~%You're not running any webservers that we know of.~%")
+               (format t "~%You can start one with `(gendl:start-gendl!)`~%~%"))))
+
+    (format t "~%NOTE: Your publishings should be done inside a (gwl:with-all-servers (server) ...)
+
+e.g. (gwl:with-all-servers (server)
+        (publish :path \"/\" :function #'your-response-func :server server))
+
+"
+            )))

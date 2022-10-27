@@ -1,0 +1,87 @@
+#!/bin/bash
+#
+# this will start a Swank listening on port $SWANK_PORT and expose that to the host. 
+#
+# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 4200).
+#
+#  (prerequisite:  docker and Gnu emacs with slime).
+#
+
+
+# You can change or preset before running this script USER_SRC to the
+# source directory you want to use inside the container.
+
+CURRDIR=`dirname $0`
+
+
+
+# You can change or preset any of the below to customize the various
+# ports used for services:
+export HTTP_HOST_PORT=${HTTP_HOST_PORT:=9080}
+export HTTPS_HOST_PORT=${HTTPS_HOST_PORT:=9443}
+export SWANK_HOST_PORT=${SWANK_HOST_PORT:=4200}
+export HTTP_PORT=${HTTP_PORT:=9080}
+export HTTPS_PORT=${HTTPS_PORT:=9443}
+export SWANK_PORT=${SWANK_PORT:=4200}
+
+USER_SRC=${USER_SRC:="`cd "${CURRDIR}/..";pwd`"}
+
+#
+# Below here should not need to be changed.
+#
+
+SRC_BASENAME="$(basename $(dirname $USER_SRC))"
+
+HOST_USER_UID=$(id -u)
+HOST_USER_NAME=${USER}
+
+gendl_user="gendl-user"
+
+
+branch="unspecified"
+
+
+gendl_container=$(docker ps -q --filter name=gendl)
+
+if ! [ -z ${gendl_container} ];
+then
+    echo "Container gendl already exists.  Stop it and start a new one? (Y/n)"
+    read y_or_n
+    if [ -z ${y_or_n} ]  || [ ${y_or_n} = "Y" ] || [ ${y_or_n} = "y" ];
+    then
+        echo "Stopping existing container gendl..."
+        docker stop gendl > /dev/null
+        echo "Done."
+    else
+        echo "Ok then. Please feel free to stop the gendl container and try again."
+        exit 1
+    fi
+fi
+
+
+docker pull dcooper8/gendl:${branch} 2> /dev/null || true
+
+echo "Starting container with following values:"
+echo ""
+echo "SWANK_HOST_PORT=${SWANK_HOST_PORT}"
+echo "SWANK_PORT=${SWANK_PORT}"
+echo "HTTP_HOST_PORT=${HTTP_HOST_PORT}"
+echo "HTTP_PORT=${HTTP_PORT}"
+echo "HTTPS_HOST_PORT=${HTTPS_HOST_PORT}"
+echo "HTTPS_PORT=${HTTPS_PORT}"
+echo "USER_SRC=${USER_SRC}"
+echo "SRC_BASENAME=${SRC_BASENAME}"
+echo "gendl_user=${gendl_user}"
+
+docker run -it --rm -h gendl --name gendl --user root  \
+       -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
+       -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
+       -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
+       -e HOST_USER_UID -e SWANK_PORT -e SWANK_HOST_PORT \
+       --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME} \
+       --add-host host.docker.internal:172.17.0.1 \
+       dcooper8/gendl:${branch} /bin/bash 
+
+#       --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/ \
+
+
