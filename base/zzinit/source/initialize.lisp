@@ -70,7 +70,7 @@
 					      (read-from-string "pdf::*cl-pdf-base-directory*"))))))
 
   (when (find-package :cl-typesetting-hyphen)
-    (setf (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) glisp:*gdl-program-home*)
+    (setf (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) glisp:*gdl-home*)
 
     (setf (symbol-value (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) 
 	  (merge-pathnames "hyphen-patterns/"
