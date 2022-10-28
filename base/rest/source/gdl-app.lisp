@@ -149,9 +149,9 @@ This function will be run in the initiating image after the build is finished."
 		 (lisp-implementation-type)))
 
 
-   (toplevel-function ,(when (the restart-init-function)
-                         `(progn
-                            (funcall #',(the restart-init-function)))))
+   (toplevel-function (when (the restart-init-function)
+                        `(progn
+                           (funcall #',(the restart-init-function)))))
 
    #+nil
    (toplevel-function
