@@ -1,5 +1,7 @@
 (in-package :gdl)
 
+(defparameter *ci-info* nil)
+
 #-allegro
 (define-object gdl-app ()
   :documentation (:description "
@@ -129,24 +131,32 @@ This function will be run in the initiating image after the build is finished."
 
 
 
-     
-
    (save-application-and-die-form
     #+ccl
-    `(progn
-       (gendl::deinitialize)
-       (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
-				    ,(the destination-exe))
-			     :prepend-kernel t
-
-			     ;;:clear-clos-caches t
-			     :purify t
-			     :application-class ,(the application-class)
-			     :toplevel-function ,(the toplevel-function))
-       (ccl:quit))
+    (let ((branch (uiop:getenv "CI_COMMIT_BRANCH"))
+          (sha (uiop:getenv "CI_COMMIT_SHA"))
+          (application-key (make-keyword (the application-name))))
+      `(progn
+         (gendl::deinitialize)
+         
+         ,(when branch
+            `(setf (getf (getf *ci-info* ,application-key) :branch) ,branch
+                   (getf (getf *ci-info* ,application-key) :sha) ,sha))
+       
+         (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
+				      ,(the destination-exe))
+			       :prepend-kernel t
+                               
+			       ;;:clear-clos-caches t
+			       :purify t
+			       :application-class ,(the application-class)
+			       :toplevel-function ,(the toplevel-function))
+         (ccl:quit)))
 
     #-ccl (error "Please implement save-application-and-die-form for ~a.~%"
-		 (lisp-implementation-type)))
+		 (lisp-implementation-type))
+
+    )
 
 
    (toplevel-function (when (the restart-init-function)
