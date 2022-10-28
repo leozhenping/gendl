@@ -154,7 +154,7 @@ This function will be run in the initiating image after the build is finished."
                                
 			       ;;:clear-clos-caches t
 			       :purify t
-			       :application-class ,(the application-class)
+			       :application-class ',(the application-class)
 			       :toplevel-function ,(the toplevel-function))
          (ccl:quit)))
 
