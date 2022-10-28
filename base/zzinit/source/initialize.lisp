@@ -63,7 +63,7 @@
   (when (find-package :gwl) (funcall (read-from-string "gwl:renew-wserver")))
 
   (when (find-package :pdf)
-    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) glisp:*gdl-program-home*)
+    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) glisp:*gdl-home*)
     (setf (symbol-value (read-from-string "pdf::*afm-files-directories*"))
 		      (list (merge-pathnames "afm/"
 					     (symbol-value
