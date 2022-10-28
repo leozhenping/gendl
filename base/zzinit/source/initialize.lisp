@@ -22,7 +22,7 @@
 (in-package :gdl)
 
 
-(defun initialize ()
+(defun initialize (&key startup-banner?)
   
   (setq glisp:*gdl-program-home* (probe-file (glisp:executable-homedir-pathname)))
   (setq glisp:*gdl-home* (make-pathname :name nil
@@ -56,7 +56,36 @@
   (glisp:set-default-float-format)
   (glisp:set-defpackage-behavior)
   (glisp:set-default-package)
-  (glisp:set-window-titles))
+  (glisp:set-window-titles)
+
+  (uiop:setup-temporary-directory)
+
+  (when (find-package :gwl) (funcall (read-from-string "gwl:renew-wserver")))
+
+  (when (find-package :pdf)
+    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) glisp:*gdl-program-home*)
+    (setf (symbol-value (read-from-string "pdf::*afm-files-directories*"))
+		      (list (merge-pathnames "afm/"
+					     (symbol-value
+					      (read-from-string "pdf::*cl-pdf-base-directory*"))))))
+
+  (when (find-package :cl-typesetting-hyphen)
+    (setf (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) glisp:*gdl-program-home*)
+
+    (setf (symbol-value (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) 
+	  (merge-pathnames "hyphen-patterns/"
+	                   (symbol-value (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*"))))
+    (funcall (read-from-string "cl-typesetting::initialize!")
+	     :afm-files-directories
+             (symbol-value (read-from-string "pdf::*afm-files-directories*"))
+	     :hyphen-patterns-directory 
+	     (symbol-value (read-from-string
+                            "cl-typesetting-hyphen::*hyphen-patterns-directory*"))))
+    
+  (load-gdl-init-files)
+
+  (when startup-banner? (gendl::startup-banner))
+  )
 
 
 (defun deinitialize ()
@@ -66,8 +95,8 @@
         *quicklisp-home* nil
         ;; FLAG deal with ql:*quicklisp-home*
 
-        *genworks-source-home* nil
-        *gendl-source-home* nil
+        glisp:*genworks-source-home* nil
+        glisp:*gendl-source-home* nil
         
         gwl::*fullchain-pem-path* nil
         gwl::*privkey-pem-path* nil)

@@ -30,6 +30,8 @@ give to this object.
   :input-slots
   ((build-level :runtime)
 
+   (application-class 'gendl-runtime-system)  ;; useful for CCL, have to port to SBCL and others. 
+   
    ("String. The name which will be used for your
                  application's executable and possibly image file. Defaults to
                  \"gdl-test-runtime\"."  application-name "gdl-test-runtime")
@@ -129,7 +131,7 @@ This function will be run in the initiating image after the build is finished."
 
      
 
-   (save-appliction-and-die-form
+   (save-application-and-die-form
     #+ccl
     `(progn
        (gendl::deinitialize)
@@ -138,8 +140,8 @@ This function will be run in the initiating image after the build is finished."
 			     :prepend-kernel t
 
 			     ;;:clear-clos-caches t
-			     ;;:purify t
-			       
+			     :purify t
+			     :application-class ,(the application-class)
 			     :toplevel-function ,(the toplevel-function))
        (ccl:quit))
 
@@ -147,28 +149,22 @@ This function will be run in the initiating image after the build is finished."
 		 (lisp-implementation-type)))
 
 
+   (toplevel-function ,(when (the restart-init-function)
+                         `(progn
+                            (funcall #',(the restart-init-function)))))
 
+   #+nil
    (toplevel-function
     `(lambda ()
        ,@(remove 
 	  nil
 	  `((uiop:setup-temporary-directory)
 
-
-            #+(and mswindows allegro)
-	    (let ((openssl-bin-path
-                    (format nil "~a;"
-                            (merge-pathnames "openssl-bin" (glisp:executable-homedir-pathname))))
-	          (path (uiop:getenv "PATH")))
-              (unless (search openssl-bin-path path)
-                (setf (uiop:getenv "PATH") (string-append openssl-bin-path path))))
-
                               
 	    ;;
 	    ;; FLAG -- sort out initialization so we don't have to do it
             ;;     surgically/internally like this.
 	    ;;
-            (cl-user::setup-cl+ssl)
 	    (gendl::initialize)
 	    (setq glisp:*gdl-home* glisp:*gdl-program-home*)
 	    ;;
@@ -283,7 +279,7 @@ This function will be run in the initiating image after the build is finished."
 	(when (the pre-load-form) (print (the pre-load-form) out))
 	(when (the load-fasls-expression) (print (the load-fasls-expression) out))
 	(when (the post-load-form) (print (the post-load-form) out))
-	(print (the save-appliction-and-die-form) out))
+	(print (the save-application-and-die-form) out))
       
 	
 	

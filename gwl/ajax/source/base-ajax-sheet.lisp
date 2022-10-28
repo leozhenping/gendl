@@ -211,9 +211,9 @@ Default nil."
 		(include-default-favicon? t)
 
                 
-                ("String. The title of the web page. Defaults to \"Genworks GDL -\"
+                ("String. The title of the web page. Defaults to \"GendL Application -\"
 .followed by the strings-for-display."
-                 title (format nil "Genworks GDL - ~a" (the strings-for-display)))
+                 title (format nil "GendL Application - ~a" (the strings-for-display)))
                 
                 ("String of valid HTML. Additional tag content to go into the page header,
 if you use the default main-sheet message and just fill in your own main-sheet-body, as 
