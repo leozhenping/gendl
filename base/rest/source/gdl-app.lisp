@@ -165,7 +165,7 @@ This function will be run in the initiating image after the build is finished."
 
 
    (toplevel-function (when (the restart-init-function)
-                        `(progn
+                        `(lambda()
                            (funcall #',(the restart-init-function)))))
 
    #+nil
