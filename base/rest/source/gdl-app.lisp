@@ -154,8 +154,6 @@ This function will be run in the initiating image after the build is finished."
           (sha (getf (the ci-info) :sha))
           (application-key (make-keyword (the application-name))))
 
-      (print-variables (the restart-init-function))
-      
       `(progn
          (gendl::deinitialize)
          ,(when branch
