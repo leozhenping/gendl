@@ -483,14 +483,14 @@
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
   (gendl::initialize :startup-banner? t)
-  (when gdl::*restart-init-function* (funcall (eval gdl::*restart-init-function*))))
+  (when #'gdl::*restart-init-function* (funcall #'gdl::*restart-init-function*)))
 
 
 #+ccl
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-runtime-system) init-file)
   (declare (ignore init-file))
   (gendl::initialize :startup-banner? t)
-  (when gdl::*restart-init-function* (funcall (eval gdl::*restart-init-function*))))
+  (when #'gdl::*restart-init-function* (funcall #'gdl::*restart-init-function*)))
 
 
 

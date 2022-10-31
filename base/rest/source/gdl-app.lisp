@@ -153,13 +153,20 @@ This function will be run in the initiating image after the build is finished."
     (let ((branch (getf (the ci-info) :branch))
           (sha (getf (the ci-info) :sha))
           (application-key (make-keyword (the application-name))))
+
+      (print-variables (the restart-init-function))
+      
       `(progn
          (gendl::deinitialize)
          ,(when branch
             `(setf (getf (getf *ci-info* ,application-key) :branch) ,branch
                    (getf (getf *ci-info* ,application-key) :sha) ,sha))
 
-         (setq *restart-init-function* ,(the restart-init-function))
+         ;;(setq *restart-init-function* ,(the restart-init-function))
+
+         (setf (symbol-function '*restart-init-function*) ,(the restart-init-function))
+
+         
          (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
 				      ,(the destination-exe))
 			       :prepend-kernel t
@@ -179,6 +186,7 @@ This function will be run in the initiating image after the build is finished."
    (toplevel-function (when (the restart-app-function)
                         `(lambda()
                            (gendl::initialize :startup-banner? t)
+                           (funcall #',(the restart-init-function))
                            (funcall #',(the restart-app-function)))))
    
    #+nil
