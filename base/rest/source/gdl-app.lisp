@@ -183,7 +183,8 @@ This function will be run in the initiating image after the build is finished."
    (toplevel-function (when (the restart-app-function)
                         `(lambda()
                            (gendl::initialize :startup-banner? t)
-                           (funcall #',(the restart-init-function))
+                           ,(when (the restart-init-function)
+                              `(funcall #',(the restart-init-function)))
                            (funcall #',(the restart-app-function)))))
    
    #+nil
