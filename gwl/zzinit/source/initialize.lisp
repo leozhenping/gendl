@@ -184,6 +184,7 @@ other servers. Bailing.~&"))
 				       :port port :listeners listeners
 				       :external-format external-format
 				       :server (or *https-server* :new)
+				       :ssl fullchain-pem
 				       :ssl-key privkey-pem
 				       :ssl-args (list :method :tls
 						       :key privkey-pem
