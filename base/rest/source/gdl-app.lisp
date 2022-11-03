@@ -125,10 +125,10 @@ give to this object.
          (the static-folders)
          (probe-file (the application-source-home))
          (mapcar #'(lambda(subdir)
-                     (let ((path (probe-file
-                                  (merge-pathnames (format nil "~a/" subdir)
-                                                   (the application-source-home)))))
-                       (or path (error "~s does not exist.~%" path))))(the static-folders))))
+                     (let ((path (merge-pathnames (format nil "~a/" subdir)
+                                                  (the application-source-home))))
+                       (or (probe-file path)
+                           (error "~s does not exist.~%" path))))(the static-folders))))
 
    (deploy-target-toplevel "/opt/")
 
