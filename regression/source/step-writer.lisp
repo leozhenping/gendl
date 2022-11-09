@@ -26,7 +26,7 @@
   :computed-slots
   ((output-file-name
     (let ((output (merge-pathnames "round-trip.stp" gdl-lift-utils::*lift-data-directory*)))
-      (with-format (step output) (write-the test-part (breps 0) cad-output))
+      (with-format (step output :step-ap :ap203) (write-the test-part (breps 0) cad-output))
       output))
 
    (regression-test-data
