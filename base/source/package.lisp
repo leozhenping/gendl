@@ -182,6 +182,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:gdl-skin-class
            #:get-version
            #:gendl-development-system
+           #:gendl-runtime-system
            #:half
            #:ignore-errors-with-backtrace
            #:index-filter

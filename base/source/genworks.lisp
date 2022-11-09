@@ -469,12 +469,34 @@
             :load-toplevel
             :execute)
   (defclass gendl:gendl-development-system
+      (ccl::lisp-development-system) ())
+  (defclass gendl:gendl-runtime-system
       (ccl::lisp-development-system) ()))
 
+
+;;
+;; These seem to work only if you don't override
+;; ccl:toplevel-function.  so for now, there is a need to replicate
+;; what these are doing in said toplevel-function.
+;;
 #+ccl
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
-  (gendl::initialize)(gwl::renew-wserver)(gendl::startup-banner))
+  (gendl::initialize :startup-banner? t)
+  (when (fboundp 'gdl::*restart-init-function*)
+    (funcall #'gdl::*restart-init-function*)))
+
+
+#+ccl
+(defmethod ccl:toplevel-function :before ((a gendl:gendl-runtime-system) init-file)
+  (declare (ignore init-file))
+  (gendl::initialize :startup-banner? t)
+  (when (fboundp 'gdl::*restart-init-function*)
+    (funcall #'gdl::*restart-init-function*)))
+
+
+
+
 
 
 
