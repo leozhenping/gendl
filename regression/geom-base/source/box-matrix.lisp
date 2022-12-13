@@ -50,7 +50,7 @@
 	   :height (the box-height)
 	   :sequence (:matrix :longitudinal (the rows) 
 			      :lateral (the columns)))))
-
+(in-package :gdl-user)
 
 (define-object box-container-sample (box-container) 
   :input-slots ((box-length 10 :settable)
