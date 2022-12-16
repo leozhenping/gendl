@@ -95,6 +95,13 @@ n:arguments (point \"2D point\")"
 (defun %get-w% (point) 
   (coerce (svref point 3) 'single-float))
 
+(defsetf get-u (vector)(value) `(setf (svref ,vector 0) (coerce ,value 'double-float)))
+(defsetf get-v (vector)(value) `(setf (svref ,vector 1) (coerce ,value 'double-float)))
+(defsetf get-w (vector)(value) `(setf (svref ,vector 3) (coerce ,value 'double-float)))
+(defsetf get-x (vector)(value) `(setf (svref ,vector 0) (coerce ,value 'double-float)))
+(defsetf get-y (vector)(value) `(setf (svref ,vector 1) (coerce ,value 'double-float)))
+(defsetf get-z (vector)(value) `(setf (svref ,vector 2) (coerce ,value 'double-float)))
+
 (defun subtract-vectors  (v1 v2)
   "Vector. Return a new vector, the result of affine vector subtraction.
 
