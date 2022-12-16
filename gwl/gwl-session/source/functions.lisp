@@ -39,7 +39,7 @@
        (do ()(nil) (sleep (* minutes 60))
          (when debug? (format t "~&Reaper waking up...~%"))
 
-         (clear-nil-sessions)
+         ;;(clear-nil-sessions)
          
          (when *reap-expired-sessions?* 
            (maphash #'(lambda(key val) (declare (ignore key))
