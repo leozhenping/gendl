@@ -75,19 +75,27 @@ Optionally a different test than #'eql can be specified with the :test keyword a
 	(remove-plist-keys (remove-plist-key plist (first keys)) (rest keys)))))
 
 
+(defparameter *depth* nil)
 (defmacro print-variables (&rest vars)
   "[Macro] Void. Prints the specified variables and current values to standard output.
 
 :arguments (vars \"unquoted symbols (&rest argument)\")"
 
   `(let (*print-readably*)
-     (format *trace-output* 
-           ,(with-output-to-string(ss)
-              (write-string "~&" ss)
-              (mapcar #'(lambda(var)
-                          (format ss "~&~a = ~~s~%" var)) vars)
-              (write-string "~%" ss))
-           ,@vars)))
+     (let ((report (format nil
+                           ,(with-output-to-string(ss)
+                              (mapcar #'(lambda(var) (format ss "~&~a = ~~s~%" var)) vars)
+                              (write-string "~%" ss))
+                           ,@vars)))
+       (let ((spaces (make-string  (twice (or *depth* 0)) :initial-element #\space)))
+         (let ((lines (glisp:split-regexp "\\n" report)))
+           (let ((report (with-output-to-string (ss)
+                           (format ss "~%")
+                           (mapcar #'(lambda(line) (format ss "~a~a~%" spaces line)) lines))))
+             (format *trace-output* "~a" report)))))))
+
+(defmacro with-trace ((&key (depth *depth*)) &rest vars)
+  `(let ((*depth* ,depth))(print-variables ,@vars)))
 
 (defmacro print-messages (&rest messages)
   "[Macro] Void. Prints the specified GDL object messages (i.e. slots) and their current values to standard output.
