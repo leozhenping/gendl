@@ -56,7 +56,11 @@
 			    (if anything-changed? "."
 			        (format nil " (no new global settings).")))))))
 	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
-  
+
+  ;;
+  ;; Calling this again because we probably pushed more functions onto gwl:*publishers* since this
+  ;; was called from within gwl:start-gwl.
+  ;;
   (gwl:publish-uris)
   
   (gwl:announce-server-port)

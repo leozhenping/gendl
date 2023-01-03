@@ -204,7 +204,8 @@ other servers. Bailing.~&"))
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))
 	(incf wait-time 0.1))))
-  )
+  (publish-uris))
+
 
 
 

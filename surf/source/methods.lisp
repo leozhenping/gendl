@@ -644,7 +644,7 @@
                                            surface offset-distance u-degree v-degree
                                            parameterization tolerance))
 
-(define-vanilla-wrapper make-offset-brep (brep &key distance tolerance))
+(define-vanilla-wrapper make-offset-brep (brep &key distance tolerance extended-offset-p self-intersect-p))
 
 (define-vanilla-wrapper make-shelled-brep (brep &key distance tolerance))
 
