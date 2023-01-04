@@ -4,8 +4,7 @@
  "The Gendl® NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20210427" :depends-on (:geom-base) :defsystem-depends-on
- nil :components
+ :version "20230103" :depends-on (:geom-base) :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")
@@ -63,7 +62,8 @@
   (:file "source/stitched-solid") (:file "source/subdivided-curve")
   (:file "source/surface-grid-points")
   (:file "source/surface-knot-reduction")
-  (:file "source/swept-solid") (:file "source/transformed-curve")
+  (:file "source/swept-solid") (:file "source/torus-solid")
+  (:file "source/transformed-curve")
   (:file "source/transformed-solid")
   (:file "source/transformed-surface") (:file "source/trimmed-curve")
   (:file "source/trimmed-surface") (:file "source/utilities")

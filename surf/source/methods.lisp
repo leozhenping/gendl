@@ -447,6 +447,9 @@
   (declare (ignore  brep length width height x y z xx xy xz yx yy yz))
   (error "Don't know how to add box primitive using ~s.~%" geometry-kernel))
 
+(define-vanilla-wrapper add-torus-primitive (brep major-radius minor-radius start-angle end-angle
+					     x y z xx xy xz yx yy yz))
+
 (defmethod add-cone-primitive ((geometry-kernel vanilla-geometry-kernel) brep height base-radius top-radius start-angle end-angle x y z xx xy xz yx yy yz)
   (declare (ignore  brep height base-radius top-radius start-angle end-angle x y z xx xy xz yx yy yz))
   (error "Don't know how to add cone primitive using ~s.~%" geometry-kernel))
@@ -644,7 +647,7 @@
                                            surface offset-distance u-degree v-degree
                                            parameterization tolerance))
 
-(define-vanilla-wrapper make-offset-brep (brep &key distance tolerance extended-offset-p self-intersect-p))
+(define-vanilla-wrapper make-offset-brep (brep &key  distance extended-offset-p self-intersect-p))
 
 (define-vanilla-wrapper make-shelled-brep (brep &key distance tolerance))
 

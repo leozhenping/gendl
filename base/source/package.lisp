@@ -785,6 +785,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            
            
            #:box-solid
+	   #:torus-solid
            #:cone-solid
            #:cylinder-solid
            #:separated-solid
