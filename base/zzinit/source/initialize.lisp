@@ -106,6 +106,8 @@
         gwl::*fullchain-pem-path* nil
         gwl::*privkey-pem-path* nil)
 
+  (reset-gdl-init-files-flag!)
+
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
     (makunbound (read-from-string "net.aserve:*wserver*"))
