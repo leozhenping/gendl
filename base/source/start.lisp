@@ -79,7 +79,7 @@
   (defun set-gdl-init-files-flag! () (setf loaded? t))
   
   (defun load-gdl-init-files (&key force?)
-    (unless (or (not loaded?) force?)
+    (when (or (not loaded?) force?)
       (let* ((user-homedir (user-homedir-pathname))
              (current-directory (glisp:current-directory))
              (homedir-init-file (or (probe-file (merge-pathnames ".gdlinit.cl" user-homedir))
