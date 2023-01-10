@@ -87,10 +87,6 @@
              (current-init-file (when (not (equalp user-homedir current-directory))
                                   (or (probe-file (merge-pathnames ".gdlinit.cl" current-directory))
                                       (probe-file (merge-pathnames "gdlinit.cl" current-directory))))))
-
-        (format t "About to load homedir-init-file: ~a and current-init-file: ~a~%"
-                homedir-init-file current-init-file)
-        
         (let* ((command-args (glisp:basic-command-line-arguments))
                (homedir-init? (and (not (member "-q" command-args :test #'string-equal))
                                    (not (member "-qq" command-args :test #'string-equal))))
