@@ -80,6 +80,7 @@
   
   (defun load-gdl-init-files (&key force?)
     (when (or (not loaded?) force?)
+      (set-gdl-init-files-flag!)
       (let* ((user-homedir (user-homedir-pathname))
              (current-directory (glisp:current-directory))
              (homedir-init-file (or (probe-file (merge-pathnames ".gdlinit.cl" user-homedir))
@@ -92,8 +93,7 @@
                                    (not (member "-qq" command-args :test #'string-equal))))
                (current-dir-init? (not (member "-qq" command-args :test #'string-equal))))
           (when (and current-dir-init? current-init-file) (load current-init-file))
-          (when (and homedir-init? homedir-init-file) (load homedir-init-file))))
-      (set-gdl-init-files-flag!))))
+          (when (and homedir-init? homedir-init-file) (load homedir-init-file)))))))
 
 
 (defun quicklisp-copyright-string ()
