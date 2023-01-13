@@ -9,6 +9,9 @@
 #
 #
 
+#
+# FLAG -- this build appears to make the build context way too huge!!
+#
 
 
 set -e

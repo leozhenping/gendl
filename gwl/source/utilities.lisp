@@ -39,9 +39,11 @@ A warning is given if an error condition occurs with <b>body</b>.
 
 (defun announce-server-port ()
   (let ((http-port (server-port *http-server*))
-        (http-host-port (uiop:getenv "HTTP_HOST_PORT"))
+        (http-host-port (let ((value (uiop:getenv "HTTP_HOST_PORT")))
+                          (when value (parse-integer value))))
         (https-port (server-port *https-server*))
-        (https-host-port (uiop:getenv "HTTPS_HOST_PORT")))
+        (https-host-port (let ((value (uiop:getenv "HTTPS_HOST_PORT")))
+                          (when value (parse-integer value)))))
 
     (flet ((display-http-port ()
              (format t "~&~%***** ~%Your http server is listening on port ~a.~%~a"

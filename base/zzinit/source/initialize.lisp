@@ -108,6 +108,12 @@
 
   (reset-gdl-init-files-flag!)
 
+  (setq pdf::*cl-pdf-base-directory* nil)
+  (setq pdf::*afm-files-directories* nil)
+  (setq cl-typesetting-hyphen::*cl-typesetting-base-directory* nil)
+  (setq cl-typesetting-hyphen::*hyphen-patterns-directory* nil)
+  
+  
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
     #-allegro (makunbound (read-from-string "net.aserve:*wserver*"))

@@ -1053,8 +1053,8 @@ If you are interested in this effort we would love to hear from you at open-sour
 (in-package :gwl)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *http-port* (or (uiop:getenv "HTTP_PORT") 9080))
-  (defvar *https-port* (or (uiop:getenv "HTTPS_PORT") 9443))
+  (defvar *http-port* (let ((value (uiop:getenv "HTTP_PORT"))) (if value (parse-integer value)  9080)))
+  (defvar *https-port* (let ((value (uiop:getenv "HTTPS_PORT"))) (if value (parse-integer value)  9443)))
   (defvar *aserve-listeners* 25)
   (defvar *aserve-start-args* nil)
   (defvar *publishers* nil)
