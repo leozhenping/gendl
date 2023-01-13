@@ -268,12 +268,13 @@ other servers. Bailing.~&"))
     anything-changed?))
 
 (defun renew-wserver (&key (global-var-sym '*wserver*))
-  (when (find-package :zacl)(setq excl:*initial-terminal-io* *terminal-io*))
-  (let ((new-wserver (make-instance 'net.aserve:wserver)))
-    #+nil ;; FLAG try this later -- to retain publishings. 
-    (setf (net.aserve:wserver-locators new-wserver)
-          (net.aserve:wserver-locators (symbol-value global-var-sym)))
-    (setf (symbol-value global-var-sym) new-wserver)))
+  (when (find-package :zacl)
+    (setq excl:*initial-terminal-io* *terminal-io*)
+    (let ((new-wserver (make-instance 'net.aserve:wserver)))
+      #+nil ;; FLAG try this later -- to retain publishings. 
+      (setf (net.aserve:wserver-locators new-wserver)
+            (net.aserve:wserver-locators (symbol-value global-var-sym)))
+      (setf (symbol-value global-var-sym) new-wserver))))
 
 
 ;;

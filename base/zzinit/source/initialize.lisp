@@ -116,8 +116,8 @@
   
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
-    #-allegro (makunbound (read-from-string "net.aserve:*wserver*"))
-    #-allegro (makunbound (read-from-string "excl:*initial-terminal-io*")))
+    (makunbound (read-from-string "net.aserve:*wserver*"))
+    (makunbound (read-from-string "excl:*initial-terminal-io*")))
   ;;
   ;; FLAG -- cffi prolly has one function to call to do all this & more.
   ;;
