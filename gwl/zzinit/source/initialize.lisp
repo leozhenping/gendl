@@ -160,12 +160,12 @@ other servers. Bailing.~&"))
 
   (cond ((and (not https?) *http-server* (server-port *http-server*))
          (format t "Shutting down ~s..." *http-server*)
-	 (net.aserve:shutdown)
-         (sleep 2)) ;; dunno whether this helps recycle the port better
+	 (net.aserve:shutdown :server *http-server*)
+         (sleep .5)) ;; dunno whether this helps recycle the port better
 	((and https? *https-server* (server-port *https-server*))
          (format t "Shutting down ~s..." *https-server*)
 	 (net.aserve:shutdown :server *https-server*)
-         (sleep 2))) ;; dunno whether this helps recycle the port better
+         (sleep .5))) ;; dunno whether this helps recycle the port better
   
   (let ((wait-time 1))
     (block :outer
@@ -186,8 +186,7 @@ other servers. Bailing.~&"))
 				       :server (or *https-server* :new)
 				       :ssl fullchain-pem
 				       :ssl-key privkey-pem
-				       :ssl-args (list :method :tls
-						       :key privkey-pem
+				       :ssl-args (list :key privkey-pem
 						       :certificate fullchain-pem)
 				       aserve-start-args))
 
@@ -215,17 +214,19 @@ other servers. Bailing.~&"))
          #'(lambda()
              (or (probe-file "/etc/certs/privkey.pem")
 		 (probe-file "~/genworks/certs/privkey.pem")
-                 (probe-file (merge-pathnames
-                              "quicklisp/local-projects/zacl/test-certs/privkey.pem"
-                              glisp:*gendl-home*)))))
+                 (when glisp:*genworks-source-home*
+                   (probe-file (merge-pathnames
+                                "quicklisp/local-projects/zacl/test-certs/privkey.pem"
+                                glisp:*genworks-source-home*))))))
    
    (list '*fullchain-pem-path* *fullchain-pem-path*
          #'(lambda()
              (or (probe-file "/etc/certs/fullchain.pem")
 	         (probe-file "~/genworks/certs/fullchain.pem")
-                 (probe-file (merge-pathnames
-                              "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
-                              glisp:*gendl-home*)))))
+                 (when glisp:*genworks-source-home*
+                   (probe-file (merge-pathnames
+                                "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
+                                glisp:*genworks-source-home*))))))
          
    (list '*static-home* *static-home* 
 	 #'(lambda()
