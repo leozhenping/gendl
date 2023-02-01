@@ -178,10 +178,11 @@ other servers. Bailing.~&"))
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
 		      (if https?
-			  (setq *https-server*
+			  (setq *https-port* port
+                                *https-server*
 				(apply #'net.aserve:start 
 				       #+clasp :host #+clasp "localhost"
-				       :port port :listeners listeners
+				       :port *https-port* :listeners listeners
 				       :external-format external-format
 				       :server (or *https-server* :new)
 				       :ssl fullchain-pem
@@ -190,12 +191,13 @@ other servers. Bailing.~&"))
 						       :certificate fullchain-pem)
 				       aserve-start-args))
 
-			  (setq *http-server*
+			  (setq *http-port* port
+                                *http-server*
 				(apply #'net.aserve:start 
 				       #+clasp :host #+clasp "localhost"
                                        ;; :server defaults to *wserver*
                                        :server (or *http-server* *wserver* :new)
-				       :port port :listeners listeners
+				       :port *http-port* :listeners listeners
 				       :external-format external-format
 				       aserve-start-args))))
 			  
@@ -204,7 +206,6 @@ other servers. Bailing.~&"))
 	      (incf port))))
 	(incf wait-time 0.1))))
   (publish-uris))
-
 
 
 
