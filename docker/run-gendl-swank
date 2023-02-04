@@ -16,7 +16,7 @@ HTTPS_PORT=${HTTPS_PORT:=9443}
 SWANK_PORT=${SWANK_PORT:=4200}
 
 
-su - gendl-user -c "HTTP_PORT=${HTTP_PORT}; HTTPS_PORT=${HTTPS_PORT}; SWANK_PORT=${SWANK_PORT}; /opt/gendl/gdl/program/gdl-ccl -e \"(progn (gendl::initialize)(glisp:load-swank)(swank:create-server :port ${SWANK_PORT} :interface \\\"0.0.0.0\\\" :dont-close t))\""
+su - gendl-user -c "HTTP_PORT=${HTTP_PORT}; HTTPS_PORT=${HTTPS_PORT}; SWANK_PORT=${SWANK_PORT}; /opt/gendl/gdl/program/gdl-ccl -e \"(progn (swank:create-server :port ${SWANK_PORT} :interface \\\"0.0.0.0\\\" :dont-close t))\""
 
 
 
