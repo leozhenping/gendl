@@ -1,0 +1,25 @@
+#!/bin/bash
+
+
+if ! [[ -z "${HOST_USER_UID}" ]]; then
+    usermod -u ${HOST_USER_UID} gendl-user
+fi
+
+
+#
+# FLAG -- the (gendl::initialize) might not be needed but not sure if -e args below get eval'ed
+#         before or after toplevel-function. (my guess is before). 
+#
+
+HTTP_PORT=${HTTP_PORT:=9080}
+HTTPS_PORT=${HTTPS_PORT:=9443}
+SWANK_PORT=${SWANK_PORT:=4200}
+HTTP_HOST_PORT=${HTTP_PORT:=10080}
+HTTPS_HOST_PORT=${HTTPS_PORT:=10443}
+SWANK_HOST_PORT=${SWANK_PORT:=5200}
+
+
+su - gendl-user -c "HTTP_PORT=${HTTP_PORT}; HTTPS_PORT=${HTTPS_PORT}; SWANK_PORT=${SWANK_PORT}; HTTP_HOST_PORT=${HTTP_HOST_PORT}; HTTPS_HOST_PORT=${HTTPS_HOST_PORT}; SWANK_HOST_PORT=${SWANK_HOST_PORT}; START_SWANK=${START_SWANK}; START_HTTP=${START_HTTP}; START_HTTPS=${START_HTTPS}; /opt/gendl/gdl/program/gdl-ccl -e \"(progn (swank:create-server :port ${SWANK_PORT} :interface \\\"0.0.0.0\\\" :dont-close t) )\""
+
+
+
