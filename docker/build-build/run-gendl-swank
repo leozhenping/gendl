@@ -1,5 +1,6 @@
 #!/bin/bash
 
+cd $(dirname $0)
 
 if ! [[ -z "${HOST_USER_UID}" ]]; then
     usermod -u ${HOST_USER_UID} gendl-user
@@ -11,15 +12,26 @@ fi
 #         before or after toplevel-function. (my guess is before). 
 #
 
-HTTP_PORT=${HTTP_PORT:=9080}
-HTTPS_PORT=${HTTPS_PORT:=9443}
-SWANK_PORT=${SWANK_PORT:=4200}
-HTTP_HOST_PORT=${HTTP_PORT:=10080}
-HTTPS_HOST_PORT=${HTTPS_PORT:=10443}
-SWANK_HOST_PORT=${SWANK_PORT:=5200}
+${HTTP_PORT:=9080}
+${HTTPS_PORT:=9443}
+${SWANK_PORT:=4200}
+${TELNET_PORT:=4023}
 
+${HTTP_PORT:=10080}
+${HTTPS_PORT:=10443}
+${SWANK_PORT:=5200}
+${TELNET_HOST_PORT:=5023}
 
-su - gendl-user -c "HTTP_PORT=${HTTP_PORT}; HTTPS_PORT=${HTTPS_PORT}; SWANK_PORT=${SWANK_PORT}; HTTP_HOST_PORT=${HTTP_HOST_PORT}; HTTPS_HOST_PORT=${HTTPS_HOST_PORT}; SWANK_HOST_PORT=${SWANK_HOST_PORT}; START_SWANK=${START_SWANK}; START_HTTP=${START_HTTP}; START_HTTPS=${START_HTTPS}; /opt/gendl/gdl/program/gdl-ccl -e \"(progn (swank:create-server :port ${SWANK_PORT} :interface \\\"0.0.0.0\\\" :dont-close t) )\""
+${START_HTTP:=false}
+${START_HTTPS:=false}
+${START_SWANK:=true}
+${START_TELNET:=false}
+
+su - gendl-user -c "HTTP_PORT=${HTTP_PORT}; HTTPS_PORT=${HTTPS_PORT}; SWANK_PORT=${SWANK_PORT}; \
+   HTTP_HOST_PORT=${HTTP_HOST_PORT}; HTTPS_HOST_PORT=${HTTPS_HOST_PORT}; \
+   SWANK_HOST_PORT=${SWANK_HOST_PORT}; START_SWANK=${START_SWANK}; \
+   START_HTTP=${START_HTTP}; START_HTTPS=${START_HTTPS}; \
+   ./gdl/program/gdl-ccl -l  ./gdl/start-services.lisp
 
 
 

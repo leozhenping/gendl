@@ -1,5 +1,16 @@
 (in-package :common-lisp-user)
 
-(progn (swank:create-server :port ${SWANK_PORT} :interface \\\"0.0.0.0\\\" :dont-close t) )
+(let ((start-http? (uiop:getenv "START_HTTP"))
+      (start-https? (uiop:getenv "START_HTTPS"))
+      (start-swank? (uiop:getenv "START_SWANK"))
+      (start-telnet? (uiop:getenv "START_TELNET")))
+
+  (when start-http? (gendl:start-gendl!))
+  (when start-https? (gwl:start-gwl! :https? t))
+  (when start-swank? (swank:create-server :port (uiop:getenv "SWANK_PORT")
+                                          :interface "0.0.0.0" :dont-close t))
+  ;;(when start-telnet? (telnetd:telnetd :port (uiop:getenv "TELNET_PORT")))
+  )
+
 
 
