@@ -120,7 +120,7 @@ DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl  \
                           -e HOST_USER_UID \
                           ${DOCKER_MOUNT_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          dcooper8/gendl:${branch} /bin/bash)
+                          dcooper8/gendl:${branch})
 
 
 if [ -z "$DOCKER_GENDL_CID" ]
