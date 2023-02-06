@@ -149,11 +149,6 @@ License along with the source code for this program. If not, see:
 
 http://www.gnu.org/licenses/
 
-
-Now you can start the main services with
-
-  (gendl:start-gendl!)
-
 "
 	  *gendl-version*
 	  (let ((ci-data (when (boundp 'cl-user::*ci-data*) cl-user::*ci-data*)))
@@ -168,6 +163,8 @@ Now you can start the main services with
 	  (lisp-implementation-type)
 	  (lisp-implementation-version)
 	  (quicklisp-copyright-string)
-	  ))
+	  )
+
+  (let ((*standard-output* stream)) (gwl:announce-server-port)))
 
 

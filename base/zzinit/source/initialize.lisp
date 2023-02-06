@@ -53,6 +53,11 @@
 	     (not (probe-file (symbol-value (read-from-string "ql:*quicklisp-home*")))))
     (setf (symbol-value (read-from-string "ql:*quicklisp-home*")) *quicklisp-home*))
 
+  (let ((test-certs-path (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/" glisp:*gendl-home*))))
+    (when test-certs-path
+      (setq gwl:*privkey-pem-path* (merge-pathnames "privkey.pem" test-certs-path)
+            gwl:*fullchain-pem-path* (merge-pathnames "fullchain.pem" test-certs-path))))
+  
   (when (fboundp 'cl-user::setup-cl+ssl) (funcall #'cl-user::setup-cl+ssl))
   
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
