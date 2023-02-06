@@ -1,9 +1,9 @@
 (in-package :common-lisp-user)
 
-(let ((start-http? (uiop:getenv "START_HTTP"))
-      (start-https? (uiop:getenv "START_HTTPS"))
-      (start-swank? (uiop:getenv "START_SWANK"))
-      (start-telnet? (uiop:getenv "START_TELNET")))
+(let ((start-http? (equalp (uiop:getenv "START_HTTP") "true"))
+      (start-https? (equalp (uiop:getenv "START_HTTPS") "true"))
+      (start-swank? (equalp (uiop:getenv "START_SWANK") "true"))
+      (start-telnet? (equalp (uiop:getenv "START_TELNET") "true")))
 
   (when start-http? (gendl:start-gendl!))
   (when start-https? (gwl:start-gwl :https? t))
