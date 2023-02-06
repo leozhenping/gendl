@@ -75,7 +75,7 @@ containerize:
    - master
    - devo
    - release/1598
-   needs: ["linux-build"]
+  needs: ["linux-build"]
   script:
     - bash -x ./docker/build
 
