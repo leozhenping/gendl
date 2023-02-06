@@ -9,8 +9,18 @@
   (when start-https? (gwl:start-gwl! :https? t))
   (when start-swank? (swank:create-server :port (uiop:getenv "SWANK_PORT")
                                           :interface "0.0.0.0" :dont-close t))
-  ;;(when start-telnet? (telnetd:telnetd :port (uiop:getenv "TELNET_PORT")))
+  ;;
+
+  (when start-telnet?
+    (error "telnet not implemented yet")
+    ;; when and if we get a working telent server.
+    ;; (telnetd:telnetd :port (uiop:getenv "TELNET_PORT"))
+    )
+
+  (values)
+
   )
+
 
 
 

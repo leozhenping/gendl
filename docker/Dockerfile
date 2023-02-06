@@ -13,7 +13,7 @@ RUN pip install indic_transliteration -U && \
 RUN mkdir -p /opt
 COPY --chown=gendl-user:gendl-user gendl-build/  /opt/gendl/
 RUN rm /opt/gendl/run-gdl
-COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-gendl-swank /opt/gendl/run-gendl-swank
+COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-gendl-services /opt/gendl/run-gendl-services
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/start-services.lisp /opt/gendl/gdl/start-services.lisp
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/etc/rc.local /etc/rc.local
 USER gendl-user
