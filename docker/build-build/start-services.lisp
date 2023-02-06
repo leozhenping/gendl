@@ -6,7 +6,7 @@
       (start-telnet? (uiop:getenv "START_TELNET")))
 
   (when start-http? (gendl:start-gendl!))
-  (when start-https? (gwl:start-gwl! :https? t))
+  (when start-https? (gwl:start-gwl :https? t))
   (when start-swank? (swank:create-server :port (uiop:getenv "SWANK_PORT")
                                           :interface "0.0.0.0" :dont-close t))
   ;;
