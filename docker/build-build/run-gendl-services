@@ -3,7 +3,7 @@
 cd $(dirname $0)
 GENDL_DIR=$(pwd)
 
-aif ! [[ -z "${HOST_USER_UID}" ]]; then
+if ! [[ -z "${HOST_USER_UID}" ]]; then
     usermod -u ${HOST_USER_UID} gendl-user
 fi
 
