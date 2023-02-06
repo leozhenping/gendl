@@ -28,8 +28,10 @@ export SWANK_HOST_PORT=${SWANK_HOST_PORT:-5200}
 export TELNET_HOST_PORT=${TELNET_HOST_PORT:-5023}
 
 export START_HTTP=${START_HTTP:-true}
+#export START_HTTP=${START_HTTP:-false}
 export START_HTTPS=${START_HTTPS:-false}
 export START_SWANK=${START_SWANK:-true}
+#export START_SWANK=${START_SWANK:-false}
 export START_TELNET=${START_TELNET:-false}
 
 
@@ -157,13 +159,15 @@ else
     echo ""
     echo "The new container ID is ${DOCKER_GENDL_CID}."
     echo ""
-    echo "If you need slime loaded into your emacs, you can get it with:"
-    echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
-    echo ""
-    echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
-    echo ""
-    echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
-    echo ""
+    if [[ ! "${START_SWANK}" == "false" ]]; then 
+        echo "If you need slime loaded into your emacs, you can get it with:"
+        echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
+        echo ""
+        echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
+        echo ""
+        echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
+        echo ""
+    fi
     echo "Container ID is:"
     echo ""
     echo ${DOCKER_GENDL_CID}
