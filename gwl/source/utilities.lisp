@@ -69,9 +69,10 @@ A warning is given if an error condition occurs with <b>body</b>.
 
       (when http-port (display-http-port)) (when https-port (display-https-port)) (when swank-port (display-swank-port)))
 
-    (unless http-port (format t "~%You can start an http server with (gendl:start-gendl)~%~%"))
-    (unless https-port (format t "~%You can start an https server with (gendl:start-gendl :https? t)~%~%"))
-    (unless swank-port (when (find-package :swank) (format t "~%You can start a swank server with (swank:create-server)~%~%")))
+    (unless http-port (format t "~%You can start an http server with (gendl:start-gendl!)~%~%"))
+    (unless https-port (format t "~%You can start an https server with (gendl:start-gendl! :https? t)~%~%"))
+    (unless swank-port (when (find-package :swank)
+                         (format t "~%You can start a swank server with (swank:create-server :port ~a :interface \"0.0.0.0\" :dont-close t)~%~%" swank-port)))
       
     (format t "~%NOTE: Your publishings should be done inside a (gwl:with-all-servers (server) ...)
 
