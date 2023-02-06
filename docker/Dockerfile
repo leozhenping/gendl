@@ -21,9 +21,9 @@ WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 USER root
-RUN /etc/rc.local # Test run.
-CMD /etc/rc.local
-# CMD ["/bin/bash"]
+# RUN /etc/rc.local # Test run.
+# CMD /etc/rc.local
+CMD ["/bin/bash"]
 
 
 
