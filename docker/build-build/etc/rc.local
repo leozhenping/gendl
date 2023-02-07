@@ -1,6 +1,7 @@
 #!/bin/bash
 
-set -e
 
 /opt/gendl/run-gendl-services
+
+exit $?
 
