@@ -24,7 +24,6 @@
       ;; (telnetd:telnetd :port (uiop:getenv "TELNET_PORT"))
       )
 
-    (gwl:announce-server-port)
 
     (values)
 
