@@ -2,4 +2,6 @@
 
 set -e
 
-docker run -i dcooper8/gendl:${CI_COMMIT_REF_NAME} /opt/gendl/gdl/program/gdl-ccl -b < pipeline-tests.lisp
+cd $(dirname $0)
+
+docker run -i dcooper8/gendl:${CI_COMMIT_REF_NAME} /opt/gendl/gdl/program/gdl-ccl -b < ./pipeline-tests.lisp
