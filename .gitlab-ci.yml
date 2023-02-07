@@ -4,6 +4,7 @@ stages:
   - rsync
   - build
   - containerize
+  - testing
 #  - inno
 # - mint
 #  - test
@@ -79,3 +80,18 @@ containerize:
   script:
     - bash -x ./docker/build
 
+
+quick-test::
+  tags:
+   - genworks-builder
+  stage: testing
+  only:
+   - master
+   - devo
+   - release/1598
+  needs: ["containerize"]
+  script:
+    - bash -x ./docker/pipeline-tests
+
+
+  
