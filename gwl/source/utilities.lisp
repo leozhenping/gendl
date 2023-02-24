@@ -48,7 +48,8 @@ A warning is given if an error condition occurs with <b>body</b>.
                       (or
                        (first (mapcar (lambda (s) (funcall (read-from-string "swank::local-port") (first s)))
                                       (symbol-value (read-from-string "swank::*servers*"))))
-                       (uiop:getenv "SWANK_PORT") 4200)))
+                       ;;(uiop:getenv "SWANK_PORT") 4200
+                       )))
         (swank-host-port (let ((value (uiop:getenv "SWANK_HOST_PORT")))
                            (when value (parse-integer value)))))
 
