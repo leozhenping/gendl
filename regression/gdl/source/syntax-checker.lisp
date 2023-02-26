@@ -202,4 +202,4 @@ Print: ~a"
       ))))
 
 
-;; (register-test-definition 'syntax-error-test)
+(register-test-definition 'syntax-error-test)

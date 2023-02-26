@@ -3,13 +3,9 @@
 (asdf:defsystem #:regression :description
  "The Gendl® regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20230224" :depends-on (:lift :surf :tasty)
- :components
+ :serial t :version "20230225" :depends-on (:lift) :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters") (:file "utils/source/functions")
-  (:file "assembly-output/source/package")
-  (:file "assembly-output/source/bracket-test")
-  (:file "assembly-output/source/bracket")
   (:file "dgdl/source/remote") (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")
   (:file "geom-base/source/box-matrix")
