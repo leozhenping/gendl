@@ -2,6 +2,18 @@
 
 set -e
 
-cd $(dirname $0)
+# cd $(dirname $0) # assume this runs from pipeline in gendl/ parent directory managed by runner..
+# FLAG -- maybe put a check here that we are in currect current directory.
 
-docker run -i dcooper8/gendl:${CI_COMMIT_REF_NAME//\//--} /opt/gendl/gdl/program/gdl-ccl -b < ./pipeline-tests.lisp
+
+export START_HTTP=false
+export START_HTTPS=false
+export START_SWANK=false
+export CI_COMMIT_REF_NAME=${CI_COMMIT_REF_NAME:-"release/1598"}
+
+docker run -i --rm -h gendl-pipeline-test --name gendl-pipeline-test \
+       --mount type=bind,src="$(pwd)",dst=/src/gendl/ \
+       dcooper8/gendl:${CI_COMMIT_REF_NAME//\//--} \
+       /opt/gendl/run-gendl-services -b < ./docker/pipeline-tests.lisp
+
+

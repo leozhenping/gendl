@@ -4,7 +4,10 @@
 
   :computed-slots ((regression-test-data (glisp:replace-regexp (the drawing-pdf-string) "\\/CreationDate (.*)" ""))
 
-                   (drawing-pdf-string (with-output-to-string (ss) (with-format (pdf ss) (write-the drawing cad-output)))))
+                   (drawing-pdf-string (with-output-to-string (ss)
+                                         (with-format (pdf ss) (write-the drawing cad-output))
+                                         
+                                         )))
   
   :objects      
   ((drawing :type 'box-annotated-drawing
