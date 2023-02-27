@@ -2,13 +2,9 @@
 
 (define-object box-with-annotated-drawing (base-object)
 
-  :computed-slots (;;(regression-test-data (glisp:replace-regexp (the drawing-pdf-string) "\\/CreationDate (.*)" ""))
-                   (regression-test-data (the drawing-pdf-string))
-
+  :computed-slots ((regression-test-data (glisp:replace-regexp (the drawing-pdf-string) "\\/CreationDate (.*)" ""))
                    (drawing-pdf-string (with-output-to-string (ss)
-                                         (with-format (pdf ss) (write-the drawing cad-output))
-                                         
-                                         )))
+                                         (with-format (pdf ss) (write-the drawing cad-output)))))
   
   :objects      
   ((drawing :type 'box-annotated-drawing
