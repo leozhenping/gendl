@@ -14,6 +14,6 @@ export CI_COMMIT_REF_NAME=${CI_COMMIT_REF_NAME:-"release/1598"}
 docker run -i --rm -h gendl-pipeline-test --name gendl-pipeline-test \
        --mount type=bind,src="$(pwd)",dst=/src/gendl/ \
        dcooper8/gendl:${CI_COMMIT_REF_NAME//\//--} \
-       /opt/gendl/run-gendl-services -b < ./docker/pipeline-tests.lisp
+       /opt/gendl/run-gendl-services < ./docker/pipeline-tests.lisp
 
 

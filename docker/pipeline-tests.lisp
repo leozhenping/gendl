@@ -1,10 +1,10 @@
 (in-package :gdl-user)
 
+
+(glisp:copy-directory "/src/gendl/regression/" "~/regression/")
 (load-quicklisp)
-(pushnew "/src/gendl/" ql:*local-project-directories* :test #'equalp)
+(pushnew "~/regression/" ql:*local-project-directories* :test #'equalp)
 (ql:register-local-projects)
-(print-variables (glisp:system-home :regression))
-(print-variables (glisp:directory-list "/src/gendl/"))
 (ql:quickload :regression)
 (gdl-lift-utils:define-regression-tests)
 (gdl-lift-utils:run-regression-tests-pass-fail)
