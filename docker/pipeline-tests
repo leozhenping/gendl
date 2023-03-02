@@ -12,6 +12,7 @@ export START_SWANK=false
 export CI_COMMIT_REF_NAME=${CI_COMMIT_REF_NAME:-"release/1598"}
 
 docker run -i --rm -h gendl-pipeline-test --name gendl-pipeline-test \
+       -e START_HTTP -e START_HTTPS -e START_SWANK \
        --mount type=bind,src="$(pwd)",dst=/src/gendl/ \
        dcooper8/gendl:${CI_COMMIT_REF_NAME//\//--} \
        /opt/gendl/run-gendl-services < ./docker/pipeline-tests.lisp
