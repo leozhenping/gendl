@@ -1,0 +1,8 @@
+
+("<!DOCTYPE HTML><html lang=\"en\"><head><title>GendL Application - HEY-NOW</title><meta charset=\"UTF-8\" /><link rel=\"icon\" type=\"image/x-icon\" href=\"/static/gwl/images/favicon.ico\" /><div id=\"KDpTVEFOREFSRC1KQVZBU0NSSVBULVNFQ1RJT04p\">
+<script>
+var gdliid = '/hey-now';
+</script>
+<script src=\"/static/gwl/js/gdlajax1595.js\"></script></div></head><body><div id=\"KDpNQUlOLVNFQ1RJT04p\"><p><p><span style=\"color: blue; cursor: pointer;\" onclick=\"gdlAjax(event, 'args=Cig6fGlpZHwgOnwvaGV5LW5vd3wgOnxiYXNoZWV8ICg6JVJQJSBOSUwpIDp8ZnVuY3Rpb258IDpVUERBVEUtUk9PVCEp', false); location.reload(true);\">Update!</span> | <span style=\"color: blue; cursor: pointer;\" onclick=\"gdlAjax(event, 'args=Cig6fGlpZHwgOnwvaGV5LW5vd3wgOnxiYXNoZWV8ICg6JVJQJSBOSUwpIDp8ZnVuY3Rpb258IDpTRVQtU0VMRik', true);\">SetSelf</span></p></p><p><h1>(ENGLISH Hey Now CHINESE 嘿，现在)</h1></p><p><fieldset><div class=\"form-control\"><label for=\"KDpMQU5HVUFHRS1DSE9JQ0Up\">Choose Language</label>
+<select name=\"KDpMQU5HVUFHRS1DSE9JQ0Up\" id=\"KDpMQU5HVUFHRS1DSE9JQ0Up\" size=\"1\" onchange=\"gdlAjax(event, 'args=Cig6fGlpZHwgOnwvaGV5LW5vd3wgOnxiYXNoZWV8ICg6JVJQJSBOSUwpKQ&fields=' + encode64('(' + collectMenuSelections(document.getElementById('KDpMQU5HVUFHRS1DSE9JQ0Up')) + ')').replace(/=/g,''), true);\"><option value=\":ENGLISH\" selected=\"selected\">English</option><option value=\":CHINESE\">中国的</option>
+</select></div></fieldset></p></div></body></html>") 

@@ -46,7 +46,14 @@
    (html-sections (list (the main-section)))
 
    (main-sheet-body (with-cl-who-string ()
-		      (str (the main-section main-div)))))
+		      (str (the main-section main-div))))
+
+
+   (instance-id "hey-now")
+   (regression-test-data (net.aserve.client:do-http-request
+                             (format nil "http://localhost:~a/hey-now" *http-port*) :external-format :utf-8))
+
+   )
 
 
   :objects
@@ -63,4 +70,10 @@
 		    :default (the language-default)
 		    :choice-plist (list :english "English" :chinese "中国的"))))
 		    
-(publish-gwl-app "/hey-now" 'hey-now)
+;;(publish-gwl-app "/hey-now" 'hey-now)
+
+(publish-shared  'hey-now  :path "/hey-now")
+
+
+(gdl-lift-utils:register-test-definition 'hey-now)
+

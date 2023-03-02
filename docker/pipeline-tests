@@ -6,7 +6,7 @@ set -e
 # FLAG -- maybe put a check here that we are in currect current directory.
 
 
-export START_HTTP=false
+export START_HTTP=true
 export START_HTTPS=false
 export START_SWANK=false
 export CI_COMMIT_REF_NAME=${CI_COMMIT_REF_NAME:-"release/1598"}
