@@ -3,7 +3,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl® regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20230225" :depends-on (:lift) :components
+ :serial t :version "20230306" :depends-on (:lift) :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters") (:file "utils/source/functions")
   (:file "dgdl/source/remote") (:file "gdl/source/syntax-checker")
@@ -17,7 +17,6 @@
   (:file "gwl/source/hey-now") (:file "gwl/source/large-data")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
-  (:file "gwl/source/test-seq") (:file "issues/source/issue-65")
-  (:file "issues/source/issue-67") (:file "issues/source/issue-68")
+  (:file "gwl/source/test-seq") (:file "issues/source/issue-68")
   (:file "tasty/source/center-loss")
   (:file "threads/source/box-solid")))

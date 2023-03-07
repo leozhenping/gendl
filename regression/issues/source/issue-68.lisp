@@ -1,4 +1,4 @@
-(in-package :gdl-user)
+(in-package :gdl-lift-tests)
 
 ;;
 ;; Submitted by Hermen de Jong of KE-works
@@ -7,10 +7,12 @@
 (define-object huge-boxes-sequence (base-object)
 
   :input-slots
-  ((number-of-boxes 100 :settable))
+  ((number-of-boxes 10000 :settable))
 
   :computed-slots
-  ((wall-width (floor (sqrt (the number-of-boxes)))))
+  ((regression-test-data (mapsend (the boxes) :%lines-to-draw%))
+   (wall-width (floor (sqrt (the number-of-boxes)))))
+
 
   :objects
   ((boxes :type 'box
@@ -26,3 +28,5 @@
 			     :top (* (floor (the-child index)
 					    (the wall-width))
 				     (the-child height))))))
+
+(register-test-definition 'huge-boxes-sequence)

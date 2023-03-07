@@ -35,27 +35,25 @@
   ;;(glisp::set-genworks-source-home-if-known)
 
 
-  (let ((gwl:*http-port* http-port)
-        (gwl:*https-port* https-port)
-        (gwl:*https?* https?))
+  (setq gwl:*http-port* http-port gwl:*https-port* https-port gwl:*https?* https?)
   
-    (dolist (feature features)
-      ;;
-      ;; This assumes feature name = package name of its initialize!
-      ;; function.  This is the case now. Let's hope we can keep it that
-      ;; way.
-      ;;
-      (let ((package feature))
-        (if (and (find-package package) (glisp:featurep feature))
-	    (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
-	      (when (fboundp function-sym)
-	        (let ((description (glisp:package-documentation package)))
-		  (format t "~&Initializing ~a subsystem...~%" description)
-		  (let ((anything-changed? (funcall function-sym)))
-		    (format t "~&...Done~a~%"
-			    (if anything-changed? "."
-			        (format nil " (no new global settings).")))))))
-	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
+  (dolist (feature features)
+    ;;
+    ;; This assumes feature name = package name of its initialize!
+    ;; function.  This is the case now. Let's hope we can keep it that
+    ;; way.
+    ;;
+    (let ((package feature))
+      (if (and (find-package package) (glisp:featurep feature))
+	  (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
+	    (when (fboundp function-sym)
+	      (let ((description (glisp:package-documentation package)))
+		(format t "~&Initializing ~a subsystem...~%" description)
+		(let ((anything-changed? (funcall function-sym)))
+		  (format t "~&...Done~a~%"
+			  (if anything-changed? "."
+			      (format nil " (no new global settings).")))))))
+	  (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature))))
 
   ;;
   ;; Calling this again because we probably pushed more functions onto gwl:*publishers* since this

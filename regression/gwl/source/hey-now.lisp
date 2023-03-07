@@ -19,7 +19,7 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-(in-package :gwl-user)
+(in-package :gwl-lift-tests)
 
 
 
@@ -50,10 +50,26 @@
 
 
    (instance-id "hey-now")
-   (regression-test-data (net.aserve.client:do-http-request
-                             (format nil "http://localhost:~a/hey-now" *http-port*) :external-format :utf-8))
 
-   )
+   #+nil
+   (regression-test-data
+    (string-append 
+     (net.aserve.client:do-http-request
+         (format nil "http://localhost:~a/hey-now" *http-port*)
+       :external-format :utf-8)
+     
+     ))
+
+
+   (regression-test-data
+    (string-append 
+     (net.aserve.client:do-http-request
+         (format nil "http://localhost:~a/hey-now" *http-port*)
+       :external-format :utf-8)
+     (gendl:start-gendl!)(sleep 3)
+     (net.aserve.client:do-http-request
+         (format nil "http://localhost:~a/hey-now" *http-port*)
+       :external-format :utf-8))))
 
 
   :objects
@@ -75,5 +91,7 @@
 (publish-shared  'hey-now  :path "/hey-now")
 
 
-(gdl-lift-utils:register-test-definition 'hey-now)
+(register-test-definition 'hey-now)
+
+
 
