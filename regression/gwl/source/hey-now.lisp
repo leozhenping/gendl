@@ -51,7 +51,6 @@
 
    (instance-id "hey-now")
 
-   #+nil
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
@@ -60,7 +59,10 @@
      
      ))
 
-
+   ;;
+   ;; FLAG - have to fix aserve startup/shutdown/startup
+   ;;
+   #+nil
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
