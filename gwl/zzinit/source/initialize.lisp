@@ -161,12 +161,11 @@ other servers. Bailing.~&"))
   (cond ((and (not https?) *http-server* (server-port *http-server*))
          (format t "Shutting down ~s..." *http-server*)
 	 (net.aserve:shutdown :server *http-server*)
-         (break)
-         (sleep 2)) ;; dunno whether this helps recycle the port better
+         (sleep .5)) ;; dunno whether this helps recycle the port better
 	((and https? *https-server* (server-port *https-server*))
          (format t "Shutting down ~s..." *https-server*)
 	 (net.aserve:shutdown :server *https-server*)
-         (sleep 2))) ;; dunno whether this helps recycle the port better
+         (sleep .5))) ;; dunno whether this helps recycle the port better
   
   (let ((wait-time 1))
     (block :outer
@@ -180,7 +179,6 @@ other servers. Bailing.~&"))
 		 (if (ignore-errors
 		      (if https?
                           (progn
-			    (setf (symbol-value '*https-port*) port)
                             (setq *https-port* port
                                   *https-server*
 				  (apply #'net.aserve:start 
@@ -195,16 +193,15 @@ other servers. Bailing.~&"))
 				         aserve-start-args)))
 
                           (progn
-			    (setf (symbol-value '*http-port*) port)
                             (setq *http-port* port
                                   *http-server*
-				(apply #'net.aserve:start 
-				       #+clasp :host #+clasp "localhost"
-                                       ;; :server defaults to *wserver*
-                                       :server (or *http-server* *wserver* :new)
-				       :port *http-port* :listeners listeners
-				       :external-format external-format
-				       aserve-start-args)))))
+				  (apply #'net.aserve:start 
+				         #+clasp :host #+clasp "localhost"
+                                         ;; :server defaults to *wserver*
+                                         :server (or *http-server* *wserver* :new)
+				         :port *http-port* :listeners listeners
+				         :external-format external-format
+				         aserve-start-args)))))
 			  
 		     (return-from :outer port)
 		     (progn (sleep (random wait-time)) (return-from :inner))))

@@ -19,9 +19,7 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;;
-
 (in-package :gdl)
-
 
 (defparameter *features-to-initialize* (list :base :glisp :geom-base :gwl
 					     :gwl-graphics ;;:tasty
@@ -30,30 +28,24 @@
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 
                        (http-port gwl:*http-port*)(https-port gwl:*https-port*)(https? gwl:*https?*))
-  
-  ;;(glisp::set-gendl-source-home-if-known)
-  ;;(glisp::set-genworks-source-home-if-known)
-
-
-  (setq gwl:*http-port* http-port gwl:*https-port* https-port gwl:*https?* https?)
-  
-  (dolist (feature features)
-    ;;
-    ;; This assumes feature name = package name of its initialize!
-    ;; function.  This is the case now. Let's hope we can keep it that
-    ;; way.
-    ;;
-    (let ((package feature))
-      (if (and (find-package package) (glisp:featurep feature))
-	  (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
-	    (when (fboundp function-sym)
-	      (let ((description (glisp:package-documentation package)))
-		(format t "~&Initializing ~a subsystem...~%" description)
-		(let ((anything-changed? (funcall function-sym)))
-		  (format t "~&...Done~a~%"
-			  (if anything-changed? "."
-			      (format nil " (no new global settings).")))))))
-	  (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature))))
+  (let ((gwl:*http-port* http-port) (gwl:*https-port* https-port) (gwl:*https?* https?))
+    (dolist (feature features)
+      ;;
+      ;; This assumes feature name = package name of its initialize!
+      ;; function.  This is the case now. Let's hope we can keep it that
+      ;; way.
+      ;;
+      (let ((package feature))
+        (if (and (find-package package) (glisp:featurep feature))
+	    (let ((function-sym (read-from-string (format nil "~a::initialize" package))))
+	      (when (fboundp function-sym)
+	        (let ((description (glisp:package-documentation package)))
+		  (format t "~&Initializing ~a subsystem...~%" description)
+		  (let ((anything-changed? (funcall function-sym)))
+		    (format t "~&...Done~a~%"
+			    (if anything-changed? "."
+			        (format nil " (no new global settings).")))))))
+	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
 
   ;;
   ;; Calling this again because we probably pushed more functions onto gwl:*publishers* since this
@@ -62,7 +54,6 @@
   (gwl:publish-uris)
   
   (gwl:announce-server-port)
-  
 
   (when banner? (startup-banner))
   ;;(when init-files? (load-gdl-init-files) )
