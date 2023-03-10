@@ -93,7 +93,8 @@ Perhaps a zombie process is holding port ~a?~%" port port))
     (unless (member result '(:in-use :unknown)) port)))
 
 
-(defun client-test (port)
+(defun client-test (port &key bypass?)
+  (when bypass? (return-from client-test port))
   #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
@@ -158,21 +159,31 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
+  #+nil
   (cond ((and (not https?) *http-server* (server-port *http-server*))
          (format t "Shutting down ~s..." *http-server*)
 	 (net.aserve:shutdown :server *http-server*)
-         (sleep .5)) ;; dunno whether this helps recycle the port better
+         (sleep .5)
+         
+         ) ;; dunno whether this helps recycle the port better
 	((and https? *https-server* (server-port *https-server*))
          (format t "Shutting down ~s..." *https-server*)
 	 (net.aserve:shutdown :server *https-server*)
-         (sleep .5))) ;; dunno whether this helps recycle the port better
+         (sleep .5)
+
+         ))
   
-  (let ((wait-time 1))
+  (let ((wait-time 1)
+        (bypass-client-test? (or (and (not https?) *http-server* (server-port *http-server*)
+                                      (= (server-port *http-server*) port))
+                                 (and https? *https-server* (server-port *https-server*)
+                                        (= (server-port *https-server*) port)))))
     (block :outer
       (do () (nil)
 	(let ((port port))
 	  (block :inner
-	    (do ((port-free? (client-test port) (client-test port)))
+	    (do ((port-free? (client-test port :bypass? bypass-client-test?)
+                             (client-test port :bypass? bypass-client-test?)))
 		(port-free?
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)

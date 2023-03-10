@@ -51,6 +51,7 @@
 
    (instance-id "hey-now")
 
+   #+nil
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
@@ -59,16 +60,12 @@
      
      ))
 
-   ;;
-   ;; FLAG - have to fix aserve startup/shutdown/startup
-   ;;
-   #+nil
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
          (format nil "http://localhost:~a/hey-now" *http-port*)
        :external-format :utf-8)
-     (gendl:start-gendl!)(sleep 3)
+     (gendl:start-gendl!);;(sleep 3)
      (net.aserve.client:do-http-request
          (format nil "http://localhost:~a/hey-now" *http-port*)
        :external-format :utf-8))))
