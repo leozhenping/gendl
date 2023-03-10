@@ -108,11 +108,16 @@
 
   (reset-gdl-init-files-flag!)
 
-  (setq pdf::*cl-pdf-base-directory* nil)
-  (setq pdf::*afm-files-directories* nil)
-  (setq cl-typesetting-hyphen::*cl-typesetting-base-directory* nil)
-  (setq cl-typesetting-hyphen::*hyphen-patterns-directory* nil)
-  
+  (when (find-package :pdf)
+    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) nil)
+    (setf (symbol-value (read-from-string "pdf::*afm-files-directories*")) nil)
+    )
+
+  (when (find-package :cl-typesetting-hyphen)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) nil)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) nil))
   
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
