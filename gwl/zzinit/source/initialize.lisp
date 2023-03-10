@@ -212,8 +212,8 @@ other servers. Bailing.~&"))
                                          :server (or *http-server* *wserver* :new)
 				         :port *http-port* :listeners listeners
 				         :external-format external-format
-				         aserve-start-args)))))
-			  
+				         aserve-start-args)
+                                  *wserver* *http-server*))))
 		     (return-from :outer port)
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))
