@@ -1,1 +1,1 @@
-(:cl-pdf :cl-typesetting :cl-who :base)
+(:base :cl-pdf :cl-typesetting :cl-who)
