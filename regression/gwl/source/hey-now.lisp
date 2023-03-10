@@ -75,7 +75,7 @@
   ((main-section :type 'sheet-section 
 		 :inner-html (with-cl-who-string ()
 			       (:p (str (the development-links)))
-			       (:p (:h1 (str (locale-string :hey-now))))
+			       (:p (:h1 (str (getf (locale-string :hey-now) :english))))
 			       (:p (:fieldset (str (the language-choice html-string))))))
 
    (language-choice :type 'menu-form-control
