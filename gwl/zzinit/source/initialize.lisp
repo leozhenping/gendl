@@ -285,9 +285,10 @@ other servers. Bailing.~&"))
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
     (let ((new-wserver (make-instance 'net.aserve:wserver)))
-      ;; FLAG try this later -- to retain publishings. 
-      (setf (net.aserve:wserver-locators new-wserver)
-            (net.aserve:wserver-locators (symbol-value global-var-sym)))
+      ;; FLAG try this later -- to retain publishings.
+      (when (boundp global-var-sym)
+        (setf (net.aserve:wserver-locators new-wserver)
+              (net.aserve:wserver-locators (symbol-value global-var-sym))))
       (setf (symbol-value global-var-sym) new-wserver))))
 
 
