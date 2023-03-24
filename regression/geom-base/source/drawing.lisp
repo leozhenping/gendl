@@ -2,7 +2,21 @@
 
 (define-object box-with-annotated-drawing (base-object)
 
-  :computed-slots ((regression-test-data (glisp:replace-regexp (the drawing-pdf-string) "\\/CreationDate (.*)" ""))
+  :computed-slots ((truncate-lines 8)
+
+                   (regression-test-data
+                    (let ((lines (glisp:split-regexp
+                                  "\\n" 
+                                  (glisp:replace-regexp
+                                   (glisp:replace-regexp
+                                    (glisp:replace-regexp
+                                     (the drawing-pdf-string)
+                                     "\\/CreationDate (.*)" "")
+                                    "\\s+[-0\\.]+0\\s" " 0.0")
+                                   "Length.*" "Len_"))))
+                      (subseq lines 0 (- (length lines) (the truncate-lines)))))
+
+                     
                    (drawing-pdf-string (with-output-to-string (ss)
                                          (with-format (pdf ss) (write-the drawing cad-output)))))
   

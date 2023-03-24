@@ -159,25 +159,24 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
-  #+nil
-  (cond ((and (not https?) *http-server* (server-port *http-server*))
+  (cond ((and (not https?) *http-server* (server-port :server *http-server*))
          (format t "Shutting down ~s..." *http-server*)
 	 (net.aserve:shutdown :server *http-server*)
-         (sleep .5)
+         ;;(sleep .5)
          
          ) ;; dunno whether this helps recycle the port better
-	((and https? *https-server* (server-port *https-server*))
+	((and https? *https-server* (server-port :server *https-server*))
          (format t "Shutting down ~s..." *https-server*)
 	 (net.aserve:shutdown :server *https-server*)
-         (sleep .5)
+         ;;(sleep .5)
 
          ))
   
   (let ((wait-time 1)
-        (bypass-client-test? (or (and (not https?) *http-server* (server-port *http-server*)
-                                      (= (server-port *http-server*) port))
-                                 (and https? *https-server* (server-port *https-server*)
-                                        (= (server-port *https-server*) port)))))
+        (bypass-client-test? (or (and (not https?) *http-server* (server-port :server *http-server*)
+                                      (= (server-port :server *http-server*) port))
+                                 (and https? *https-server* (server-port :server *https-server*)
+                                        (= (server-port :server *https-server*) port)))))
     (block :outer
       (do () (nil)
 	(let ((port port))
@@ -286,7 +285,7 @@ other servers. Bailing.~&"))
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
     (let ((new-wserver (make-instance 'net.aserve:wserver)))
-      #+nil ;; FLAG try this later -- to retain publishings. 
+      ;; FLAG try this later -- to retain publishings. 
       (setf (net.aserve:wserver-locators new-wserver)
             (net.aserve:wserver-locators (symbol-value global-var-sym)))
       (setf (symbol-value global-var-sym) new-wserver))))

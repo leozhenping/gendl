@@ -31,17 +31,17 @@ A warning is given if an error condition occurs with <b>body</b>.
 		 `(,(glisp:with-timeout-sym) (,timeout ,timeout-body) ,code)
 		 code)))))))
 
-(defun server-port (&optional (wserver net.aserve:*wserver*))
-  (when wserver
-    (let ((socket (net.aserve:wserver-socket wserver)))
+(defun server-port (&key (server net.aserve:*wserver*))
+  (when server
+    (let ((socket (net.aserve:wserver-socket server)))
       (when socket
         (glisp:local-port socket)))))
 
 (defun announce-server-port ()
-  (let ((http-port (server-port *http-server*))
+  (let ((http-port (server-port :server *http-server*))
         (http-host-port (let ((value (uiop:getenv "HTTP_HOST_PORT")))
                           (when value (parse-integer value))))
-        (https-port (server-port *https-server*))
+        (https-port (server-port :server *https-server*))
         (https-host-port (let ((value (uiop:getenv "HTTPS_HOST_PORT")))
                            (when value (parse-integer value))))
         (swank-port (when (find-package :swank)

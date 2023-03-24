@@ -63,11 +63,11 @@
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
-         (format nil "http://localhost:~a/hey-now" *http-port*)
+         (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
        :external-format :utf-8)
      (gendl:start-gendl!);;(sleep 3)
      (net.aserve.client:do-http-request
-         (format nil "http://localhost:~a/hey-now" *http-port*)
+         (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
        :external-format :utf-8))))
 
 
