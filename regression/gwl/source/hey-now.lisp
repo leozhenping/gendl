@@ -65,7 +65,7 @@
      (net.aserve.client:do-http-request
          (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
        :external-format :utf-8)
-     (gendl:start-gendl!);;(sleep 3)
+     (gwl:start-gwl)
      (net.aserve.client:do-http-request
          (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
        :external-format :utf-8))))

@@ -13,7 +13,7 @@
 (ql:register-local-projects)
 (ql:quickload :regression)
 (gdl-lift-utils:define-regression-tests)
-(gdl-lift-utils:seed-all-test-data)
+;;(gdl-lift-utils:seed-all-test-data)
 (gdl-lift-utils:run-regression-tests-pass-fail)
 (print-variables gdl-lift-utils:*regression-test-report*)
 

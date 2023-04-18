@@ -66,9 +66,9 @@
 
 (defun get-seed-data (symbol)
   (with-open-file (in (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
-						       :type "data") *lift-data-directory*)
-		   :direction :input
-                   :if-does-not-exist nil)
+						      :type "data") *lift-data-directory*)
+		      :direction :input
+                      :if-does-not-exist nil)
     (when in (let (*read-eval*) (read in)))))
 
 (defun read-all-seed-data ()
