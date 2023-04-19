@@ -46,7 +46,8 @@
 							 :type "data") *lift-data-directory*)
 		     :direction :output
 		     :if-exists :supersede
-		     :if-does-not-exist :create)
+		     :if-does-not-exist :create
+                     :external-format :utf-8)
       (print (get-regression-data symbol) out))))
 
 
@@ -65,11 +66,13 @@
     (with-error-handling (:timeout 20) (seed-test-data symbol))))
 
 (defun get-seed-data (symbol)
-  (with-open-file (in (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
+  (with-open-file (handle (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
 						      :type "data") *lift-data-directory*)
 		      :direction :input
-                      :if-does-not-exist nil)
-    (when in (let (*read-eval*) (read in)))))
+                      :if-does-not-exist nil
+                      ;;:external-format :utf-8
+                      )
+    (when handle (let (*read-eval*) (read handle)))))
 
 (defun read-all-seed-data ()
   (dolist (symbol *gdl-test-definitions*)

@@ -51,15 +51,24 @@
 
    (instance-id "hey-now")
 
-   #+nil
-   (regression-test-data
-    (string-append 
-     (net.aserve.client:do-http-request
-         (format nil "http://localhost:~a/hey-now" *http-port*)
-       :external-format :utf-8)
-     
-     ))
 
+   (regression-test-data
+
+    (let ((s1 (progn (gwl:start-gwl)
+                     (net.aserve.client:do-http-request
+                         (format nil "http://localhost:~a/hey-now"
+                                 (gwl::server-port :server *http-server*))
+                       :external-format :utf-8)))
+          (s2 (progn (gwl:start-gwl)
+                     (net.aserve.client:do-http-request
+                         (format nil "http://localhost:~a/hey-now"
+                                 (gwl::server-port :server *http-server*))
+                       :external-format :utf-8))))
+      (sleep 1)
+      (string-append s1 s2)))
+
+
+   #+nil
    (regression-test-data
     (string-append 
      (net.aserve.client:do-http-request
