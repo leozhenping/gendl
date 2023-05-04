@@ -23,7 +23,7 @@ WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 
-RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
+RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
 
 
 USER root
