@@ -41,7 +41,8 @@
   :input-slots ((language-default :english))
 
   :computed-slots
-  ((lang (the language-choice value))
+  ((title "Hey Now")
+   (lang (the language-choice value))
 
    (html-sections (list (the main-section)))
 
@@ -53,41 +54,33 @@
 
 
    (regression-test-data
-
-    (let ((s1 (progn (gwl:start-gwl)
-                     (net.aserve.client:do-http-request
-                         (format nil "http://localhost:~a/hey-now"
-                                 (gwl::server-port :server *http-server*))
-                       :external-format :utf-8)))
-          (s2 (progn (gwl:start-gwl)
-                     (net.aserve.client:do-http-request
-                         (format nil "http://localhost:~a/hey-now"
-                                 (gwl::server-port :server *http-server*))
-                       :external-format :utf-8))))
-      (sleep 1)
-      (string-append s1 s2)))
-
-
-   #+nil
-   (regression-test-data
-    (string-append 
-     (net.aserve.client:do-http-request
-         (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
-       :external-format :utf-8)
-     (gwl:start-gwl)
-     (net.aserve.client:do-http-request
-         (format nil "http://localhost:~a/hey-now" (gwl::server-port :server *http-server*))
-       :external-format :utf-8))))
-
+    (read-from-string
+     (string-upcase
+      (not (null
+            (search "中国的" 
+                    (let ((s1 (progn (gwl:start-gwl)
+                                     (net.aserve.client:do-http-request
+                                         (format nil "http://localhost:~a/hey-now"
+                                                 (gwl::server-port :server *http-server*))
+                                       :external-format :utf-8)))
+                          (s2 (progn (gwl:start-gwl)
+                                     (net.aserve.client:do-http-request
+                                         (format nil "http://localhost:~a/hey-now"
+                                                 (gwl::server-port :server *http-server*))
+                                       :external-format :utf-8))))
+                      ;;(sleep 1)
+                      (string-append s1 s2)))))))))
 
   :objects
-  ((main-section :type 'sheet-section 
+  ((main-section :type 'sheet-section
+                 :dom-id "main-section"
 		 :inner-html (with-cl-who-string ()
 			       (:p (str (the development-links)))
 			       (:p (:h1 (str (getf (locale-string :hey-now) :english))))
 			       (:p (:fieldset (str (the language-choice html-string))))))
 
    (language-choice :type 'menu-form-control
+                    :id "language-choice"
 		    :size 1
 		    :prompt "Choose Language"
 		    :ajax-submit-on-change? t
