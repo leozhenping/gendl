@@ -16,10 +16,16 @@ RUN rm /opt/gendl/run-gdl
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-gendl-services /opt/gendl/run-gendl-services
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/start-services.lisp /opt/gendl/gdl/start-services.lisp
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/etc/rc.local /etc/rc.local
+COPY --chown=gendl-user:gendl-user gendl/docker/pipeline-tests.lisp /opt/gendl/gdl/pipeline-tests.lisp
+
 USER gendl-user
 WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
+
+RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
+
+
 USER root
 CMD /etc/rc.local
 
