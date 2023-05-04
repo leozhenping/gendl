@@ -5,7 +5,9 @@
   (ensure-directories-exist tmp-regression)
   (when (probe-file tmp-regression) (uiop:delete-directory-tree tmp-regression :validate t))
   (glisp:copy-directory (or (probe-file "/src/gendl/regression/")
-                            (probe-file "~/genworks/gendl/regression/"))
+                            (probe-file "/opt/gendl-regression/")
+                            (probe-file "~/genworks/gendl/regression/")
+                            (probe-file "/home/builder/genworks/manager/git/all/gendl/regression/"))
                         tmp-regression))
 
 (load-quicklisp)

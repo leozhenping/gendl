@@ -17,6 +17,7 @@ COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-gendl-services /
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/start-services.lisp /opt/gendl/gdl/start-services.lisp
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/etc/rc.local /etc/rc.local
 COPY --chown=gendl-user:gendl-user gendl/docker/pipeline-tests.lisp /opt/gendl/gdl/pipeline-tests.lisp
+COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/ 
 
 USER gendl-user
 WORKDIR /home/gendl-user
