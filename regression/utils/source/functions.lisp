@@ -46,7 +46,8 @@
 							 :type "data") *lift-data-directory*)
 		     :direction :output
 		     :if-exists :supersede
-		     :if-does-not-exist :create)
+		     :if-does-not-exist :create
+                     :external-format :utf-8)
       (print (get-regression-data symbol) out))))
 
 
@@ -65,11 +66,13 @@
     (with-error-handling (:timeout 20) (seed-test-data symbol))))
 
 (defun get-seed-data (symbol)
-  (with-open-file (in (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
-						       :type "data") *lift-data-directory*)
-		   :direction :input
-                   :if-does-not-exist nil)
-    (when in (let (*read-eval*) (read in)))))
+  (with-open-file (handle (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
+						      :type "data") *lift-data-directory*)
+		      :direction :input
+                      :if-does-not-exist nil
+                      ;;:external-format :utf-8
+                      )
+    (when handle (let (*read-eval*) (read handle)))))
 
 (defun read-all-seed-data ()
   (dolist (symbol *gdl-test-definitions*)
@@ -111,13 +114,13 @@
 	(lift:*test-break-on-errors?* nil)
 	(lift:*test-break-on-failures?* nil)
 	(*print-length* print-length))
-    (glisp:close-old-areas)
+    #+allegro (glisp:close-old-areas)
     (setq *regression-test-report*
       (with-output-to-string (out)
 	(lift:describe-test-result (lift:run-tests :suite 'gdl-regression-tests
 						   :report-pathname (merge-pathnames "gdl-regression-tests-result.txt"
 										     (user-homedir-pathname))) out)))
-    (glisp:open-old-areas)
+    #+allegro (glisp:open-old-areas)
 
     (setq *regression-tests-result* lift:*test-result*)
     (if (< (length *regression-test-report*) *passed-report-size*)
@@ -127,12 +130,13 @@
 (defun run-regression-tests-pass-fail (&key (print-length 10))
   (< (length (run-regression-tests :print-length print-length)) *passed-report-size*))
 
+#+nil
 (defun run-regression-test (symbol &key (print-length 10))
   (let ((lift:*test-print-test-case-names* t)
 	(lift:*lift-debug-output* *standard-output*)
 	(lift:*test-break-on-errors?* nil)
 	(lift:*test-break-on-failures?* nil)
-	(*chain-beziers-for-display?* t)
+	#+allegro (*chain-beziers-for-display?* t)
 	(*print-length* print-length)
 	(lift:*lift-report-pathname* (merge-pathnames "gdl-regression-test-result.txt"
 						      (user-homedir-pathname))))

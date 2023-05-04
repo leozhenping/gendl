@@ -93,7 +93,8 @@ Perhaps a zombie process is holding port ~a?~%" port port))
     (unless (member result '(:in-use :unknown)) port)))
 
 
-(defun client-test (port)
+(defun client-test (port &key bypass?)
+  (when bypass? (return-from client-test port))
   #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
@@ -158,53 +159,66 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
-  (cond ((and (not https?) *http-server* (server-port *http-server*))
-         (format t "Shutting down ~s..." *http-server*)
-	 (net.aserve:shutdown)
-         (sleep 2)) ;; dunno whether this helps recycle the port better
-	((and https? *https-server* (server-port *https-server*))
-         (format t "Shutting down ~s..." *https-server*)
-	 (net.aserve:shutdown :server *https-server*)
-         (sleep 2))) ;; dunno whether this helps recycle the port better
+  #+nil
+  (cond ((and (not https?) *http-server* (server-port :server *http-server*))
+         ;;(format t "Shutting down ~s..." *http-server*)
+	 ;;(net.aserve:shutdown :server *http-server*)
+         ;;(sleep .5)
+         
+         ) ;; dunno whether this helps recycle the port better
+	((and https? *https-server* (server-port :server *https-server*))
+         ;;(format t "Shutting down ~s..." *https-server*)
+	 ;;(net.aserve:shutdown :server *https-server*)
+         ;;(sleep .5)
+
+         ))
   
-  (let ((wait-time 1))
+  (let ((wait-time 1)
+        (bypass-client-test? (or (and (not https?) *http-server* (server-port :server *http-server*)
+                                      (= (server-port :server *http-server*) port))
+                                 (and https? *https-server* (server-port :server *https-server*)
+                                        (= (server-port :server *https-server*) port)))))
     (block :outer
       (do () (nil)
 	(let ((port port))
 	  (block :inner
-	    (do ((port-free? (client-test port) (client-test port)))
+	    (do ((port-free? (client-test port :bypass? bypass-client-test?)
+                             (client-test port :bypass? bypass-client-test?)))
 		(port-free?
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
 		      (if https?
-			  (setq *https-server*
-				(apply #'net.aserve:start 
-				       #+clasp :host #+clasp "localhost"
-				       :port port :listeners listeners
-				       :external-format external-format
-				       :server (or *https-server* :new)
-				       :ssl fullchain-pem
-				       :ssl-key privkey-pem
-				       :ssl-args (list :method :tls
-						       :key privkey-pem
-						       :certificate fullchain-pem)
-				       aserve-start-args))
+                          (progn
+                            (setq *https-port* port
+                                  *https-server*
+				  (apply #'net.aserve:start 
+				         #+clasp :host #+clasp "localhost"
+				         :port *https-port* :listeners listeners
+				         :external-format external-format
+				         :server (or *https-server* :new)
+				         :ssl fullchain-pem
+				         :ssl-key privkey-pem
+				         :ssl-args (list :key privkey-pem
+						         :certificate fullchain-pem)
+				         aserve-start-args)))
 
-			  (setq *http-server*
-				(apply #'net.aserve:start 
-				       #+clasp :host #+clasp "localhost"
-                                       ;; :server defaults to *wserver*
-                                       :server (or *http-server* *wserver* :new)
-				       :port port :listeners listeners
-				       :external-format external-format
-				       aserve-start-args))))
-			  
+                          (progn
+                            (setq *http-port* port
+                                  *http-server*
+				  (apply #'net.aserve:start 
+				         #+clasp :host #+clasp "localhost"
+                                         ;; :server defaults to *wserver*
+                                         :server (or *http-server* *wserver* :new)
+				         :port *http-port* :listeners listeners
+				         :external-format external-format
+				         aserve-start-args)
+                                  *wserver* *http-server*))))
 		     (return-from :outer port)
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))
 	(incf wait-time 0.1))))
-  )
+  (publish-uris))
 
 
 
@@ -212,19 +226,21 @@ other servers. Bailing.~&"))
   (list
    (list '*privkey-pem-path* *privkey-pem-path*
          #'(lambda()
-             (or (probe-file "/etc/certs/privkey.pem")
-		 (probe-file "~/genworks/certs/privkey.pem")
-                 (probe-file (merge-pathnames
-                              "quicklisp/local-projects/zacl/test-certs/privkey.pem"
-                              glisp:*gendl-home*)))))
+             (or
+              (when glisp:*gendl-home* (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*gendl-home*)))
+              (probe-file "/etc/certs/privkey.pem")
+	      (probe-file "~/genworks/certs/privkey.pem")
+              (when glisp:*genworks-source-home*
+                (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*genworks-source-home*))))))
    
    (list '*fullchain-pem-path* *fullchain-pem-path*
          #'(lambda()
-             (or (probe-file "/etc/certs/fullchain.pem")
+             (or (when glisp:*gendl-home*
+                   (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/fullchain.pem" glisp:*gendl-home*)))
+                 (probe-file "/etc/certs/fullchain.pem")
 	         (probe-file "~/genworks/certs/fullchain.pem")
-                 (probe-file (merge-pathnames
-                              "quicklisp/local-projects/zacl/test-certs/fullchain.pem"
-                              glisp:*gendl-home*)))))
+                 (when glisp:*genworks-source-home*
+                   (probe-file (merge-pathnames"quicklisp/local-projects/zacl/test-certs/fullchain.pem"glisp:*genworks-source-home*))))))
          
    (list '*static-home* *static-home* 
 	 #'(lambda()
@@ -253,8 +269,8 @@ other servers. Bailing.~&"))
   ;; is still needed, currently LW-only.
   ;;
 
-  (and (uiop:getenv "HTTP_PORT") (setq *http-port* (uiop:getenv "HTTP_PORT")))
-  (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (uiop:getenv "HTTPS_PORT")))
+  (and (uiop:getenv "HTTP_PORT") (setq *http-port* (parse-integer (uiop:getenv "HTTP_PORT"))))
+  (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (parse-integer (uiop:getenv "HTTPS_PORT"))))
 
   
   (glisp:initialize-multiprocessing)
@@ -267,12 +283,14 @@ other servers. Bailing.~&"))
     anything-changed?))
 
 (defun renew-wserver (&key (global-var-sym '*wserver*))
-  (when (find-package :zacl)(setq excl:*initial-terminal-io* *terminal-io*))
-  (let ((new-wserver (make-instance 'net.aserve:wserver)))
-    #+nil ;; FLAG try this later -- to retain publishings. 
-    (setf (net.aserve:wserver-locators new-wserver)
-          (net.aserve:wserver-locators (symbol-value global-var-sym)))
-    (setf (symbol-value global-var-sym) new-wserver)))
+  (when (find-package :zacl)
+    (setq excl:*initial-terminal-io* *terminal-io*)
+    (let ((new-wserver (make-instance 'net.aserve:wserver)))
+      ;; FLAG try this later -- to retain publishings.
+      (when (boundp global-var-sym)
+        (setf (net.aserve:wserver-locators new-wserver)
+              (net.aserve:wserver-locators (symbol-value global-var-sym))))
+      (setf (symbol-value global-var-sym) new-wserver))))
 
 
 ;;

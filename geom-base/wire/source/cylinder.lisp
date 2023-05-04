@@ -80,7 +80,9 @@ Partial cylinders and hollow cylinders are supported."
                 (height (the width)))
 
   :computed-slots
-  ((%renderer-info% (list :vrml? t :view-default :trimetric))
+  ((volume (/  (* pi (expt (the radius) 2) (the start-to-end-angle) (the length)) 2pi))
+
+   (%renderer-info% (list :vrml? t :view-default :trimetric))
    
    (start-line (let* ((center (the :center))
                       (radius-1 (the :radius-1))

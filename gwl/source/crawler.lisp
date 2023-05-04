@@ -28,7 +28,7 @@
 		part
 		url-path ;; to give explicit url instead of part type. 
 		(host "localhost") 
-                (port 9000) 
+                (port *http-port*) 
                 (output-root (make-pathname 
                               :directory (list :absolute "tmp" "sites"
 					       (cond (part (format nil "~(~a~)" (read-from-string part)))

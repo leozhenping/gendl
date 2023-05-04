@@ -1,7 +1,27 @@
-(in-package :gdl-user)
+(in-package :gdl-lift-tests)
 
 (define-object box-with-annotated-drawing (base-object)
 
+  :computed-slots ((truncate-lines 8)
+
+                   (regression-test-data
+                    (let ((lines (glisp:split-regexp
+                                  "\\n" 
+                                  (glisp:replace-regexp
+                                   (glisp:replace-regexp
+                                    (glisp:replace-regexp
+                                     (glisp:replace-regexp
+                                      (the drawing-pdf-string)
+                                      "\\/ModDate (.*)" "")
+                                     "\\/CreationDate (.*)" "")
+                                    "\\s+[-0\\.]+0\\s" " 0.0")
+                                   "Length.*" "Len_"))))
+                      (subseq lines 0 (- (length lines) (the truncate-lines)))))
+
+                     
+                   (drawing-pdf-string (with-output-to-string (ss)
+                                         (with-format (pdf ss) (write-the drawing cad-output)))))
+  
   :objects      
   ((drawing :type 'box-annotated-drawing
             :dl-objects (list (the box)))
@@ -11,6 +31,7 @@
 
 
 (define-object box-annotated-drawing (base-drawing)
+
   :input-slots (dl-objects (character-size 15)
                 (witness-line-gap 10)
                 (witness-line-length 15)
@@ -96,3 +117,4 @@
 
    ))
 
+(register-test-definition 'box-with-annotated-drawing)

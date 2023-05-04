@@ -147,6 +147,10 @@ supports a full range of output options such as page dimensions, view transforms
 				       (pdf:write-document (if file? ,stream-or-file path)))
 
 				     (when (and *stream* (not file?))
+
+                                       (write-string (uiop:read-file-string path) *stream*)
+                                       
+                                       #+nil
 				       (with-open-file (in path
 							   :element-type '(unsigned-byte 8))
 					 (do ((val (read-byte in nil nil) (read-byte in nil nil)))
@@ -162,6 +166,8 @@ supports a full range of output options such as page dimensions, view transforms
 					       (pdf:with-document() ,@body 
 								 (pdf:write-document (if file? ,stream-or-file path)))
 					       (when (and *stream* (not file?))
+                                                 (write-string (uiop:read-file-string path) *stream*)
+                                                 #+nil
 						 (with-open-file (in path :element-type '(unsigned-byte 8))
 						   (do ((val (read-byte in nil nil) (read-byte in nil nil)))
 						       ((null val))

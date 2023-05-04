@@ -16,16 +16,26 @@ CURRDIR=`dirname $0`
 
 # You can change or preset any of the below to customize the various
 # ports used for services:
-export HTTP_HOST_PORT=${HTTP_HOST_PORT:=9080}
-export HTTPS_HOST_PORT=${HTTPS_HOST_PORT:=9443}
-export SWANK_HOST_PORT=${SWANK_HOST_PORT:=4200}
-export HTTP_PORT=${HTTP_PORT:=9080}
-export HTTPS_PORT=${HTTPS_PORT:=9443}
-export SWANK_PORT=${SWANK_PORT:=4200}
+
+export HTTP_PORT=${HTTP_PORT:-9080}
+export HTTPS_PORT=${HTTPS_PORT:-9443}
+export SWANK_PORT=${SWANK_PORT:-4200}
+export TELNET_PORT=${TELNET_PORT:-4023}
+
+export HTTP_HOST_PORT=${HTTP_HOST_PORT:-18080}
+export HTTPS_HOST_PORT=${HTTPS_HOST_PORT:-18443}
+export SWANK_HOST_PORT=${SWANK_HOST_PORT:-5200}
+export TELNET_HOST_PORT=${TELNET_HOST_PORT:-5023}
+
+export START_HTTP=${START_HTTP:-true}
+#export START_HTTP=${START_HTTP:-false}
+export START_HTTPS=${START_HTTPS:-false}
+export START_SWANK=${START_SWANK:-true}
+#export START_SWANK=${START_SWANK:-false}
+export START_TELNET=${START_TELNET:-false}
 
 
-
-USER_SRC=${USER_SRC:="`cd "${CURRDIR}/../"; pwd`/"}
+USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../"; pwd`/"}
 
 cd ${CURRDIR}
 
@@ -83,35 +93,36 @@ echo "HTTP_HOST_PORT=${HTTP_HOST_PORT}"
 echo "HTTP_PORT=${HTTP_PORT}"
 echo "HTTPS_HOST_PORT=${HTTPS_HOST_PORT}"
 echo "HTTPS_PORT=${HTTPS_PORT}"
+echo "TELNET_HOST_PORT=${TELNET_HOST_PORT}"
+echo "TELNET_PORT=${TELNET_PORT}"
+echo "START_SWANK=${START_SWANK}"
+echo "START_HTTP=${START_HTTP}"
+echo "START_HTTPS=${START_HTTPS}"
+echo "START_TELNET=${START_TELNET}"
 echo "USER_SRC=${USER_SRC}"
 echo "SRC_BASENAME=${SRC_BASENAME}"
 echo "gendl_user=${gendl_user}"
 
 
+
+DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/"
 if ! [ -z ${USER_ALT} ];
 then
-    #
-    # FLAG --  duplicated code here, if you change one, change the other.
-    #
-    DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl  \
-                 -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
-                 -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
-                 -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
-                 -e HOST_USER_UID -e SWANK_PORT -e SWANK_HOST_PORT \
-                 --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/ \
-                 --mount type=bind,src=${USER_ALT},dst=/home/${gendl_user}/${ALT_BASENAME}/ \
-                 --add-host host.docker.internal:172.17.0.1 \
-                 dcooper8/gendl:${branch})
-else
-    DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl  \
-                 -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
-                 -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
-                 -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
-                 -e HOST_USER_UID -e SWANK_PORT -e SWANK_HOST_PORT \
-                 --mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/ \
-                 --add-host host.docker.internal:172.17.0.1 \
-                 dcooper8/gendl:${branch})
+    DOCKER_MOUNT_OPTIONS="${DOCKER_MOUNT_OPTIONS} --mount type=bind,src=${USER_ALT},dst=/home/${gendl_user}/${ALT_BASENAME}/"
 fi
+
+
+DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl  \
+                          -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
+                          -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
+                          -e HTTP_PORT -e HTTPS_PORT -e SWANK_PORT -e TELNET_PORT \
+                          -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
+                          -e SWANK_HOST_PORT -e TELNET_HOST_PORT \
+                          -e START_HTTP -e START_HTTPS -e START_SWANK -e START_TELNET \
+                          -e HOST_USER_UID \
+                          ${DOCKER_MOUNT_OPTIONS} \
+                          --add-host host.docker.internal:172.17.0.1 \
+                          dcooper8/gendl:${branch})
 
 
 if [ -z "$DOCKER_GENDL_CID" ]
@@ -148,13 +159,15 @@ else
     echo ""
     echo "The new container ID is ${DOCKER_GENDL_CID}."
     echo ""
-    echo "If you need slime loaded into your emacs, you can get it with:"
-    echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
-    echo ""
-    echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
-    echo ""
-    echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
-    echo ""
+    if [[ ! "${START_SWANK}" == "false" ]]; then 
+        echo "If you need slime loaded into your emacs, you can get it with:"
+        echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
+        echo ""
+        echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
+        echo ""
+        echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
+        echo ""
+    fi
     echo "Container ID is:"
     echo ""
     echo ${DOCKER_GENDL_CID}

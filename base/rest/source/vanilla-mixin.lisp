@@ -604,9 +604,9 @@ make a fresh root-level object, and start again."))
                                 maybe-root
                                 (the-object maybe-root parent))))
                     (root-path (the root-path)
-                      ;;(remove :root-object-object (the root-path))
-                      ;;(the root-path)
-                      ))
+                               ;;(remove :root-object-object (the root-path))
+                               ;;(the root-path)
+                               ))
 
                 (cond ((and (gdl-acc::%version-tree% root)
                             (not (find root-path (gdl-acc::%version-tree% root)

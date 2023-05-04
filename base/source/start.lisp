@@ -19,9 +19,7 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;;
-
 (in-package :gdl)
-
 
 (defparameter *features-to-initialize* (list :base :glisp :geom-base :gwl
 					     :gwl-graphics ;;:tasty
@@ -30,15 +28,7 @@
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 
                        (http-port gwl:*http-port*)(https-port gwl:*https-port*)(https? gwl:*https?*))
-  
-  ;;(glisp::set-gendl-source-home-if-known)
-  ;;(glisp::set-genworks-source-home-if-known)
-
-
-  (let ((gwl:*http-port* http-port)
-        (gwl:*https-port* https-port)
-        (gwl:*https?* https?))
-  
+  (let ((gwl:*http-port* http-port) (gwl:*https-port* https-port) (gwl:*https?* https?))
     (dolist (feature features)
       ;;
       ;; This assumes feature name = package name of its initialize!
@@ -56,11 +46,14 @@
 			    (if anything-changed? "."
 			        (format nil " (no new global settings).")))))))
 	    (format t "~&Note: Feature ~s does not appear to be loaded at this time.~%" feature)))))
-  
+
+  ;;
+  ;; Calling this again because we probably pushed more functions onto gwl:*publishers* since this
+  ;; was called from within gwl:start-gwl.
+  ;;
   (gwl:publish-uris)
   
   (gwl:announce-server-port)
-  
 
   (when banner? (startup-banner))
   (values))
@@ -76,7 +69,8 @@
   (defun set-gdl-init-files-flag! () (setf loaded? t))
   
   (defun load-gdl-init-files (&key force?)
-    (unless (or (not loaded?) force?)
+    (when (or (not loaded?) force?)
+      (set-gdl-init-files-flag!)
       (let* ((user-homedir (user-homedir-pathname))
              (current-directory (glisp:current-directory))
              (homedir-init-file (or (probe-file (merge-pathnames ".gdlinit.cl" user-homedir))
@@ -84,17 +78,12 @@
              (current-init-file (when (not (equalp user-homedir current-directory))
                                   (or (probe-file (merge-pathnames ".gdlinit.cl" current-directory))
                                       (probe-file (merge-pathnames "gdlinit.cl" current-directory))))))
-
-        (format t "About to load homedir-init-file: ~a and current-init-file: ~a~%"
-                homedir-init-file current-init-file)
-        
         (let* ((command-args (glisp:basic-command-line-arguments))
                (homedir-init? (and (not (member "-q" command-args :test #'string-equal))
                                    (not (member "-qq" command-args :test #'string-equal))))
                (current-dir-init? (not (member "-qq" command-args :test #'string-equal))))
           (when (and current-dir-init? current-init-file) (load current-init-file))
-          (when (and homedir-init? homedir-init-file) (load homedir-init-file))))
-      (set-gdl-init-files-flag!))))
+          (when (and homedir-init? homedir-init-file) (load homedir-init-file)))))))
 
 
 (defun quicklisp-copyright-string ()
@@ -150,11 +139,6 @@ License along with the source code for this program. If not, see:
 
 http://www.gnu.org/licenses/
 
-
-Now you can start the main services with
-
-  (gendl:start-gendl!)
-
 "
 	  *gendl-version*
 	  (let ((ci-data (when (boundp 'cl-user::*ci-data*) cl-user::*ci-data*)))
@@ -169,6 +153,8 @@ Now you can start the main services with
 	  (lisp-implementation-type)
 	  (lisp-implementation-version)
 	  (quicklisp-copyright-string)
-	  ))
+	  )
+
+  (let ((*standard-output* stream)) (gwl:announce-server-port)))
 
 

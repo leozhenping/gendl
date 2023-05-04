@@ -52,7 +52,7 @@
   (when (and (find-package :ql) (boundp (read-from-string "ql:*quicklisp-home*"))
 	     (not (probe-file (symbol-value (read-from-string "ql:*quicklisp-home*")))))
     (setf (symbol-value (read-from-string "ql:*quicklisp-home*")) *quicklisp-home*))
-
+  
   (when (fboundp 'cl-user::setup-cl+ssl) (funcall #'cl-user::setup-cl+ssl))
   
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
@@ -106,6 +106,19 @@
         gwl::*fullchain-pem-path* nil
         gwl::*privkey-pem-path* nil)
 
+  (reset-gdl-init-files-flag!)
+
+  (when (find-package :pdf)
+    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) nil)
+    (setf (symbol-value (read-from-string "pdf::*afm-files-directories*")) nil)
+    )
+
+  (when (find-package :cl-typesetting-hyphen)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) nil)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) nil))
+  
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
     (makunbound (read-from-string "net.aserve:*wserver*"))

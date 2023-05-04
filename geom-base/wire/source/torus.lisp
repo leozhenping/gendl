@@ -72,7 +72,7 @@ Partial ``bent'' cylinders are not currently supported."
     number-of-longitudinal-sections 4)
    
    ("Integer. Indicates the number of circular cross-sections of the bent cylinder to show in some wireframe renderings." 
-    number-of-transverse-sections 3)
+    number-of-transverse-sections (floor (/ (radians-to-degrees (the arc)) 36)))
    
    ("Boolean. Indicates whether to include end caps for a partial torus in some renderings. Defaults to T."
     end-caps? (< (the major-radius) 2pi)))
@@ -140,8 +140,11 @@ Partial ``bent'' cylinders are not currently supported."
    (equi-points (the centerline-arc (equi-spaced-points (1+ (the number-of-transverse-sections)))))
    
    (polygon-points (mapcar #'(lambda(circle)
-			       (the-object circle (equi-spaced-points (max 12 (the number-of-longitudinal-sections)))))
+			       (the-object circle
+					   (equi-spaced-points
+					    (max 12 (the number-of-longitudinal-sections)))))
 			   (list-elements (the transverse-circles))))
+
 
    (polygons-for-ifs (apply #'append
 			    (mapcar #'(lambda(circle-points-1 circle-points-2)
@@ -167,7 +170,9 @@ Partial ``bent'' cylinders are not currently supported."
 		       :radius (the minor-radius)
 		       :sequence (:size (length (the equi-points)))
 		       :center (nth (the-child index) (the equi-points))
-		       :orientation (alignment :top (the centerline-arc (tangent (the-child center)))))
+		       :orientation (alignment :top (the centerline-arc
+							 (tangent (the-child center)))
+					       :rear (the (face-normal-vector :top))))
 		       
 
    (start-circle :type 'circle
