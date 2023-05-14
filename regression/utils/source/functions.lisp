@@ -31,7 +31,7 @@
 (defun register-test-definition* (symbol &key load-pathname)
   (when load-pathname
     (let ((seed-data-file (make-pathname
-                           :name symbol :type "seed"
+                           :name (string-downcase symbol) :type "seed"
                            :directory (pathname-directory
                                        (merge-pathnames "../seed-data/" load-pathname))
                            :defaults load-pathname)))
@@ -68,7 +68,7 @@
       (print (get-regression-data symbol) out))))
 
 
-
+#+nil
 (defun seed-all-test-data (&key (times 1))
   (dolist (symbol *gdl-test-definitions*)
     (format t "Seeding data ~afor ~s...~%" 
