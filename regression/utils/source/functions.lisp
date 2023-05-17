@@ -26,23 +26,27 @@
 (defvar *gdl-test-definitions* nil)
 
 (defvar *seed-files-hash* (make-hash-table))
+(defvar *input-directories-hash* (make-hash-table))
 
 
-(defun register-test-definition* (symbol &key load-pathname)
-  (when load-pathname
+(defun register-test-definition* (symbol &key source-pathname)
+  (when source-pathname
     (let ((seed-data-file (make-pathname
                            :name (string-downcase symbol) :type "seed"
                            :directory (pathname-directory
-                                       (merge-pathnames "../seed-data/" load-pathname))
-                           :defaults load-pathname)))
+                                       (merge-pathnames "../seed-data/" source-pathname))
+                           :defaults source-pathname)))
       (ensure-directories-exist seed-data-file)
       (print-variables seed-data-file)
-      (setf (gethash symbol *seed-files-hash*) seed-data-file)))
+      (setf (gethash symbol *seed-files-hash*) seed-data-file)
+      (setf (gethash symbol *input-directories-hash*)
+            (make-pathname :name nil :type nil
+                           :defaults (merge-pathnames "../inputs/" seed-data-file)))))
   (pushnew symbol *gdl-test-definitions*))
 
 
 (defmacro register-test-definition (symbol)
-  `(register-test-definition* ,symbol :load-pathname (glisp:source-pathname)))
+  `(register-test-definition* ,symbol :source-pathname (glisp:source-pathname)))
 
 #+nil
 (defun register-test-definition (symbol)
