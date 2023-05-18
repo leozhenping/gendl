@@ -8,7 +8,7 @@ stages:
 #  - inno
 # - mint
 #  - test
-#  - deploy
+  - deploy
 
 
 update:
@@ -81,7 +81,7 @@ containerize:
     - bash -x ./docker/build
 
 
-quick-test::
+quick-test:
   tags:
    - genworks-builder
   stage: testing
@@ -92,6 +92,21 @@ quick-test::
   needs: ["containerize"]
   script:
     - bash -x ./docker/pipeline-tests
+
+
+linux-deploy-man:
+  stage: deploy
+#  when: manual
+  needs: ["quick-test"]
+  script:
+    - bash -x ./tools/build/ci-script.sh linux upload-gendl-to-s3
+
+windows-deploy-man:
+  stage: deploy
+#  when: manual
+  needs: ["windows-build"]
+  script:
+    - bash -x ./tools/build/ci-script.sh windows upload-gendl-to-s3
 
 
   
