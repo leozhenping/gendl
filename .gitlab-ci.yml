@@ -108,7 +108,7 @@ windows-deploy:
    - genworks-builder
   needs: ["windows-build"]
   script:
-    - bash -x ./.ci-script.sh windows upload-gendl-to-s3
+    - bash -x ./.ci-script.sh windows upload-gendl-with-s3
 
 
   
