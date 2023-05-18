@@ -94,16 +94,18 @@ quick-test:
     - bash -x ./docker/pipeline-tests
 
 
-linux-deploy-man:
+linux-deploy:
   stage: deploy
-#  when: manual
+  tags:
+   - genworks-builder
   needs: ["quick-test"]
   script:
     - bash -x ./tools/build/ci-script.sh linux upload-gendl-to-s3
 
-windows-deploy-man:
+windows-deploy:
   stage: deploy
-#  when: manual
+  tags:
+   - genworks-builder
   needs: ["windows-build"]
   script:
     - bash -x ./tools/build/ci-script.sh windows upload-gendl-to-s3
