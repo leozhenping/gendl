@@ -10,7 +10,9 @@
                                   (glisp:replace-regexp
                                    (glisp:replace-regexp
                                     (glisp:replace-regexp
-                                     (the drawing-pdf-string)
+                                     (glisp:replace-regexp
+                                      (the drawing-pdf-string)
+                                      "\\/ModDate (.*)" "")
                                      "\\/CreationDate (.*)" "")
                                     "\\s+[-0\\.]+0\\s" " 0.0")
                                    "Length.*" "Len_"))))

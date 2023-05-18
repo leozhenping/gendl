@@ -22,14 +22,36 @@
 
 (in-package :gdl-lift-utils)
 
-#+nil
-(eval-when (compile load eval)
-  (glisp:extend-stack 100))
 
 (defvar *gdl-test-definitions* nil)
 
+(defvar *seed-files-hash* (make-hash-table))
+(defvar *input-directories-hash* (make-hash-table))
+
+
+(defun register-test-definition* (symbol &key source-pathname)
+  (when source-pathname
+    (let ((seed-data-file (make-pathname
+                           :name (string-downcase symbol) :type "seed"
+                           :directory (pathname-directory
+                                       (merge-pathnames "../seed-data/" source-pathname))
+                           :defaults source-pathname)))
+      (ensure-directories-exist seed-data-file)
+      (print-variables seed-data-file)
+      (setf (gethash symbol *seed-files-hash*) seed-data-file)
+      (setf (gethash symbol *input-directories-hash*)
+            (make-pathname :name nil :type nil
+                           :defaults (merge-pathnames "../inputs/" seed-data-file)))))
+  (pushnew symbol *gdl-test-definitions*))
+
+
+(defmacro register-test-definition (symbol)
+  `(register-test-definition* ,symbol :source-pathname (glisp:source-pathname)))
+
+#+nil
 (defun register-test-definition (symbol)
   (pushnew symbol *gdl-test-definitions*))
+
 
 (defun get-regression-data (symbol)
   (multiple-value-list (the-object (make-object symbol) :regression-test-data)))
@@ -42,15 +64,15 @@
 
 (defun seed-test-data (symbol)
   (let ((*print-length* nil))
-    (with-open-file (out (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
-							 :type "data") *lift-data-directory*)
-		     :direction :output
-		     :if-exists :supersede
-		     :if-does-not-exist :create)
+    (with-open-file (out (gethash symbol *seed-files-hash*)
+		         :direction :output
+		         :if-exists :supersede
+		         :if-does-not-exist :create
+                         :external-format :utf-8)
       (print (get-regression-data symbol) out))))
 
 
-
+#+nil
 (defun seed-all-test-data (&key (times 1))
   (dolist (symbol *gdl-test-definitions*)
     (format t "Seeding data ~afor ~s...~%" 
@@ -58,17 +80,17 @@
     (dotimes (n times) (seed-test-data symbol) (when (> times 1) (glisp:gc-full)))))
 
 
-#+nil
 (defun seed-all-test-data ()
   (dolist (symbol *gdl-test-definitions*)
     (format t "Seeding data for ~s...~%" symbol)
     (with-error-handling (:timeout 20) (seed-test-data symbol))))
 
 (defun get-seed-data (symbol)
-  (with-open-file (in (merge-pathnames (make-pathname :name (string-downcase (format nil "~a" symbol))
-						       :type "data") *lift-data-directory*)
-		   :direction :input
-                   :if-does-not-exist nil)
+  (with-open-file (in (gethash symbol *seed-files-hash*)
+		      :direction :input
+                      :if-does-not-exist nil
+                      ;;:external-format :utf-8
+                      )
     (when in (let (*read-eval*) (read in)))))
 
 (defun read-all-seed-data ()
@@ -77,21 +99,14 @@
     (get-seed-data symbol))
   t)
 
+
+
 (defun read-all-regression-data ()
   (dolist (symbol *gdl-test-definitions*)
     (format t "  ~s~%" symbol)
     (get-regression-data symbol))
   t)
 
-(defun define-regression-tests ()
-  (let ((lift:*test-evaluate-when-defined?* nil))
-    (lift:deftestsuite gdl-lift-utils::gdl-regression-tests () ()
-		       (:setup (glisp:gc-full)))
-    (dolist (symbol (reverse *gdl-test-definitions*))
-      (let ((test
-	     (format nil 
-		     "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (lift:ensure-same (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s) :test 'gdl-lift-utils::equivalent-lists))" symbol symbol symbol)))
-	(eval (read-from-string test))))))
 
 (defun add-regression-test (symbol)
   (let ((lift:*test-evaluate-when-defined?* nil)
@@ -99,6 +114,8 @@
          (format nil 
                  "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (lift:ensure-same (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s) :test 'gdl-lift-utils::equivalent-lists))" symbol symbol symbol)))
     (eval (read-from-string test))))
+
+
 
 (defvar *regression-test-report* nil)
 (defparameter *passed-report-size* 64)
@@ -123,6 +140,8 @@
     (if (< (length *regression-test-report*) *passed-report-size*)
 	*regression-test-report*
       "Some test failed check variable gdl-lift-utils::*regression-test-report* for details")))
+
+
 
 (defun run-regression-tests-pass-fail (&key (print-length 10))
   (< (length (run-regression-tests :print-length print-length)) *passed-report-size*))
@@ -254,6 +273,7 @@ Cumulative memory change from ~a/~a to
 		     :report-interval report-interval
 		     :warmup-runs warmup-runs
 		     :output-stream out)))))
+
 
 
 

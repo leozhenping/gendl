@@ -30,3 +30,4 @@
 				     (the-child height))))))
 
 (register-test-definition 'huge-boxes-sequence)
+

@@ -159,15 +159,16 @@ can be obtained for example from letsencrypt certbot.~&~%"))))))
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
+  #+nil
   (cond ((and (not https?) *http-server* (server-port :server *http-server*))
-         (format t "Shutting down ~s..." *http-server*)
-	 (net.aserve:shutdown :server *http-server*)
+         ;;(format t "Shutting down ~s..." *http-server*)
+	 ;;(net.aserve:shutdown :server *http-server*)
          ;;(sleep .5)
          
          ) ;; dunno whether this helps recycle the port better
 	((and https? *https-server* (server-port :server *https-server*))
-         (format t "Shutting down ~s..." *https-server*)
-	 (net.aserve:shutdown :server *https-server*)
+         ;;(format t "Shutting down ~s..." *https-server*)
+	 ;;(net.aserve:shutdown :server *https-server*)
          ;;(sleep .5)
 
          ))
