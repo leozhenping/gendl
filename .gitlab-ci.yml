@@ -100,7 +100,7 @@ linux-deploy:
    - genworks-builder
   needs: ["quick-test"]
   script:
-    - bash -x ./.ci-script.sh linux upload-gendl-to-s3
+    - bash -x ./.ci-script.sh linux upload-gendl-with-s3
 
 windows-deploy:
   stage: deploy
