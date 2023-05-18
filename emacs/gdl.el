@@ -326,10 +326,10 @@
 	 "/program/program/" "/program/"
 	 (cl-case system-type 
 	   (windows-nt
-	    (concat (file-name-directory (first (second info)))
-		    (replace-regexp-in-string "\\\\" "/" (second (second info)))))
+	    (concat (file-name-directory (cl-first (cl-second info)))
+		    (replace-regexp-in-string "\\\\" "/" (cl-second (cl-second info)))))
 	   ((darwin gnu/linux)
-	    (first (second info)))))))
+	    (cl-first (cl-second info)))))))
 
 
   (defvar gdl:*gdl-toplevel-base* "*gdl toplevel*")
