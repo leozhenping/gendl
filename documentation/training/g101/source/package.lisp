@@ -2,4 +2,4 @@
 
 (in-package :gdl-user)
 
-(gwl:define-package :training-g101 (:use :slide-show)  (:export #:assembly))
+(gwl:define-package :training-g101 (:use :slide-show)  (:export #:assembly #:make!))

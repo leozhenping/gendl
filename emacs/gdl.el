@@ -12,8 +12,8 @@
 ;; This document is not confidential. See end for copyright
 ;; information.
 
-;;(require 'cl-lib)
-(require 'cl)
+(require 'cl-lib)
+;;(require 'cl)
 
 (defvar *default-font-size* 15)
 
@@ -55,7 +55,7 @@
 
 ;; 3.2. Set up color-theme and solarized color-themes
 
-(load-theme 'tango-dark)
+(load-theme 'deeper-blue)
 
 ;; 3.3. Indents
 
@@ -77,9 +77,9 @@
 ;; 3.4. Some handy global keybindings
 
 (defun gdl:global-keys ()
-  (global-set-key "\M-p" 'fi:pop-input)
-  (global-set-key "\M-n" 'fi:push-input)
-  (global-set-key "\C-xy" '(lambda() (interactive) (other-window -1)))
+  (global-set-key "\M-p" #'fi:pop-input)
+  (global-set-key "\M-n" #'fi:push-input)
+  (global-set-key "\C-xy" #'(lambda() (interactive) (other-window -1)))
   ;;
   ;; Use C-j for newline-and-indent. If you really like it, you can bind
   ;; it to [Enter] by uncommenting the following line (from
@@ -102,8 +102,9 @@
       (cl-case system-type
 	(darwin  "-*-Courier New-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1" ;; -apple-Courier_New-medium-normal-normal-*-%s-*-*-*-m-0-iso10646-1"
 		 )
-	;;(windows-nt "-outline-Courier New-normal-normal-normal-mono-%s-*-*-*-c-*-iso8859-1")
-	(windows-nt "-outline-Consolas-normal-r-normal-normal-14-97-96-96-c-*-utf8")
+
+        (windows-nt "Cascadia Code-12.0")
+        
 	(gnu/linux "-bitstream-Courier 10 Pitch-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1"))
       font-size))))
 
@@ -176,22 +177,38 @@
 
       (unless quicklisp-slime-helper
 	(setq quicklisp-slime-helper (file-truename (let ((ql-directory (concat *gendl-home* "../quicklisp/")))
-						      (concat ql-directory "slime-helper.el")))))
-      
+					              (concat ql-directory "slime-helper.el")))))
+
       ;;
       ;; path-to-quicklisp-helper should have been set by config-file,
       ;; or slime must already be set up.
       ;;
-      (when (file-exists-p quicklisp-slime-helper)
-
-
-	
-	(load-file quicklisp-slime-helper)))))
-
-
+      (if (file-exists-p quicklisp-slime-helper)
+	  (load-file quicklisp-slime-helper)
+        ;;
+        ;; else set up path to slime manually, assume gendl directory exists.
+        ;;
+        (let ((slime-dir (concat *gendl-home* "/docker/slime/")))
+          (add-to-list 'load-path slime-dir)
+          (require 'slime-autoloads)
+          (setq slime-backend (expand-file-name "swank-loader.lisp" slime-dir))
+          (slime-setup '(slime-fancy)))))))
 
 
 (configure-slime)
+
+
+(defun slime-init-command (port-filename _coding-system)
+  "Return a string to initialize Lisp."
+  (let ((loader (if (file-name-absolute-p slime-backend)
+                    slime-backend
+                  (concat slime-path slime-backend))))
+    ;; Return a single form to avoid problems with buffered input.
+    (format "%S\n\n"
+            `(progn
+               (gendl::initialize)
+               (glisp:load-swank :from-emacs? t)
+               (swank:start-server ,(slime-to-lisp-filename port-filename))))))
 
 
 (require 'slime-autoloads)
@@ -225,37 +242,13 @@
 (defvar gdl-startup-string nil)
 
 
+(setq gdl-startup-string "(gendl::startup-banner)(gdl:start-gdl!)")
 
-
-
-(setq gdl-startup-string 
-  (format 
-   "
-(progn (unless (find-package :gendl)
-         (let ((load-file (probe-file (merge-pathnames \".load-gendl.lisp\" (user-homedir-pathname)))))
-           (load load-file)))
-          (unless (funcall (read-from-string \"gwl::server-port\"))
-            (let ((gendl-loaded? (find-package :gendl)) (genworks-gdl-loaded? (find-package :genworks-gdl)))
-              (when (or gendl-loaded? genworks-gdl-loaded?)
-                (funcall (symbol-function (read-from-string \"uiop:setup-temporary-directory\"))))
-              (cond (genworks-gdl-loaded? (funcall (symbol-function (read-from-string \"gdl:start-gdl!\"))))
-                    (gendl-loaded? (funcall (symbol-function (read-from-string \"gendl:start-gendl!\"))))
-                    (t (format t  \"~%%~%%***~%%Gendl or GDL is not loaded and did not load successfully 
-                               from .load-gendl.lisp in your home directory.~%%***~%%~%%\")))))
-          (when (find-package :gendl) (in-package :gdl-user))
-          (when (find-package :gwl) (funcall (read-from-string \"gwl:announce-server-port\"))))
-"
-   *gendl-home*))
-
-;;
-;; uncomment below for debugging M-x gdl.
-;;
-;;(setq gdl-startup-string "")
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
 ;;
-(defvar user-startup-string "")
+(defvar user-startup-string nil)
 
 (defun load-and-or-start-gendl ()
   (setq slime-enable-evaluate-in-emacs t)
@@ -267,18 +260,19 @@
   ;;
   ;; DAP  -- Added to support user-startup-string
   ;;
-  (slime-repl-return)
-  (insert user-startup-string)
-  (slime-repl-return)
-  )
+  (when user-startup-string 
+    (slime-repl-return)
+    (insert user-startup-string)
+    (slime-repl-return)))
+
 
 
 
 (defun set-slime-shortcuts ()
   "Set keybindings for switching to slime buffers"
   (interactive)
-  (global-set-key "\C-x&" '(lambda()(interactive) (switch-to-buffer (slime-repl-buffer))))
-  (global-set-key "\C-x*" '(lambda()(interactive) (switch-to-buffer "*inferior-lisp*"))))
+  (global-set-key "\C-x&" #'(lambda()(interactive) (switch-to-buffer (slime-repl-buffer))))
+  (global-set-key "\C-x*" #'(lambda()(interactive) (switch-to-buffer "*inferior-lisp*"))))
 
 (defun customise-slime ()
   (setq slime-autodoc-use-multiline-p t))
@@ -291,8 +285,6 @@
 
 
 ;; 4.4. Prior to SLIME
-
-
 
 (defun prior-to-glime ()
   (find-file (concat *gendl-home* "emacs/README.txt"))
@@ -316,23 +308,6 @@
 
 
 
-
-
-(ignore-errors 
-  (require 'package)
-  ;; Add the original Emacs Lisp Package Archive
-  (add-to-list 'package-archives
-	       '("elpa" . "http://tromey.com/elpa/"))
-  ;; Add the user-contributed repository
-  (add-to-list 'package-archives
-	       '("marmalade" . "http://marmalade-repo.org/packages/"))
-
-  (add-to-list 'package-archives
-	       '("melpa" . "http://melpa.milkbox.net/packages/") t)
-  
-  )
-
-
 ;; 5.  MAKE IT HAPPEN
 
 (prior-to-glime)
@@ -354,10 +329,10 @@
 	 "/program/program/" "/program/"
 	 (cl-case system-type 
 	   (windows-nt
-	    (concat (file-name-directory (first (second info)))
-		    (replace-regexp-in-string "\\\\" "/" (second (second info)))))
+	    (concat (file-name-directory (cl-first (cl-second info)))
+		    (replace-regexp-in-string "\\\\" "/" (cl-second (cl-second info)))))
 	   ((darwin gnu/linux)
-	    (first (second info)))))))
+	    (cl-first (cl-second info)))))))
 
 
   (defvar gdl:*gdl-toplevel-base* "*gdl toplevel*")
@@ -384,7 +359,7 @@
     (fi:common-lisp gdl:*gdl-toplevel* *gendl-home* executable nil)
 
 
-    (global-set-key "\C-x&" '(lambda()(interactive) (switch-to-buffer gdl:*gdl-toplevel*)))
+    (global-set-key "\C-x&" #'(lambda()(interactive) (switch-to-buffer gdl:*gdl-toplevel*)))
 
     (switch-to-buffer gdl:*gdl-toplevel*)
     (end-of-buffer)
@@ -414,14 +389,14 @@
   (timestamp)
   (insert (format-time-string ";%Y-%m-%dT%H:%M:%S;" 
 			      (time-add (current-time) (seconds-to-time (* 25 60))))))
-(global-set-key "\C-t" '(lambda() (interactive) (pomodoro)))
+(global-set-key "\C-t" #'(lambda() (interactive) (pomodoro)))
 
 (defun post-pomodoro ()
   (insert (format-time-string "%Y-%m-%dT%H:%M:%S" 
 			      (time-subtract (current-time) (seconds-to-time (* 25 60)))))
   (insert (format-time-string ";%Y-%m-%dT%H:%M:%S;" (current-time))))
 
-(global-set-key "\M-t" '(lambda() (interactive) (post-pomodoro)))
+(global-set-key "\M-t" #'(lambda() (interactive) (post-pomodoro)))
 
 
 

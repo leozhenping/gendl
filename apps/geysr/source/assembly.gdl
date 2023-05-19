@@ -25,8 +25,6 @@
 
 ToDO:
 
-x 1. Update welcome message to reflect empty object and refer to File->New.
-
 2. Adjust spacing of tree for empty object to give enough room not to
    obstruct File->New menu.
 
@@ -37,19 +35,6 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 (defvar *developing?* nil)
 
 (defvar *user-mode?* nil)
-
-#+nil ;; remove after successful fresh build. 
-(excl:without-package-locks
-  (excl:without-redefinition-warnings
-   (defun gdl::same-tree? (obj1 obj2)
-     (or (eql (gdl-acc::%root% obj1) (gdl-acc::%root% obj2))
-	 (let ((root-1 (gdl-acc::%root% obj1)) (root-2 (gdl-acc::%root% obj2)))
-	   (let ((god-parents-1 (gdl-acc::%god-parents% root-1))
-		 (god-parents-2 (gdl-acc::%god-parents% root-2)))
-	     (member root-1 god-parents-2) (member root-2 god-parents-1)))))
-
-   (defun add-godparent (target new)
-     (pushnew new (gdl-acc::%god-parents% target)))))
 
 
 (define-object assembly (base-ajax-sheet)
@@ -104,7 +89,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
    (use-fontawesome? t)
    ;;(use-anyresize? (not (the design-mode?)))
    (use-anyresize? t)
-
+ 
 
    (root-object-type nil :settable)
 
@@ -121,7 +106,7 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
     (when (the root-object-type-valid?)
       (make-object (the root-object-type)
 		   :god-parents (list self)
-		   :strings-for-display (format nil "~s" (the root-object-type)))))
+		   :strings-for-display (format nil "~s" (the root-object-type)))) :settable)
 
    (ui-object nil :settable)
 
@@ -135,21 +120,22 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 	 ((:meta :name "keywords" :content "KBE, CL"))
 	 ((:meta :name "mobile-web-app-capable" :content "yes"))
 	 ((:meta :name "viewport" :content "width=device-width, initial-scale=1.0"))
+         ((:script :src "/static/3rdpty/aframe/aframe.min.js"))
 	 (unless *developing?*
 	   (htm ((:script :type "text/javascript")
 		 "window.onerror = function(){location.reload()};")))))
-      (str (the local-css-link))))
+      (str (the local-css-links))))
 
 
    (body-onpageshow (when (the use-ajax?) "gdlResize();"))
    (body-onresize (when (the use-ajax?) "gdlResize();"))
-   (body-onpageload "gdlResize();")
+   (body-onpageload (when (the use-ajax?) "gdlResize();"))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))
 			(the viewport clear!)))
    
-   (local-css-link
+   (local-css-links
     (with-cl-who-string ()
       (string-append
        (htm
@@ -168,35 +154,27 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 	(str (the menu main-div)))
        ((:div :id "tree" :class "cell tree") (str (the tree main-div)))
        ((:div :id "inspector" :class "cell inspector")
-	(str (the inspector-or-inputs-section main-div)))
-
-
+	(str (if (the user-mode?) (the user-inputs main-div)
+		 (the inspector main-div))))
        ((:div :id "viewport" :class "cell viewport")
 	(str (the viewport main-div)))
-       
-       #+nil
-       ((:div :id "viewport" :class "cell viewport")
-	(str (the viewport-section main-div))
-	
-	#+nil
-	(str (case (the click-mode)
-	       (:user-interface (the ui main-div)) (otherwise (the viewport main-div)))))
-       
-
-       #+nil
-       ((:div :id "viewport" :class "cell viewport")
-	(str (the ui main-div)) (str (the viewport main-div))
-	
-	#+nil
-	(str (case (the click-mode)
-	       (:user-interface (the ui main-div)) (otherwise (the viewport main-div)))))
        ((:div :id "viewport-script") (str (the viewport-script main-div)))
        ((:div :id "menu-script") (str (the menu-script main-div))))
       (unless (the design-mode?)
 	(htm
 	 (:script "
- tree = document.getElementById('tree'); 
- tree.addEventListener('onresize', function(){gdlResize();});
+
+const debounceEvent = (callback, time = 250, interval) =>
+ (...args) => 
+   clearTimeout(interval, interval = setTimeout(() => callback(...args), time))
+
+var gdlResize = debounceEvent(() => {
+ gdlAjax(null, 'args=' + encode64('(:|iid| ' + doublequote + gdliid + doublequote + ' :|bashee| (:%rp% nil) :|function| :set-slot! :|arguments| (:viewport-dimensions (:width ' + (document.getElementById('viewport').getBoundingClientRect().width) +  ' :length ' + (document.getElementById('viewport').getBoundingClientRect().height) + ')))'), true );
+}, 250);
+
+
+tree = document.getElementById('tree'); 
+tree.addEventListener('onresize', function(){gdlResize();});
 
 "))))))
 
@@ -235,12 +213,13 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 	 :view (the viewport view-selector value) 
 	 :geysr self
 	 :viewport-js-text (the viewport viewport-js-text)
-	 :image-format-plist (the viewport image-format-plist)
+	 ;;:image-format-plist (the viewport image-format-plist)
 	 :image-format-plist (list :png "PNG image"
 				   :jpeg "jpeg image"
 				   :x3dom "Shaded"
+                                   :a-frame "VR"
 				   ;;:web3d "VRML/X3D"
-				   :svg "Wireframe")
+			   :svg "Wireframe")
 
 	 )
 
@@ -298,11 +277,13 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
 		   (:i ((:a :class "menu-show" :href "#"
 			    :onclick (the (menu-control-js
 					   (list "the__view" "the__view__graphics-format-menu"))))
-			(fmt "~a" (the menu image-format))))
+			(fmt "~a. " (getf (the menu image-format-plist)(the menu image-format)))))
 
 		   (let ((graphics-format-show (the (menu-control-js
 						     (list "the__view" "the__view__graphics-format-menu")))))
 		     (ecase (the menu image-format)
+                       (:a-frame
+                        (htm "You are in VR graphics mode. Look for a [VR] button in the viewport after adding leaves."))
 		       (:svg
 			(htm ". You can try "
 			     
@@ -357,7 +338,32 @@ x 1. Update welcome message to reflect empty object and refer to File->New.
        (when (and type (typep (find-class type) 'gdl-class))
 	 (the viewport clear!)
 	 (the (set-slot! :root-object-type type)))))
-     
+
+    (open-instance-from-expression!
+     (instance-expression)
+     (let ((value (ignore-errors (eval (read-safe-string instance-expression)))))
+       ;;
+       ;; FLAG -- throw an error (which gets displayed) if an invalid
+       ;; object instance is entered.
+       ;;
+       (when (and value (typep (class-of value) 'gdl-class))
+	 (the viewport clear!)
+	 (the (set-slot! :root-object-object value))
+         (add-godparent (the root-object) self))))
+
+    
+    (open-instance-from-snapshot!
+     (snapshot-file)
+     (let ((value (read-snapshot :filename snapshot-file)))
+       ;;
+       ;; FLAG -- throw an error (which gets displayed) if an invalid
+       ;; object instance is entered.
+       ;;
+       (when (and value (typep (class-of value) 'gdl-class))
+	 (the viewport clear!)
+	 (the (set-slot! :root-object-object value))
+         (add-godparent (the root-object) self))))
+    
     ;;
     ;; FLAG -- change this to accept the actual single menu object in
     ;; question, then compute a list of it and its parents' ids up

@@ -9,6 +9,9 @@
 #
 #
 
+#
+# FLAG -- this build appears to make the build context way too huge!!
+#
 
 
 set -e
@@ -31,22 +34,35 @@ cd `dirname $0`/../../
 echo "Present Working Directory: " `pwd`
 
 
-CI_PIPELINE_ID=${CI_PIPELINE_ID:="3787"}
-dist_name=gendl-build${CI_PIPELINE_ID}L-linux64
-dist_name_release=gendl1596-linux64
+CI_PIPELINE_ID=${CI_PIPELINE_ID:="7005"}
+dist_name=gendl-build${CI_PIPELINE_ID}L-linux
+dist_name_release=gendl1598-linux
+dist_name_release_beta=gendl1598-beta-linux
 
 dist_zip_server=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name}.zip
 dist_zip_server_release=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release}.zip
+dist_zip_server_release_beta=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release_beta}.zip
 
 dist_zip_local=~/genworks/builds/${dist_name}.zip
 
-if [ -f "$dist_zip_server_release" ]; then
+dist_zip_release_beta_local=~/genworks/builds/${dist_name_release_beta}.zip
+
+
+
+
+if [ -f "$dist_zip_server_release_beta" ]; then
+    dist_zip=$dist_zip_server_release_beta
+    dist_name=$dist_name_release_beta
+elif [ -f "$dist_zip_server_release" ]; then
     dist_zip=$dist_zip_server_release
     dist_name=$dist_name_release
 elif [ -f "$dist_zip_server" ]; then
     dist_zip=$dist_zip_server
 elif  [ -f "$dist_zip_local" ]; then
     dist_zip=$dist_zip_local
+elif  [ -f "$dist_zip_release_beta_local" ]; then
+    dist_zip=$dist_zip_release_beta_local
+    dist_name=$dist_name_release_beta
 else
     echo "Neither $dist_zip_server_release nor $dist_zip_server nor $dist_zip_local was found. Exiting."
     exit 1
@@ -59,11 +75,17 @@ unzip -q ${dist_name}.zip
 
 rm ${dist_name}.zip
 
+rm -rf gendl-build/
+
 mv ${dist_name} gendl-build/
 
 docker build -t dcooper8/gendl:${branch} -f ./gendl/docker/Dockerfile .
 
 rm -rf gendl-build/
 
-docker push dcooper8/gendl:${branch}
+if ! [ ${branch} = "unspecified" ];
+then
+    docker push dcooper8/gendl:${branch}
+fi
+
 

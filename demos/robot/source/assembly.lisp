@@ -220,7 +220,8 @@ to the src/ directory distributed with GDL.
    (body :type 'robot-body
          :height (* (the :height) 0.6)
          :center (translate (the :center) :up (* (the :height) 0.2))
-         :orientation (alignment :right
+         :orientation (alignment :top (the (face-normal-vector :top))
+                                 :right
                                  (rotate-vector-d 
                                   (the (:face-normal-vector :right))
                                   (the :body-angle)

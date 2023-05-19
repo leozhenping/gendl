@@ -32,7 +32,10 @@
                  (setq count 1) (setq triplet (list item))))))
     (setq triplet-list (append triplet-list (list (nreverse triplet))))))
 
+(defparameter *display-shaded-edges?* nil)
+
 (define-object brep (geometry-kernel-object-mixin ifs-output-mixin base-object)
+
   
   :documentation (:description "A general superclass for all boundary representation geometric entities. 
 This currently follows the smlib topology model, with breps containing regions, regions containing shells, 
@@ -44,6 +47,9 @@ to make up a solid brep."
   
   :input-slots 
   (
+   #+nil
+   (outline-objects (when (or *display-shaded-edges?* (getf (the display-controls) :shaded-edges))
+                      (list-elements (the edges))))
    (hide-faces? t)
 
    ("GDL Brep object. Defaults to nil.
@@ -196,6 +202,8 @@ Defaults to a list with keys:
 
   :computed-slots
   (
+   
+   
    (ifs-array-and-indices (destructuring-bind (&key vertex-counts vertex-indices 3d-points
 						    &allow-other-keys)
 			      (the tessellation)

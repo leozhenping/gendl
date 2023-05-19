@@ -23,15 +23,25 @@
 
 (define-object offset-solid (brep)
 
-  :documentation (:description "Offsets the faces of a brep by a certain distance.")
+  :documentation (:description "Offsets the faces of a brep by a certain distance. 
+The tolerance for the operation is controlled by the brep's tolerance.")
   
   :input-slots
-  ("GDL Brep object. The brep to be offset." brep
-   "Number. The distance to offset. Can be negative." distance
-   
-   ("Number. The tolerance to use for the shelling operation. 
-Defaults to (the adaptive-tolerance) of the input brep." 
-    tolerance (the %actual-brep% adaptive-tolerance)))
+  ("GDL Brep object. The brep to be offset."
+   brep
+
+   "Number. The distance to offset. Can be negative."
+   distance
+					     
+   ("Boolean. `nil` (the default) results in filleted edges. `t` will
+extend the faces to make sharp edges. Default `nil`."
+    extended-offset? nil)
+
+   ("Boolean. If the offset result is smaller than the input, this
+controls whether self-intersecting faces are trimmed. Default `nil`."
+    self-intersect? nil))
+
+  
 
   :computed-slots
   ((%actual-brep% 
@@ -42,10 +52,10 @@ Defaults to (the adaptive-tolerance) of the input brep."
     (make-offset-brep *geometry-kernel* 
                       (the %actual-brep% %native-brep%) 
                       :distance (the distance)
-                      :tolerance (the tolerance)))))
+		      :extended-offset-p (if (the extended-offset?) 1 0)
+		      :self-intersect-p (if (the self-intersect?) 1 0)))))
 
-
-
+   
 (define-object shelled-solid (brep)
   
   :documentation (:description "Offsets the faces of a brep by a certain thickness.")

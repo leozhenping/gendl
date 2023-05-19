@@ -106,7 +106,9 @@ which to project the 3D objects. Defaults to
   (getf *standard-views* (the view-selector value)),
 and (the view-selector value) defaults to :top."
     projection-vector (getf *standard-views* (the view-selector value)))
-   
+
+   ("String with css classes. These classes will be included in any svg tag outputted from this drawing."
+    svg-class nil)
    
    ("List of GDL objects. These objects are not used in 
 computing the scale or centering for the display list. 
@@ -283,7 +285,7 @@ This is not tested to see if it is part of the same object tree as current self.
   ((view-object :type 'web-drawing
                 :pass-down (projection-vector immune-objects background-color 
                                               field-of-view-default raphael-canvas-id
-                                              zoom-factor-renderer)
+                                              zoom-factor-renderer svg-class)
                 :page-length (the length)
                 :page-width (the width)
                 :empty-display-list-message (the empty-display-list-message)

@@ -19,7 +19,6 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-
 (in-package :gwl)
 
 (define-object sheet-section (skeleton-ui-element)
@@ -128,6 +127,18 @@ checkbox-form-control."
                                                       (the-object child possible-nil?))))
                                          (append (the children) (the hidden-children)))))
 
+
+   ("List of valid HTML sections to be scanned and possibly replaced in response to 
+GDL Ajax calls. Override this slot at your own risk. The default is all 
+sections who are most recently laid out on the respondent sheet, and 
+this is set programmatically every time the sheet section's main-div 
+is demanded."
+    html-sections-valid
+    (remove nil
+            (mapcar #'(lambda(section-root-path)
+                        (ignore-errors (the root (follow-root-path section-root-path))))
+                    (the %html-section-root-paths%))))
+   
    ("List of HTML sections to be scanned and possibly replaced in response to 
 GDL Ajax calls. Override this slot at your own risk. The default is all 
 sections who are most recently laid out on the respondent sheet, and 

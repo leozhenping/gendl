@@ -23,7 +23,9 @@
 
 
 
-
+;;
+;; FLAG -- the following two can probaby be deleted. 
+;;
 (define-object form-mixin ())
 
 
@@ -65,7 +67,6 @@
     (:p ((:input :type :submit :name :subbmit :value " OK ")))))
 
 
-
 (defmacro with-html-form ((&key name id  multipart? enctype target requestor on-submit
 			     suppress-border? local-anchor cl-who? (accept-charset "UTF-8"))
                            &body body)
@@ -105,8 +106,6 @@ FLAG -- fill in.
            
          ((:input :type :hidden :name :|iid| :value (the instance-id))) ,@body)))))
 
-        
-  
   
 
 (defmacro wmd (string)

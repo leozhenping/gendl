@@ -1,11 +1,11 @@
 # Lines starting with '#' are considered comments.
 # Ignore any file named foo.txt.
+*.elc
 *.fasl
 *.fas
 *.xfasl
-*.dx64fsl
-*.lx64fsl
-*.wx64fsl
+*.*x64fsl
+*.*x32fsl
 *.64xfasl
 *.lib
 bin

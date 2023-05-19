@@ -35,12 +35,15 @@
   
   :objects
   ((introduction    :type 'introduction)
+   (this-course     :type 'this-course)
    (welcome         :type 'welcome)
    (lists           :type 'lists)
+   (numbers         :type 'numbers)
+   (equality        :type 'equality)
    (control         :type 'control)
    (functions       :type 'functions)
    (input-output    :type 'input-output)
-   (numbers         :type 'numbers)
+   
    (data-structures :type 'data-structures)
    ;;(macros          :type 'macros)
    (symbols         :type 'symbols)

@@ -34,7 +34,12 @@
   (
    (shape
     ()
-    (write-the tri-shape))
+    (write-the tri-shape)
+
+    (when (or (getf (the display-controls) :shaded-edges?)
+                  *display-shaded-edges?*)
+          (dolist (edge (list-elements (the edges)))
+            (write-the-object edge shape))))
    
    (tri-shape
     ()

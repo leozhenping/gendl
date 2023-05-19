@@ -21,6 +21,16 @@
 
 (in-package :gwl)
 
+(defun clear-nil-sessions ()
+  (maphash #'(lambda(key val)
+               (let ((object (first val)))
+                 (when (and (eql (class-of (class-of object)) (find-class 'gdl-class))
+                            (or (null (defaulting (the-object object instance-id)))
+                                (null (defaulting (the-object object time-last-touched)))))
+                   (clear-instance key))))
+           *instance-hash-table*))
+
+
 (defun start-session-reaper (&key (minutes 20) (debug? t) (listeners 20) extra-functions restart-server?)
   (format t "~2%Lauching Expired Session Reaper to awaken and run every ~a minute~:p~2%" minutes)
   (glisp:process-run-function
@@ -28,6 +38,9 @@
    #'(lambda() 
        (do ()(nil) (sleep (* minutes 60))
          (when debug? (format t "~&Reaper waking up...~%"))
+
+         ;;(clear-nil-sessions)
+         
          (when *reap-expired-sessions?* 
            (maphash #'(lambda(key val) (declare (ignore key))
                              (when (typep (first val) 'session-control-mixin)

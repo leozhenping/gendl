@@ -73,6 +73,8 @@ makes sense for viewing it."
   
   :input-slots
   (
+   ("String with css classes. These classes will be included in any svg tag outputted from this drawing." svg-class nil)
+   
    (empty-display-list-message nil)
    ;;(touched-geometry nil)
    

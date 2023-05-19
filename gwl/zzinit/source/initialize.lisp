@@ -31,6 +31,7 @@
 (defun publish-images (server)
   (let ((destination (ensure-static-relative-pathname "gwl/images/")))
     (when destination (publish-directory
+                       :headers *publish-directory-headers*
 		       :prefix "/images/gwl/"
 		       :server server
 		       :destination (namestring destination)))))
@@ -38,7 +39,7 @@
 (defun publish-statics (server)
   (let ((destination (ensure-static-relative-pathname "")))
     (when destination (publish-directory
-		       :headers (list (cons :cache-control "public, max-age=3600, must-revalidate"))
+                       :headers *publish-directory-headers*
 		       :prefix "/static/"
 		       :server server
 		       :destination (namestring destination)))))
@@ -46,6 +47,7 @@
 (defun publish-style (server)
   (let ((destination (ensure-static-relative-pathname "gwl/style/")))
     (when destination (publish-directory
+                       :headers *publish-directory-headers*
 		       :prefix "/style/"
 		       :server server
 		       :destination (namestring destination)))))
@@ -54,10 +56,6 @@
 (dolist (func (list 'publish-images 'publish-statics 'publish-style))
   (pushnew func *publishers*))
 
-
-(defvar *aserve-listeners* 25)
-(defvar *aserve-port* 9000)
-(defvar *aserve-start-args* nil)
 
 
 ;;
@@ -95,7 +93,8 @@ Perhaps a zombie process is holding port ~a?~%" port port))
     (unless (member result '(:in-use :unknown)) port)))
 
 
-(defun client-test (port)
+(defun client-test (port &key bypass?)
+  (when bypass? (return-from client-test port))
   #-(or ccl sbcl)
   (multiple-value-bind (result error)
       (ignore-errors  
@@ -119,32 +118,102 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 		      (format nil "http://127.0.0.1:~a" port)))) port)))
 
 
+(defvar *fullchain-pem-path* nil)
+(defvar *privkey-pem-path* nil)
 
 
-(defun start-gwl (&key (port *aserve-port*) (listeners *aserve-listeners*)
+
+(defun start-gwl (&key (https? *https?*)
+		    (port (if https? *https-port* *http-port*))
+		    (listeners *aserve-listeners*)
 		    ;;
 		    ;; FLAG -- figure out external-format for the other Lisps. 
 		    ;;
-		    (external-format #+allegro :utf8-base #-allegro :utf8) aserve-start-args)
-  (net.aserve:shutdown)
-  (when (find-package :zacl)
-    (setq excl:*initial-terminal-io* *terminal-io*)
-    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
-  (let ((wait-time 1))
+		    (external-format #+allegro :utf8-base #-allegro :utf8)
+		    aserve-start-args
+                    ;;
+                    ;; FLAG give proper continuations here to allow
+                    ;; user to set the paths.
+                    ;;
+		    (fullchain-pem
+                     (when https?
+		       (let ((path *fullchain-pem-path*))
+		         (if path (namestring path)
+                             (warn "~%Your fullchain.pem is missing.
+Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
+can be obtained for example from letsencrypt certbot.~&~%")))))
+		    (privkey-pem
+                     (when https?
+		       (let ((path *privkey-pem-path*))
+		         (if path (namestring path)
+                             (warn "~%Your privkey.pem is missing.
+Please set gwl:*privkey-pem-path* to a valid privkey.pem as
+can be obtained for example from letsencrypt certbot.~&~%"))))))
+
+  ;;
+  ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
+  ;; or finally set valid paths into the parameters. 
+  ;;
+  (when (and https? (not (and fullchain-pem privkey-pem)))
+    (error "~%ERROR: Can't start SSL server due to missing cert files, and
+we're not gonna guess what it is you're trying to do and risk stepping on
+other servers. Bailing.~&"))
+
+  #+nil
+  (cond ((and (not https?) *http-server* (server-port :server *http-server*))
+         ;;(format t "Shutting down ~s..." *http-server*)
+	 ;;(net.aserve:shutdown :server *http-server*)
+         ;;(sleep .5)
+         
+         ) ;; dunno whether this helps recycle the port better
+	((and https? *https-server* (server-port :server *https-server*))
+         ;;(format t "Shutting down ~s..." *https-server*)
+	 ;;(net.aserve:shutdown :server *https-server*)
+         ;;(sleep .5)
+
+         ))
+  
+  (let ((wait-time 1)
+        (bypass-client-test? (or (and (not https?) *http-server* (server-port :server *http-server*)
+                                      (= (server-port :server *http-server*) port))
+                                 (and https? *https-server* (server-port :server *https-server*)
+                                        (= (server-port :server *https-server*) port)))))
     (block :outer
       (do () (nil)
 	(let ((port port))
 	  (block :inner
-	    (do ((port-free? (client-test port) (client-test port)))
+	    (do ((port-free? (client-test port :bypass? bypass-client-test?)
+                             (client-test port :bypass? bypass-client-test?)))
 		(port-free?
 		 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
 			       "~&Trying to start AllegroServe on ~a...~%") port)
 		 (if (ignore-errors
-                      (apply #'net.aserve:start
-                             #+clasp :host #+clasp "localhost"
-			      :port port :listeners listeners
-			      :external-format external-format
-			      aserve-start-args))
+		      (if https?
+                          (progn
+                            (setq *https-port* port
+                                  *https-server*
+				  (apply #'net.aserve:start 
+				         #+clasp :host #+clasp "localhost"
+				         :port *https-port* :listeners listeners
+				         :external-format external-format
+				         :server (or *https-server* :new)
+				         :ssl fullchain-pem
+				         :ssl-key privkey-pem
+				         :ssl-args (list :key privkey-pem
+						         :certificate fullchain-pem)
+				         aserve-start-args)))
+
+                          (progn
+                            (setq *http-port* port
+                                  *http-server*
+				  (apply #'net.aserve:start 
+				         #+clasp :host #+clasp "localhost"
+                                         ;; :server defaults to *wserver*
+                                         :server (or *http-server* *wserver* :new)
+				         :port *http-port* :listeners listeners
+				         :external-format external-format
+				         aserve-start-args)
+                                  *wserver* *http-server*))))
 		     (return-from :outer port)
 		     (progn (sleep (random wait-time)) (return-from :inner))))
 	      (incf port))))
@@ -154,20 +223,39 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 
 (defvar *settings* 
-  (list (list '*static-home* *static-home* 
-	      #'(lambda()
-		  (or (and glisp:*gendl-source-home*
-			   (probe-file (merge-pathnames "gwl/static/" 
-							glisp:*gendl-source-home*)))
-		      (and glisp:*gdl-home*
-			   (probe-file (merge-pathnames "static/"
-							glisp:*gdl-home*)))
+  (list
+   (list '*privkey-pem-path* *privkey-pem-path*
+         #'(lambda()
+             (or
+              (when glisp:*gendl-home* (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*gendl-home*)))
+              (probe-file "/etc/certs/privkey.pem")
+	      (probe-file "~/genworks/certs/privkey.pem")
+              (when glisp:*genworks-source-home*
+                (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*genworks-source-home*))))))
+   
+   (list '*fullchain-pem-path* *fullchain-pem-path*
+         #'(lambda()
+             (or (when glisp:*gendl-home*
+                   (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/fullchain.pem" glisp:*gendl-home*)))
+                 (probe-file "/etc/certs/fullchain.pem")
+	         (probe-file "~/genworks/certs/fullchain.pem")
+                 (when glisp:*genworks-source-home*
+                   (probe-file (merge-pathnames"quicklisp/local-projects/zacl/test-certs/fullchain.pem"glisp:*genworks-source-home*))))))
+         
+   (list '*static-home* *static-home* 
+	 #'(lambda()
+	     (or (and glisp:*gendl-source-home*
+		      (probe-file (merge-pathnames "gwl/static/" 
+						   glisp:*gendl-source-home*)))
+		 (and glisp:*gdl-home*
+		      (probe-file (merge-pathnames "static/"
+						   glisp:*gdl-home*)))
 
-		      (and glisp:*gdl-program-home*
-			   (probe-file (merge-pathnames "static/"
-							glisp:*gdl-program-home*)))
+		 (and glisp:*gdl-program-home*
+		      (probe-file (merge-pathnames "static/"
+						   glisp:*gdl-program-home*)))
 		      
-		      (warn "~%Static home not found in source directory or parent of program directory.~%"))))))
+		 (warn "~%Static home not found in source directory or parent of program directory.~%"))))))
 
 
 ;;
@@ -180,11 +268,12 @@ Perhaps a zombie process is holding port ~a?~%" port port))
   ;; FLAG -- investigate if this initialize-multiprocessing business
   ;; is still needed, currently LW-only.
   ;;
-  (glisp:initialize-multiprocessing)
 
-  (when (find-package :zacl)
-    (setq excl:*initial-terminal-io* *terminal-io*)
-    (setq net.aserve:*wserver* (make-instance 'net.aserve:wserver)))
+  (and (uiop:getenv "HTTP_PORT") (setq *http-port* (parse-integer (uiop:getenv "HTTP_PORT"))))
+  (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (parse-integer (uiop:getenv "HTTPS_PORT"))))
+
+  
+  (glisp:initialize-multiprocessing)
   
   (setq *iid-random-state* (make-random-state t))
   
@@ -193,6 +282,15 @@ Perhaps a zombie process is holding port ~a?~%" port port))
     (start-gwl) 
     anything-changed?))
 
+(defun renew-wserver (&key (global-var-sym '*wserver*))
+  (when (find-package :zacl)
+    (setq excl:*initial-terminal-io* *terminal-io*)
+    (let ((new-wserver (make-instance 'net.aserve:wserver)))
+      ;; FLAG try this later -- to retain publishings.
+      (when (boundp global-var-sym)
+        (setf (net.aserve:wserver-locators new-wserver)
+              (net.aserve:wserver-locators (symbol-value global-var-sym))))
+      (setf (symbol-value global-var-sym) new-wserver))))
 
 
 ;;

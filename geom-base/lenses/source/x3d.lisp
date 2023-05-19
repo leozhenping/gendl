@@ -227,7 +227,7 @@
 		 ((:|Billboard| :|axisOfRotation| (if (getf (the display-controls) :billboard-vector)
 						      (let ((vector (getf (the display-controls) :billboard-vector)))
 							(format nil "~a ~a ~a" (get-x vector) (get-y vector) (get-z vector)))
-						      (format nil "0 0 0")))
+					      (format nil "0 0 0")))
 
 		  (write-the shape)))))
 	      
@@ -253,7 +253,7 @@
 	   
 
 	   (when (and (typep self 'outline-specialization-mixin)
-		      (not (ignore-errors (typep self (read-from-string "surf:surface"))))
+	      (not (ignore-errors (typep self (read-from-string "surf:surface"))))
 		      (not (ignore-errors (typep self (read-from-string "surf:curve")))))
 	     (let* ((center (reverse-vector (the center)))
 		    (x (get-x center)) (y (get-y center)) (z (get-z center))

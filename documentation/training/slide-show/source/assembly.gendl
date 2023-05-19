@@ -256,6 +256,7 @@
     (when (and (the define-object) (the have-sample-drawing?))
       (let* ((image-name (format nil "~(~a~).png" (the define-object)))
              (output-file (merge-pathnames image-name (the images-path)))
+             #+allegro
              (temp-file (merge-pathnames (string-append image-name "-t")
                                          (the images-path))))
 
@@ -370,7 +371,7 @@
 	  ((:div :id "copyright")
            (when gwl:*developing?*
              (the write-development-links))
-           "Copyright &copy; 2016 "
+           "Copyright &copy; 2022 "
            ((:a :href "http://www.genworks.com") "Genworks" (:sup "&reg;") "International")
 	   "."
 	   )))))

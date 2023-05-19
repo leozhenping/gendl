@@ -34,7 +34,7 @@
   
   (setq *log-file* (format nil "/home/dcooper8/kitchen/logs-~a-~a.lisp" 
                            (gwl::iso-time (get-universal-time))
-                           (server-port server)))
+                           (server-port :server server)))
   (glisp:process-run-function
       "log-maker"
     #'(lambda()

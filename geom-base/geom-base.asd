@@ -3,9 +3,8 @@
 (asdf:defsystem #:geom-base :description
  "The Gendl® Wireframe Geometry" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20210427" :depends-on
- (:cl-pdf :cl-typesetting :cl-who :base) :defsystem-depends-on nil
- :components
+ :serial t :version "20230310" :depends-on
+ (:base :cl-pdf :cl-typesetting :cl-who) :components
  ((:file "prereqs/source/presets")
   (:file "prereqs/source/cl-pdf-patches")
   (:file "prereqs/source/matrix") (:file "prereqs/source/parameters")
@@ -56,6 +55,6 @@
   (:file "text/source/general-note")
   (:file "text/source/typeset-block") (:file "graphs/source/graph")
   (:file "graphs/source/legend") (:file "graphs/source/pie-chart")
-  (:file "lenses/source/scad") (:file "lenses/source/x3d")
-  (:file "math/source/polynomial") (:file "zzinit/source/initialize")
-  (:file "zzinit/source/zzinit")))
+  (:file "lenses/source/a-frame") (:file "lenses/source/scad")
+  (:file "lenses/source/x3d") (:file "math/source/polynomial")
+  (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))

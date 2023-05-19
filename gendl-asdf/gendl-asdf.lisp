@@ -54,8 +54,8 @@
   
     (let ((input-file (slot-value c 'asdf/component:absolute-pathname)))
 
-      (gendl::peruse-file input-file
-			  :load t))))
+      (funcall (read-from-string "gendl::peruse-file") input-file
+               :load t))))
 
 
 (in-package :cl-user)

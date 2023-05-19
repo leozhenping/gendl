@@ -57,7 +57,9 @@ the center of its base. Partial cones and hollow cones are supported."
   
   
   :computed-slots
-  ((width (twice (max (the radius-1) (the radius-2))))
+  ((volume (* (/ pi 3) (abs (- (expt (the radius-1) 2) (expt (the radius-2) 2))) (the  length)))
+
+   (width (twice (max (the radius-1) (the radius-2))))
    (height (the width))
 
    (simple? (and (not (the inner-radius))

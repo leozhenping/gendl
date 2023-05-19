@@ -47,9 +47,10 @@
 	      :c-root (the data wing-c-root)
 	      :c-tip (the data wing-c-tip)
 	      :span (the data wing-span)
-	      :root-center (translate (the center) 
-				      :down (- (the fuselage radius) (half (the-child thickness)))
-				      :front (* 1/6 (the fuselage length)))
+	      :root-center
+              (translate (the center) 
+			 :down (- (the fuselage radius) (half (the-child thickness)))
+			 :front (* 1/6 (the fuselage length)))
 	      :thickness (the data wing-thickness)
 	      :dihedral (the wing-dihedral)
 	      :canonical-profile (the canonical-profile)
@@ -61,10 +62,11 @@
 	      :c-tip (the data tail-c-tip)
 	      :span (the data tail-span)
 	      :fuselage-radius (the fuselage radius)
-	      :root-center-nominal (translate (the center) 
-					      :down (- (the fuselage radius) (the-child thickness))
-					      :rear (- (half (the fuselage length))
-						       (the-child c-root)))
+	      :root-center-nominal
+              (translate (the center) 
+			 :down (- (the fuselage radius) (the-child thickness))
+			 :rear (- (half (the fuselage length))
+				  (the-child c-root)))
 	      :fin-root-center (translate (the-child root-center-nominal) :up 
 					  (- (twice (the fuselage radius))
 					     (twice (the-child thickness))))
@@ -150,12 +152,15 @@
 		   (length (the l))
 		   
 		   (section-offset-percentages (plist-keys (the cross-section-percents)))
-		   (section-centers (let ((nose-point (translate (the center) :front (half (the length)))))
-				      (mapcar #'(lambda (percentage)
-						  (translate nose-point :rear
-							     (* 1/100 percentage (the length))))
-					      (the section-offset-percentages))))
-		   (section-diameter-percentages (plist-values (the cross-section-percents)))
+		   (section-centers
+                    (let ((nose-point (translate (the center)
+                                                 :front (half (the length)))))
+		      (mapcar #'(lambda (percentage)
+				  (translate nose-point :rear
+					     (* 1/100 percentage (the length))))
+			      (the section-offset-percentages))))
+		   (section-diameter-percentages
+                    (plist-values (the cross-section-percents)))
 		   (section-radii (mapcar #'(lambda (percentage)
 					      (* 1/100 percentage (the radius)))
 					  (the section-diameter-percentages))))

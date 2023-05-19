@@ -89,7 +89,6 @@
   )
 
 
-(in-package :glisp)
 #-(or allegro lispworks cmu sbcl ccl abcl ecl clisp) 
 (error "Need implementation for executable-homedir-pathname for currently running lisp.~%")
 (defun executable-homedir-pathname ()
@@ -98,12 +97,11 @@
   #+(or lispworks ccl ecl clisp)
   (let* ((exe (first (glisp:basic-command-line-arguments)))
 	 (exe-dir (pathname-directory exe)))
-    (if (eql (first exe-dir) :relative) (uiop/os:getcwd)
-	(make-pathname :name nil :type nil :defaults exe)))
-  #+abcl
-  (warn "Don't know how to get executable-homedir-pathname on ~a! Please find out.~%"
-	(lisp-implementation-type)))
- 
+    (make-pathname :name nil :type nil
+                   :defaults     (if (eql (first exe-dir) :relative)
+                                     (merge-pathnames exe (uiop/os:getcwd))
+                                     exe))))
+
 
 
 (defparameter *gdl-program-home* #-abcl (glisp:executable-homedir-pathname)
@@ -465,6 +463,38 @@
 
 (defun make-lock (name)
   name)
+
+#+ccl
+(eval-when (:compile-toplevel
+            :load-toplevel
+            :execute)
+  (defclass gendl:gendl-development-system
+      (ccl::lisp-development-system) ())
+  (defclass gendl:gendl-runtime-system
+      (ccl::lisp-development-system) ()))
+
+
+;;
+;; These seem to work only if you don't override
+;; ccl:toplevel-function.  so for now, there is a need to replicate
+;; what these are doing in said toplevel-function.
+;;
+#+ccl
+(defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
+  (declare (ignore init-file))
+  (gendl::initialize :startup-banner? t)
+  (when (fboundp 'gdl::*restart-init-function*)
+    (funcall #'gdl::*restart-init-function*)))
+
+
+#+ccl
+(defmethod ccl:toplevel-function :before ((a gendl:gendl-runtime-system) init-file)
+  (declare (ignore init-file))
+  (gendl::initialize :startup-banner? t)
+  (when (fboundp 'gdl::*restart-init-function*)
+    (funcall #'gdl::*restart-init-function*)))
+
+
 
 
 

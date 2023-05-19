@@ -19,4 +19,9 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-(gdl:define-package :gdl-lift-utils (:use :lift) (:export #:register-test-definition #:stress-test))
+(gdl:define-package :gdl-lift-utils (:use :lift)
+  (:export #:register-test-definition #:stress-test #:define-regression-tests #:run-regression-tests-pass-fail
+           #:*input-directories-hash*
+           #:seed-all-test-data #:*regression-test-report*))
+
+(gdl:define-package :gdl-lift-tests (:use :gdl-lift-utils))

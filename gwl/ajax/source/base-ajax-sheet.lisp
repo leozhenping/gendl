@@ -211,9 +211,9 @@ Default nil."
 		(include-default-favicon? t)
 
                 
-                ("String. The title of the web page. Defaults to \"Genworks GDL -\"
+                ("String. The title of the web page. Defaults to \"GendL Application -\"
 .followed by the strings-for-display."
-                 title (format nil "Genworks GDL - ~a" (the strings-for-display)))
+                 title (format nil "GendL Application - ~a" (the strings-for-display)))
                 
                 ("String of valid HTML. Additional tag content to go into the page header,
 if you use the default main-sheet message and just fill in your own main-sheet-body, as 
@@ -228,12 +228,15 @@ is the intended use of the base-ajax-sheet primitive."
                 ("valid javascript. This javascript is added to the head of the page, just before the body."
 
                  additional-header-js-content nil :settable)
-                
+
 
                 ("Absolute URI in the browser.
 This is additional JavaScript that needs to be loaded in order to initiate the layout of a user 
 interface. Defaults to nil."
                  ui-specific-layout-js nil :settable)
+
+
+		(evaluate-html-sections? nil)
                 
                 
                 ;;(respondent (the bashee) :defaulting) 
@@ -344,7 +347,7 @@ interface. Defaults to nil."
 
                (reset-html-sections! 
 		()
-		;;(the (restore-slot-default! :%html-sections%))
+		(the (restore-slot-default! :%html-section-root-paths%))
 		)
               
                (self-link 
@@ -396,13 +399,13 @@ from a saved snapshot file."
       ((:html :lang "en" :class (the html-class))
        ((:head :class (the head-class))
 	(:title (str (the title)))
-              (:meta :charset "UTF-8")
-	      (when (the include-default-favicon?)
-		(htm (:link :rel "icon" :type "image/x-icon" :href "/static/gwl/images/favicon.ico")))
-              (when (the additional-header-content) (str (the additional-header-content)))
-              (str (the standard-javascript-section main-div))
-              (when (the additional-header-js-content)
-                (str (the additional-header-js-content))))
+        (:meta :charset "UTF-8")
+        (when (the include-default-favicon?)
+          (htm (:link :rel "icon" :type "image/x-icon" :href "/static/gwl/images/favicon.ico")))
+        (when (the additional-header-content) (str (the additional-header-content)))
+        (str (the standard-javascript-section main-div))
+        (when (the additional-header-js-content)
+          (str (the additional-header-js-content))))
        
        ((:body :class (the body-class)
 	       :onpageshow (the body-onpageshow)

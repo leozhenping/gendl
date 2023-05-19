@@ -104,7 +104,7 @@ object.")
    ;;
    ;; FLAG -- make a switch to turn off descriptive urls. 
    ;;
-   (compute-urls (let ((url-base (format nil "~{~(~a~)~}"
+   (compute-urls (let ((url-base (format nil "~{~(~a~)~^/~}"
 					 (mapcar #'(lambda(component)
 						     (if (listp component)
 							 (format nil "~a/~a" (first component) (second component))
@@ -371,7 +371,6 @@ values are set into the specified bashee."
                       (the-object respondent root security-check-failed write-html-sheet))))
 		 (t (net.aserve::failed-request req)))))))
 
-   
    (do-security-check () 
      (or *bypass-security-check?*
          (the plain-url?)
@@ -390,8 +389,6 @@ values are set into the specified bashee."
                                                    escaped-strings-for-display)) escaped-strings-for-display)
                  escaped-strings-for-display))))
       (string-downcase url)))
-
-
 
    ;;
    ;; FLAG -- this can prolly go away.

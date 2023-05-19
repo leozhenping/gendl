@@ -21,7 +21,6 @@
 
 (in-package :svg)
 
-
 (define-lens (svg base-drawing)()
   :output-functions
   ((cad-output
@@ -36,8 +35,6 @@
                       (when parent-scale (the-object child-view (set-slot! :user-scale parent-scale)))
                       (let ((width (the-object child-view width))
                             (length (the-object child-view length)))
-
-
                         (with-html-output (*stream*)
                           ((:div
                             :width "100%" :height "100%"
@@ -47,6 +44,7 @@
                           
                            ((:svg :id "svg-1" :viewBox (format nil "0 0 ~a ~a" width length)
                                   :width width
+                                  :class (the svg-class)
                                   :height length
                                   :style (format nil "background-color: ~a" (lookup-color (format-slot background-color)
                                                                                           :format :hex)))

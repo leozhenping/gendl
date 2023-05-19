@@ -28,7 +28,7 @@
 		part
 		url-path ;; to give explicit url instead of part type. 
 		(host "localhost") 
-                (port 9000) 
+                (port *http-port*) 
                 (output-root (make-pathname 
                               :directory (list :absolute "tmp" "sites"
 					       (cond (part (format nil "~(~a~)" (read-from-string part)))
@@ -75,7 +75,8 @@ the files are written into \"/tmp/sites/\".
 	  (uri-host (net.uri:uri-host uri))
 	  (uri-port (net.uri:uri-port uri))
 	  (path (net.uri:uri-path uri)))
-      (unless (or (null path) ;; empty path - likely hash mark anchor. 
+      (unless (or (null path) ;; empty path - likely hash mark anchor.
+                  (not (string-equal (pathname-type path) "html")) ;; punt on non-html urls
 		  scheme uri-host uri-port ;; this is external - don't crawl.
 		  (gethash path visited-urls)) ;; already crawled - don't crawl
 	(crawl-url path host port output-root visited-urls)))))
