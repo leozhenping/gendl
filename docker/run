@@ -2,7 +2,7 @@
 #
 # this will start a Swank listening on port $SWANK_PORT and expose that to the host. 
 #
-# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 4200).
+# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 5200).
 #
 #  (prerequisite:  docker and Gnu emacs with slime).
 #
