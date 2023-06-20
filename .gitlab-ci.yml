@@ -43,7 +43,8 @@ linux-build:
     - devo
     - release/1598
   script:
-    - bash -x ./.ci-script.sh linux build-gendl
+    - bash -x ./.ci-script.sh linux build-gendl-ccl
+    - bash -x ./.ci-script.sh linux build-gendl-sbcl
 
 
 windows-build:
@@ -55,7 +56,8 @@ windows-build:
      - devo
      - release/1598
   script:
-     - bash -x ./.ci-script.sh windows build-gendl
+     - bash -x ./.ci-script.sh windows build-gendl-ccl
+     - bash -x ./.ci-script.sh windows build-gendl-sbcl
     
 #
 # FLAG - Maybe put back later. 
