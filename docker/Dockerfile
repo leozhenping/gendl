@@ -22,14 +22,18 @@ COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/
 USER gendl-user
 WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
-RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 
+
+# RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
+    
 RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
     (echo "CCL install detected, running gdl-ccl" && \
-     /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null ) || \
+     /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null  && \
+     export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp) || \
      (echo "CCL not detected, running gdl-sbcl" && \
-     /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null )
-     
+     /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null && \
+     export START_HTTP=true && /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --load /opt/gendl/gdl/start-services.ilsp < /opt/gendl/gdl/pipeline-tests.lisp )
+    
 
 #RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
 
