@@ -84,12 +84,35 @@
 (defvar *wild-entry*
   (make-pathname :name :wild :type :wild :version :wild))
 
+#+sbcl
+;;
+;; From Quicklisp, impl-util.lisp
+;;
+(defun map-directory-tree (directory fun)
+  "Call FUN for every file in directory and all its subdirectories,
+recursively. Uses the truename of directory as a starting point. Does
+not follow symlinks, but, on some implementations, DOES include
+potentially dead symlinks."
+  (let ((directories-to-process (list (truename directory))))
+    (loop
+      (unless directories-to-process
+        (return))
+      (let* ((current (pop directories-to-process))
+             (entries (directory-entries current)))
+        (dolist (entry entries)
+          (if (glisp:file-directory-p entry)
+              (push entry directories-to-process)
+              (funcall fun entry)))))))
+
 
 #+(or allegro clozure sbcl)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
   #+allegro (excl:copy-directory from-dir to-dir)
   #+clozure (ccl::recursive-copy-directory from-dir to-dir )
+  ;;
+  ;; From Quicklisp, bundle.lisp
+  ;;
   #+sbcl
   (progn
     (setf from-dir (truename from-dir))
