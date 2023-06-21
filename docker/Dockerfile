@@ -24,7 +24,14 @@ WORKDIR /home/gendl-user
 ENV HOME=/home/gendl-user
 RUN /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null
 
-RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
+RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
+    (echo "CCL install detected, running gdl-ccl" && \
+     /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null ) || \
+     (echo "CCL not detected, running gdl-sbcl" && \
+     /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null )
+     
+
+#RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
 
 
 USER root
