@@ -16,13 +16,13 @@
 
 set -e
 
-echo "CI_BUILD_REF_NAME is: ${CI_BUILD_REF_NAME}" 
+echo "CI_COMMIT_REF_NAME is: ${CI_COMMIT_REF_NAME}" 
 
-if [ -z "${CI_BUILD_REF_NAME}" ];
+if [ -z "${CI_COMMIT_REF_NAME}" ];
 then
     branch="unspecified"
 else
-    branch=${CI_BUILD_REF_NAME//\//--}
+    branch=${CI_COMMIT_REF_NAME//\//--}
 fi
 
 

@@ -85,11 +85,34 @@
   (make-pathname :name :wild :type :wild :version :wild))
 
 
-#+(or allegro clozure)
+#+(or allegro clozure sbcl)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
   #+allegro (excl:copy-directory from-dir to-dir)
-  #+clozure (ccl::recursive-copy-directory from-dir to-dir ))
+  #+clozure (ccl::recursive-copy-directory from-dir to-dir )
+  #+sbcl
+  (progn
+    (setf from-dir (truename from-dir))
+    (map-directory-tree
+     from-dir
+     (lambda (from-pathname)
+       (when (probe-file from-pathname)
+         (let* ((relative (enough-namestring from-pathname from-dir))
+                (relative-directory (pathname-directory relative))
+                (to-pathname (merge-pathnames relative to-dir)))
+           (unless (or (null relative-directory)
+                       (eql (first relative-directory)
+                            :relative))
+             (error "Expected relative pathname to copy from ~A ~
+                   - bad symlink? - ~S"
+                    from-pathname
+                    relative))
+           (ensure-directories-exist to-pathname)
+           (copy-file from-pathname to-pathname)))))))
+
+
+
+  )
 
 #+(or allegro lispworks clozure)
 (defun copy-file (from to)
