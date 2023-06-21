@@ -111,9 +111,6 @@
            (copy-file from-pathname to-pathname)))))))
 
 
-
-  )
-
 #+(or allegro lispworks clozure)
 (defun copy-file (from to)
   #+allegro (sys:copy-file from to)
