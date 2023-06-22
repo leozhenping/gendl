@@ -32,7 +32,7 @@ RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
      export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp) || \
      (echo "CCL not detected, running gdl-sbcl" && \
      /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn (gendl::initialize)(gendl:load-quicklisp))" < /dev/null && \
-     export START_HTTP=true && /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --load /opt/gendl/gdl/start-services.ilsp < /opt/gendl/gdl/pipeline-tests.lisp )
+     export START_HTTP=true && /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --load /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp )
     
 
 #RUN export START_HTTP=true && /opt/gendl/gdl/program/gdl-ccl -n -b -l /opt/gendl/gdl/start-services.lisp < /opt/gendl/gdl/pipeline-tests.lisp
