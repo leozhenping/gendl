@@ -105,6 +105,15 @@ potentially dead symlinks."
               (funcall fun entry)))))))
 
 
+(defvar *wild-entry*
+  (make-pathname :name :wild :type :wild :version :wild))
+
+#+sbcl
+(defun directory-entries (directory)
+  "Return a list of all entries in DIRECTORY."
+  (directory (merge-pathnames *wild-entry* directory)
+             :resolve-symlinks nil))
+
 #+(or allegro clozure sbcl)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
