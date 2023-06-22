@@ -140,11 +140,12 @@ potentially dead symlinks."
            (copy-file from-pathname to-pathname)))))))
 
 
-#+(or allegro lispworks clozure)
+#+(or allegro lispworks clozure sbcl)
 (defun copy-file (from to)
   #+allegro (sys:copy-file from to)
   #+lispworks (lw:copy-file from to)
-  #+clozure (ccl:copy-file from to))
+  #+clozure (ccl:copy-file from to)
+  #+sbcl (uiop:copy-file from to))
 
 
 
