@@ -505,6 +505,7 @@
   (pushnew #'(lambda()
                (gendl::initialize :startup-banner? t)
                (when (fboundp 'gdl::*restart-init-function*)
-                 (funcall #'gdl::*restart-init-function*))) sb-ext:*init-hooks*))
+                 (funcall (symbol-function (read-from-string "gdl::*restart-init-function*")))))
+           sb-ext:*init-hooks*))
                            
 
