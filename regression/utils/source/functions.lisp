@@ -57,7 +57,7 @@
                   (enough-name (uiop:enough-pathname
                                 load-name
                                 (translate-logical-pathname
-                                 (format nil "~/.cache/common-lisp/~a/home/~a/tmp/regression/"
+                                 (format nil "~~/.cache/common-lisp/~a/home/~a/tmp/regression/"
                                          (uiop:implementation-identifier)
                                          (lastcar (pathname-directory (user-homedir-pathname)))))))
                   (source-pathname
