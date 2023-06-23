@@ -401,7 +401,8 @@
   )
 
 
-#+sbcl
+;;#+sbcl
+#+nil
 (defun find-definition-pathname (object)
   (sb-introspect:definition-source-pathname
    (sb-introspect:find-definition-source object)))

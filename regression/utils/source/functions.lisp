@@ -47,9 +47,7 @@
 
 (defmacro register-test-definition (symbol)
   `(register-test-definition* ,symbol :source-pathname
-
-                              #-sbcl (glisp:source-pathname)
-                              #+sbcl (glisp:find-definition-pathname (find-class ,symbol))))
+                              (glisp:source-pathname)))
   
 
 #+nil
