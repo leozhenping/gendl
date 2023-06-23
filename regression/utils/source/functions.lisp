@@ -46,24 +46,27 @@
 
 
 (defmacro register-test-definition (symbol)
-  `(register-test-definition* ,symbol :source-pathname
-                              #-sbcl (glisp:source-pathname)
-                              ;;
-                              ;; Have to find the path more explicitly for sbcl because
-                              ;; of apparently missing *source-pathname* functionality.
-                              ;;
-                              #+sbcl (let* ((load-name *load-truename*)
-                                            (enough-name (uiop:enough-pathname
-                                                          load-name
-                                                          (translate-logical-pathname
-                                                           "~/.cache/common-lisp/tmp/regression/")))
-                                            (source-pathname
-                                              (merge-pathnames
-                                               enough-name
-                                               (or (probe-file"~/tmp/regression/")
-                                                   (probe-file"~/genworks/gendl/regression/")))))
-                                       (print-variables source-pathname)
-                                       source-pathname)))
+  `(register-test-definition*
+    ,symbol :source-pathname
+    #-sbcl (glisp:source-pathname)
+    ;;
+    ;; Have to find the path more explicitly for sbcl because
+    ;; of apparently missing *source-pathname* functionality.
+    ;;
+    #+sbcl (let* ((load-name *load-truename*)
+                  (enough-name (uiop:enough-pathname
+                                load-name
+                                (translate-logical-pathname
+                                 (format nil "~/.cache/common-lisp/~a/home/~a/tmp/regression/"
+                                         (uiop:implementation-identifier)
+                                         (lastcar (pathname-directory (user-homedir-pathname)))))))
+                  (source-pathname
+                    (merge-pathnames
+                     enough-name
+                     (or (probe-file"~/tmp/regression/")
+                         (probe-file"~/genworks/gendl/regression/")))))
+             (print-variables source-pathname)
+             source-pathname)))
   
 
 #+nil
