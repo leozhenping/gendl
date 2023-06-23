@@ -22,7 +22,7 @@
 (let ((string gdl-lift-utils:*regression-test-report*))
   (unless (and (<= (count #\Newline string) 1) (search "all passed!" string))
     #+ccl (ccl:quit 1)
-    #+sbcl (sb-ext:exit :codea 1)
+    #+sbcl (sb-ext:exit :code 1)
     #+allegro (excl:exit 1 :no-unwind t)))
 
 

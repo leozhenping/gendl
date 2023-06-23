@@ -56,11 +56,14 @@
                                             (enough-name (uiop:enough-pathname
                                                           load-name
                                                           (translate-logical-pathname
-                                                           "~/.cache/common-lisp/tmp/regression/"))))
-                                       (merge-pathnames enough-name
-                                                        (or (probe-file"~/tmp/regression/")
-                                                            (probe-file"~/genworks/gendl/regression/"))))))
-                                                            
+                                                           "~/.cache/common-lisp/tmp/regression/")))
+                                            (source-pathname
+                                              (merge-pathnames
+                                               enough-name
+                                               (or (probe-file"~/tmp/regression/")
+                                                   (probe-file"~/genworks/gendl/regression/")))))
+                                       (print-variables source-pathname)
+                                       source-pathname)))
   
 
 #+nil
