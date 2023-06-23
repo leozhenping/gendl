@@ -390,16 +390,21 @@
 #-(and allegro mswindows)
 (defun set-window-titles ())
 
-#-(or allegro lispworks abcl clozure sbcl clasp) (warn "Find out how to get the source-pathname  in current lisp.")
+#-(or allegro lispworks abcl clozure) (warn "Find out how to get the source-pathname  in current lisp.")
 (defun source-pathname ()
   #+allegro excl:*source-pathname*
   #+lispworks dspec:*source-pathname*
-  #+(or clasp sbcl) (or *compile-file-truename* *load-truename*)
+  #+(or clasp sbcl) (error "source-pathname not implemented on ~a~%" (lisp-implementation-type))
   #+ccl (translate-logical-pathname ccl:*loading-file-source-file*)
   #+clisp (error "need source-pathname in clisp~%")
   #+abcl (extensions:source-pathname)
   )
 
+
+#+sbcl
+(defun find-definition-pathname (object)
+  (sb-introspect:definition-source-pathname
+   (sb-introspect:find-definition-source object)))
 
 #+nil
 (defun retitle-emacs (&key (title "Genworks Gendl™ Interactive Authoring Environment"))
