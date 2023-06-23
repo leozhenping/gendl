@@ -47,7 +47,20 @@
 
 (defmacro register-test-definition (symbol)
   `(register-test-definition* ,symbol :source-pathname
-                              (glisp:source-pathname)))
+                              #-sbcl (glisp:source-pathname)
+                              ;;
+                              ;; Have to find the path more explicitly for sbcl because
+                              ;; of apparently missing *source-pathname* functionality.
+                              ;;
+                              #+sbcl (let* ((load-name *load-truename*)
+                                            (enough-name (uiop:enough-pathname
+                                                          load-name
+                                                          (translate-logical-pathname
+                                                           "~/.cache/common-lisp/tmp/regression/"))))
+                                       (merge-pathnames enough-name
+                                                        (or (probe-file"~/tmp/regression/")
+                                                            (probe-file"~/genworks/gendl/regression/"))))))
+                                                            
   
 
 #+nil
