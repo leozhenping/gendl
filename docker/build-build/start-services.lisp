@@ -14,7 +14,7 @@
 
     (when start-http? (gendl:start-gendl!))
     (when start-https? (gwl:start-gwl :https? t))
-    (when start-swank? (swank:create-server :port (uiop:getenv "SWANK_PORT")
+    (when start-swank? (swank:create-server :port (parse-integer (uiop:getenv "SWANK_PORT"))
                                             :interface "0.0.0.0" :dont-close t))
     ;;
 
