@@ -36,7 +36,7 @@ export START_SWANK=${START_SWANK:-true}
 export START_TELNET=${START_TELNET:-false}
 
 
-USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../"; pwd`/"}
+USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../../"; pwd`/"}
 
 cd ${CURRDIR}
 

@@ -45,6 +45,25 @@
   (pushnew symbol *gdl-test-definitions*))
 
 
+(defun compute-seed-data-pathname (load-path system-home)
+  (print-variables load-path system-home)
+
+  (let* ((base-pathname (or (probe-file
+                             (format nil "~~/.cache/common-lisp/~a/home/~a/genworks/gendl/regression/"
+                                     (uiop:implementation-identifier)
+                                     (lastcar (pathname-directory (user-homedir-pathname)))))
+                            (probe-file
+                             (format nil "~~/.cache/common-lisp/~a/home/~a/tmp/regression/"
+                                     (uiop:implementation-identifier)
+                                     (lastcar (pathname-directory (user-homedir-pathname)))))))
+         (enough-pathname (uiop:enough-pathname load-path base-pathname)))
+    
+    (print-variables base-pathname enough-pathname)
+
+    (probe-file (merge-pathnames enough-pathname (glisp:system-home :regression)))))
+
+
+
 (defmacro register-test-definition (symbol)
   `(register-test-definition*
     ,symbol :source-pathname
@@ -53,20 +72,10 @@
     ;; Have to find the path more explicitly for sbcl because
     ;; of apparently missing *source-pathname* functionality.
     ;;
-    #+sbcl (let* ((load-name *load-truename*)
-                  (enough-name (uiop:enough-pathname
-                                load-name
-                                (translate-logical-pathname
-                                 (format nil "~~/.cache/common-lisp/~a/home/~a/tmp/regression/"
-                                         (uiop:implementation-identifier)
-                                         (lastcar (pathname-directory (user-homedir-pathname)))))))
-                  (source-pathname
-                    (merge-pathnames
-                     enough-name
-                     (or (probe-file"~/tmp/regression/")
-                         (probe-file"~/genworks/gendl/regression/")))))
-             (print-variables source-pathname)
-             source-pathname)))
+    #+sbcl
+    (let ((load-path *load-truename*)
+          (system-home (glisp:system-home :regression)))
+      (compute-seed-data-pathname load-path system-home))))
   
 
 #+nil
