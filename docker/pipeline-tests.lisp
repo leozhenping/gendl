@@ -19,10 +19,9 @@
 
 ;;(gdl-lift-utils:seed-all-test-data)
 
-#-sbcl (gdl-lift-utils:run-regression-tests-pass-fail)
-#-sbcl (print-variables gdl-lift-utils:*regression-test-report*)
+(gdl-lift-utils:run-regression-tests-pass-fail)
+(print-variables gdl-lift-utils:*regression-test-report*)
 
-#-sbcl
 (let ((string gdl-lift-utils:*regression-test-report*))
   (unless (and (<= (count #\Newline string) 1) (search "all passed!" string))
     #+ccl (ccl:quit 1)
