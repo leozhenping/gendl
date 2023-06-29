@@ -371,6 +371,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:set-window-titles
    #:sexpr-from-file
    #:source-pathname
+   #:find-definition-pathname
    #:system-description
    #:system-home
    #:set-genworks-source-home-if-known

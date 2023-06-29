@@ -31,13 +31,14 @@
 
 (defun register-test-definition* (symbol &key source-pathname)
   (when source-pathname
-    (let ((seed-data-file (make-pathname
-                           :name (string-downcase symbol) :type "seed"
-                           :directory (pathname-directory
-                                       (merge-pathnames "../seed-data/" source-pathname))
-                           :defaults source-pathname)))
+    (let ((seed-data-file
+            (probe-file (make-pathname
+                         :name (string-downcase symbol) :type "seed"
+                         :directory (pathname-directory
+                                     (merge-pathnames "../seed-data/" source-pathname))
+                         :defaults source-pathname))))
+
       (ensure-directories-exist seed-data-file)
-      (print-variables seed-data-file)
       (setf (gethash symbol *seed-files-hash*) seed-data-file)
       (setf (gethash symbol *input-directories-hash*)
             (make-pathname :name nil :type nil
@@ -45,8 +46,30 @@
   (pushnew symbol *gdl-test-definitions*))
 
 
+(defun compute-seed-data-pathname (load-path &key (system :regression))
+
+  (let* ((load-base (make-pathname :directory
+                                   (pathname-directory
+                                    ;;
+                                    ;; FLAG -- find out if it's a different system from :regression
+                                    ;;
+                                    (asdf:output-file 'asdf:compile-bundle-op system))
+                                   :name nil :type nil))
+         (enough-pathname (uiop:enough-pathname load-path load-base)))
+    
+    (merge-pathnames enough-pathname (glisp:system-home system))))
+
+
+
 (defmacro register-test-definition (symbol)
-  `(register-test-definition* ,symbol :source-pathname (glisp:source-pathname)))
+  `(register-test-definition*
+    ,symbol :source-pathname #-sbcl (glisp:source-pathname)
+                             ;;
+                             ;; Have to find the path more explicitly for sbcl because
+                             ;; of apparently missing *source-pathname* functionality.
+                             ;;
+                             #+sbcl (compute-seed-data-pathname *load-pathname*)))
+  
 
 #+nil
 (defun register-test-definition (symbol)
