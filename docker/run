@@ -2,7 +2,7 @@
 #
 # this will start a Swank listening on port $SWANK_PORT and expose that to the host. 
 #
-# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 4200).
+# So you can do M-x slime-connect  to localhost on port $SWANK_PORT (e.g. 5200).
 #
 #  (prerequisite:  docker and Gnu emacs with slime).
 #
@@ -13,6 +13,7 @@
 
 CURRDIR=`dirname $0`
 
+impl="sbcl"
 
 # You can change or preset any of the below to customize the various
 # ports used for services:
@@ -35,7 +36,7 @@ export START_SWANK=${START_SWANK:-true}
 export START_TELNET=${START_TELNET:-false}
 
 
-USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../"; pwd`/"}
+USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../../"; pwd`/"}
 
 cd ${CURRDIR}
 
@@ -82,7 +83,7 @@ then
 fi
 
 
-docker pull dcooper8/gendl:${branch} 2> /dev/null || true
+docker pull dcooper8/gendl:${branch}-${impl} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
@@ -122,8 +123,7 @@ DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl  \
                           -e HOST_USER_UID \
                           ${DOCKER_MOUNT_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          dcooper8/gendl:${branch})
-
+                          dcooper8/gendl:${branch}-${impl})
 
 if [ -z "$DOCKER_GENDL_CID" ]
 then

@@ -81,21 +81,71 @@
   #+ccl (ccl:fasl-concatenate dest files :if-exists :supersede))
 
 
+#+sbcl
 (defvar *wild-entry*
   (make-pathname :name :wild :type :wild :version :wild))
 
+#+sbcl
+;;
+;; From Quicklisp, impl-util.lisp
+;;
+(defun map-directory-tree (directory fun)
+  "Call FUN for every file in directory and all its subdirectories,
+recursively. Uses the truename of directory as a starting point. Does
+not follow symlinks, but, on some implementations, DOES include
+potentially dead symlinks."
+  (let ((directories-to-process (list (truename directory))))
+    (loop
+      (unless directories-to-process
+        (return))
+      (let* ((current (pop directories-to-process))
+             (entries (directory-entries current)))
+        (dolist (entry entries)
+          (if (glisp:file-directory-p entry)
+              (push entry directories-to-process)
+              (funcall fun entry)))))))
 
-#+(or allegro clozure)
+#+sbcl
+(defun directory-entries (directory)
+  "Return a list of all entries in DIRECTORY."
+  (directory (merge-pathnames *wild-entry* directory)
+             :resolve-symlinks nil))
+
+#+(or allegro clozure sbcl)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
   #+allegro (excl:copy-directory from-dir to-dir)
-  #+clozure (ccl::recursive-copy-directory from-dir to-dir ))
+  #+clozure (ccl::recursive-copy-directory from-dir to-dir )
+  ;;
+  ;; From Quicklisp, bundle.lisp
+  ;;
+  #+sbcl
+  (progn
+    (setf from-dir (truename from-dir))
+    (map-directory-tree
+     from-dir
+     (lambda (from-pathname)
+       (when (probe-file from-pathname)
+         (let* ((relative (enough-namestring from-pathname from-dir))
+                (relative-directory (pathname-directory relative))
+                (to-pathname (merge-pathnames relative to-dir)))
+           (unless (or (null relative-directory)
+                       (eql (first relative-directory)
+                            :relative))
+             (error "Expected relative pathname to copy from ~A ~
+                   - bad symlink? - ~S"
+                    from-pathname
+                    relative))
+           (ensure-directories-exist to-pathname)
+           (copy-file from-pathname to-pathname)))))))
 
-#+(or allegro lispworks clozure)
+
+#+(or allegro lispworks clozure sbcl)
 (defun copy-file (from to)
   #+allegro (sys:copy-file from to)
   #+lispworks (lw:copy-file from to)
-  #+clozure (ccl:copy-file from to))
+  #+clozure (ccl:copy-file from to)
+  #+sbcl (uiop:copy-file from to))
 
 
 
