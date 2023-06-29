@@ -401,6 +401,13 @@
   )
 
 
+;;#+sbcl
+#+nil
+(defun find-definition-pathname (object)
+  (sb-introspect:definition-source-pathname
+   (sb-introspect:find-definition-source object)))
+
+
 #+nil
 (defun retitle-emacs (&key (title "Genworks Gendl™ Interactive Authoring Environment"))
   "Retitles the associated GDL emacs window with the specified title.
