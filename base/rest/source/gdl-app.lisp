@@ -285,11 +285,14 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 
    
    (save-application-and-die-form
-    #+ccl
     (let ((branch (getf (the ci-info) :branch))
           (sha (getf (the ci-info) :sha))
           (application-key (make-keyword (the application-name))))
 
+      #-(or ccl sbcl)
+      (error "Please implement save-application-and-die-form for ~a.~%"
+	     (lisp-implementation-type))
+     
       `(progn
          (gendl::deinitialize)
          ,(when branch
@@ -304,23 +307,31 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
          ;; FLAG -- if destination-directory already exists, and no
          ;; validation specified, error with continuation to delete.
          ;;
-         (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
-				      ,(the destination-exe))
-			       :prepend-kernel t
-                               
-			       ;;:clear-clos-caches t
-			       :purify t
-			       :application-class ',(the application-class)
-			       :toplevel-function ,(the toplevel-function))
-           (ccl:quit)))
-
-    #-ccl (error "Please implement save-application-and-die-form for ~a.~%"
-		 (lisp-implementation-type))
-
-    )
 
 
-   (toplevel-function (when (the restart-app-function)
+	 #+sbcl (require :sb-posix)
+	 #+sbcl (require :sb-bsd-sockets)
+	 #+sbcl (require :sb-cltl2)
+	 #+sbcl (require :sb-rotate-byte)
+
+	 #+sbcl (glisp::set-init-hooks)
+	 #+sbcl (sb-ext:save-lisp-and-die (progn (ensure-directories-exist ,(the destination-exe))
+						 ,(the destination-exe))
+					  :executable t))
+	 
+      #+ccl
+      (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
+				   ,(the destination-exe))
+			    :prepend-kernel t
+                              
+			    ;;:clear-clos-caches t
+			    :purify t
+			    :application-class ',(the application-class)
+			    :toplevel-function ,(the toplevel-function))
+      #+ccl (ccl:quit)))
+
+  
+  (toplevel-function (when (the restart-app-function)
                         `(lambda()
                            (gendl::initialize :startup-banner? t)
                            ,(when (the restart-init-function)
@@ -388,36 +399,33 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 	(print (the save-application-and-die-form) out))
       
 	
-	
       ;;
       ;; Now fire up the appropriate executable with argument to load the above
       ;; load-file
       ;;
+      (let* ((exe-path (first (glisp:basic-command-line-arguments)))
+	     (exe-dir (make-pathname :name nil :type nil
+				     :defaults exe-path))
 
-      #+ccl
+	     (rest-args #+ccl
+			(list "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
+			#+sbcl
+			(list "--no-sysinit" "--no-userinit" "--load" (namestring load-file)
+			      "-eval" "(ccl:quit)")
+			#-(or ccl sbcl) (error "Please implement rest-args for ~a"
+					       (lisp-implementation-type))))
+	(multiple-value-bind
+	      (output error return-code)
+	    (uiop:with-current-directory (exe-dir)
+	      (uiop:run-program 
+	       (cons (file-namestring exe-path) rest-args)
+	       :ignore-error-status t
+	       :error-output :string
+	       :output nil))
+	  (declare (ignore output))
+	  (unless (zerop return-code) (error error))))
 
-      (multiple-value-bind
-	    (output error return-code)
-	  (uiop:run-program 
-	   (list (first (glisp:basic-command-line-arguments))
-		 "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
-	   :ignore-error-status t
-	   :error-output :string
-	   :output nil)
-	(declare (ignore output))
-	(unless (zerop return-code) (print error) (ccl:quit return-code)))
-	  
-	
-      #+nil
-      (uiop:run-program 
-       (list (first (glisp:basic-command-line-arguments))
-	     "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
-       :ignore-error-status t
-       :error-output :string
-       :output :string)
-
-      #-ccl (error "Please implement make! for ~a." (lisp-implementation-type))
-
+      
       (the populate-static-folders)
 	
       (when (the post-make-function) (funcall (the post-make-function)))))))
