@@ -308,7 +308,7 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
          ;; validation specified, error with continuation to delete.
          ;;
 
-
+         
 	 #+sbcl (require :sb-posix)
 	 #+sbcl (require :sb-bsd-sockets)
 	 #+sbcl (require :sb-cltl2)
@@ -317,18 +317,18 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 	 #+sbcl (glisp::set-init-hooks)
 	 #+sbcl (sb-ext:save-lisp-and-die (progn (ensure-directories-exist ,(the destination-exe))
 						 ,(the destination-exe))
-					  :executable t))
+					  :executable t)
 	 
-      #+ccl
-      (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
-				   ,(the destination-exe))
-			    :prepend-kernel t
-                              
-			    ;;:clear-clos-caches t
-			    :purify t
-			    :application-class ',(the application-class)
-			    :toplevel-function ,(the toplevel-function))
-      #+ccl (ccl:quit)))
+         #+ccl
+         (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
+				      ,(the destination-exe))
+			       :prepend-kernel t
+                               
+			       ;;:clear-clos-caches t
+			       :purify t
+			       :application-class ',(the application-class)
+			       :toplevel-function ,(the toplevel-function))
+         #+ccl (ccl:quit))))
 
   
   (toplevel-function (when (the restart-app-function)
