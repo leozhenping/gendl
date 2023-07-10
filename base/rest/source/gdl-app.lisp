@@ -419,9 +419,10 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
 			    (merge-pathnames "sbcl/" (the destination-directory))))
 
     #+ccl
-    (dolist (dir (list "library/" "x86-headers64/" "tools/"))
-      (the (copy-with-warning (merge-pathnames dir (the exe-dir))
-			      (merge-pathnames dir (the destination-directory))))))
+    (dolist (dir (list "library/" "x86-headers64/" "win64-headers/" "tools/"))
+      (let ((source (merge-pathnames dir (the exe-dir))))
+        (when (probe-file source)
+          (the (copy-with-warning source (merge-pathnames dir (the destination-directory))))))))
    
 
    ("Void. Does the application build and creates or replaces 
