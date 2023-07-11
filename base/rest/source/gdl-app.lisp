@@ -1,3 +1,10 @@
+#|
+ 
+ - Set SBCL_HOME correctly in start script for made app.
+ \/ Disable :deploy? for non-linux platforms for now. 
+
+|#
+
 (in-package :gdl)
 
 (defparameter *ci-info* nil)
@@ -9,29 +16,44 @@
 (define-object gdl-app-scripts-mixin ()
 
   :input-slots
-  ((scripts (list (the start-script) (the safe-start-script) (the rc-dot-local)
+  (application-name ci-info
+
+   (scripts (list (the start-script) (the safe-start-script) (the rc-dot-local)
                   (the shutdown-script) (the restart-script)))
+
+   (os (uiop:operating-system))
    
    (start-script
-    (list :contents (format nil "#!/bin/bash
+    (case (the os)
+      (:linux
+       (list :contents (format nil "#!/bin/bash
 
-killall -q -9 ~a
+killall -q -9 ~a || true
 
 kitchen=`dirname $0`
 
 cd ${kitchen}/..
 mkdir -p logs/
+
+if [ -e ./sbcl/ ]; then
+  export SBCL_HOME=\"$(realpath ./sbcl/)\"
+fi
+
 ./~a -n >> logs/~a.log 2>&1
 "
-                            (the application-name)
-                            (the application-name)
-                            (the application-name))
-          :name  (format nil "start~a" (case (getf (the ci-info) :branch)
-                                         ((:master :main) "")
-                                         (:devo "-devo")
-                                         (otherwise "-test")))))
-
-   (rc-dot-local (list :contents (format nil "#!/bin/sh -e
+			       (the application-name)
+			       (the application-name)
+			       (the application-name))
+	     :name  (format nil "start~a" (case (getf (the ci-info) :branch)
+					    ((:master :main) "")
+					    (:devo "-devo")
+					    (otherwise "-test")))))
+      (otherwise (warn "start-script not yet implemented for ~a.~%" (the os)))))
+   
+   (rc-dot-local
+    (case (the os)
+      (:linux
+       (list :contents (format nil "#!/bin/sh -e
 
 kitchen=`dirname $0`
 
@@ -41,12 +63,16 @@ ${kitchen}/${script} &
 
 exit 0
 "
-					 (getf (the safe-start-script) :name))
-                       :name "rc.local"))
+			       (getf (the safe-start-script) :name))
+             :name "rc.local"))
+      (otherwise (warn "start-script not yet implemented for ~a.~%" (the os)))))
    
-   (safe-start-script (list :contents (format nil "#!/bin/bash
+   (safe-start-script
+    (case (the os)
+      (:linux
+       (list :contents (format nil "#!/bin/bash
 
-killall -q -9 ~a
+killall -q -9 ~a || true
 
 kitchen=`dirname $0`
 
@@ -55,31 +81,38 @@ do
   ${kitchen}/~a
 done
 "
-                                              (getf (the start-script) :name)
-                                              (getf (the start-script) :name))
-                            :name (format nil "safe-start~a" (case (getf (the ci-info) :branch)
-                                                               ((:master :main) "")
-                                                               (:devo "-devo")
-                                                               (otherwise "-test")))))
+                               (getf (the start-script) :name)
+                               (getf (the start-script) :name))
+             :name (format nil "safe-start~a" (case (getf (the ci-info) :branch)
+                                                ((:master :main) "")
+                                                (:devo "-devo")
+                                                (otherwise "-test")))))
+      (otherwise (warn "safe-start-script not yet implemented for ~a.~%" (the os)))))
 
-   (shutdown-script (list :name "shutdown"
-                          :contents (format nil "#!/bin/bash
+   (shutdown-script
+    (case (the os)
+      (:linux (list :name "shutdown"
+                    :contents (format nil "#!/bin/bash
 
-sudo killall -q -9 ~a
-sudo killall -q -9 ~a
-sudo killall -q -9 ~a
+sudo killall -q -9 ~a || true
+sudo killall -q -9 ~a || true
+sudo killall -q -9 ~a || true
 "
-                                            (getf (the safe-start-script) :name)
-                                            (getf (the start-script) :name)
-                                            (the application-name))))
+                                      (getf (the safe-start-script) :name)
+                                      (getf (the start-script) :name)
+                                      (the application-name))))
+      (otherwise (warn "shutdown-script not yet implemented for ~a.~%" (the os)))))
 
-   (restart-script (list :name "restart"
-                         :contents (format nil "#!/bin/bash
+   (restart-script
+    (case (the os)
+      (:linux (list :name "restart"
+                    :contents (format nil "#!/bin/bash
 
-killall -q -9 ~a
+killall -q -9 ~a || true
 "
-                                           (the application-name))))
-   ))
+                                      (the application-name))))
+      (otherwise (warn "restart-script not yet implemented for ~a.~%" (the os)))))))
+
 
 
 #-allegro
@@ -140,50 +173,46 @@ This function will be run in the initiating image before the build is begun."
 
    (post-make-function
     (lambda ()
-      (when (the deploy?)
-        ;;
-        ;; 2. Copy the new built distribution into place.
-        ;;
-        (let ((target (merge-pathnames (string-append (the application-name) "/")
-                                       (the deploy-target-toplevel))))
-          (glisp:rsync (the destination-directory) target :options (list "z" "a" "v"))
+      (cond ((and (the deploy?) (glisp:featurep :linux))
+             (let ((target (merge-pathnames (string-append (the application-name) "/")
+					    (the deploy-target-toplevel))))
+               (glisp:rsync (the destination-directory) target :options (list "z" "a" "v"))
 
-          (dolist (static-folder (the static-folder-paths))
-            (let* ((name (lastcar (pathname-directory static-folder)))
-                   (target-subdir (merge-pathnames (string-append name "/") target)))
-              (glisp:rsync static-folder target-subdir
-                           :options (list "z" "a" "d"))
-              (when (search "patch" (namestring target-subdir))
-                (uiop:run-program (format nil "chmod 770 ~a" target-subdir)))))
-          ;; Populate kitchen with scripts from in-memory:
-          (let ((kitchen (ensure-directories-exist  (merge-pathnames "kitchen/" target))))
-            (mapc #'(lambda(script)
-                      (destructuring-bind (&key name contents) script
-                        (with-open-file (out (merge-pathnames name kitchen)
-                                             :direction :output
-                                             :if-exists :supersede
-                                             :if-does-not-exist :create)
-                          (write-string contents out))))
-                  (the scripts))
-            (uiop:with-current-directory (kitchen) (uiop:run-program "chmod 755 *"))
+               (dolist (static-folder (the static-folder-paths))
+		 (let* ((name (lastcar (pathname-directory static-folder)))
+			(target-subdir (merge-pathnames (string-append name "/") target)))
+		   (glisp:rsync static-folder target-subdir
+				:options (list "z" "a" "d"))
+		   (when (search "patch" (namestring target-subdir))
+                     (uiop:run-program (format nil "chmod 770 ~a" target-subdir)))))
+               ;; Populate kitchen with scripts from in-memory:
+               (let ((kitchen (ensure-directories-exist  (merge-pathnames "kitchen/" target))))
+		 (mapc #'(lambda(script)
+			   (destructuring-bind (&key name contents) script
+                             (with-open-file (out (merge-pathnames name kitchen)
+						  :direction :output
+						  :if-exists :supersede
+						  :if-does-not-exist :create)
+                               (write-string contents out))))
+                       (the scripts))
+		 (uiop:with-current-directory (kitchen) (uiop:run-program "chmod 755 *"))
             
-            ;;
-            ;; 4. Call the restart script to restart the application in its new version.
-            ;;     (Assume we are running build on deploy host as same user)
-            (multiple-value-bind (output error code)
-                (uiop:with-current-directory (kitchen)
-                  (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
-                                    :output :string :error-output :string
-                                    :ignore-error-status t))
-              (case code
-                (0 (format t "Successful kill for ~a, output is: ~%~%*****~%~%~a~%"
-                           (the application-name) output))
-                (otherwise
-                 (error "Unsuccessful kill for ~a, Code: ~a, output/error: ~%~a~%~%ERROR:~%~%~a~%
-Running the ~a script in case process was dead. Please restart/troubleshoot manually as necessary."
-                        (the application-name) code output error
-                        (the application-name))))))))))
+		 ;;     (Assume we are running build on deploy host as same user)
+		 (uiop:with-current-directory (kitchen)
+		   (when (probe-file (getf (the restart-script) :name))
+                     (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
+                                       :ignore-error-status t))))))
 
+	    ((the deploy?)
+	     (warn "The :deploy? option is not implemented for non-Linux platforms at this juncture. 
+
+Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in the repository:
+
+   https://gitlab.common-lisp.net/gendl/gendl
+
+"))
+
+	    (t ))))
    
 
    ("Lisp expression. This form will be evaluated in the image being
@@ -285,11 +314,14 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 
    
    (save-application-and-die-form
-    #+ccl
     (let ((branch (getf (the ci-info) :branch))
           (sha (getf (the ci-info) :sha))
           (application-key (make-keyword (the application-name))))
 
+      #-(or ccl sbcl)
+      (error "Please implement save-application-and-die-form for ~a.~%"
+	     (lisp-implementation-type))
+     
       `(progn
          (gendl::deinitialize)
          ,(when branch
@@ -304,6 +336,19 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
          ;; FLAG -- if destination-directory already exists, and no
          ;; validation specified, error with continuation to delete.
          ;;
+
+         
+	 #+sbcl (require :sb-posix)
+	 #+sbcl (require :sb-bsd-sockets)
+	 #+sbcl (require :sb-cltl2)
+	 #+sbcl (require :sb-rotate-byte)
+
+	 #+sbcl (glisp::set-init-hooks)
+	 #+sbcl (sb-ext:save-lisp-and-die (progn (ensure-directories-exist ,(the destination-exe))
+						 ,(the destination-exe))
+					  :executable t)
+	 
+         #+ccl
          (ccl:save-application (progn (ensure-directories-exist ,(the destination-exe))
 				      ,(the destination-exe))
 			       :prepend-kernel t
@@ -312,20 +357,19 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 			       :purify t
 			       :application-class ',(the application-class)
 			       :toplevel-function ,(the toplevel-function))
-           (ccl:quit)))
+         #+ccl (ccl:quit))))
 
-    #-ccl (error "Please implement save-application-and-die-form for ~a.~%"
-		 (lisp-implementation-type))
-
-    )
-
-
-   (toplevel-function (when (the restart-app-function)
+  
+  (toplevel-function (when (the restart-app-function)
                         `(lambda()
                            (gendl::initialize :startup-banner? t)
                            ,(when (the restart-init-function)
                               `(funcall #',(the restart-init-function)))
-                           (funcall #',(the restart-app-function))))))
+                           (funcall #',(the restart-app-function)))))
+
+   (exe-path (first (glisp:basic-command-line-arguments)))
+   
+   (exe-dir (make-pathname :name nil :type nil :defaults (the exe-path))))
 
   :functions
   ((copy-with-warning 
@@ -343,7 +387,6 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
    (populate-static-folders
     ()
     (ensure-directories-exist (the destination-directory))
-      
 
     (when (and (the gdlinit-content) (not (zerop (length (the gdlinit-content)))))
       (with-open-file (out (merge-pathnames "gdlinit.cl" (the destination-directory))
@@ -368,9 +411,19 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 				    (probe-file
 				     (merge-pathnames "hyphen-patterns/"
 						      (glisp:system-home :cl-typesetting)))))
-			      (merge-pathnames "hyphen-patterns/" (the destination-directory))))))
-   
+			      (merge-pathnames "hyphen-patterns/" (the destination-directory)))))
 
+
+    #+sbcl
+    (the (copy-with-warning (merge-pathnames "sbcl/" (the exe-dir))
+			    (merge-pathnames "sbcl/" (the destination-directory))))
+
+    #+ccl
+    (dolist (dir (list "library/" "x86-headers64/" "win64-headers/" "tools/"))
+      (let ((source (merge-pathnames dir (the exe-dir))))
+        (when (probe-file source)
+          (the (copy-with-warning source (merge-pathnames dir (the destination-directory))))))))
+   
 
    ("Void. Does the application build and creates or replaces 
   <tt>(the destination-directory)</tt> ."
@@ -388,36 +441,34 @@ Running the ~a script in case process was dead. Please restart/troubleshoot manu
 	(print (the save-application-and-die-form) out))
       
 	
-	
       ;;
       ;; Now fire up the appropriate executable with argument to load the above
       ;; load-file
       ;;
+      (let ((rest-args #+ccl
+		       (list "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
+		       #+sbcl
+		       (list "--no-sysinit" "--no-userinit" "--load" (namestring load-file)
+			     "--eval" "(ccl:quit)")
+		       #-(or ccl sbcl) (error "Please implement rest-args for ~a"
+					      (lisp-implementation-type))))
+	(multiple-value-bind
+	      (output error return-code)
+	    (uiop:with-current-directory ((the exe-dir))
+	      (uiop:run-program 
+	       (cons (string-append "./" (file-namestring (the exe-path))) rest-args)
+	       :ignore-error-status t
+	       :error-output :string
+	       :output nil))
+	  (declare (ignore output))
+	  (unless (zerop return-code) (error error)))
 
-      #+ccl
-
-      (multiple-value-bind
-	    (output error return-code)
-	  (uiop:run-program 
-	   (list (first (glisp:basic-command-line-arguments))
-		 "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
-	   :ignore-error-status t
-	   :error-output :string
-	   :output nil)
-	(declare (ignore output))
-	(unless (zerop return-code) (print error) (ccl:quit return-code)))
-	  
-	
-      #+nil
-      (uiop:run-program 
-       (list (first (glisp:basic-command-line-arguments))
-	     "-n" "--batch" "-l" (namestring load-file) "-e" "(ccl:quit)")
-       :ignore-error-status t
-       :error-output :string
-       :output :string)
-
-      #-ccl (error "Please implement make! for ~a." (lisp-implementation-type))
-
-      (the populate-static-folders)
+      
+	(the populate-static-folders))
 	
       (when (the post-make-function) (funcall (the post-make-function)))))))
+
+(defun make-gdl-app (&rest args)
+    "Void. This function simply passes its arguments to an instance of gdl-app. Please
+see that object definition for the documentation of the inputs."
+  (the-object (apply #'make-object 'gdl-app args) make!))
