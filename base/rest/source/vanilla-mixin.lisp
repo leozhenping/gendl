@@ -1222,47 +1222,44 @@ a separate object hierarchy." object self)))
   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
     (%unbind-dependent-slots% object slot :updating? updating?)))
 
-
-
 ;;
 ;; Current one which works for production uses. This still needs to be
 ;; fixed because it's not respecting the global
 ;; *remember-previous-slot-values?*. 
 ;;
 (defun %unbind-dependent-slots% (object slot &key updating?)
-  
-      (let ((current (gethash (list object slot) *unbound-slots*)))
-	(unless current
-	  (setf (gethash (list object slot) *unbound-slots*) t)
-	  (if (slot-exists-p object slot)
-	      (let ((slot-value (slot-value object slot)))
-		(when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
-		  (when (and *eager-setting-enabled?* (null (second slot-value)))
-		    (push (list object slot) *leaf-resets*))
+  (let ((current (gethash (list object slot) *unbound-slots*)))
+    (unless current
+      (setf (gethash (list object slot) *unbound-slots*) t)
+      (if (slot-exists-p object slot)
+          (let ((slot-value (slot-value object slot)))
+            (when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
+              (when (and *eager-setting-enabled?* (null (second slot-value)))
+                (push (list object slot) *leaf-resets*))
 
-		  (let ((list-or-hash (second slot-value)))
-		    (if (listp list-or-hash)
-			(mapc #'(lambda(notify-cons)
-				  (destructuring-bind (node . messages) notify-cons
-				    (mapc #'(lambda(message) 
-					      (%unbind-dependent-slots% node message 
-									:updating? updating?)) 
-					  messages))) list-or-hash)
-			(maphash #'(lambda(node messages)
-				     (mapc #'(lambda(message) 
-					       (%unbind-dependent-slots%  node message 
-									  :updating? updating?)) 
-					   messages)) list-or-hash)))
-	      
-		  (if (third slot-value)
-		      (setf (second (slot-value object slot)) nil)
-		      (setf (slot-value object slot) 
-			    (if (and (not (the-object object remember-children?))
-				     (or updating? (not *remember-previous-slot-values?*)))
-				'gdl-rule::%unbound%
-				(list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
-	      (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
-		(the-object object (unbind-remote-slot slot)))))))
+              (let ((list-or-hash (second slot-value)))
+                (if (listp list-or-hash)
+                    (mapc #'(lambda(notify-cons)
+                              (destructuring-bind (node . messages) notify-cons
+                                (mapc #'(lambda(message) 
+                                          (%unbind-dependent-slots% node message 
+                                                                    :updating? updating?)) 
+                                      messages))) list-or-hash)
+                    (maphash #'(lambda(node messages)
+                                 (mapc #'(lambda(message) 
+                                           (%unbind-dependent-slots%  node message 
+                                                                      :updating? updating?)) 
+                                       messages)) list-or-hash)))
+              
+              (if (third slot-value)
+                  (setf (second (slot-value object slot)) nil)
+                  (setf (slot-value object slot) 
+                        (if (and (not (the-object object remember-children?))
+                                 (or updating? (not *remember-previous-slot-values?*)))
+                            'gdl-rule::%unbound%
+                            (list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
+          (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
+            (the-object object (unbind-remote-slot slot)))))))
 
 ;;
 ;; Broken one originally released with 1596:
