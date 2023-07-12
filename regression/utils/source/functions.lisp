@@ -48,14 +48,11 @@
 
 (defun compute-seed-data-pathname (load-path &key (system :regression))
 
-  (let* ((load-base (make-pathname :directory
-                                   (pathname-directory
-                                    ;;
-                                    ;; FLAG -- find out if it's a different system from :regression
-                                    ;;
-                                    (asdf:output-file 'asdf:compile-bundle-op system))
+  (let* ((load-base (make-pathname :defaults (asdf:output-file 'asdf:compile-bundle-op system)
                                    :name nil :type nil))
          (enough-pathname (uiop:enough-pathname load-path load-base)))
+
+    (print-variables load-path load-base enough-pathname )
     
     (merge-pathnames enough-pathname (glisp:system-home system))))
 

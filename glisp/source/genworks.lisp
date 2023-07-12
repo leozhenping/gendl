@@ -81,7 +81,6 @@
   #+ccl (ccl:fasl-concatenate dest files :if-exists :supersede))
 
 
-#+sbcl
 (defvar *wild-entry*
   (make-pathname :name :wild :type :wild :version :wild))
 
