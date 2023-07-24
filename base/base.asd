@@ -4,7 +4,7 @@
  "The Gendl® Base Core Kernel Engine" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20230622" :depends-on nil :components
+ :version "20230723" :depends-on (:uiop) :components
  ((:file "source/package") (:file "source/genworks")
   (:file "source/presets") (:file "source/parameters")
   (:file "source/metaclasses") (:file "source/utilities")

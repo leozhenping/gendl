@@ -468,6 +468,7 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
 	
       (when (the post-make-function) (funcall (the post-make-function)))))))
 
+#-allegro
 (defun make-gdl-app (&rest args)
     "Void. This function simply passes its arguments to an instance of gdl-app. Please
 see that object definition for the documentation of the inputs."
