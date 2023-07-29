@@ -139,3 +139,5 @@ Defaults to t.")
 (defparameter *default-ports* (list :http 80 :https 443))
 
 (defparameter *publish-directory-headers* (list (cons :cache-control "public, max-age=3600")))
+
+#+allegro (defparameter *ansify-plists?* t)

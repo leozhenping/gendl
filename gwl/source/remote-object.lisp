@@ -40,6 +40,11 @@
 (defun downcase-plist (plist)
   (change-plist-case plist :down))
 
+;;
+;; FLAG this breaks if a nested list is not a plist. 
+;;
+
+#+nil
 (defun change-plist-case (plist up-or-down)
   (let ((function (ecase up-or-down (:up #'string-upcase) (:down #'string-downcase))))
     (mapcan #'(lambda(key value)
@@ -56,6 +61,25 @@
 			    ((stringp value) value)
 			    (t value))))
 	    (plist-keys plist) (plist-values plist))))
+
+(defun change-case (object function)
+  (typecase object
+    (keyword (make-keyword (funcall function (string object))))
+    (symbol (cond ((null object) nil)
+                  (t (let* ((name (funcall function (symbol-name object)))
+                            (package (symbol-package object)))
+                       (intern name package)))))
+    (list (mapcar (lambda (item) (change-case item function)) object))
+    (t object)))
+
+(defun change-plist-case (plist up-or-down)
+  (let ((function (ecase up-or-down (:up #'string-upcase) (:down #'string-downcase))))
+    (let ((keys (plist-keys plist))
+          (values (plist-values plist)))
+      (mapcan #'(lambda (key value)
+                  (list (make-keyword (funcall function key))
+                        (change-case value function)))
+              keys values))))
 
 
 (defmethod encode-plist-for-url ((syntax (eql :json)) plist)
@@ -287,6 +311,7 @@
             (mapcar #'decode-from-http item)))
       item))
 
+
 (defun encode-plist-args (plist)
   ;;
   ;; FLAG -- not sure if this is the perfect place to do this - have to downcase to work 
@@ -294,7 +319,7 @@
   ;;
   (let ((*print-case* :downcase))
     #+allegro
-    (when (eql excl:*current-case-mode* :case-sensitive-lower)
+    (when (and *ansify-plists?* (eql excl:*current-case-mode* :case-sensitive-lower))
       (setq plist (upcase-plist plist)))
     (when plist
       (cons (first plist)
