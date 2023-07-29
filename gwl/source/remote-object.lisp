@@ -40,27 +40,6 @@
 (defun downcase-plist (plist)
   (change-plist-case plist :down))
 
-;;
-;; FLAG this breaks if a nested list is not a plist. 
-;;
-
-#+nil
-(defun change-plist-case (plist up-or-down)
-  (let ((function (ecase up-or-down (:up #'string-upcase) (:down #'string-downcase))))
-    (mapcan #'(lambda(key value)
-		(list (make-keyword (funcall function key))
-		      (cond ((keywordp value) (make-keyword
-					       (funcall function value)))
-			    ((symbolp value)
-			     (cond ((null value) nil)
-				   (t (funcall function
-				       (string
-					(intern (string value)
-						(symbol-package value)))))))
-			    ((consp value) (change-plist-case value up-or-down))
-			    ((stringp value) value)
-			    (t value))))
-	    (plist-keys plist) (plist-values plist))))
 
 (defun change-case (object function)
   (typecase object
@@ -88,18 +67,6 @@
     
     (base64-encode-safe (format nil "~s" yason-string))))
 
-
-#+nil
-(defun yasonify (value)
-  (cond ((or (null value) (eql value t) (numberp value) (stringp value)) value)
-        ((vectorp value) (map 'vector #'yasonify value))
-        ((atom value) (let ((*print-readably* t)) (format nil "~s" value)))
-        ((and (keywordp (car value)) (evenp (length value)))
-         (loop with hash = (make-hash-table :test 'equal)
-           for (key val) on value by #'cddr
-           do (setf (gethash (symbol-name key) hash) (yasonify val))
-           finally (print-hash hash) (return hash)))
-        (t (mapcar #'yasonify value))))
 
 
 (defun yasonify (value)
@@ -318,12 +285,10 @@
   ;; with mlisp slave. 
   ;;
   (let ((*print-case* :downcase))
-    #+allegro
-    (when (and *ansify-plists?* (eql excl:*current-case-mode* :case-sensitive-lower))
-      (setq plist (upcase-plist plist)))
     (when plist
       (cons (first plist)
-	    (cons (encode-for-http (second plist)) (encode-plist-args (rest (rest plist))))))))
+	    (cons (encode-for-http (second plist))
+                  (encode-plist-args (rest (rest plist))))))))
 
 (defun stringify-plist (plist)
   (loop for (key val) on plist by #'cddr

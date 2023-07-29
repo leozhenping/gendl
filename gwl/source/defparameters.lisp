@@ -141,3 +141,6 @@ Defaults to t.")
 (defparameter *publish-directory-headers* (list (cons :cache-control "public, max-age=3600")))
 
 #+allegro (defparameter *ansify-plists?* t)
+
+(defvar *incoming-remote-to-case*  nil)
+
