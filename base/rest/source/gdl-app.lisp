@@ -402,7 +402,13 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
                               (merge-pathnames "static/" (the destination-directory)))))
 
 
-    (when (member (the build-level) (list :pro :runtime :gwl-graphics :geom-base))
+    (when (member (the build-level) (list :pro :runtime :gwl-graphics :gwl :geom-base))
+      (the (copy-with-warning (or (probe-file (merge-pathnames "test-certs/" glisp:*gdl-home*))
+                                  (when (find-package :asdf)
+                                    (probe-file (merge-pathnames "test-certs/"
+                                                                 (glisp:system-home :zacl)))))
+                              (merge-pathnames "test-certs/" (the destination-directory))))
+      
       (the (copy-with-warning (or (probe-file (merge-pathnames "afm/" glisp:*gdl-home*))
                                   (when (find-package :asdf)
                                     (probe-file (merge-pathnames "afm/"

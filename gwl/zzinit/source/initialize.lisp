@@ -212,21 +212,19 @@ other servers. Bailing.~&"))
   (list
    (list '*privkey-pem-path* *privkey-pem-path*
          #'(lambda()
-             (or
-              (when glisp:*gendl-home* (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*gendl-home*)))
-              (probe-file "/etc/certs/privkey.pem")
-              (probe-file "~/genworks/certs/privkey.pem")
-              (when glisp:*genworks-source-home*
-                (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/privkey.pem" glisp:*genworks-source-home*))))))
+             (or (and glisp:*gendl-home*
+                      (or
+                       (probe-file (merge-pathnames "certs/privkey.pem" glisp:*gendl-home*))
+                       (probe-file (merge-pathnames "test-certs/privkey.pem" glisp:*gendl-home*))))
+                 (probe-file "/etc/certs/privkey.pem"))))
 
    (list '*fullchain-pem-path* *fullchain-pem-path*
          #'(lambda()
-             (or (when glisp:*gendl-home*
-                   (probe-file (merge-pathnames "quicklisp/local-projects/zacl/test-certs/fullchain.pem" glisp:*gendl-home*)))
-                 (probe-file "/etc/certs/fullchain.pem")
-                 (probe-file "~/genworks/certs/fullchain.pem")
-                 (when glisp:*genworks-source-home*
-                   (probe-file (merge-pathnames"quicklisp/local-projects/zacl/test-certs/fullchain.pem"glisp:*genworks-source-home*))))))
+             (or (and glisp:*gendl-home*
+                      (or
+                       (probe-file (merge-pathnames "certs/fullchain.pem" glisp:*gendl-home*))
+                       (probe-file (merge-pathnames "test-certs/fullchain.pem" glisp:*gendl-home*))))
+                 (probe-file "/etc/certs/fullchain.pem"))))
 
    (list '*static-home* *static-home*
          #'(lambda()
