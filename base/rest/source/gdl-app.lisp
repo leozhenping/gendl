@@ -398,6 +398,8 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
 
 
     (when (member (the build-level) (list :pro :runtime :gwl-graphics :gwl))
+      (the (copy-with-warning (merge-pathnames "geysr-static/" glisp:*gdl-home*)
+                              (merge-pathnames "geysr-static/" (the destination-directory))))
       (the (copy-with-warning (merge-pathnames "static/" glisp:*gdl-home*)
                               (merge-pathnames "static/" (the destination-directory)))))
 
