@@ -143,7 +143,11 @@ give to this object.
 
 
   :input-slots
-  ((build-level :runtime)
+  (("Boolean. Indicates whether to include the Swank slime editor 
+server in the generated runtime. Defaults to nil."
+    include-swank? nil)
+
+   (build-level :runtime)
 
    (application-class 'gendl-runtime-system)  ;; useful for CCL, have to port to SBCL and others.
 
@@ -449,6 +453,7 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
         (when (the pre-load-form) (print (the pre-load-form) out))
         (when (the load-fasls-expression) (print (the load-fasls-expression) out))
         (when (the post-load-form) (print (the post-load-form) out))
+        (when (the include-swank?) (print `(gdl::load-swank) out))
         (print (the save-application-and-die-form) out))
 
 
@@ -501,3 +506,60 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
     "Void. This function simply passes its arguments to an instance of gdl-app. Please
 see that object definition for the documentation of the inputs."
   (the-object (apply #'make-object 'gdl-app args) make!))
+
+
+(defun load-swank ()
+
+  (flet
+      ((get-swank-loader-path ()
+         (let ((ql-home
+                 (when glisp:*gendl-home*
+                   (probe-file (merge-pathnames "quicklisp/" glisp:*gendl-home*)))))
+           (unless ql-home (error "glisp:*gendl-home* not set or not set correctly.~%"))
+           (let* ((swank-path-path
+                    (probe-file
+                     (merge-pathnames "dists/quicklisp/installed/systems/swank.txt" ql-home)))
+                  (swank-asd-path
+                    (and swank-path-path
+                         (string-trim
+                          '(#\Space #\Newline)
+                          (alexandria:read-file-into-string swank-path-path)))))
+             (and swank-asd-path
+                  (merge-pathnames "swank-loader.lisp"
+                                   (merge-pathnames swank-asd-path ql-home)))))))
+    (let ((swank-loader-path (get-swank-loader-path)))
+      (load swank-loader-path)
+      (funcall (read-from-string "swank-loader:init") :setup t :load-contribs t :quiet t)
+      (setf (symbol-value (read-from-string "swank-loader:*source-directory*"))
+            (make-pathname :name nil :type nil :defaults swank-loader-path))
+      (setf (symbol-value (read-from-string "swank-loader:*fasl-directory*"))
+            (swank-loader::default-fasl-dir))
+      (setf (symbol-value (read-from-string "swank::*load-path*"))
+            (list (swank-loader::contrib-dir swank-loader:*source-directory*)))
+      (setf (symbol-value (read-from-string "swank-loader:*started-from-emacs*")) nil))
+
+
+    (funcall (read-from-string "swank:swank-require")
+             (read-from-string
+              "(swank-io-package::swank-indentation
+                swank-io-package::swank-trace-dialog
+                swank-io-package::swank-package-fu
+                swank-io-package::swank-presentations
+                swank-io-package::swank-presentations
+                swank-io-package::swank-macrostep
+                swank-io-package::swank-fuzzy
+                swank-io-package::swank-fancy-inspector
+                swank-io-package::swank-c-p-c
+                swank-io-package::swank-arglists
+                swank-io-package::swank-repl)"))
+
+    (setf (symbol-value (read-from-string "swank-loader::*fasl-directory*")) nil
+          (symbol-value (read-from-string "swank-loader::*source-directory*")) nil
+          (symbol-value (read-from-string "swank::*load-path*")) nil)))
+
+
+    
+
+
+
+      
