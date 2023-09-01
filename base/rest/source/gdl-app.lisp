@@ -521,9 +521,7 @@ see that object definition for the documentation of the inputs."
                      (merge-pathnames "dists/quicklisp/installed/systems/swank.txt" ql-home)))
                   (swank-asd-path
                     (and swank-path-path
-                         (string-trim
-                          '(#\Space #\Newline)
-                          (alexandria:read-file-into-string swank-path-path)))))
+                         (with-open-file (in swank-path-path) (read-line in)))))
              (and swank-asd-path
                   (merge-pathnames "swank-loader.lisp"
                                    (merge-pathnames swank-asd-path ql-home)))))))
