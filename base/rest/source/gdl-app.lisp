@@ -533,9 +533,11 @@ see that object definition for the documentation of the inputs."
       (setf (symbol-value (read-from-string "swank-loader:*source-directory*"))
             (make-pathname :name nil :type nil :defaults swank-loader-path))
       (setf (symbol-value (read-from-string "swank-loader:*fasl-directory*"))
-            (swank-loader::default-fasl-dir))
+            (funcall (read-from-string "swank-loader::default-fasl-dir")))
       (setf (symbol-value (read-from-string "swank::*load-path*"))
-            (list (swank-loader::contrib-dir swank-loader:*source-directory*)))
+            (list
+             (funcall (read-from-string "swank-loader::contrib-dir")
+                      (symbol-value (read-from-string "swank-loader:*source-directory*")))))
       (setf (symbol-value (read-from-string "swank-loader:*started-from-emacs*")) nil))
 
 
