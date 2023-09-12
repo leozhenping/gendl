@@ -143,11 +143,7 @@ give to this object.
 
 
   :input-slots
-  (("Boolean. Indicates whether to include the Swank slime editor 
-server in the generated runtime. Defaults to nil."
-    include-swank? nil)
-
-   (build-level :runtime)
+  ((build-level :runtime)
 
    (application-class 'gendl-runtime-system)  ;; useful for CCL, have to port to SBCL and others.
 
@@ -453,7 +449,6 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
         (when (the pre-load-form) (print (the pre-load-form) out))
         (when (the load-fasls-expression) (print (the load-fasls-expression) out))
         (when (the post-load-form) (print (the post-load-form) out))
-        (when (the include-swank?) (print `(gdl::load-swank) out))
         (print (the save-application-and-die-form) out))
 
 
