@@ -16,7 +16,10 @@
 (define-object gdl-app-scripts-mixin ()
 
   :input-slots
-  (application-name ci-info
+  (application-name
+   ci-info
+   (generate-scripts? nil)
+   (deploy-target-toplevel "/opt/")
 
    (scripts (list (the start-script) (the safe-start-script) (the rc-dot-local)
                   (the shutdown-script) (the restart-script)))
@@ -67,6 +70,16 @@ exit 0
              :name "rc.local"))
       (otherwise (warn "start-script not yet implemented for ~a.~%" (the os)))))
 
+   (restart-script
+    (case (the os)
+      (:linux (list :name "restart"
+                    :contents (format nil "#!/bin/bash
+
+killall -q -9 ~a || true
+"
+                                      (the application-name))))
+      (otherwise (warn "restart-script not yet implemented for ~a.~%" (the os)))))
+                    
    (safe-start-script
     (case (the os)
       (:linux
@@ -89,6 +102,7 @@ done
                                                 (otherwise "-test")))))
       (otherwise (warn "safe-start-script not yet implemented for ~a.~%" (the os)))))
 
+                    
    (shutdown-script
     (case (the os)
       (:linux (list :name "shutdown"
@@ -102,16 +116,49 @@ sudo killall -q -9 ~a || true
                                       (getf (the start-script) :name)
                                       (the application-name))))
       (otherwise (warn "shutdown-script not yet implemented for ~a.~%" (the os)))))
+                    
+                    
 
-   (restart-script
-    (case (the os)
-      (:linux (list :name "restart"
-                    :contents (format nil "#!/bin/bash
+   (deploy? nil))
 
-killall -q -9 ~a || true
-"
-                                      (the application-name))))
-      (otherwise (warn "restart-script not yet implemented for ~a.~%" (the os)))))))
+  
+  :functions
+  ((generate-scripts!
+    ()
+    (cond ((and (the deploy?) (glisp:featurep :linux))
+           (let ((target (merge-pathnames (string-append (the application-name) "/")
+                                          (the deploy-target-toplevel))))
+             (glisp:rsync (the destination-directory) target :options (list "z" "a" "v"))
+
+             
+             ;; Populate kitchen with scripts from in-memory:
+             (let ((kitchen (ensure-directories-exist  (merge-pathnames "kitchen/" target))))
+               (mapc #'(lambda(script)
+                         (destructuring-bind (&key name contents) script
+                           (with-open-file (out (merge-pathnames name kitchen)
+                                                :direction :output
+                                                :if-exists :supersede
+                                                :if-does-not-exist :create)
+                             (write-string contents out))))
+                     (the scripts))
+               (uiop:with-current-directory (kitchen) (uiop:run-program "chmod 755 *"))
+
+               ;;     (Assume we are running build on deploy host as same user)
+               (uiop:with-current-directory (kitchen)
+                 (when (probe-file (getf (the restart-script) :name))
+                   (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
+                                     :ignore-error-status t))))))
+
+          ((the deploy?)
+           (warn "The :deploy? option is not implemented for non-Linux platforms at this juncture.
+
+Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in the repository:
+
+   https://gitlab.common-lisp.net/gendl/gendl
+
+"))
+
+          (t )))))
 
 
 
@@ -153,67 +200,18 @@ give to this object.
 
 
    (application-source-home nil) (static-folders nil)
-   (static-folder-paths
-    (and (the application-source-home)
-         (the static-folders)
-         (probe-file (the application-source-home))
-         (mapcar #'(lambda(subdir)
-                     (let ((path (merge-pathnames (format nil "~a/" subdir)
-                                                  (the application-source-home))))
-                       (or (probe-file path)
-                           (error "~s does not exist.~%" path))))(the static-folders))))
+   
 
-   (deploy-target-toplevel "/opt/")
+   
 
    ("Lisp Function of zero arguments.
 This function will be run in the initiating image before the build is begun."
     pre-make-function nil)
 
-   (deploy? nil)
 
-   (post-make-function
-    (lambda ()
-      (cond ((and (the deploy?) (glisp:featurep :linux))
-             (let ((target (merge-pathnames (string-append (the application-name) "/")
-                                            (the deploy-target-toplevel))))
-               (glisp:rsync (the destination-directory) target :options (list "z" "a" "v"))
-
-               (dolist (static-folder (the static-folder-paths))
-                 (let* ((name (lastcar (pathname-directory static-folder)))
-                        (target-subdir (merge-pathnames (string-append name "/") target)))
-                   (glisp:rsync static-folder target-subdir
-                                :options (list "z" "a" "d"))
-                   (when (search "patch" (namestring target-subdir))
-                     (uiop:run-program (format nil "chmod 770 ~a" target-subdir)))))
-               ;; Populate kitchen with scripts from in-memory:
-               (let ((kitchen (ensure-directories-exist  (merge-pathnames "kitchen/" target))))
-                 (mapc #'(lambda(script)
-                           (destructuring-bind (&key name contents) script
-                             (with-open-file (out (merge-pathnames name kitchen)
-                                                  :direction :output
-                                                  :if-exists :supersede
-                                                  :if-does-not-exist :create)
-                               (write-string contents out))))
-                       (the scripts))
-                 (uiop:with-current-directory (kitchen) (uiop:run-program "chmod 755 *"))
-
-                 ;;     (Assume we are running build on deploy host as same user)
-                 (uiop:with-current-directory (kitchen)
-                   (when (probe-file (getf (the restart-script) :name))
-                     (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
-                                       :ignore-error-status t))))))
-
-            ((the deploy?)
-             (warn "The :deploy? option is not implemented for non-Linux platforms at this juncture.
-
-Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in the repository:
-
-   https://gitlab.common-lisp.net/gendl/gendl
-
-"))
-
-            (t ))))
-
+   ("Lisp Function of zero arguments.
+This function will be run in the initiating image after the build is complete."
+    post-make-function nil)
 
    ("Lisp expression. This form will be evaluated in the image being
        built, before the loading of application-fasls begins, but
@@ -315,6 +313,17 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
    (load-fasls-expression (when (the application-fasls)
                             `(mapcar #'load ',(the application-fasls))))
 
+
+   (static-folder-paths
+    (and (the application-source-home)
+         (the static-folders)
+         (probe-file (the application-source-home))
+         (mapcar #'(lambda(subdir)
+                     (let ((path (merge-pathnames (format nil "~a/" subdir)
+                                                  (the application-source-home))))
+                       (or (probe-file path)
+                           (error "~s does not exist.~%" path))))(the static-folders))))
+   
 
    (save-application-and-die-form
     (let ((branch (getf (the ci-info) :branch))
@@ -433,7 +442,15 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
     (dolist (dir (list "library/" "x86-headers64/" "win64-headers/" "tools/"))
       (let ((source (merge-pathnames dir (the exe-dir))))
         (when (probe-file source)
-          (the (copy-with-warning source (merge-pathnames dir (the destination-directory))))))))
+          (the (copy-with-warning source (merge-pathnames dir (the destination-directory)))))))
+
+    (dolist (static-folder (the static-folder-paths))
+      (let* ((name (lastcar (pathname-directory static-folder)))
+             (target-subdir (merge-pathnames (string-append name "/") target)))
+        (glisp:rsync static-folder target-subdir
+                     :options (list "z" "a" "d"))
+        (when (search "patch" (namestring target-subdir))
+          (uiop:run-program (format nil "chmod 770 ~a" target-subdir))))))
 
 
    ("Void. Does the application build and creates or replaces
@@ -494,6 +511,8 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
 
         (the populate-static-folders))
 
+      (when (the generate-scripts?) (the generate-scripts!))
+      
       (when (the post-make-function) (funcall (the post-make-function)))))))
 
 #-allegro
