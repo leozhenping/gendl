@@ -326,11 +326,11 @@ root, to their default values. Note that any call to `set-slot!` or
 \"remembered values\". Note that there is a `:remember?` keyword
 argument to `set-slot!` which defaults to `t` but if you specify it as
 `nil`, you can bash values without having them \"remembered\" and such
-slots would not be affected by this function." restore-root! ()
+slots would not be affected by this function." restore-root! (&key root-paths-to-ignore)
         (let ((root-paths 0)(messages 0))
           (dolist (entry (gdl-acc::%version-tree% (the root)))
             (destructuring-bind (root-path &rest plist) entry
-              (when plist
+              (when (and plist (not (member root-path root-paths-to-ignore :test #'equalp)))
                 (incf root-paths)
                 (let ((node (with-error-handling () (the root (follow-root-path root-path)))))
                   (when node
