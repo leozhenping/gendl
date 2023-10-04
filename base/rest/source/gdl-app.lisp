@@ -17,7 +17,7 @@
 
   :input-slots
   (application-name
-   ci-info
+   (ci-info *ci-info*)
    (generate-scripts? nil)
    (deploy-target-toplevel "/opt/")
 
@@ -125,6 +125,9 @@ sudo killall -q -9 ~a || true
   :functions
   ((generate-scripts!
     ()
+
+    (format t "~&Generating scripts...~%")
+    
     (cond ((and (the deploy?) (glisp:featurep :linux))
            (let ((target (merge-pathnames (string-append (the application-name) "/")
                                           (the deploy-target-toplevel))))
