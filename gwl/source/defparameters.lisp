@@ -114,6 +114,7 @@ Defaults to t.")
 (defvar *url-hash-table* (make-hash-table :test #'equalp))
 
 (defvar *debug?* nil)
+(defvar *warnings?* t)
 
 (defvar *ssl-server* nil)
 
