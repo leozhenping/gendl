@@ -209,7 +209,7 @@
         (cond ((and (consp result) (eql (first result) :error)
                     (eql (second result) :no-such-object))
                (progn
-                 (warn "~&Remote object returned error, creating a new one...~%")
+                 (when *warnings?* (warn "~&Remote object returned error, creating a new one...~%"))
                  (the (set-slot! :remote-id nil :warn-on-non-toplevel? nil))
                  (the (restore-slot-default! :remote-id))
                  (the (send (:apply (cons message args))))))
