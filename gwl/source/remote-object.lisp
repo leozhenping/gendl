@@ -272,8 +272,9 @@
 
 
 (defun decode-from-http (item)
-  (if (consp item)
-      (multiple-value-bind (object-type initargs) (destructure-object-from-http item)
+  (if (and (consp item) (not (metatilities:dotted-pair-p item)))
+      (multiple-value-bind (object-type initargs)
+          (destructure-object-from-http item)
         (or (and object-type (evaluate-object object-type initargs))
             (mapcar #'decode-from-http item)))
       item))
