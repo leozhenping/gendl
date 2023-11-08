@@ -64,13 +64,16 @@ If some trimmed surfaces or B-reps are blanked, they are grouped into a second, 
                 )
   
   :computed-slots
-  ((data (read-step-file* *geometry-kernel* (let ((file (namestring (translate-logical-pathname (the file-name)))))
-					      (if (probe-file file) file (error "~a: file not found.~%" file)))
-                          :finalize-on self
-                          :make-all-surfaces-trimmed? (the make-all-surfaces-trimmed?)
-                          ;;:break-up-breps-into-trimmed-surfaces? (the break-up-breps-into-trimmed-surfaces?)
-                          :group-trimmed-surfaces-into-brep? (the group-trimmed-surfaces-into-brep?)
-                          :make-single-brep? (the make-single-brep?))))
+  ((data
+
+    (smlib::with-smlib-lock
+      (read-step-file* *geometry-kernel* (let ((file (namestring (translate-logical-pathname (the file-name)))))
+					   (if (probe-file file) file (error "~a: file not found.~%" file)))
+                       :finalize-on self
+                       :make-all-surfaces-trimmed? (the make-all-surfaces-trimmed?)
+                       ;;:break-up-breps-into-trimmed-surfaces? (the break-up-breps-into-trimmed-surfaces?)
+                       :group-trimmed-surfaces-into-brep? (the group-trimmed-surfaces-into-brep?)
+                       :make-single-brep? (the make-single-brep?)))))
   
   :objects
   (("Sequence of GDL point objects. The points found in the STEP file."
@@ -98,7 +101,8 @@ If some trimmed surfaces or B-reps are blanked, they are grouped into a second, 
     :sequence (:size (length (getf (the data) :trimmed-surface-breps)))
     :%native-brep% (let ((brep (nth (the-child index) (getf (the data) :trimmed-surface-breps))))
                      
-                     (when (the sew-brep-faces?) (iwbrep-sew-and-orient brep))
+                     (when (the sew-brep-faces?) (smlib::with-smlib-lock
+                                                   (iwbrep-sew-and-orient brep)))
                      
                      (if brep brep (error "Brep is nil for some reason"))))))
 

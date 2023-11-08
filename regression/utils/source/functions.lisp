@@ -236,43 +236,44 @@
 
 (defun stress-test (symbol &key (times 1000) (report-interval 100) (warmup-runs 100)
 				(output-stream *trace-output*))
+  (let ((interned symbol)) ;; FLAG i don't think we need to intern this anymore 
   
-  (dotimes (n warmup-runs)
-    (the-object (make-object (glisp:intern symbol :gdl-lift-tests)) regression-test-data))
+    (dotimes (n warmup-runs)
+      (the-object (make-object interned) regression-test-data))
   
-  (multiple-value-bind (mem1-prev mem2-prev) (glisp:get-mem-info)
-    (let ((mem1-orig mem1-prev) (mem2-orig mem2-prev))
-      (dotimes (n times)
-	(when (and (not (zerop n)) (zerop (mod n report-interval)))
-	  (format output-stream "Processing iteration ~a...~%" n)
-	  (multiple-value-bind (mem1 mem2) (glisp:get-mem-info)
-	    (when (or (/= mem1 mem1-prev)(/= mem2 mem2-prev))
-	      (format output-stream "
+    (multiple-value-bind (mem1-prev mem2-prev) (glisp:get-mem-info)
+      (let ((mem1-orig mem1-prev) (mem2-orig mem2-prev))
+        (dotimes (n times)
+	  (when (and (not (zerop n)) (zerop (mod n report-interval)))
+	    (format output-stream "Processing iteration ~a...~%" n)
+	    (multiple-value-bind (mem1 mem2) (glisp:get-mem-info)
+	      (when (or (/= mem1 mem1-prev)(/= mem2 mem2-prev))
+	        (format output-stream "
 Memory status changed from: ~a/~a to
                             ~a/~a~%" mem1-prev mem2-prev mem1 mem2))
-	    (setq mem1-prev mem1 mem2-prev mem2)))
-	(the-object (make-object (intern symbol :gdl-lift-tests)) regression-test-data) 
-	(glisp:gc-scavenge)
-        )
+	      (setq mem1-prev mem1 mem2-prev mem2)))
+	  (the-object (make-object interned) regression-test-data) 
+	  (glisp:gc-scavenge)
+          )
       
-      (glisp:gc-full)
+        (glisp:gc-full)
       
-      (format output-stream "Summary For test def ~a:~%~%" symbol) 
+        (format output-stream "Summary For test def ~a:~%~%" symbol) 
       
-      (multiple-value-bind (mem1 mem2) (glisp:get-mem-info)
-	(if (or (/= mem1 mem1-orig)
-		(/= mem2 mem2-orig))
-	    (format output-stream "
+        (multiple-value-bind (mem1 mem2) (glisp:get-mem-info)
+	  (if (or (/= mem1 mem1-orig)
+		  (/= mem2 mem2-orig))
+	      (format output-stream "
 Cumulative memory change from ~a/~a to
                               ~a/~a for a diff of 
                               ~a/~a~%"
-		    mem1-orig 
-		    mem2-orig 
-		    mem1 
-		    mem2 
-		    (- mem1 mem1-orig) 
-		    (- mem2 mem2-orig))
-	  (format output-stream "*** Memory status unchanged. ***~%~%"))))))
+		      mem1-orig 
+		      mem2-orig 
+		      mem1 
+		      mem2 
+		      (- mem1 mem1-orig) 
+		      (- mem2 mem2-orig))
+	      (format output-stream "*** Memory status unchanged. ***~%~%")))))))
 
 (defun stress-tests (&key (symbols *gdl-test-definitions*)
 			  (times 100)
