@@ -15,20 +15,20 @@ update:
   tags:
     - genworks-builder
   stage: update
-  only:
-    - master
-    - devo
-    - release/1598
+#  only:
+#    - master
+#    - devo
+#    - release/1598
   script:
     - bash -x ./.ci-script.sh linux git-pull
 
 windows-update:
   tags:
     - genworks-builder
-  only:
-    - master
-    - devo
-    - release/1598   
+#  only:
+#    - master
+#    - devo
+#    - release/1598   
   stage: rsync
   script:
     - bash -x ./.ci-script.sh windows rsync-from-manager
@@ -38,10 +38,10 @@ linux-build:
   tags:
     - genworks-builder
   stage: build
-  only:
-    - master
-    - devo
-    - release/1598
+#  only:
+#    - master
+#    - devo
+#    - release/1598
   script:
     - bash -x ./.ci-script.sh linux build-gendl-ccl
     - bash -x ./.ci-script.sh linux build-gendl-sbcl
@@ -51,10 +51,10 @@ windows-build:
   tags:
     - genworks-builder
   stage: build
-  only:
-     - master
-     - devo
-     - release/1598
+#  only:
+#     - master
+#     - devo
+#     - release/1598
   script:
      - bash -x ./.ci-script.sh windows build-gendl-ccl
      - bash -x ./.ci-script.sh windows build-gendl-sbcl
@@ -74,10 +74,10 @@ containerize:
   tags:
    - genworks-builder
   stage: containerize
-  only:
-   - master
-   - devo
-   - release/1598
+#  only:
+#   - master
+#   - devo
+#   - release/1598
   needs: ["linux-build"]
   script:
     - bash -x ./docker/build
@@ -87,10 +87,10 @@ quick-test:
   tags:
    - genworks-builder
   stage: testing
-  only:
-   - master
-   - devo
-   - release/1598
+#  only:
+#   - master
+#   - devo
+#   - release/1598
   needs: ["containerize"]
   script:
     - bash -x ./docker/pipeline-tests
