@@ -344,9 +344,6 @@ future GenDL release."
              )
            (eval-when (:compile-toplevel  :load-toplevel :execute) (glisp:end-redefinitions-ok))
        
-
-           
-           
            
            ;;
            ;; FLAG -- make sure these next two are ok. 
@@ -425,6 +422,13 @@ future GenDL release."
               (append object-syms quantified-object-syms hidden-object-syms 
                       quantified-hidden-object-syms trickle-down-slot-syms))
 
+           (defmethod gdl-rule::%object-keywords%
+               ((,self-arg ,name))
+             (remove-duplicates
+              (append ',object-syms ',quantified-object-syms
+                      (when (next-method-p) (call-next-method)))))
+
+           
 	   (eval-when (:load-toplevel)
 	       (let ((class (find-class ',name)))
 		 (dolist (super (cons class (all-superclasses class)))
@@ -632,9 +636,6 @@ overview of <tt>define-object</tt> syntax."
          ,@(trickle-down-slots-section (append object-syms quantified-object-syms hidden-object-syms quantified-hidden-object-syms)
                                        :from-objects? t)
        
-       
-       
-         #+nil
          (defmethod gdl-rule::%object-keywords%
              ((,self-arg ,name))
            (remove-duplicates

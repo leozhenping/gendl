@@ -129,14 +129,14 @@ sequence."  strings-for-display (format
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 
-   #+nil
    (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
    
    #+nil
    (%object-keywords% (safe-sort (append (the (message-list :category :objects))
                                          (the (message-list :category :quantified-objects)))
                                  #'string-lessp))
-   
+
+   #+nil
    (%object-keywords% (let ((unsorted (append (the (message-list :category :objects))
                                              (the (message-list :category :quantified-objects)))))
                         (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
