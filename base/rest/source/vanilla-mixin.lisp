@@ -24,6 +24,12 @@
 (defun vanilla-finalization (obj)
   (format t "Finalizing ~s...~%" obj))
 
+(defmethod gdl-slots::object-keywords ((basis t) &rest args)
+  (declare (optimize (speed 2)(debug 3)(safety 1))))
+
+(defmethod gdl-slots::object-keywords ((basis gdl-basis) &rest args)
+  (declare (optimize (speed 2)(debug 3)(safety 1))))
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -129,6 +135,10 @@ sequence."  strings-for-display (format
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 
+   ;;#+nil
+   (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
+   
+   #+nil
    (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
    
    #+nil
@@ -287,13 +297,23 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
    
    ;;(finalization #'vanilla-finalization)
    
-   
-   
-   
    )
 
   :functions
-  (("Void. Sets giving slot to its boolean opposite.
+  ((object-keywords
+    ()
+    (declare (optimize (speed 2)(debug 3)(safety 1)))
+    (let* ((my-class (class-of self))
+           (superclass-objects (call-next-method))
+           (current-messages (messages my-class))
+           (remaining-from-supers
+             (set-difference superclass-objects current-messages)))
+      (remove-duplicates
+       (append (objects my-class) (quantified-objects my-class)
+               remaining-from-supers))))
+
+
+   ("Void. Sets giving slot to its boolean opposite.
 &args (slot \"Keyword symbol. Name of the slot as a keyword symbol.\")"
     toggle-slot! (slot) (the (set-slot! slot (not (the (evaluate slot))))))
 
