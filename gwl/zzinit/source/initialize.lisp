@@ -194,8 +194,9 @@ other servers. Bailing.~&"))
                                   *http-server*
                                   (apply #'net.aserve:start
                                          #+clasp :host #+clasp "localhost"
-                                         ;; :server defaults to *wserver*
-                                         :server (or *http-server* *wserver* :new)
+                                         ;; :server defaults to *http-server*
+                                         ;;:server (or *http-server* *wserver* :new)
+                                         :server (or *http-server* :new)
                                          :port *http-port* :listeners listeners
                                          :external-format external-format
                                          aserve-start-args)

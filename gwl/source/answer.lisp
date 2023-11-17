@@ -390,7 +390,7 @@ package-qualified object name\")
 			&key
 			  (path "/")
 			  (paths (ensure-list path))  
-			  (server *wserver*)
+			  (server *http-server*)
 			  host	 ;; by default this comes from object.
 			  hosts 
 			  (key (make-keyword-sensitive
@@ -409,8 +409,8 @@ being generated dynamically.
 :arguments (object-type \"Symbol. The type of the toplevel object to be instantiated.\")
 :&key ((path \"/\") \"String. Must start with \"/\". The URI path to be published. Defaults to \"/\".\"
        (paths (ensure-list path)) \"If you want to give multiple paths. Overrides path.\"
-       (server *wserver*) \"Allegroserve server object. If you have additional servers other than the default
-                            <tt>*wserver*</tt> (e.g. an SSL server) then you may want to call this function for each server.\"
+       (server *http-server*) \"Allegroserve server object. If you have additional servers other than the default
+                            <tt>*http-server*</tt> (e.g. an SSL server) then you may want to call this function for each server.\"
        (host nil) \"Hostname for URI. Must be a valid hostname. By default comes from the object instance.\"
        (hosts nil) \"Hostnames for URI. Must be valid hostnames. Overrides host.\"
        (key nil) \"Key for the *instance-hash-table*. Defaults to someting reasonable. \"

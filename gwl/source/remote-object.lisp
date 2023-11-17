@@ -356,8 +356,8 @@
 
 (defun gwl-host ()
   ;; FIXME: better way to get this ?
-  (when (boundp '*wserver*)
-    (let ((sock (wserver-socket *wserver*)))
+  (when (boundp '*http-server*)
+    (let ((sock (wserver-socket *http-server*)))
       (when sock (glisp:local-host sock)))))
 
 (defun encode-remote-gdl-instance (item id)
