@@ -135,10 +135,10 @@ sequence."  strings-for-display (format
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 
-   ;;#+nil
+   #+nil
    (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
    
-   #+nil
+   ;;#+nil
    (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
    
    #+nil
