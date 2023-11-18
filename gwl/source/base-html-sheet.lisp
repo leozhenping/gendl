@@ -303,7 +303,7 @@ values are set into the specified bashee."
 			   (if (and port (/= port (getf *default-ports* scheme))) ":" "")
 			   (if (and port (/= port (getf *default-ports* scheme))) port "")
 			   (the url)))
-		 (when *wserver*
+		 (when *http-server*
 		   (format nil "http://localhost:~a~a"
 			   (server-port)
 			   (the url)))))

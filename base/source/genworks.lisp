@@ -391,6 +391,7 @@
 (defun set-window-titles ())
 
 #-(or allegro lispworks abcl clozure sbcl clasp) (warn "Find out how to get the source-pathname  in current lisp.")
+#-sbcl
 (defun source-pathname ()
   #+allegro excl:*source-pathname*
   #+lispworks dspec:*source-pathname*
@@ -400,6 +401,9 @@
   #+abcl (extensions:source-pathname)
   )
 
+#+sbcl
+(defmacro source-pathname ()
+  `,(or *compile-file-truename* *load-truename*))
 
 ;;#+sbcl
 #+nil

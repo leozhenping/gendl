@@ -121,14 +121,14 @@ the object hierarchy rooted at the instance, as well as all associated published
                     ;;
                     ;; FLAG figure out what to do for proxy locators
                     ;;
-                    (unless (typep (first (wserver-locators *wserver*)) 'net.aserve::locator-proxy)
+                    (unless (typep (first (wserver-locators *http-server*)) 'net.aserve::locator-proxy)
 		      
 		      ;;
 		      ;;FLAG DEBUG
 		      ;;
 		      (when *debug?* (let ((url-to-unpub url)) (print-variables url-to-unpub)))
 
-                      (net.aserve::unpublish-entity (first (wserver-locators *wserver*))
+                      (net.aserve::unpublish-entity (first (wserver-locators *http-server*))
                                                     url nil nil)))
                 (push url remaining-urls))) urls)
     (if remaining-urls (setf (gethash id *url-hash-table*) (nreverse remaining-urls))
