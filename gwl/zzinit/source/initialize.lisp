@@ -200,7 +200,8 @@ other servers. Bailing.~&"))
                                          :port *http-port* :listeners listeners
                                          :external-format external-format
                                          aserve-start-args)
-                                  *wserver* *http-server*))))
+                                  ;;*wserver* *http-server*
+                                  ))))
                      (return-from :outer port)
                      (progn (sleep (random wait-time)) (return-from :inner))))
               (incf port))))
@@ -267,16 +268,16 @@ other servers. Bailing.~&"))
     (start-gwl)
     anything-changed?))
 
-(defun renew-wserver (&key (global-var-sym '*wserver*))
+(defun renew-wserver (&key (global-var-syms '(*wserver* *http-server* *https-server*)))
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
-    (let ((new-wserver (make-instance 'net.aserve:wserver)))
-      ;; FLAG try this later -- to retain publishings.
-      (when (boundp global-var-sym)
-        (setf (net.aserve:wserver-locators new-wserver)
-              (net.aserve:wserver-locators (symbol-value global-var-sym))))
-      (setf (symbol-value global-var-sym) new-wserver))))
-
+    (dolist (global-var-sym global-var-syms)
+      (let ((new-wserver (make-instance 'net.aserve:wserver)))
+        ;; FLAG try this later -- to retain publishings.
+        (when (boundp global-var-sym)
+          (setf (net.aserve:wserver-locators new-wserver)
+                (net.aserve:wserver-locators (symbol-value global-var-sym))))
+        (setf (symbol-value global-var-sym) new-wserver)))))
 
 ;;
 ;; FLAG -- get platform-specific stuff into glisp package.
