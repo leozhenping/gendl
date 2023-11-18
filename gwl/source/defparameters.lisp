@@ -26,6 +26,9 @@
 
 (setq *ui-server* (make-instance 'gwl-gdl-ui))
 
+(setq *http-server* (make-instance 'wserver)
+      *https-server* (make-instance 'wserver))
+
 (defparameter *keys-to-preserve* (list :/yadd))
 
 (defparameter *bypass-security-check?* nil
