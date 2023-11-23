@@ -776,16 +776,18 @@ and the return-code was:
 "
                        command-list output error-output return-code)))))))))
 
-
+#+linux
 (defun getuid ()
   #-(or allegro ccl sbcl) (error "need getuid impl.")
   #+(or allegro ccl)
   (#+allegro excl.osi:getuid #+ccl ccl::getuid #+sbcl sb-posix:getuid))
 
+#+linux
 (defun setuid (num)
     #-(or allegro ccl sbcl) (error "need setuid impl.")
     (#+allegro excl.osi:setuid #+ccl ccl::setuid #+sbcl sb-posix:setuid num))
 
+#+linux
 (defun setgid (num)
     #-(or allegro ccl sbcl) (error "need setgid impl.")
     (#+allegro excl.osi:setgid #+ccl ccl::setgid #+sbcl sb-posix:setgid num))
