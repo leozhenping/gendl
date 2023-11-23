@@ -778,16 +778,16 @@ and the return-code was:
 
 
 (defun getuid ()
-  #-(or allegro ccl) (error "need getuid impl.")
+  #-(or allegro ccl sbcl) (error "need getuid impl.")
   #+(or allegro ccl)
-  (#+allegro excl.osi:getuid #+ccl ccl::getuid))
+  (#+allegro excl.osi:getuid #+ccl ccl::getuid #+sbcl sb-posix:getuid))
 
 (defun setuid (num)
-    #-(or allegro ccl) (error "need setuid impl.")
-    (#+allegro excl.osi:setuid #+ccl ccl::setuid num))
+    #-(or allegro ccl sbcl) (error "need setuid impl.")
+    (#+allegro excl.osi:setuid #+ccl ccl::setuid #+sbcl sb-posix:setuid num))
 
 (defun setgid (num)
-    #-(or allegro ccl) (error "need setgid impl.")
-    (#+allegro excl.osi:setgid #+ccl ccl::setgid num))
+    #-(or allegro ccl sbcl) (error "need setgid impl.")
+    (#+allegro excl.osi:setgid #+ccl ccl::setgid #+sbcl sb-posix:setgid num))
 
   
