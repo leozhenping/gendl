@@ -122,6 +122,8 @@
   (when (and (find-package :zacl) (find-package :net.aserve))
     (funcall (read-from-string "net.aserve:shutdown"))
     (makunbound (read-from-string "net.aserve:*wserver*"))
+    (setq gwl:*http-server* nil)
+    (setq gwl:*https-server* nil)
     (makunbound (read-from-string "excl:*initial-terminal-io*")))
   ;;
   ;; FLAG -- cffi prolly has one function to call to do all this & more.

@@ -31,7 +31,7 @@ A warning is given if an error condition occurs with <b>body</b>.
 		 `(,(glisp:with-timeout-sym) (,timeout ,timeout-body) ,code)
 		 code)))))))
 
-(defun server-port (&key (server net.aserve:*wserver*))
+(defun server-port (&key (server *http-server*))
   (when server
     (let ((socket (net.aserve:wserver-socket server)))
       (when socket

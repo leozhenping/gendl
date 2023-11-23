@@ -126,7 +126,7 @@ by user application code.")
 
 
 
-(defun publish-gwl-app (path string-or-symbol &key publish-args make-object-args (server *wserver*))
+(defun publish-gwl-app (path string-or-symbol &key publish-args make-object-args (server *http-server*))
   "Void. Publishes an application, optionally with some initial arguments to be passed in as input-slots.
 
 :arguments (path \"String. The URL pathname component to be published.\"
@@ -146,7 +146,7 @@ by user application code.")
 	 publish-args))
 
 
-(defun publish-string-content (url string &rest publish-args &key (server *wserver*) &allow-other-keys)
+(defun publish-string-content (url string &rest publish-args &key (server *http-server*) &allow-other-keys)
   "String (representing a url path). Publishes given url to respond with text content as 
 specified by given string.
 

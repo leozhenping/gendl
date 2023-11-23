@@ -30,7 +30,7 @@
 
 (defparameter *aserve-log-request-after-functions* nil)
 
-(defun start-log-maker (&key (interval 30)  (resolve-dns? t) (server net.aserve:*wserver*))
+(defun start-log-maker (&key (interval 30)  (resolve-dns? t) (server *http-server*))
   
   (setq *log-file* (format nil "/home/dcooper8/kitchen/logs-~a-~a.lisp" 
                            (gwl::iso-time (get-universal-time))
