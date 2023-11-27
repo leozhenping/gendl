@@ -139,7 +139,9 @@ sequence."  strings-for-display (format
    (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
    
    ;;#+nil
-   (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
+   (%object-keywords% (let ((unsorted
+                              (mapcar #'make-keyword (gdl-rule::%object-keywords% self))))
+                        (if *sort-children?* (sort unsorted #'string-lessp) unsorted)))
    
    #+nil
    (%object-keywords% (safe-sort (append (the (message-list :category :objects))
