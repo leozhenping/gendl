@@ -509,7 +509,7 @@
 #+sbcl
 (defun set-init-hooks ()
   (pushnew #'(lambda()
-               (gendl::initialize :startup-banner? t)
+               (unless (uiop:getenv "EMACS_GDL") (gendl::initialize :startup-banner? t))
                (when (fboundp 'gdl::*restart-init-function*)
                  (funcall #'gdl::*restart-init-function*))) sb-ext:*init-hooks*))
                            
