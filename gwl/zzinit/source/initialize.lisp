@@ -282,7 +282,7 @@ other servers. Bailing.~&"))
     (start-gwl)
     anything-changed?))
 
-(defun renew-wserver (&key (global-var-syms '(*wserver* *http-server* *https-server*)))
+(defun renew-wserver (&key (global-var-syms '(*http-server* *https-server*)))
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
     (let ((enable-compression? (and (member :zlib-deflate *features*) t)))
