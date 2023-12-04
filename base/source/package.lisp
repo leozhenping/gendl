@@ -888,6 +888,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*http-server*
      #:*https-server*
      #:*https?*
+     #:*start-http?*
+     #:*start-https?*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
