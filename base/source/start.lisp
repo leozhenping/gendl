@@ -27,7 +27,8 @@
 
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 
-                       (http-port gwl:*http-port*)(https-port gwl:*https-port*)(https? gwl:*https?*))
+                       (http-port gwl:*http-port*)(https-port gwl:*https-port*)
+                       (https? gwl:*https?*))
   (let ((gwl:*http-port* http-port) (gwl:*https-port* https-port) (gwl:*https?* https?))
     (dolist (feature features)
       ;;

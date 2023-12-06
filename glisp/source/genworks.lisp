@@ -779,7 +779,6 @@ and the return-code was:
 #+linux
 (defun getuid ()
   #-(or allegro ccl sbcl) (error "need getuid impl.")
-  #+(or allegro ccl)
   (#+allegro excl.osi:getuid #+ccl ccl::getuid #+sbcl sb-posix:getuid))
 
 #+linux
