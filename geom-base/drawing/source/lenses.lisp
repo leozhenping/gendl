@@ -327,26 +327,24 @@ AcDbSpline
 
                         (center (add-vectors *dxf-translation* 2d-arc-center))
                           
-                        (top-vector (the-object arc (face-normal-vector :top))))
+                        ;;(top-vector (the-object arc (face-normal-vector :top)))
+                        
+                        )
                       
                     (if (>= (- end-angle start-angle) 360)
-                        (format *stream* "  0~%CIRCLE~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f
-  210~%~3,15f~% 220~%~3,15f~% 230~%~3,15f~%" 
-                                (get-x center) (get-y center) 0 radius 
-                                (get-x top-vector) (get-y top-vector) (get-z top-vector))
-                      (format *stream* "  0~%ARC~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f
- 50~%~3,15f~% 51~%~3,15f~% 210~%~3,15f~% 220~%~3,15f~% 230~%~3,15f~%" 
-                              (get-x center) (get-y center) 0 radius start-angle end-angle
-                              (get-x top-vector) (get-y top-vector) (get-z top-vector)))))
-                  
-                  
+                        (format *stream* "  0~%CIRCLE~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%"
+                                (incf *dxf-entity-id*)
+                                (get-x center) (get-y center) 0 radius)
+                        (format *stream* "  0~%ARC~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%100~%AcDbArc
+ 50~%~3,15f~% 51~%~3,15f~%"
+                                (incf *dxf-entity-id*)
+                                (get-x center) (get-y center) 0
+                                radius start-angle end-angle))))
                 (write-the object line-thickness-setting)
                 (write-the object dash-pattern-setting)
                 (write-the object rgb-stroke-setting))
 
             (the object %arcs%) (the arcs-array-2d-scaled))))))
-
-
 
 
 

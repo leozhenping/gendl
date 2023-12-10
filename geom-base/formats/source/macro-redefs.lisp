@@ -148,7 +148,10 @@ supports a full range of output options such as page dimensions, view transforms
 
 				     (when (and *stream* (not file?))
 
-                                       (write-string (uiop:read-file-string path) *stream*)
+
+                                       (let ((file-string (uiop:read-file-string path)))
+                                         ;;(print-variables file-string)
+                                         (write-string file-string *stream*))
                                        
                                        #+nil
 				       (with-open-file (in path
