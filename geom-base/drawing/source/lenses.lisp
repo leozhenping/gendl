@@ -325,11 +325,7 @@ AcDbSpline
                                        (the-object arc end-angle-normalized)) angle-correction))
                         (radius (* (the-object arc radius) (the view-scale)))
 
-                        (center (add-vectors *dxf-translation* 2d-arc-center))
-                          
-                        ;;(top-vector (the-object arc (face-normal-vector :top)))
-                        
-                        )
+                        (center (add-vectors *dxf-translation* 2d-arc-center)))
                       
                     (if (>= (- end-angle start-angle) 360)
                         (format *stream* "  0~%CIRCLE~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%"
