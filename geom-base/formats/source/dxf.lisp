@@ -21,6 +21,10 @@
 
 (in-package :geom-base)
 
+(defparameter *dxf-units*
+  (list :no-units 0 :inches 1 :feet 2 :millimeters 4 :centimeters 5 :meters 6))
+
+(defparameter *dxf-units-default* :inches)
 
 (defparameter *dxf-header-lcad*
   "999
@@ -900,7 +904,7 @@ $LWDISPLAY
   9
 $INSUNITS
  70
-    1
+ ~a
   9
 $HYPERLINKBASE
   1
@@ -2804,7 +2808,7 @@ ANSI_1252
   9
 $INSUNITS
  70
-0
+~a
   9
 $LTSCALE
  40
@@ -6646,7 +6650,7 @@ $SPLINESEGS
 9
 $INSUNITS
 70
-    4
+~a
 0    
 ENDSEC
 0
@@ -6767,8 +6771,8 @@ EOF
 ")
 
 
-(define-format dxf (2d-output))
-
+(define-format dxf (2d-output)
+  :slots ((units *dxf-units-default*)))
 
 
 (defun legacy-dxf ()
