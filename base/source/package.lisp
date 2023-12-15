@@ -1071,7 +1071,8 @@ If you are interested in this effort we would love to hear from you at open-sour
     `(dolist (,server-symbol (list '*http-server* '*https-server*))
        (unless (symbol-value ,server-symbol)
          (setf (symbol-value ,server-symbol)
-               (make-instance 'wserver :enable-compression (and (member :zlib-deflate *features*) t))))
+               (make-instance (read-from-string "net.aserve:wserver")
+                              :enable-compression (and (member :zlib-deflate *features*) t))))
        (let ((,server (symbol-value ,server-symbol))) ,@body))))
 
 #+nil
