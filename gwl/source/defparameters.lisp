@@ -26,7 +26,6 @@
 
 (setq *ui-server* (make-instance 'gwl-gdl-ui))
 
-#+nil
 (let ((enable-compression? (and (member :zlib-deflate *features*) t)))
   (setq *http-server* (make-instance 'wserver :enable-compression enable-compression?)
         *https-server* (make-instance 'wserver :enable-compression enable-compression?)))
