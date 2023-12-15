@@ -1065,6 +1065,16 @@ If you are interested in this effort we would love to hear from you at open-sour
   (defvar *https-server* nil)
   (defvar *https?* nil))
 
+
+(defmacro with-all-servers ((server) &rest body)
+  (let ((server-symbol (gensym)))
+    `(dolist (,server-symbol (list '*http-server* '*https-server*))
+       (unless (symbol-value ,server-symbol)
+         (setf (symbol-value ,server-symbol)
+               (make-instance 'wserver :enable-compression (and (member :zlib-deflate *features*) t))))
+       (let ((,server (symbol-value ,server-symbol))) ,@body))))
+
+#+nil
 (defmacro with-all-servers ((server) &rest body)
   (let ((server-var (gensym)))
     `(dolist (,server-var (list *http-server* *https-server*))
