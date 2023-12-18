@@ -130,7 +130,8 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     ;;
                     ;; FLAG -- figure out external-format for the other Lisps.
                     ;;
-                    (external-format #+allegro :utf8-base #-allegro :utf8)
+                    ;;(external-format #+allegro :utf8-base #-allegro :utf8)
+                    (external-format (excl:crlf-base-ef uiop:*utf-8-external-format*))
                     aserve-start-args
                     ;;
                     ;; FLAG give proper continuations here to allow

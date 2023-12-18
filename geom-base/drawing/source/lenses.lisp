@@ -113,10 +113,6 @@
     (set-format-slot view nil))))
     
 
-
-
-
-
 (define-lens (dxf base-drawing)()
   :output-functions
   ((cad-output ()
@@ -124,35 +120,32 @@
 		 (mapc #'(lambda(view) (write-the-object view cad-output)) (the views))))))
 
 
-
 (define-lens (dxf base-view)()
   :output-functions
   ((cad-output
     ()
-    (let ((*dxf-entity-id* (or *dxf-entity-id* 107)))
-      (set-format-slot view self)
-      (let ((center (the center))(view-center (scalar*vector (the view-scale-total)
-							     (keyed-transform*vector (the view-transform)
-										     (the view-center)))))
-	(with-translated-state (:dxf center)
-	  (with-format-slots (view)
-	    (set-format-slot view nil)
-	    (dolist (cache (list-elements (the annotation-caches)))
-	      (write-the-object cache object cad-output) (write-the-object cache lines-and-curves))
-	    (set-format-slot view view))
-	  (dolist (cache (list-elements (the object-caches))) 
+    (set-format-slot view self)
+    (let ((center (the center))(view-center (scalar*vector (the view-scale-total)
+							   (keyed-transform*vector (the view-transform)
+										   (the view-center)))))
+      (with-translated-state (:dxf center)
+	(with-format-slots (view)
+	  (set-format-slot view nil)
+	  (dolist (cache (list-elements (the annotation-caches)))
+	    (write-the-object cache object cad-output) (write-the-object cache lines-and-curves))
+	  (set-format-slot view view))
+	(dolist (cache (list-elements (the object-caches))) 
           
-	    (write-the-object cache object cad-output))
-	  ;;
-	  ;; FLAG - look into capturing this translate in the
-	  ;; vertex-array-2d-scaled in view-object-cache.  so it will
-	  ;; become unecessary here.
-	  ;;
-	  (with-translated-state (:dxf (make-vector (- (get-x view-center)) 
-						    (- (get-y view-center))))
-	    (dolist (cache (list-elements (the object-caches))) 
-	      (write-the-object cache lines-and-curves)))))))))
-
+	  (write-the-object cache object cad-output))
+	;;
+	;; FLAG - look into capturing this translate in the
+	;; vertex-array-2d-scaled in view-object-cache.  so it will
+	;; become unecessary here.
+	;;
+	(with-translated-state (:dxf (make-vector (- (get-x view-center)) 
+						  (- (get-y view-center))))
+	  (dolist (cache (list-elements (the object-caches))) 
+	    (write-the-object cache lines-and-curves))))))))
 
 ;;
 ;; FLAG - update this lens to be like Raphael so the fill will work for closed shapes.
@@ -238,10 +231,11 @@
     ()
     
     (let ((2d-vertices (the vertex-array-2d-scaled))) 
-      (let ((line-index-pairs (the object %line-vertex-indices%)))
+      (let ((line-index-pairs (the object %line-vertex-indices%))
+            (curve-index-quadruples (the object %curve-vertex-indices%)))
         (let ((2d-vertices (map 'vector #'(lambda(vertex) (add-vectors (subseq vertex 0 2) *dxf-translation*)) 
                                 2d-vertices)))
-          
+
           (mapc #'(lambda(line-index-pair)
                     (destructuring-bind (start-index end-index) line-index-pair
                       (let ((start (svref 2d-vertices start-index)) (end   (svref 2d-vertices end-index)))
@@ -253,94 +247,89 @@
                     (write-the object dash-pattern-setting)
                     (write-the object rgb-stroke-setting))
                     
-                line-index-pairs)))
+                line-index-pairs)
 
-      (mapc #'(lambda(curve)
-		(let ((control-points (mapcar #'(lambda(point) (add-vectors *dxf-translation* point)) (getf curve :control-points)))
-		      (knots (getf curve :knot-vector))
-		      (degree (getf curve :degree))
-		      (weights (getf curve :weights))
-		      (top-vector (make-vector 0 0 1) ;;(the (face-normal-vector :top))
-			))
-		  (declare (ignore top-vector weights)) ;; FLAG -- work these in. 
-		  (format *stream*
-
-			  " 0
-SPLINE
- 5
-~a
- 100
-AcDbEntity
- 100
-AcDbSpline
- 210
-0.0
- 220
-0.0
- 230
-1.0
- 70
-8
- 71
-~a
- 72
-~a
- 73
-~a
- 74
-0
- 42
-0.0000001
- 43
-0.0000001
-~{ 40~%~,7f~^~%~}
-~{~a~%~}"
-			  (incf *dxf-entity-id*)
-			  degree
-			  (length knots)
-			  (length control-points)
-			  knots
-			  (mapcar #'(lambda(point)
-				      (format nil " 10~%~,7f~% 20~%~,7f~% 30~%0.0"
-					      (get-x point) (get-y point)))
-				  control-points))
+          
+          (mapc #'(lambda(curve)
+                    (print-variables curve)
+		    (let ((control-points (mapcar #'(lambda(point) (add-vectors *dxf-translation* point)) (getf curve :control-points)))
+		          (knots (getf curve :knot-vector))
+		          (degree (getf curve :degree))
+		          (weights (getf curve :weights))
+		          (top-vector (make-vector 0 0 1) ;;(the (face-normal-vector :top))
+			              ))
+		      (declare (ignore weights)) ;; FLAG -- work these in.
 
 
-		  (write-the object line-thickness-setting)
-		  (write-the object dash-pattern-setting)
-		  (write-the object rgb-stroke-setting)))
-	    
-	    
-	    (the curves-2d-scaled))
-      
-      (mapc #'(lambda(arc 2d-arc-center)
-                
-                (let ((angle-correction 
-                       (angle-between-vectors-d +rear-vector+
-                                                (the object (face-normal-vector :rear))
-                                                +top-vector+)))
-                  (let ((start-angle (+ (radians-to-degrees 
-                                         (the-object arc start-angle-normalized)) angle-correction))
-                        (end-angle (+ (radians-to-degrees 
-                                       (the-object arc end-angle-normalized)) angle-correction))
-                        (radius (* (the-object arc radius) (the view-scale)))
-
-                        (center (add-vectors *dxf-translation* 2d-arc-center)))
+                      (print-variables control-points knots degree top-vector)
                       
-                    (if (>= (- end-angle start-angle) 360)
-                        (format *stream* "  0~%CIRCLE~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%"
-                                (incf *dxf-entity-id*)
-                                (get-x center) (get-y center) 0 radius)
-                        (format *stream* "  0~%ARC~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%100~%AcDbArc
- 50~%~3,15f~% 51~%~3,15f~%"
-                                (incf *dxf-entity-id*)
-                                (get-x center) (get-y center) 0
-                                radius start-angle end-angle))))
-                (write-the object line-thickness-setting)
-                (write-the object dash-pattern-setting)
-                (write-the object rgb-stroke-setting))
+                      (dxf-spline :degree degree :knots knots
+                                  :control-points control-points
+                                  :top-vector top-vector)
+		  
+		      (write-the object line-thickness-setting)
+		      (write-the object dash-pattern-setting)
+		      (write-the object rgb-stroke-setting)))
+	    
+	        (the curves-2d-scaled))
 
-            (the object %arcs%) (the arcs-array-2d-scaled))))))
+          ;; circles and arcs represented as beziers:
+          (unless (typep (the object) 'surf:curve)
+            (mapc #'(lambda (curve-index-quadruple)
+                      (destructuring-bind (start-index c1-index c2-index end-index) 
+		          curve-index-quadruple
+                        (let ((start (svref 2d-vertices start-index))
+		              (end (svref 2d-vertices end-index))
+                              (c1 (svref 2d-vertices c1-index))
+		              (c2 (svref 2d-vertices c2-index)))
+                          (dxf-spline :degree 3
+                                      :knots (list 0.0 0.0 0.0 0.0 1.0 1.0 1.0 1.0)
+                                      :control-points (list start c1 c2 end)
+                                      :top-vector (make-vector 0 0 1))
+                          (write-the object line-thickness-setting)
+		          (write-the object dash-pattern-setting)
+		          (write-the object rgb-stroke-setting)
+                          )))
+            
+                  curve-index-quadruples))
+            
+
+          #+nil
+          (mapc #'(lambda(arc 2d-arc-center)
+                
+                    (let ((angle-correction 
+                            (angle-between-vectors-d +rear-vector+
+                                                     (the object (face-normal-vector :rear))
+                                                     +top-vector+)))
+                      (let ((start-angle (+ (radians-to-degrees 
+                                             (the-object arc start-angle-normalized)) angle-correction))
+                            (end-angle (+ (radians-to-degrees 
+                                           (the-object arc end-angle-normalized)) angle-correction))
+                            (radius (* (the-object arc radius) (the view-scale)))
+
+                            (center (add-vectors *dxf-translation* 2d-arc-center))
+
+
+                            (top-vector
+                              (make-vector 0 0 1)))
+
+                      
+                        (if (>= (- end-angle start-angle) 360)
+                            (format *stream* "  0~%CIRCLE~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f
+210~%~3,15f~% 220~%~3,15f~% 230~%~3,15f~%"
+                                    (incf *dxf-entity-id*)
+                                    (get-x center) (get-y center) 0 radius
+                                    (get-x top-vector) (get-y top-vector) (get-z top-vector))
+                            (format *stream* "  0~%ARC~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%100~%AcDbArc
+ 50~%~3,15f~% 51~%~3,15f~%"
+                                    (incf *dxf-entity-id*)
+                                    (get-x center) (get-y center) 0
+                                    radius start-angle end-angle))))
+                    (write-the object line-thickness-setting)
+                    (write-the object dash-pattern-setting)
+                    (write-the object rgb-stroke-setting))
+            
+                (the object %arcs%) (the arcs-array-2d-scaled))))))))
 
 
 
@@ -434,3 +423,100 @@ AcDbSpline
   ((gs-device () "jpeg")))
 
 
+
+
+(defun dxf-spline (&key degree knots control-points top-vector)
+
+  (print-variables degree control-points)
+  
+  (format *stream*
+
+			  " 0
+SPLINE
+ 5
+~a
+ 100
+AcDbEntity
+ 100
+AcDbSpline
+ 210
+~a
+ 220
+~a
+ 230
+~a
+ 70
+8
+ 71
+~a
+ 72
+~a
+ 73
+~a
+ 74
+0
+ 42
+0.0000001
+ 43
+0.0000001
+~{ 40~%~,7f~^~%~}
+~{~a~%~}"
+                          (incf *dxf-entity-id*)
+                          (get-x top-vector) (get-y top-vector)(get-z top-vector)
+			  degree
+			  (length knots)
+			  (length control-points)
+                          knots
+			  (mapcar #'(lambda(point)
+				      (format nil " 10~%~,7f~% 20~%~,7f~% 30~%0.0"
+					      (get-x point) (get-y point)))
+                                  control-points)))
+
+
+#+nil
+(defun dxf-spline (degree knots control-points top-vector)
+
+  (print-variables degree knots control-points)
+  
+  (format *stream*
+
+			  " 0
+SPLINE
+ 5
+~a
+ 100
+AcDbEntity
+ 100
+AcDbSpline
+ 210
+~a
+ 220
+~a
+ 230
+~a
+ 70
+8
+ 71
+~a
+ 72
+~a
+ 73
+~a
+ 74
+0
+ 42
+0.0000001
+ 43
+0.0000001
+~{ 40~%~,7f~^~%~}
+~{~a~%~}"
+                          (incf *dxf-entity-id*)
+                          (get-x top-vector) (get-y top-vector)(get-z top-vector)
+			  degree
+			  (length knots)
+			  (length control-points)
+			  knots
+			  (mapcar #'(lambda(point)
+				      (format nil " 10~%~,7f~% 20~%~,7f~% 30~%0.0"
+					      (get-x point) (get-y point)))
+				  control-points)))
