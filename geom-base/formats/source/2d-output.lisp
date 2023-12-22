@@ -22,8 +22,9 @@
 
 (define-format 2d-output (base-format) 
   :slots ((view nil) (page-width 612) (page-length 792) 
-          (view-scale nil) (view-transform nil) (view-center nil)))
-
+                     (view-scale nil) (view-transform nil) (view-center nil)
+                     (external-format gdl::*with-format-external-format*)
+                     (element-type gdl::*with-format-element-type*)))
 
 
 

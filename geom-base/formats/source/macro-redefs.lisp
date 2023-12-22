@@ -21,6 +21,25 @@
 
 (in-package :geom-base)
 
+(defparameter *try-string* nil)
+
+(defun print-characters (string &key start-char search-length)
+  "Print each character of the given string starting with finding character `start-char` 
+and continuing for `search-length`."
+  (unless start-char (setq start-char (char string 0)))
+  (unless search-length (setq search-length (length string)))
+  (let (active? active-count)
+    (dotimes (i (length string))
+      (let ((char (char string i)))
+        (when (eql char start-char)
+          (setq active? t active-count 0))
+        (when active?
+          (format t "~a~%" char)
+          (when (> (incf active-count) search-length)
+            (setq active? nil)))))))
+
+;; Example usage:
+(print-characters "Hello, Lisp!")
 
 
 (defmacro with-format ((format stream-or-file &rest args) &body body)
@@ -35,89 +54,87 @@ supports a full range of output options such as page dimensions, view transforms
 
   (let ((flag (gensym)))
     (let (;;(external-format (getf args :external-format))
-	  ;;(element-type (getf args :element-type))
+	      ;;(element-type (getf args :element-type))
           (args (remove-plist-keys args (list :external-format))))
       `(let ((*%format%* (make-instance ',format ,@args))
-	     (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))))
+	         (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))))
+
+
+         (print-variables (format-slot external-format) (format-slot :element-type))
+         
          (let ((*stream* (if file?
                              (open ,stream-or-file 
-				   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
+				                   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
                                    :if-exists (or (format-slot if-exists) :error)
-				   :direction (or (format-slot direction) :output)
-				   :external-format (format-slot external-format)
-				   :element-type (format-slot element-type) 
-				   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
-				   ;; from an aserve  thread on CCL (at least). Make this as a passable
-				   ;; arg for with-format png and other known binary types. 
-				   ;;:element-type '(unsigned-byte 8)
+				                   :direction (or (format-slot direction) :output)
+
+                                   :external-format
+                                   (or (format-slot external-format) :default)
+
+                                   :element-type
+                                   (or (format-slot :element-type) :default)
+
+				                   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
+				                   ;; from an aserve  thread on CCL (at least). Make this as a passable
+				                   ;; arg for with-format png and other known binary types. 
+				                   ;;:element-type '(unsigned-byte 8)
                                    ;;:external-format ,(or external-format :default)
-				   )
-                           ,stream-or-file))
+				                   )
+                             ,stream-or-file))
                (,flag t))
 	   
            (unwind-protect
-               (progn (multiple-value-prog1
-                          ,(case format 
-                             (pdf `(let ((path (glisp:temporary-file)))
-				     (pdf:with-document() 
-				       (pdf:with-page (:bounds (make-array 4 :initial-contents 
-									   (list 0 0 (format-slot page-width) 
-										 (format-slot page-length))))
-					 (with-format-slots (page-width page-length background-color)
-					   (setq background-color (coerce (lookup-color background-color 
-											:ground :background) 'list))
-					   (pdf:with-saved-state 
-					     (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
-					     (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
-					     (pdf:move-to 0 0) 
-					     (pdf:line-to page-width 0) 
-					     (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
-					     (pdf:line-to 0 0) (pdf:fill-and-stroke)))
-					 (with-format-slots (page-width page-length)
-					   (pdf:translate (half page-width) (half page-length)))
-					 ,@body)
+                (progn
+                  (multiple-value-prog1
+                      ,(case format
+                         (pdf
+                          `(pdf:with-document() 
+				             (pdf:with-page
+                                 (:bounds (make-array 4 :initial-contents 
+									                  (list 0 0 (format-slot page-width) 
+										                    (format-slot page-length))))
+					           (with-format-slots (page-width page-length background-color)
+					             (setq background-color (coerce (lookup-color background-color 
+											                                  :ground :background) 'list))
+					             (pdf:with-saved-state 
+					               (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
+					               (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
+					               (pdf:move-to 0 0) 
+					               (pdf:line-to page-width 0) 
+					               (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
+					               (pdf:line-to 0 0) (pdf:fill-and-stroke)))
+					           (with-format-slots (page-width page-length)
+					             (pdf:translate (half page-width) (half page-length)))
+					           ,@body)
+				             (pdf:write-document *stream*)))
 
 
-				       (pdf:write-document (if file? ,stream-or-file path)))
+                         (pdf-multipage
+                          `(pdf:with-document() ,@body
+                             (pdf:write-document *stream*)))
+                              
+			                  ;;
+			                  ;; FLAG -- update multipage to match pdf case behavior
+			                  ;;
 
-				     (when (and *stream* (not file?))
-
-
-                                       (let ((file-string (uiop:read-file-string path)))
-                                         (write-string file-string *stream*)))
-				     
-				     (when (probe-file path) (delete-file path))))
-                                     
-			     ;;
-			     ;; FLAG -- update multipage to match pdf case behavior
-			     ;;
-			     (pdf-multipage `(let ((path (glisp:temporary-file)))
-					       (pdf:with-document() ,@body 
-								 (pdf:write-document (if file? ,stream-or-file path)))
-					       (when (and *stream* (not file?))
-                                                 (write-string (uiop:read-file-string path) *stream*))
-        				       (when (probe-file path) (delete-file path))))
-
-			     
-			     
-                             ;;
-                             ;; FLAG -- consider having default
-                             ;; initialize-output and finalize-output
-                             ;; methods instead of these special
-                             ;; cases. Special case is only really
-                             ;; needed when we need to wrap things like
-                             ;; in PDF.
-                             ;;
-                             (dxf `(progn (format *stream* *dxf-header*
-                                                  (or (and (format-slot units)
-                                                           (getf *dxf-units*
-                                                                 (format-slot units)))
-                                                      (getf *dxf-units* :no-units)))
-                                          ,@body
-                                          (write-string *dxf-footer* *stream*)))
-                             (otherwise `(progn (write-env (:initialize-output) )
-                                                ,@body
-                                                (write-env (:finalize-output)))))
-                        (setq ,flag nil)))
+                              
+                              ;; FLAG -- consider having default
+                              ;; initialize-output and finalize-output
+                              ;; methods instead of these special
+                              ;; cases. Special case is only really
+                              ;; needed when we need to wrap things like
+                              ;; in PDF.
+                              ;;
+                              (dxf `(progn (format *stream* *dxf-header*
+                                                   (or (and (format-slot units)
+                                                            (getf *dxf-units*
+                                                                  (format-slot units)))
+                                                       (getf *dxf-units* :no-units)))
+                                           ,@body
+                                           (write-string *dxf-footer* *stream*)))
+                              (otherwise `(progn (write-env (:initialize-output) )
+                                                 ,@body
+                                                 (write-env (:finalize-output)))))
+                         (setq ,flag nil)))
              (when (and (or (stringp ,stream-or-file) (pathnamep ,stream-or-file)) (streamp *stream*))
                (close *stream* :abort ,flag))) nil)))))
