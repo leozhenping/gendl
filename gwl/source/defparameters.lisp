@@ -152,3 +152,4 @@ Defaults to t.")
 
 (defvar *incoming-remote-to-case*  nil)
 
+(defparameter *http-server-external-format* uiop:*utf-8-external-format*)
