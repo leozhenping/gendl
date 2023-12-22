@@ -127,11 +127,7 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     (port (if https? *https-port* *http-port*))
                     (https-port *https-port*)
                     (listeners *aserve-listeners*)
-                    ;;
-                    ;; FLAG -- figure out external-format for the other Lisps.
-                    ;;
-                    ;;(external-format #+allegro :utf8-base #-allegro :utf8)
-                    (external-format (excl:crlf-base-ef uiop:*utf-8-external-format*))
+                    (external-format *http-server-external-format*)
                     aserve-start-args
                     ;;
                     ;; FLAG give proper continuations here to allow
@@ -202,7 +198,7 @@ other servers. Bailing.~&"))
                                                  :ssl-key privkey-pem
                                                  :ssl-args (list :key privkey-pem
                                                                  :certificate fullchain-pem)
-                                                 #+ccl :chunking #+ccl nil
+                                                 ;;#+ccl :chunking #+ccl nil
                                                  aserve-start-args)))
 
                                   (progn
@@ -215,7 +211,7 @@ other servers. Bailing.~&"))
                                                  :server (or *http-server* :new)
                                                  :port *http-port* :listeners listeners
                                                  :external-format external-format
-                                                 #+ccl :chunking #+ccl nil
+                                                 ;;#+ccl :chunking #+ccl nil
                                                  aserve-start-args)
                                           ;;*wserver* *http-server*
                                           ))))
