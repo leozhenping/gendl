@@ -202,18 +202,20 @@ other servers. Bailing.~&"))
                                                  :ssl-key privkey-pem
                                                  :ssl-args (list :key privkey-pem
                                                                  :certificate fullchain-pem)
+                                                 #+ccl :chunking #+ccl nil
                                                  aserve-start-args)))
 
                                   (progn
                                     (setq *http-port* port
                                           *http-server*
-                                          (apply #'net.aserve:start
+                                          (apply #'net.aserve:start 
                                                  #+clasp :host #+clasp "localhost"
                                                  ;; :server defaults to *http-server*
                                                  ;;:server (or *http-server* *wserver* :new)
                                                  :server (or *http-server* :new)
                                                  :port *http-port* :listeners listeners
                                                  :external-format external-format
+                                                 #+ccl :chunking #+ccl nil
                                                  aserve-start-args)
                                           ;;*wserver* *http-server*
                                           ))))

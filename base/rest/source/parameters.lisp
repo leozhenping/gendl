@@ -356,10 +356,15 @@ set to nil to improve memory performance.")
  is :output. Normally this should not be changed in user code.")
 
 
-
-(defparameter *with-format-external-format* glisp:*external-text-format*
+;;
+;; FLAG -- maybe need to add crlf-base-ef for Allegro Windows
+;;
+(defparameter *with-format-external-format* nil ;;uiop:*utf-8-external-format*
   "External-format. The default for the :external-format format-slot
-  for the base format. Defaults to glisp:*external-text-format*.")
+  for the base format. Defaults to nil which means no :external-format
+  will be included in streams output with this format.. Maybe needs a
+  better default eventually.")
+
 
 ;;
 ;; FLAG -- determine what this should really be, i.e. establish a glisp:*element-type-default*
