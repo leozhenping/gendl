@@ -54,19 +54,19 @@ supports a full range of output options such as page dimensions, view transforms
 
   (let ((flag (gensym)))
     (let (;;(external-format (getf args :external-format))
-	      ;;(element-type (getf args :element-type))
+	  ;;(element-type (getf args :element-type))
           (args (remove-plist-keys args (list :external-format))))
       `(let ((*%format%* (make-instance ',format ,@args))
-	         (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))))
+	     (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))))
 
 
          (print-variables (format-slot external-format) (format-slot :element-type))
          
          (let ((*stream* (if file?
                              (open ,stream-or-file 
-				                   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
+				   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
                                    :if-exists (or (format-slot if-exists) :error)
-				                   :direction (or (format-slot direction) :output)
+				   :direction (or (format-slot direction) :output)
 
                                    :external-format
                                    (or (format-slot external-format) :default)
@@ -74,12 +74,12 @@ supports a full range of output options such as page dimensions, view transforms
                                    :element-type
                                    (or (format-slot :element-type) :default)
 
-				                   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
-				                   ;; from an aserve  thread on CCL (at least). Make this as a passable
-				                   ;; arg for with-format png and other known binary types. 
-				                   ;;:element-type '(unsigned-byte 8)
+				   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
+				   ;; from an aserve  thread on CCL (at least). Make this as a passable
+				   ;; arg for with-format png and other known binary types. 
+				   ;;:element-type '(unsigned-byte 8)
                                    ;;:external-format ,(or external-format :default)
-				                   )
+				   )
                              ,stream-or-file))
                (,flag t))
 	   
@@ -89,52 +89,52 @@ supports a full range of output options such as page dimensions, view transforms
                       ,(case format
                          (pdf
                           `(pdf:with-document() 
-				             (pdf:with-page
+			     (pdf:with-page
                                  (:bounds (make-array 4 :initial-contents 
-									                  (list 0 0 (format-slot page-width) 
-										                    (format-slot page-length))))
-					           (with-format-slots (page-width page-length background-color)
-					             (setq background-color (coerce (lookup-color background-color 
-											                                  :ground :background) 'list))
-					             (pdf:with-saved-state 
-					               (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
-					               (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
-					               (pdf:move-to 0 0) 
-					               (pdf:line-to page-width 0) 
-					               (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
-					               (pdf:line-to 0 0) (pdf:fill-and-stroke)))
-					           (with-format-slots (page-width page-length)
-					             (pdf:translate (half page-width) (half page-length)))
-					           ,@body)
-				             (pdf:write-document *stream*)))
+						      (list 0 0 (format-slot page-width) 
+							    (format-slot page-length))))
+			       (with-format-slots (page-width page-length background-color)
+				 (setq background-color (coerce (lookup-color background-color 
+									      :ground :background) 'list))
+				 (pdf:with-saved-state 
+				   (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
+				   (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
+				   (pdf:move-to 0 0) 
+				   (pdf:line-to page-width 0) 
+				   (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
+				   (pdf:line-to 0 0) (pdf:fill-and-stroke)))
+			       (with-format-slots (page-width page-length)
+				 (pdf:translate (half page-width) (half page-length)))
+			       ,@body)
+			     (pdf:write-document *stream*)))
 
 
                          (pdf-multipage
                           `(pdf:with-document() ,@body
                              (pdf:write-document *stream*)))
                               
-			                  ;;
-			                  ;; FLAG -- update multipage to match pdf case behavior
-			                  ;;
+			 ;;
+			 ;; FLAG -- update multipage to match pdf case behavior
+			 ;;
 
                               
-                              ;; FLAG -- consider having default
-                              ;; initialize-output and finalize-output
-                              ;; methods instead of these special
-                              ;; cases. Special case is only really
-                              ;; needed when we need to wrap things like
-                              ;; in PDF.
-                              ;;
-                              (dxf `(progn (format *stream* *dxf-header*
-                                                   (or (and (format-slot units)
-                                                            (getf *dxf-units*
-                                                                  (format-slot units)))
-                                                       (getf *dxf-units* :no-units)))
-                                           ,@body
-                                           (write-string *dxf-footer* *stream*)))
-                              (otherwise `(progn (write-env (:initialize-output) )
-                                                 ,@body
-                                                 (write-env (:finalize-output)))))
-                         (setq ,flag nil)))
+                         ;; FLAG -- consider having default
+                         ;; initialize-output and finalize-output
+                         ;; methods instead of these special
+                         ;; cases. Special case is only really
+                         ;; needed when we need to wrap things like
+                         ;; in PDF.
+                         ;;
+                         (dxf `(progn (format *stream* *dxf-header*
+                                              (or (and (format-slot units)
+                                                       (getf *dxf-units*
+                                                             (format-slot units)))
+                                                  (getf *dxf-units* :no-units)))
+                                      ,@body
+                                      (write-string *dxf-footer* *stream*)))
+                         (otherwise `(progn (write-env (:initialize-output) )
+                                            ,@body
+                                            (write-env (:finalize-output)))))
+                    (setq ,flag nil)))
              (when (and (or (stringp ,stream-or-file) (pathnamep ,stream-or-file)) (streamp *stream*))
                (close *stream* :abort ,flag))) nil)))))
