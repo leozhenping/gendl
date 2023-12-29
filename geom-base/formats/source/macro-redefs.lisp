@@ -71,8 +71,8 @@ supports a full range of output options such as page dimensions, view transforms
                                    :external-format
                                    (or (format-slot external-format) :default)
 
-                                   :element-type
-                                   (or (format-slot :element-type) :default)
+                                   #-allegro :element-type
+                                   #-allegro (or (format-slot :element-type) :default)
 
 				   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
 				   ;; from an aserve  thread on CCL (at least). Make this as a passable
