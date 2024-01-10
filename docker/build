@@ -15,7 +15,7 @@
 
 
 set -e
-
+# export CI_COMMIT_REF_NAME="release/1598"
 echo "CI_COMMIT_REF_NAME is: ${CI_COMMIT_REF_NAME}" 
 
 if [ -z "${CI_COMMIT_REF_NAME}" ];
@@ -34,9 +34,10 @@ cd `dirname $0`/../../
 echo "Present Working Directory: " `pwd`
 
 
-CI_PIPELINE_ID=${CI_PIPELINE_ID:="7005"}
+CI_PIPELINE_ID=${CI_PIPELINE_ID:="9711"}
 
 for impl in  "ccl" "sbcl"
+#for impl in  "ccl"
 do
 
     dist_name=gendl-build${CI_PIPELINE_ID}L-linux-${impl}
@@ -83,7 +84,7 @@ do
 
     mv ${dist_name} gendl-build/
 
-    docker build -t dcooper8/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
+    docker build --progress=plain -t dcooper8/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
 
     rm -rf gendl-build/
 

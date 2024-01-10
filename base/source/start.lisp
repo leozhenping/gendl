@@ -121,7 +121,7 @@ Within ~a ~a
 ~a
 
 Welcome to Gendl®
-Copyright© 2022, Genworks® International, Birmingham MI, USA.
+Copyright© 2024, Genworks® International, Bloomfield Hills, MI, USA.
 All Rights Reserved.
 
 This program contains free software: you can redistribute it and/or
