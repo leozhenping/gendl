@@ -43,47 +43,47 @@
 
    (exprs (plist-values (the constraints)))
 
-   (constraint-type 
-    (cond ((every #'(lambda (key)
-		      (eql :through-point key))
-		  (the keys))
-	   :2-points)
-	  ((and (getf (the constraints) :through-point)
-		(getf (the constraints) :at-angle))
-	   :point-angle)
-	  ((and (getf (the constraints) :tangent-to)
-		(getf (the constraints) :at-angle))
-	   :tangent-angle)
+   (constraint-type
+    (let ((keys (the keys)))
+      (cond ((every #'(lambda (key)
+                        (eql :through-point key))
+                    (the keys))
+             :2-points)
+            ((and (getf (the constraints) :through-point)
+                  (getf (the constraints) :at-angle))
+             :point-angle)
+            ((and (getf (the constraints) :tangent-to)
+                  (getf (the constraints) :at-angle))
+             :tangent-angle)
 
-	  ((let ((keys (the keys)))
-	     (and (= (length keys) 3)
-		  (= (count :tangent-to keys) 1) (= (count :through-point keys) 1)
-		  (= (count :side-vector keys) 1)))
-	   :tangent-through-point)
-	  
-	  ((= (count :tangent-to (the keys)) 2)
+            ((and (= (length keys) 3)
+                  (= (count :tangent-to keys) 1) (= (count :through-point keys) 1)
+                  (= (count :side-vector keys) 1))
+             :tangent-through-point)
+          
+            ((= (count :tangent-to (the keys)) 2)
                                         ;:tangent-tangent
-	   (error "ICAD COMPAT line-constrains for keys tangent-to and tangent-to not yet implemented"))
-	  (t (error "Constrained-Line -- constraint configuration is not yet supported"))))
+             (error "ICAD COMPAT line-constrains for keys tangent-to and tangent-to not yet implemented"))
+            (t (error "Constrained-Line -- constraint configuration is not yet supported")))))
 
    (start (if (the trim-start)
               (proj-point-on-line (the trim-start)
                                   (the constraint-object start)
                                   (the constraint-object direction-vector))
-            (the constraint-object start)))
+              (the constraint-object start)))
 
    (end (if (the trim-end)
             (proj-point-on-line (the trim-end)
                                 (the constraint-object start)
                                 (the constraint-object direction-vector))
-          (the constraint-object end))))
+            (the constraint-object end))))
 
   :hidden-objects
   ((constraint-object :type (case (the constraint-type)
-			      (:2-points 'line-constraints-2-points)
-			      (:point-angle 'line-constraints-point-angle)
-			      (:tangent-angle 'line-constraints-tangent-angle)
-			      (:tangent-through-point 'line-constraints-tangent-through-point))
+                              (:2-points 'line-constraints-2-points)
+                              (:point-angle 'line-constraints-point-angle)
+                              (:tangent-angle 'line-constraints-tangent-angle)
+                              (:tangent-through-point 'line-constraints-tangent-through-point))
                       :constraints (the constraints)))
 
   :functions
@@ -91,8 +91,8 @@
     tangent-point (constraint-index)
     (when (member (the constraint-type) (list :tangent-angle :tangent-tangent))
       (case constraint-index
-	    (0 (the constraint-object start))
-	    (1 (the constraint-object end)))))
+        (0 (the constraint-object start))
+        (1 (the constraint-object end)))))
 
    (angle-at-tangent-point 
     (constraint-index)
@@ -142,7 +142,7 @@
                                       (the plane-normal)))
 
    (end (translate-along-vector 
-	 (the start) (the translation-vector) (the length)))
+         (the start) (the translation-vector) (the length)))
 
    (direction-vector (the reference-vector))))
 
@@ -237,27 +237,27 @@
    (new-circle-center (midpoint (the arc-center) (the through-point)))
 
    (end-1 (inter-circle-circle (the arc-center) (the arc-radius)
-			       (the new-circle-center) (3d-distance (the new-circle-center) (the arc-center))
-			       t))
+                               (the new-circle-center) (3d-distance (the new-circle-center) (the arc-center))
+                               t))
 
    (end-2 (inter-circle-circle (the arc-center) (the arc-radius)
-			       (the new-circle-center) (3d-distance (the new-circle-center) (the arc-center))
-			       nil))
+                               (the new-circle-center) (3d-distance (the new-circle-center) (the arc-center))
+                               nil))
 
    (start (the through-point))
 
    (end-1-angle-between (angle-between-vectors (the side-vector)
-					       (subtract-vectors (the end-1) (the arc-center))
-					       (the (face-normal-vector :top))
-					       :-ve t))
+                                               (subtract-vectors (the end-1) (the arc-center))
+                                               (the (face-normal-vector :top))
+                                               :-ve t))
    
    (end-2-angle-between (angle-between-vectors (the side-vector)
-					       (subtract-vectors (the end-2) (the arc-center))
-					       (the (face-normal-vector :top))
-					       :-ve t))
+                                               (subtract-vectors (the end-2) (the arc-center))
+                                               (the (face-normal-vector :top))
+                                               :-ve t))
 
    (end (if (< (the end-1-angle-between) (the end-2-angle-between))
-	    (the end-1) (the end-2)))))
+            (the end-1) (the end-2)))))
 
 
 
@@ -266,9 +266,9 @@
 (defun reverse-plist (plist)
   (let (result)
     (mapc #'(lambda(key value)
-	      (push value result)
-	      (push key result))
-	  (plist-keys plist) (plist-values plist)) result))
+              (push value result)
+              (push key result))
+          (plist-keys plist) (plist-values plist)) result))
 
 
 
@@ -296,46 +296,51 @@
 
    (constraint-type
     (let ((constraints (the arc-constraints)))
-      (cond ((let ((first-tangent (getf (the arc-constraints) :tangent-to))
-		   (second-tangent (getf (reverse-plist (the arc-constraints)) :tangent-to))
-		   (radius (getf (the arc-constraints) :radius)))
-	       (or 
-		(and (eql (first first-tangent) :arc-geometry)
-		     (eql (first second-tangent) :line-geometry) radius)
-		(and (eql (first first-tangent) :line-geometry)
-		     (eql (first second-tangent) :arc-geometry) radius)))
-	     :tangent-arc-tangent-line-radius)
+      (cond ((let ((first-tangent (getf constraints :tangent-to))
+                   (second-tangent (getf (reverse-plist constraints) :tangent-to))
+                   (radius (getf constraints :radius)))
+               (cond ((or 
+                       (and (eql (first first-tangent) :arc-geometry)
+                            (eql (first second-tangent) :line-geometry) radius)
+                       (and (eql (first first-tangent) :line-geometry)
+                            (eql (first second-tangent) :arc-geometry) radius))
+                      :tangent-arc-tangent-line-radius)
+                     ((and (or (eql (first first-tangent) :line-geometry)
+                               (eql (first first-tangent) :line))
+                           (or (eql (first second-tangent) :line-geometry)
+                               (eql (first second-tangent) :line)))
+                      :tangent-line-tangent-line-radius))))
+            
+            ((and (getf constraints :tangent-to)(getf constraints :center-on)(getf constraints :through-point) (getf constraints :select-side))
+             :tangent-to--center-on--through-point--select-side)
+            
+            ((let ((keys (plist-keys constraints)))
+               (and (= (length keys) 3) (= (count :through-point keys) 2) (= (count :tangent-to keys) 1)))
+             :tangent-to-through-two-points)
+          
+            ((equalp (plist-keys constraints) '(:through-point :through-point :through-point))
+             :through-three-points)
 
+            ((and (getf constraints :center) (getf constraints :radius) (getf constraints :plane-normal))
+             :center-radius-plane-normal)
 
-	    ((and (getf plist :tangent-to)(getf plist :center-on)(getf plist :through-point) (getf plist :select-side))
-	     :tangent-to--center-on--through-point--select-side)
-	    
-
-	    ((let ((keys (plist-keys (the arc-constraints))))
-	       (and (= (length keys) 3) (= (count :through-point keys) 2) (= (count :tangent-to keys) 1)))
-	     :tangent-to-through-two-points)
-	  
-	    ((equalp (plist-keys (the arc-constraints)) '(:through-point :through-point :through-point))
-	     :through-three-points)
-
-	    ((and (getf constraints :center) (getf constraints :radius) (getf constraints :plane-normal))
-	     :center-radius-plane-normal)
-
-	    (t (error "Constrained-arc --- constraint configuration is not yet supported"))))))
+            (t (error "Constrained-arc --- constraint configuration is not yet supported"))))))
   
   :hidden-objects
   ((constraint-object :type (ecase (the constraint-type)
-			      (:tangent-arc-tangent-line-radius 
-			       'arc-constraints-tangent-arc-tangent-line-radius)
-			      (:through-three-points
-			       'arc-constraints-through-three-points)
-			      (:tangent-to-through-two-points
-			       'arc-constraint-tangent-to-through-two-points)
-			      (:center-radius-plane-normal
-			       'arc-constraint-center-radius-plane-normal)
-			      (:tangent-to--center-on--through-point--select-side
-			       'arc-constraint-tangent-to--center-on--through-point--select-side))
-		      :pass-down (first-tangent-index)
+                              (:tangent-arc-tangent-line-radius 
+                               'arc-constraints-tangent-arc-tangent-line-radius)
+                              (:tangent-line-tangent-line-radius 
+                               'arc-constraints-tangent-line-tangent-line-radius)
+                              (:through-three-points
+                               'arc-constraints-through-three-points)
+                              (:tangent-to-through-two-points
+                               'arc-constraint-tangent-to-through-two-points)
+                              (:center-radius-plane-normal
+                               'arc-constraint-center-radius-plane-normal)
+                              (:tangent-to--center-on--through-point--select-side
+                               'arc-constraint-tangent-to--center-on--through-point--select-side))
+                      :pass-down (first-tangent-index)
                       :constraints (the arc-constraints)))
   
   :functions
@@ -355,9 +360,9 @@ and it automatically trims the result to each point of tangency")
   :computed-slots 
   ((angle-0 0)
    (angle-1 (angle-between-vectors (subtract-vectors (the (tangent-point (the first-tangent-index))) (the center))
-				     (subtract-vectors (the (tangent-point (the second-tangent-index))) (the center))
-				     (the (face-normal-vector :top))
-				     :-ve t))
+                                     (subtract-vectors (the (tangent-point (the second-tangent-index))) (the center))
+                                     (the (face-normal-vector :top))
+                                     :-ve t))
    (start-angle (min (the angle-0) (the angle-1)))
    (end-angle (max (the angle-0) (the angle-1)))))
 
@@ -373,13 +378,116 @@ and it automatically trims the result to each point of tangency")
   
   )
 
+(define-object constrained-arc-base-mixin (base-object)
+  :input-slots (constraints center radius))
+
+(define-object arc-constraint--tangent-to--center-on--through-point (constrained-arc-base-mixin)
+
+  :input-slots ((normalized? nil))
+      
+  :computed-slots
+  ((tangent-to-line (getf (getf (the constraints) :tangent-to) :line))
+   (tangent-to-sv (getf (getf (the constraints) :tangent-to) :side-vector))
+   (center-on-line (getf (getf (the constraints) :center-on) :line))
+   (through-point (getf (the constraints) :through-point))
+   (select-side (getf (the constraints) :select-side))
+
+
+
+   (l1-l2-intersect (inter-line-line (the tangent-to-line start)
+                                     (the tangent-to-line direction-vector)
+                                     (the center-on-line start)
+                                     (the center-on-line direction-vector)))
+
+   (u-transform (subtract-vectors (make-point 0 0 0)(the l1-l2-intersect)))
+       
+   (d-transform (3d-distance (the u-transform) (make-point 0 0 0)))
+
+   (radius (the normalized radius))
+
+   (center (translate-along-vector (the normalized center)
+                                   (reverse-vector (the u-transform))
+                                   (the d-transform)))
+   )
+
+      
+      
+  :objects
+  ((arc-center-line :type 'line
+                    :start (translate-along-vector (the center-on-line start)
+                                                   (the u-transform) (the d-transform))
+                    :end (translate-along-vector (the center-on-line end)
+                                                 (the u-transform)(the d-transform)))
+
+   (arc-tangent-line :type 'line
+                     :start (translate-along-vector (the tangent-to-line start)
+                                                    (the u-transform) (the d-transform))
+                     :end (translate-along-vector (the tangent-to-line end)
+                                                  (the u-transform)(the d-transform)))
+       
+                        
+
+   (normalized :type (if (the normalized?)
+                         'null-object
+                         'arc-constraint--tangent-to--center-on--through-point*)
+               ;;
+               ;; FLAG -- do all the transformations
+               ;;
+               :pass-down (arc-center-line arc-tangent-line select-side)
+               :through-point (translate-along-vector (the through-point)
+                                                      (the u-transform) (the d-transform))
+               :normalized? t)))
+    
+
+(define-object arc-constraint--tangent-to--center-on--through-point* (arc-constraint--tangent-to--center-on--through-point)
+
+  :input-slots (arc-tangent-line arc-center-line select-side through-point)
+      
+  :computed-slots
+  (
+   (m (let ((start (the arc-center-line start))
+            (end (the arc-center-line end)))
+        (/ (- (get-y end) (get-y start))
+           (- (get-x end) (get-x start)))))
+
+   (P-x (get-x (the through-point)))
+   (P-y (get-y (the through-point)))
+
+   ;;
+   ;; Formula derived by Forest Zhang
+   ;;
+   (C-x-sqrt (sqrt (- (expt (+ (twice (the P-x)) (* (twice (the P-y)) (the m))) 2)
+                      (* (+ (expt (the P-x) 2) (expt (the P-y) 2)) 4))))
+   (C-x-pos (half (+ (- (+ (twice (the P-x)) (* (twice (the P-y)) (the m))))
+                     (the C-x-sqrt))))
+   (C-x-neg (half (- (- (+ (twice (the P-x)) (* (twice (the P-y)) (the m))))
+                     (the C-x-sqrt))))
+
+   (C-xs (list (the C-x-pos)(the C-x-neg)))
+
+   (Cs (mapcar #'(lambda(x)
+                   (inter-line-plane (the arc-center-line start)
+                                     (the arc-center-line direction-vector)
+                                     (make-point x (get-y (the arc-tangent-line start)) 0)
+                                     (the arc-tangent-line direction-vector)))
+               (the C-xs)))
+
+   (C-xs-vector (apply #'subtract-vectors (reverse (the Cs))))
+
+   (angle-delta (angle-between-vectors (the select-side) (the C-xs-vector) (the (face-normal-vector :bottom))))
+
+   ;;(center (if (> (the angle-delta) (half pi)) (first (the Cs)) (second (the Cs))))
+   (center (second (the Cs)))
+
+   (radius (3d-distance (the center) (the through-point)))))
+
 
 
 (define-object arc-constraint-center-radius-plane-normal (constrained-arc-base-mixin)
 
   :computed-slots ((center (getf (the constraints) :center))
-		   (radius (getf (the constraints) :radius))
-		   (orientation (alignment :top (getf (the constraints) :plane-normal)))))
+                   (radius (getf (the constraints) :radius))
+                   (orientation (alignment :top (getf (the constraints) :plane-normal)))))
   
   
 
@@ -389,102 +497,102 @@ and it automatically trims the result to each point of tangency")
   :input-slots (constraints first-tangent-index) ;; first-tangent-index is ignored for this case.
 
   :computed-slots ((point-P (getf (the constraints) :through-point))
-		   (point-Q (getf (reverse-plist (the constraints)) :through-point))
-		   (tangent-to (getf (the constraints) :tangent-to))
-		   (tangent-to-line (getf (the tangent-to) :line)) ;; FLAG -- add arc/circle case. 
-		   (tangent-to-side-vector (getf (the tangent-to) :side-vector))
+                   (point-Q (getf (reverse-plist (the constraints)) :through-point))
+                   (tangent-to (getf (the constraints) :tangent-to))
+                   (tangent-to-line (getf (the tangent-to) :line)) ;; FLAG -- add arc/circle case. 
+                   (tangent-to-side-vector (getf (the tangent-to) :side-vector))
 
 
-		   (P-Q-vector (subtract-vectors (the point-Q) (the point-P)))
-		   (parallel-case? (parallel-vectors? (the tangent-to-line direction-vector) (the P-Q-vector)))
+                   (P-Q-vector (subtract-vectors (the point-Q) (the point-P)))
+                   (parallel-case? (parallel-vectors? (the tangent-to-line direction-vector) (the P-Q-vector)))
 
-		   (point-T (when (the parallel-case?)
-			      (let ((bisector-point (midpoint (the point-P) (the point-Q)))
-				    (bisector-vector (cross-vectors (the P-Q-vector) (the (face-normal-vector :top)))))
-				(inter-line-line bisector-point bisector-vector
-						 (the tangent-to-line start) (the tangent-to-line direction-vector)))))
+                   (point-T (when (the parallel-case?)
+                              (let ((bisector-point (midpoint (the point-P) (the point-Q)))
+                                    (bisector-vector (cross-vectors (the P-Q-vector) (the (face-normal-vector :top)))))
+                                (inter-line-line bisector-point bisector-vector
+                                                 (the tangent-to-line start) (the tangent-to-line direction-vector)))))
 
 
-		   (point-G (unless (the parallel-case?)
-			      (inter-line-line (the point-P) (the P-Q-vector)
-					       (the tangent-to-line start) (the tangent-to-line direction-vector))))
+                   (point-G (unless (the parallel-case?)
+                              (inter-line-line (the point-P) (the P-Q-vector)
+                                               (the tangent-to-line start) (the tangent-to-line direction-vector))))
 
-		   (circle-C-center (midpoint (the point-P) (the point-Q)))
+                   (circle-C-center (midpoint (the point-P) (the point-Q)))
 
-		   (circle-C-radius (3d-distance (the circle-C-center) (the point-P)))
+                   (circle-C-radius (3d-distance (the circle-C-center) (the point-P)))
 
-		   (center (if (the parallel-case?)
-			       (the parallel-case-arc center)
-			       (the constrained-circle center)))
+                   (center (if (the parallel-case?)
+                               (the parallel-case-arc center)
+                               (the constrained-circle center)))
 
-		   (radius (if (the parallel-case?)
-			       (the parallel-case-arc radius)
-			       (the constrained-circle radius)))
+                   (radius (if (the parallel-case?)
+                               (the parallel-case-arc radius)
+                               (the constrained-circle radius)))
 
-		   (point-A (the tangent-line end))
+                   (point-A (the tangent-line end))
 
-		   (circle-D-center (the point-G))
+                   (circle-D-center (the point-G))
 
-		   (circle-D-radius (3d-distance (the point-G) (the point-A)))
+                   (circle-D-radius (3d-distance (the point-G) (the point-A)))
 
-		   (point-T1 (inter-line-sphere (the tangent-to-line start)
-						(the tangent-to-line direction-vector)
-						(the circle-D-center) 
-						(the circle-D-radius)
-						(the tangent-to-side-vector))))
+                   (point-T1 (inter-line-sphere (the tangent-to-line start)
+                                                (the tangent-to-line direction-vector)
+                                                (the circle-D-center) 
+                                                (the circle-D-radius)
+                                                (the tangent-to-side-vector))))
 
 
   :objects ((parallel-case-arc :type (if (the parallel-case?) 'constrained-arc 'null-object)
-			       :arc-constraints (list :through-point (the point-P)
-						      :through-point (the point-Q)
-						      :through-point (the point-T)))
+                               :arc-constraints (list :through-point (the point-P)
+                                                      :through-point (the point-Q)
+                                                      :through-point (the point-T)))
 
-	    (tangent-line :type 'constrained-line
-			   :line-constraints (list :through-point (the point-G)
-						   :tangent-to (list :arc-geometry
-								     (list :center (the circle-C-center)
-									   :radius (the circle-C-radius)))
-						   :side-vector (cross-vectors (subtract-vectors (the point-G)
-												 (the circle-C-center))
-									       (the (face-normal-vector :top)))))
-	    (constrained-circle :type 'constrained-arc
-				:arc-constraints (list :through-point (the point-P)
-						       :through-point (the point-Q)
-						       :through-point (the point-T1)))))
+            (tangent-line :type 'constrained-line
+                           :line-constraints (list :through-point (the point-G)
+                                                   :tangent-to (list :arc-geometry
+                                                                     (list :center (the circle-C-center)
+                                                                           :radius (the circle-C-radius)))
+                                                   :side-vector (cross-vectors (subtract-vectors (the point-G)
+                                                                                                 (the circle-C-center))
+                                                                               (the (face-normal-vector :top)))))
+            (constrained-circle :type 'constrained-arc
+                                :arc-constraints (list :through-point (the point-P)
+                                                       :through-point (the point-Q)
+                                                       :through-point (the point-T1)))))
 
 
   
 
 (define-object arc-constraints-through-three-points (base-object)
   :input-slots (constraints first-tangent-index ;; first-tangent-index is ignored for this case. 
-			    (length-backoff 99/100))
+                            (length-backoff 99/100))
 
 
   :hidden-objects ((sphere-a :type 'sphere :radius (* 1/20 (the radius)) :center (the point-a))
-		   (sphere-b :type 'sphere :radius (* 1/20 (the radius)) :center (the point-b))
-		   (sphere-c :type 'sphere :radius (* 1/20 (the radius)) :center (the point-c)))
-		   
+                   (sphere-b :type 'sphere :radius (* 1/20 (the radius)) :center (the point-b))
+                   (sphere-c :type 'sphere :radius (* 1/20 (the radius)) :center (the point-c)))
+                   
   
   :computed-slots  ((point-a (getf (the constraints) :through-point))
-		    (point-b (getf (rest (rest (the constraints))) :through-point))
-		    (point-c (getf (rest (rest (rest (rest (the constraints))))) :through-point))
+                    (point-b (getf (rest (rest (the constraints))) :through-point))
+                    (point-c (getf (rest (rest (rest (rest (the constraints))))) :through-point))
 
-		    (a-b-length (3d-distance (the point-a) (the point-b)))
-		    (a-b-vector (subtract-vectors (the point-b) (the point-a)))
-		    (a-b-bisector-start (midpoint (the point-a) (the point-b)))
-		    (a-b-bisector-vector (cross-vectors (the a-b-vector) (the (face-normal-vector :top))))
-		    
+                    (a-b-length (3d-distance (the point-a) (the point-b)))
+                    (a-b-vector (subtract-vectors (the point-b) (the point-a)))
+                    (a-b-bisector-start (midpoint (the point-a) (the point-b)))
+                    (a-b-bisector-vector (cross-vectors (the a-b-vector) (the (face-normal-vector :top))))
+                    
 
-		    (b-c-length (3d-distance (the point-b) (the point-c)))
-		    (b-c-vector (subtract-vectors (the point-c) (the point-b)))
-		    (b-c-bisector-start (midpoint (the point-b) (the point-c)))
-		    (b-c-bisector-vector (cross-vectors (the b-c-vector) (the (face-normal-vector :top))))
-		    
+                    (b-c-length (3d-distance (the point-b) (the point-c)))
+                    (b-c-vector (subtract-vectors (the point-c) (the point-b)))
+                    (b-c-bisector-start (midpoint (the point-b) (the point-c)))
+                    (b-c-bisector-vector (cross-vectors (the b-c-vector) (the (face-normal-vector :top))))
+                    
 
-		    (center (inter-line-line (the a-b-bisector-start) (the a-b-bisector-vector)
-					     (the b-c-bisector-start) (the b-c-bisector-vector)))
+                    (center (inter-line-line (the a-b-bisector-start) (the a-b-bisector-vector)
+                                             (the b-c-bisector-start) (the b-c-bisector-vector)))
 
-		    (radius (3d-distance (the center) (the point-a)))))
+                    (radius (3d-distance (the center) (the point-a)))))
 
   
 
@@ -495,217 +603,313 @@ and it automatically trims the result to each point of tangency")
 
   :computed-slots ((radius (getf (the constraints) :radius))
 
-		   (tangent-specs (list (getf (the constraints) :tangent-to)
-					(getf (reverse-plist (the constraints)) :tangent-to)))
+                   (tangent-specs (list (getf (the constraints) :tangent-to)
+                                        (getf (reverse-plist (the constraints)) :tangent-to)))
 
-		   (arc-geometry (second (find :arc-geometry (the tangent-specs) :key #'first)))
+                   (arc-geometry (second (find :arc-geometry (the tangent-specs) :key #'first)))
 
-		   (line-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
-		   
-		   (orientation 
-		    (alignment :top (getf (the arc-geometry) :plane-normal)
-			       :right (subtract-vectors (the (tangent-point (the first-tangent-index)))
-							(the center))))
-		   
-		   (line-normal (cross-vectors (getf (the line-geometry) :direction-vector)
-					       (getf (the arc-geometry) :plane-normal)))
-		   
+                   (line-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
+                   
+                   (orientation 
+                    (alignment :top (getf (the arc-geometry) :plane-normal)
+                               :right (subtract-vectors (the (tangent-point (the first-tangent-index)))
+                                                        (the center))))
+                   
+                   (line-normal (cross-vectors (getf (the line-geometry) :direction-vector)
+                                               (getf (the arc-geometry) :plane-normal)))
+                   
 
-		   (active-sphere (the (spheres (if (getf (the arc-geometry) :inside?) 0 1))))
+                   (active-sphere (the (spheres (if (getf (the arc-geometry) :inside?) 0 1))))
 
-		   (active-line (the (parallels 
-				      (if (or (null (getf (the line-geometry) :side-vector))
-					      (< (angle-between-vectors 
-						  (the line-normal)
-						  (getf (the line-geometry) :side-vector))
-						 pi/2)) 0 1))))
+                   (active-line (the (parallels 
+                                      (if (or (null (getf (the line-geometry) :side-vector))
+                                              (< (angle-between-vectors 
+                                                  (the line-normal)
+                                                  (getf (the line-geometry) :side-vector))
+                                                 pi/2)) 0 1))))
 
-		   (select-side (or (getf (the constraints) :select-side)
-				    (getf (the line-geometry) :direction-vector)))
-		   
-		   (center (inter-line-sphere (the active-line start)
-					      (the active-line direction-vector)
-					      (the active-sphere center)
-					      (the active-sphere radius)
-					      (the select-side))))
+                   (select-side (or (getf (the constraints) :select-side)
+                                    (getf (the line-geometry) :direction-vector)))
+                   
+                   (center (inter-line-sphere (the active-line start)
+                                              (the active-line direction-vector)
+                                              (the active-sphere center)
+                                              (the active-sphere radius)
+                                              (the select-side))))
 
   :objects ((constraint-objects :type 
-				'arc-constraints-tangent-arc-tangent-line-radius-constraint-object
-				:sequence (:size (length (plist-keys (the constraints))))
-				:key (nth (the-child index) (plist-keys (the constraints)))
-				:value (nth (the-child index) (plist-values (the constraints)))
-				:result-center (the center)
-				:result-radius (the radius)
-				:reference-object (cond ((and (eql (the-child key) 
-								   :tangent-to)
-							   (eql (first (the-child value)) 
-								:line-geometry))
-							 (the-child reference-line))
-							((and (eql (the-child key) 
-								   :tangent-to)
-							      (eql (first (the-child value)) 
-								   :arc-geometry))
-							 (the-child reference-arc))
-							(t nil))
+                                'arc-constraints-tangent-arc-tangent-line-radius-constraint-object
+                                :sequence (:size (length (plist-keys (the constraints))))
+                                :key (nth (the-child index) (plist-keys (the constraints)))
+                                :value (nth (the-child index) (plist-values (the constraints)))
+                                :result-center (the center)
+                                :result-radius (the radius)
+                                :reference-object (cond ((and (eql (the-child key) 
+                                                                   :tangent-to)
+                                                           (eql (first (the-child value)) 
+                                                                :line-geometry))
+                                                         (the-child reference-line))
+                                                        ((and (eql (the-child key) 
+                                                                   :tangent-to)
+                                                              (eql (first (the-child value)) 
+                                                                   :arc-geometry))
+                                                         (the-child reference-arc))
+                                                        (t nil))
 
-				:reference-line (the reference-line)
+                                :reference-line (the reference-line)
 
-				:reference-arc (the reference-arc))
+                                :reference-arc (the reference-arc))
 
-	    (reference-arc :type 'arc
-			   :center (getf (the arc-geometry) :center)
-			   :radius (getf (the arc-geometry) :radius))
+            (reference-arc :type 'arc
+                           :center (getf (the arc-geometry) :center)
+                           :radius (getf (the arc-geometry) :radius))
 
-	    (reference-line :type 'line
-			    :start (getf (the line-geometry) :line-point)
-			    :end (translate-along-vector (the-child start)
-							 (getf (the line-geometry) :direction-vector)
-							 (the radius)))
+            (reference-line :type 'line
+                            :start (getf (the line-geometry) :line-point)
+                            :end (translate-along-vector (the-child start)
+                                                         (getf (the line-geometry) :direction-vector)
+                                                         (the radius)))
 
-	    (parallels :type 'line
-		       :sequence (:size 2)
-		       :start (translate-along-vector (getf (the line-geometry) :line-point)
-						      (ecase (the-child index)
-							(0 (the line-normal))
-							(1 (reverse-vector (the line-normal))))
-						      (the radius))
-		       :end (translate-along-vector (the-child start) 
-						    (getf (the line-geometry) :direction-vector)
-						    (getf (the arc-geometry) :radius)))
+            (parallels :type 'line
+                       :sequence (:size 2)
+                       :start (translate-along-vector (getf (the line-geometry) :line-point)
+                                                      (ecase (the-child index)
+                                                        (0 (the line-normal))
+                                                        (1 (reverse-vector (the line-normal))))
+                                                      (the radius))
+                       :end (translate-along-vector (the-child start) 
+                                                    (getf (the line-geometry) :direction-vector)
+                                                    (getf (the arc-geometry) :radius)))
 
-	    (spheres :type 'sphere
-		     :sequence (:size 2)
-		     :center (getf (the arc-geometry) :center)
-		     :radius (funcall (ecase (the-child index)
-					(0 #'-) (1 #'+))
-				      (getf (the arc-geometry) :radius) (the radius))))
+            (spheres :type 'sphere
+                     :sequence (:size 2)
+                     :center (getf (the arc-geometry) :center)
+                     :radius (funcall (ecase (the-child index)
+                                        (0 #'-) (1 #'+))
+                                      (getf (the arc-geometry) :radius) (the radius))))
   :functions ((tangent-point 
-	       (constraint-index)
-	       (the (constraint-objects constraint-index) tangent-point))))
+               (constraint-index)
+               (the (constraint-objects constraint-index) tangent-point))))
+
+
+(define-object arc-constraints-tangent-arc-tangent-line-radius (base-object)
+
+  :input-slots (constraints first-tangent-index)
+
+  :computed-slots ((radius (getf (the constraints) :radius))
+
+                   (tangent-specs (list (getf (the constraints) :tangent-to)
+                                        (getf (reverse-plist (the constraints)) :tangent-to)))
+
+                   (arc-geometry (second (find :arc-geometry (the tangent-specs) :key #'first)))
+
+                   (line-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
+                   
+                   (orientation 
+                    (alignment :top (getf (the arc-geometry) :plane-normal)
+                               :right (subtract-vectors (the (tangent-point (the first-tangent-index)))
+                                                        (the center))))
+                   
+                   (line-normal (cross-vectors (getf (the line-geometry) :direction-vector)
+                                               (getf (the arc-geometry) :plane-normal)))
+                   
+
+                   (active-sphere (the (spheres (if (getf (the arc-geometry) :inside?) 0 1))))
+
+                   (active-line (the (parallels 
+                                      (if (or (null (getf (the line-geometry) :side-vector))
+                                              (< (angle-between-vectors 
+                                                  (the line-normal)
+                                                  (getf (the line-geometry) :side-vector))
+                                                 pi/2)) 0 1))))
+
+                   (select-side (or (getf (the constraints) :select-side)
+                                    (getf (the line-geometry) :direction-vector)))
+                   
+                   (center (inter-line-sphere (the active-line start)
+                                              (the active-line direction-vector)
+                                              (the active-sphere center)
+                                              (the active-sphere radius)
+                                              (the select-side))))
+
+  :objects ((constraint-objects :type 
+                                'arc-constraints-tangent-arc-tangent-line-radius-constraint-object
+                                :sequence (:size (length (plist-keys (the constraints))))
+                                :key (nth (the-child index) (plist-keys (the constraints)))
+                                :value (nth (the-child index) (plist-values (the constraints)))
+                                :result-center (the center)
+                                :result-radius (the radius)
+                                :reference-object (cond ((and (eql (the-child key) 
+                                                                   :tangent-to)
+                                                           (eql (first (the-child value)) 
+                                                                :line-geometry))
+                                                         (the-child reference-line))
+                                                        ((and (eql (the-child key) 
+                                                                   :tangent-to)
+                                                              (eql (first (the-child value)) 
+                                                                   :arc-geometry))
+                                                         (the-child reference-arc))
+                                                        (t nil))
+
+                                :reference-line (the reference-line)
+
+                                :reference-arc (the reference-arc))
+
+            (reference-arc :type 'arc
+                           :center (getf (the arc-geometry) :center)
+                           :radius (getf (the arc-geometry) :radius))
+
+            (reference-line :type 'line
+                            :start (getf (the line-geometry) :line-point)
+                            :end (translate-along-vector (the-child start)
+                                                         (getf (the line-geometry) :direction-vector)
+                                                         (the radius)))
+
+            (parallels :type 'line
+                       :sequence (:size 2)
+                       :start (translate-along-vector (getf (the line-geometry) :line-point)
+                                                      (ecase (the-child index)
+                                                        (0 (the line-normal))
+                                                        (1 (reverse-vector (the line-normal))))
+                                                      (the radius))
+                       :end (translate-along-vector (the-child start) 
+                                                    (getf (the line-geometry) :direction-vector)
+                                                    (getf (the arc-geometry) :radius)))
+
+            (spheres :type 'sphere
+                     :sequence (:size 2)
+                     :center (getf (the arc-geometry) :center)
+                     :radius (funcall (ecase (the-child index)
+                                        (0 #'-) (1 #'+))
+                                      (getf (the arc-geometry) :radius) (the radius))))
+  :functions ((tangent-point 
+               (constraint-index)
+               (the (constraint-objects constraint-index) tangent-point))))
+
 
 
 (define-object arc-constraints-tangent-arc-tangent-line-radius-constraint-object (base-object)
   :input-slots (key value reference-object reference-line reference-arc result-center result-radius)
 
   :computed-slots ((tangent-point (etypecase (the reference-object)
-				    (line (inter-line-plane 
-					   (the reference-line start)
-					   (the reference-line direction-vector)
-					   (the result-center)
-					   (the reference-line direction-vector)))
-				    (arc (inter-line-sphere
-					  (the reference-arc center)
-					  (subtract-vectors (the result-center)
-							    (the reference-arc center))
-					  (the reference-arc center)
-					  (the reference-arc radius)
-					  (subtract-vectors (the result-center)
-							    (the reference-arc center))
-					  ))))))
+                                    (line (inter-line-plane 
+                                           (the reference-line start)
+                                           (the reference-line direction-vector)
+                                           (the result-center)
+                                           (the reference-line direction-vector)))
+                                    (arc (inter-line-sphere
+                                          (the reference-arc center)
+                                          (subtract-vectors (the result-center)
+                                                            (the reference-arc center))
+                                          (the reference-arc center)
+                                          (the reference-arc radius)
+                                          (subtract-vectors (the result-center)
+                                                            (the reference-arc center))
+                                          ))))))
 
 
 (define-object test-arc (base-object)
 
   :objects ((arc :type 'constrained-arc
-		 :arc-constraints (list :through-point (make-point 0 0 0)
-					:through-point (make-point 1 0 0)
-					:through-point (make-point 2 1 0))
-					
-					
-		 
-		 :radius 10 :center (make-point 0 0 0)
-		 :end-angle (the-child (angle-at-point (make-point 0 1 0))))))
+                 :arc-constraints (list :through-point (make-point 0 0 0)
+                                        :through-point (make-point 1 0 0)
+                                        :through-point (make-point 2 1 0))
+                                        
+                                        
+                 
+                 :radius 10 :center (make-point 0 0 0)
+                 :end-angle (the-child (angle-at-point (make-point 0 1 0))))))
 
 
 (define-object test-constrained-arc-2 (constrained-arc)
   :computed-slots
   ((arc-constraints (list :tangent-to (list :line (the tangent-line) :side-vector (make-vector -1 0 0))
-			  :through-point (make-point -15 5 0)
-			  :through-point (make-point 15 5 0))))
+                          :through-point (make-point -15 5 0)
+                          :through-point (make-point 15 5 0))))
 
   :hidden-objects ((tangent-line :type 'line
-				 :start (make-point -15 0 0)
-				 :end (make-point 15 1 0))
+                                 :start (make-point -15 0 0)
+                                 :end (make-point 15 1 0))
 
-		   (sphere-P :type 'sphere
-			     :radius 1
-			     :center (the constraint-object point-P))
-		   (sphere-Q :type 'sphere
-			     :radius 1
-			     :center (the constraint-object point-Q))))
-			  
+                   (sphere-P :type 'sphere
+                             :radius 1
+                             :center (the constraint-object point-P))
+                   (sphere-Q :type 'sphere
+                             :radius 1
+                             :center (the constraint-object point-Q))))
+                          
 
 (define-object test-constrained-arc (constrained-arc)
 
   :computed-slots 
   ((arc-constraints (list :tangent-to 
-			  (list :arc-geometry 
-				(list :center (the circle center)
-				      :radius (the circle radius)
-				      :plane-normal (the circle (face-normal-vector :top))
-				      :inside? t))
-			  :tangent-to (list :line-geometry 
-					    (list :line-point (the line start)
-						  :direction-vector 
-						  (unitize-vector (the line direction-vector))
-						  :side-vector (make-vector -1 0 0)
-						  ))
-			  :radius 3)))
+                          (list :arc-geometry 
+                                (list :center (the circle center)
+                                      :radius (the circle radius)
+                                      :plane-normal (the circle (face-normal-vector :top))
+                                      :inside? t))
+                          :tangent-to (list :line-geometry 
+                                            (list :line-point (the line start)
+                                                  :direction-vector 
+                                                  (unitize-vector (the line direction-vector))
+                                                  :side-vector (make-vector -1 0 0)
+                                                  ))
+                          :radius 3)))
 
    
   
   :objects ((arc-tangent-point :type 'point
-			       :center (the (tangent-point 0)))
-	    
-	    (line-tangent-point :type 'point
-				:center (the (tangent-point 1)))
-	    
-	    #+nil
-	    (pts :type 'point
-		 :display-controls (list :color :blue)
-		 :sequence (:size 50)
-		 :center (translate-along-vector (the center)
-						 (rotate-vector
-						  (the (face-normal-vector :right))
-						  (* (the-child index)
-						     (div 2pi (the-child aggregate 
-									 number-of-elements)))
-						  (the (face-normal-vector :top)))
-						 (the radius)))
+                               :center (the (tangent-point 0)))
+            
+            (line-tangent-point :type 'point
+                                :center (the (tangent-point 1)))
+            
+            #+nil
+            (pts :type 'point
+                 :display-controls (list :color :blue)
+                 :sequence (:size 50)
+                 :center (translate-along-vector (the center)
+                                                 (rotate-vector
+                                                  (the (face-normal-vector :right))
+                                                  (* (the-child index)
+                                                     (div 2pi (the-child aggregate 
+                                                                         number-of-elements)))
+                                                  (the (face-normal-vector :top)))
+                                                 (the radius)))
 
 
-	    #+nil
-	    (circ-pts :type 'point
-		      :display-controls (list :color :red)
-		      :sequence (:size 200)
-		      :center (translate-along-vector (the circle center)
-						      (rotate-vector
-						       (the (face-normal-vector :right))
-						       (* (the-child index)
-							  (div 2pi (the-child 
-								    aggregate number-of-elements)))
-						       (the (face-normal-vector :top)))
-						      (the circle radius)))
+            #+nil
+            (circ-pts :type 'point
+                      :display-controls (list :color :red)
+                      :sequence (:size 200)
+                      :center (translate-along-vector (the circle center)
+                                                      (rotate-vector
+                                                       (the (face-normal-vector :right))
+                                                       (* (the-child index)
+                                                          (div 2pi (the-child 
+                                                                    aggregate number-of-elements)))
+                                                       (the (face-normal-vector :top)))
+                                                      (the circle radius)))
 
-	    (line :type 'line 
-		  :start (make-point 1 1 0)
-		  :end (translate-along-vector (the-child start)
-					       (make-vector 0 1 0)
-					       10))
+            (line :type 'line 
+                  :start (make-point 1 1 0)
+                  :end (translate-along-vector (the-child start)
+                                               (make-vector 0 1 0)
+                                               10))
 
-	    (circle :type 'arc
-		    :center (make-point 0 0 0)
-		    :start-angle (angle-between-vectors (the-child (face-normal-vector :right))
-							(subtract-vectors (the (tangent-point 0))
-									  (the center))
-							(the (face-normal-vector :top))
-							:-ve t)
-		    :end-angle 0
-		    :orientation (alignment :top (make-vector 0 0 1))
+            (circle :type 'arc
+                    :center (make-point 0 0 0)
+                    :start-angle (angle-between-vectors (the-child (face-normal-vector :right))
+                                                        (subtract-vectors (the (tangent-point 0))
+                                                                          (the center))
+                                                        (the (face-normal-vector :top))
+                                                        :-ve t)
+                    :end-angle 0
+                    :orientation (alignment :top (make-vector 0 0 1))
 
-		    :radius 10)))
+                    :radius 10)))
 
 
 
-		
-		
+                
+                
