@@ -692,7 +692,7 @@ and it automatically trims the result to each point of tangency")
                (the (constraint-objects constraint-index) tangent-point))))
 
 
-(define-object arc-constraints-tangent-arc-tangent-line-radius (base-object)
+(define-object arc-constraints-tangent-line-tangent-line-radius (base-object)
 
   :input-slots (constraints first-tangent-index)
 
@@ -701,9 +701,11 @@ and it automatically trims the result to each point of tangency")
                    (tangent-specs (list (getf (the constraints) :tangent-to)
                                         (getf (reverse-plist (the constraints)) :tangent-to)))
 
-                   (arc-geometry (second (find :arc-geometry (the tangent-specs) :key #'first)))
+                   (line-1 (second (find :line (the tangent-specs) :key #'first)))
+                   (line-1-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
 
-                   (line-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
+                   (line-2 (second (find :line (reverse-plist (the tangent-specs)) :key #'first)))
+                   (line-2-geometry (second (find :line-geometry (reverse-plist (the tangent-specs)) :key #'first)))
                    
                    (orientation 
                     (alignment :top (getf (the arc-geometry) :plane-normal)
@@ -711,26 +713,9 @@ and it automatically trims the result to each point of tangency")
                                                         (the center))))
                    
                    (line-normal (cross-vectors (getf (the line-geometry) :direction-vector)
-                                               (getf (the arc-geometry) :plane-normal)))
+                                               (getf (the arc-geometry) :plane-normal))))
                    
 
-                   (active-sphere (the (spheres (if (getf (the arc-geometry) :inside?) 0 1))))
-
-                   (active-line (the (parallels 
-                                      (if (or (null (getf (the line-geometry) :side-vector))
-                                              (< (angle-between-vectors 
-                                                  (the line-normal)
-                                                  (getf (the line-geometry) :side-vector))
-                                                 pi/2)) 0 1))))
-
-                   (select-side (or (getf (the constraints) :select-side)
-                                    (getf (the line-geometry) :direction-vector)))
-                   
-                   (center (inter-line-sphere (the active-line start)
-                                              (the active-line direction-vector)
-                                              (the active-sphere center)
-                                              (the active-sphere radius)
-                                              (the select-side))))
 
   :objects ((constraint-objects :type 
                                 'arc-constraints-tangent-arc-tangent-line-radius-constraint-object
@@ -910,6 +895,37 @@ and it automatically trims the result to each point of tangency")
                     :radius 10)))
 
 
+(in-package :idl-user)
 
-                
-                
+
+(defpart test-fillet ()
+
+  :optional-inputs
+  (:radius 8)
+
+  :attributes
+  (:first-vector
+   (make-vector 1 0 0)
+   :second-vector (make-vector 0 1 0))
+
+  
+  :pseudo-parts
+  ((sample-arc :type 'arc :radius 5 :center (make-point 2 2 0))
+
+   (tan-line1 :type 'line
+              :start (make-point 0 0 0)
+              :end (make-point 1 0 0))
+
+   (tan-line2 :type 'line
+              :start (make-point 0 0 0)
+              :end (make-point 0 1 0))
+
+
+   (fillet-arc :type 'constrained-fillet
+               :arc-constraints (:tangent-to
+                                  (list :line (the :tan-line1)
+                                        :side-vector (the :first-vector))
+                                  :tangent-to
+                                  (list :arc (the sample-arc)
+                                        :side-vector (the :second-vector))
+                                  :radius (the :radius)))))
