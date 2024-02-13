@@ -326,8 +326,8 @@
 
             (t (error "Constrained-arc --- constraint configuration is not yet supported"))))))
   
-  ;; :objects
-  :hidden-objects
+  :objects
+  ;;:hidden-objects
   ((constraint-object :type (ecase (the constraint-type)
                               (:tangent-arc-tangent-line-radius 
                                'arc-constraints-tangent-arc-tangent-line-radius)
@@ -721,8 +721,39 @@ and it automatically trims the result to each point of tangency")
                                :right (the line-1 direction-vector)))
                    
                    (line-normal-1 (cross-vectors (the line-1 direction-vector) (the plane-normal)))
-                   (line-normal-2 (cross-vectors (the line-2 direction-vector) (the plane-normal)))))
-                                               
+                   (line-normal-2 (cross-vectors (the line-2 direction-vector) (the plane-normal))))
+
+  :objects
+  ((parallels-1 :type 'line
+                :sequence (:size 2)
+                :pseudo-inputs (offset-vector)
+                :offset-vector (ecase (the-child index)
+                                 (0 (the line-normal-1))
+                                 (1 (reverse-vector (the line-normal-1))))
+                :start (translate-along-vector (the line-1 start)
+                                               (the-child offset-vector)
+                                               (the radius))
+                 :end (translate-along-vector (the line-1 end)
+                                              (the-child offset-vector)
+                                              (the radius)))
+
+   (parallels-2 :type 'line
+                :sequence (:size 2)
+                :pseudo-inputs (offset-vector)
+                :offset-vector (ecase (the-child index)
+                                 (0 (the line-normal-2))
+                                 (1 (reverse-vector (the line-normal-2))))
+                :start (translate-along-vector (the line-2 start)
+                                               (the-child offset-vector)
+                                               (the radius))
+                :end (translate-along-vector (the line-2 end)
+                                             (the-child offset-vector)
+                                             (the radius)))))
+
+
+
+
+
 
 
 
