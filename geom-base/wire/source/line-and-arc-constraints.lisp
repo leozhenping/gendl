@@ -361,8 +361,8 @@ and it automatically trims the result to each point of tangency")
   :computed-slots 
   ((angle-0 0)
    (angle-1 (angle-between-vectors (subtract-vectors (the (tangent-point (the first-tangent-index))) (the center))
-                                     (subtract-vectors (the (tangent-point (the second-tangent-index))) (the center))
-                                     (the (face-normal-vector :top))
+                                   (subtract-vectors (the (tangent-point (the second-tangent-index))) (the center))
+                                   (the (face-normal-vector :top))
                                      :-ve t))
    (start-angle (min (the angle-0) (the angle-1)))
    (end-angle (max (the angle-0) (the angle-1)))))
@@ -703,10 +703,15 @@ and it automatically trims the result to each point of tangency")
                                         (getf (reverse-plist (the constraints)) :tangent-to)))
 
                    (line-1 (second (find :line (the tangent-specs) :key #'first)))
+
+                   (side-vector-1 (getf (first (the tangent-specs)) :side-vector))
+
                    (line-1-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
 
                    (line-2 (second (find :line (reverse (the tangent-specs)) :key #'first)))
                    (line-2-geometry (second (find :line-geometry (reverse-plist (the tangent-specs)) :key #'first)))
+
+                   (side-vector-2 (getf (second (the tangent-specs)) :side-vector))
 
                    (parallel? (parallel-vectors? (the line-1 direction-vector) (the line-2 direction-vector)))
 
@@ -719,12 +724,49 @@ and it automatically trims the result to each point of tangency")
                    (orientation 
                     (alignment :top (the plane-normal)
                                :right (the line-1 direction-vector)))
-                   
-                   (line-normal-1 (cross-vectors (the line-1 direction-vector) (the plane-normal)))
-                   (line-normal-2 (cross-vectors (the line-2 direction-vector) (the plane-normal))))
 
+                   
+                   (line-normal-1
+                    (let ((normal (cross-vectors (the line-1 direction-vector) (the plane-normal))))
+                      (if (> (angle-between-vectors (the side-vector-1) normal
+                                                    (the plane-normal)) pi/2)
+                          (reverse-vector normal)
+                          normal)))
+
+                   (line-normal-2
+                    (let ((normal (cross-vectors (the line-2 direction-vector) (the plane-normal))))
+                      (if (> (angle-between-vectors (the side-vector-2) normal
+                                                    (the plane-normal)) pi/2)
+                          (reverse-vector normal)
+                          normal)))
+                   
+                   
+                   
+
+                   (center
+                    (let ((parallels-1 (the (select-parallel (list-elements (the parallels-1))
+                                                             (the side-vector-1))))
+                          (parallels-2 (the (select-parallel (list-elements (the parallels-2))
+                                                             (the side-vector-2)))))
+                      (inter-line-line (theo parallels-1 start)
+                                       (theo parallels-1 direction-vector)
+                                       (theo parallels-2 start)
+                                       (theo parallels-2 direction-vector)))))
+
+  :functions
+  ((select-parallel (parallels side-vector)
+                    (if (< (angle-between-vectors side-vector (the line-normal-1)
+                                                  (the plane-normal)) pi/2)
+                        (first parallels)
+                        (second parallels))))
+  
   :objects
-  ((parallels-1 :type 'line
+  ((circle :type 'circle
+           :sequence (:size 4)
+           :center (the center)
+           :radius (the radius))
+
+   (parallels-1 :type 'line
                 :sequence (:size 2)
                 :pseudo-inputs (offset-vector)
                 :offset-vector (ecase (the-child index)
