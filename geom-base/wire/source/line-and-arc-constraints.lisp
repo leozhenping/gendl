@@ -748,6 +748,12 @@ and it automatically trims the result to each point of tangency")
                                                              (the side-vector-1))))
                           (parallels-2 (the (select-parallel (list-elements (the parallels-2))
                                                              (the side-vector-2)))))
+
+                      (print-variables (theo parallels-1 start)
+                                       (theo parallels-1 direction-vector)
+                                       (theo parallels-2 start)
+                                       (theo parallels-2 direction-vector))
+                      
                       (inter-line-line (theo parallels-1 start)
                                        (theo parallels-1 direction-vector)
                                        (theo parallels-2 start)
