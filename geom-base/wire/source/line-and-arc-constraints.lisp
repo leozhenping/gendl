@@ -326,8 +326,8 @@
 
             (t (error "Constrained-arc --- constraint configuration is not yet supported"))))))
   
-  :objects
-  ;;:hidden-objects
+  ;;:objects
+  :hidden-objects
   ((constraint-object :type (ecase (the constraint-type)
                               (:tangent-arc-tangent-line-radius 
                                'arc-constraints-tangent-arc-tangent-line-radius)
@@ -695,80 +695,117 @@ and it automatically trims the result to each point of tangency")
 
 (define-object arc-constraints-tangent-line-tangent-line-radius (base-object)
 
-  :input-slots (constraints first-tangent-index)
+  :input-slots (constraints)
 
-  :computed-slots ((radius (getf (the constraints) :radius))
+  :computed-slots
+  ((radius (getf (the constraints) :radius))
 
-                   (tangent-specs (list (getf (the constraints) :tangent-to)
-                                        (getf (reverse-plist (the constraints)) :tangent-to)))
+   (tangent-specs (list (getf (the constraints) :tangent-to)
+                        (getf (reverse-plist (the constraints)) :tangent-to)))
 
-                   (line-1 (second (find :line (the tangent-specs) :key #'first)))
+   (line-1 (second (find :line (the tangent-specs) :key #'first)))
 
-                   (side-vector-1 (getf (first (the tangent-specs)) :side-vector))
+   (side-vector-1 (or (getf (first (the tangent-specs)) :side-vector)
+                      (the side-vector-1-default)))
 
-                   (line-1-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
+   (side-vector-1-default (cross-vectors (the plane-normal)
+                                         (the line-1 direction-vector)))
 
-                   (line-2 (second (find :line (reverse (the tangent-specs)) :key #'first)))
-                   (line-2-geometry (second (find :line-geometry (reverse-plist (the tangent-specs)) :key #'first)))
 
-                   (side-vector-2 (getf (second (the tangent-specs)) :side-vector))
+   (line-1-geometry (second (find :line-geometry (the tangent-specs) :key #'first)))
 
-                   (parallel? (parallel-vectors? (the line-1 direction-vector) (the line-2 direction-vector)))
+   (line-2 (second (find :line (reverse (the tangent-specs)) :key #'first)))
+   (line-2-geometry (second (find :line-geometry
+                                  (reverse-plist (the tangent-specs)) :key #'first)))
 
-                   (plane-normal (if (the parallel?)
-                                     (cross-vectors (the line-1 direction-vector)
-                                                    (subtract-vectors (the line-1 start) (the line-2 start)))
-                                     (cross-vectors (the line-1 direction-vector)
-                                                    (the line-2 direction-vector))))
-                   
-                   (orientation 
-                    (alignment :top (the plane-normal)
-                               :right (the line-1 direction-vector)))
+   (side-vector-2 (or (getf (second (the tangent-specs)) :side-vector)
+                      (the side-vector-2-default)))
 
-                   
-                   (line-normal-1
-                    (let ((normal (cross-vectors (the line-1 direction-vector) (the plane-normal))))
-                      (if (> (angle-between-vectors (the side-vector-1) normal
-                                                    (the plane-normal)) pi/2)
-                          (reverse-vector normal)
-                          normal)))
-
-                   (line-normal-2
-                    (let ((normal (cross-vectors (the line-2 direction-vector) (the plane-normal))))
-                      (if (> (angle-between-vectors (the side-vector-2) normal
-                                                    (the plane-normal)) pi/2)
-                          (reverse-vector normal)
-                          normal)))
-                   
-                   
-                   
-
-                   (center
-                    (let ((parallels-1 (the (select-parallel (list-elements (the parallels-1))
-                                                             (the side-vector-1))))
-                          (parallels-2 (the (select-parallel (list-elements (the parallels-2))
-                                                             (the side-vector-2)))))
-
-                      (print-variables (theo parallels-1 start)
-                                       (theo parallels-1 direction-vector)
-                                       (theo parallels-2 start)
-                                       (theo parallels-2 direction-vector))
+   (side-vector-2-default (cross-vectors (the line-2 direction-vector)
+                                         (the plane-normal)))
+   
                       
-                      (inter-line-line (theo parallels-1 start)
-                                       (theo parallels-1 direction-vector)
-                                       (theo parallels-2 start)
-                                       (theo parallels-2 direction-vector)))))
+
+   (parallel? (parallel-vectors? (the line-1 direction-vector)
+                                 (the line-2 direction-vector)))
+
+   (plane-normal (if (the parallel?)
+                     (cross-vectors (the line-1 direction-vector)
+                                    (subtract-vectors (the line-1 start)
+                                                      (the line-2 start)))
+                     (cross-vectors (the line-1 direction-vector)
+                                    (the line-2 direction-vector))))
+                   
+   (orientation 
+    (alignment :top (the plane-normal)
+               :right (reverse-vector (the line-normal-1))))
+
+                   
+   (line-normal-1
+    (let ((normal (cross-vectors (the line-1 direction-vector)
+                                 (the plane-normal))))
+      (if (> (angle-between-vectors (the side-vector-1) normal
+                                    (the plane-normal)) pi/2)
+          (reverse-vector normal)
+          normal)))
+
+   (line-normal-2
+    (let ((normal (cross-vectors (the line-2 direction-vector)
+                                 (the plane-normal))))
+      (if (> (angle-between-vectors (the side-vector-2) normal
+                                    (the plane-normal)) pi/2)
+          (reverse-vector normal)
+          normal)))
+
+   (first-tangent-index 0) (second-tangent-index 1)
+
+   (tangent-1 (inter-line-line (the center)
+                               (the line-normal-1)
+                               (the line-1 start)
+                               (the line-1 direction-vector)))
+
+   (tangent-2 (inter-line-line (the center)
+                               (the line-normal-2)
+                               (the line-2 start)
+                               (the line-2 direction-vector)))
+                   
+
+   (center
+    (let ((parallels-1
+            (the (select-parallel :parallels (list-elements
+                                              (the parallels-1))
+                                  :side-vector (the side-vector-1)
+                                  :line-normal (the line-normal-1))))
+          (parallels-2
+            (the (select-parallel :parallels (list-elements
+                                              (the parallels-2))
+                                  :side-vector (the side-vector-2)
+                                  :line-normal (the line-normal-2)))))
+
+      (print-variables (theo parallels-1 start)
+                       (theo parallels-1 direction-vector)
+                       (theo parallels-2 start)
+                       (theo parallels-2 direction-vector))
+                      
+      (inter-line-line (theo parallels-1 start)
+                       (theo parallels-1 direction-vector)
+                       (theo parallels-2 start)
+                       (theo parallels-2 direction-vector)))))
 
   :functions
-  ((select-parallel (parallels side-vector)
-                    (if (< (angle-between-vectors side-vector (the line-normal-1)
+  ((tangent-point (tangent-index)
+                  (ecase tangent-index
+                    (0 (the tangent-1))
+                    (1 (the tangent-2))))
+
+   (select-parallel (&key parallels side-vector line-normal)
+                    (if (< (angle-between-vectors side-vector line-normal
                                                   (the plane-normal)) pi/2)
                         (first parallels)
                         (second parallels))))
   
   :objects
   ((circle :type 'circle
-           :sequence (:size 4)
            :center (the center)
            :radius (the radius))
 
@@ -825,19 +862,24 @@ and it automatically trims the result to each point of tangency")
                                           ))))))
 
 
+
+
+
 (define-object test-fillet-two-lines (base-object)
 
   :objects
-  ((horizontal-line :type 'line :start (make-point 0 0 0)
+  ((horizontal-line :type 'line :start (make-point 0.3 0 0)
                     :end (make-point 1 0 0))
-   (vertical-line :type 'line :start (make-point 0 0 0)
+   (vertical-line :type 'line :start (make-point 0 0.3 0)
                   :end (make-point 0 1 0))
 
    (fillet :type 'constrained-fillet
            :arc-constraints (list :tangent-to (list :line (the horizontal-line)
-                                                    :side-vector (the (face-normal-vector :rear)))
+                                                    ;;:side-vector (the (face-normal-vector :rear))
+                                                    )
                                   :tangent-to (list :line (the vertical-line)
-                                                    :side-vector (the (face-normal-vector :right)))
+                                                    ;;:side-vector (the (face-normal-vector :right))
+                                                    )
                                   :radius 0.3))))
 
 
@@ -961,6 +1003,28 @@ and it automatically trims the result to each point of tangency")
 
 
 (in-package :idl-user)
+
+
+(defpart test-fillet-2-lines (base-object)
+
+  :optional-inputs (:radius 0.3)
+  
+  :parts
+  ((horizontal-line :type 'line :start (make-point (the :radius) 0 0)
+                    :end (make-point 1 0 0))
+   
+   (vertical-line :type 'line :start (make-point 0 (the :radius) 0)
+                  :end (make-point 0 1 0))
+
+   (fillet :type 'arc
+           :fillet
+           (:tangent-to (:line (the horizontal-line)
+                               ;;:side-vector (the (face-normal-vector :rear))
+                               )
+            :tangent-to (:line (the vertical-line)
+                               ;;:side-vector (the (face-normal-vector :right))
+                               )
+            :radius (the radius)))))
 
 
 (defpart test-fillet ()
