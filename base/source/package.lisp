@@ -451,6 +451,9 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:setuid
    #:getuid
    #:setgid
+
+   #:send-email
+   #:copy-file 
    
    ))
 

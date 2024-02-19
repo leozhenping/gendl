@@ -792,3 +792,24 @@ and the return-code was:
     (#+allegro excl.osi:setgid #+ccl ccl::setgid #+sbcl sb-posix:setgid num))
 
   
+(defun send-letter (host from to subject body &key cc bcc reply-to headers attachments)
+  #+(or sbcl ccl)
+  (if (find-package :cl-smtp)
+      (funcall (read-from-string "cl-smtp:send-email"
+				 host from to subject body
+				 :cc cc :bcc bcc :reply-to reply-to
+				 :headers headers attachments attachments))
+      (warn "Send-letter attempted but cl-smtp is not
+loaded.  You may want to `(ql:quickload :cl-smtp)` or otherwise add
+cl-smtp to your dependencies.~%"))
+  #+allegro
+  (progn
+    (require :smtp)
+    (funcall (read-from-string "net.post-office:send-letter"
+			       host from to body
+			       :subject subject
+			       :cc cc :bcc bcc :reply-to reply-to
+			       :extra-headers headers :attachments attachments))))
+
+			       
+
