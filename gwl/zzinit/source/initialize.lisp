@@ -136,8 +136,9 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     )
   
   (dolist (server-type (list :non-ssl :ssl))
-    (let ((doit? (or (and (eql server-type :non-ssl) *start-http?*)
+    (let ((doit? (or (and (eql server-type :non-ssl) *start-http?* (not https?))
                      (and (eql server-type :ssl) (or *start-https?* https?)))))
+
       (when doit?
         (let* ((https? (eql server-type :ssl))
                (fullchain-pem
@@ -172,9 +173,6 @@ other servers. Bailing.~&"))
                       (and https? *https-server* (server-port :server *https-server*)
                            (= (server-port :server *https-server*) port)))))
 
-            (print-variables https? *http-server* (server-port :server *http-server*) port
-                             bypass-client-test?)
-            
             (block :outer
               (do () (nil)
                 (let ((port port))
@@ -184,37 +182,38 @@ other servers. Bailing.~&"))
                         (port-free?
                          (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
                                        "~&Trying to start AllegroServe on ~a...~%") port)
-                         (if (ignore-errors
-                              (if https?
-                                  (progn
-                                    (setq *https-port* https-port
-                                          *https-server*
-                                          (apply #'net.aserve:start
-                                                 #+clasp :host #+clasp "localhost"
-                                                 :port *https-port* :listeners listeners
-                                                 :external-format external-format
-                                                 :server (or *https-server* :new)
-                                                 :ssl fullchain-pem
-                                                 :ssl-key privkey-pem
-                                                 :ssl-args (list :key privkey-pem
-                                                                 :certificate fullchain-pem)
-                                                 ;;#+ccl :chunking #+ccl nil
-                                                 aserve-start-args)))
 
-                                  (progn
-                                    (setq *http-port* port
-                                          *http-server*
-                                          (apply #'net.aserve:start 
-                                                 #+clasp :host #+clasp "localhost"
-                                                 ;; :server defaults to *http-server*
-                                                 ;;:server (or *http-server* *wserver* :new)
-                                                 :server (or *http-server* :new)
-                                                 :port *http-port* :listeners listeners
-                                                 :external-format external-format
-                                                 ;;#+ccl :chunking #+ccl nil
-                                                 aserve-start-args)
-                                          ;;*wserver* *http-server*
-                                          ))))
+                         (if (with-error-handling () ;;ignore-errors
+                               (if https?
+                                   (progn
+                                     (setq *https-port* https-port
+                                           *https-server*
+                                           (apply #'net.aserve:start
+                                                  #+clasp :host #+clasp "localhost"
+                                                  :port *https-port* :listeners listeners
+                                                  :external-format external-format
+                                                  :server (or *https-server* :new)
+                                                  :ssl fullchain-pem
+                                                  :ssl-key privkey-pem
+                                                  :ssl-args (list :key privkey-pem
+                                                                  :certificate fullchain-pem)
+                                                  ;;#+ccl :chunking #+ccl nil
+                                                  aserve-start-args)))
+
+                                   (progn
+                                     (setq *http-port* port
+                                           *http-server*
+                                           (apply #'net.aserve:start 
+                                                  #+clasp :host #+clasp "localhost"
+                                                  ;; :server defaults to *http-server*
+                                                  ;;:server (or *http-server* *wserver* :new)
+                                                  :server (or *http-server* :new)
+                                                  :port *http-port* :listeners listeners
+                                                  :external-format external-format
+                                                  ;;#+ccl :chunking #+ccl nil
+                                                  aserve-start-args)
+                                           ;;*wserver* *http-server*
+                                           ))))
                              (return-from :outer port)
                              (progn (sleep (random wait-time)) (return-from :inner))))
                       (incf port))))
