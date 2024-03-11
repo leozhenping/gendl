@@ -424,6 +424,7 @@ future GenDL release."
               (append object-syms quantified-object-syms hidden-object-syms 
                       quantified-hidden-object-syms trickle-down-slot-syms))
 
+	   #+nil
            (defmethod gdl-rule::%object-keywords%
                ((,self-arg ,name))
              (remove-duplicates
@@ -659,7 +660,7 @@ overview of <tt>define-object</tt> syntax."
 	 ;;
 	 (defmethod gdl-rule::%object-keywords%
              ((,self-arg ,name))
-	   (let ((class (find-class ,name)))
+	   (let ((class (find-class ',name)))
 	     (or (objects-cache class)
 		 (setf (objects-cache class)
 		       (remove-duplicates
@@ -676,7 +677,7 @@ overview of <tt>define-object</tt> syntax."
 
 	 (defmethod gdl-rule::%hidden-object-keywords%
              ((,self-arg ,name))
-	   (let ((class (find-class ,name)))
+	   (let ((class (find-class ',name)))
 	     (or (hidden-objects-cache class)
 		 (setf (hidden-objects-cache class)
 		       (remove-duplicates
