@@ -234,6 +234,8 @@ future GenDL release."
   (check-syntax name input-slots computed-slots objects hidden-objects 
                 functions methods documentation trickle-down-slots query-slots)
 
+  (clear-metaclass-caches)
+
   (with-gdl-message-symbols ()
     
     
@@ -468,6 +470,7 @@ overview of <tt>define-object</tt> syntax."
   (check-syntax name input-slots computed-slots objects hidden-objects 
                 functions methods documentation trickle-down-slots query-slots)
 
+  (clear-metaclass-caches)
 
   (remhash name *reserved-words-hash*)
   
@@ -635,22 +638,54 @@ overview of <tt>define-object</tt> syntax."
        
          ,@(trickle-down-slots-section (append object-syms quantified-object-syms hidden-object-syms quantified-hidden-object-syms)
                                        :from-objects? t)
-       
+
+	 ;;
+	 ;; FLAG -- rewrite all of the below to use the metaclass slot
+	 ;;         accessors rather than literally trying to collect
+	 ;;         the lists of symbols here. That way it won't have
+	 ;;         to be redefined for amendments.  As is it
+	 ;;         currently, I think trickle-down-slots methods below
+	 ;;         might be broken for amendments. 
+	 ;;
+	 #+nil
          (defmethod gdl-rule::%object-keywords%
              ((,self-arg ,name))
            (remove-duplicates
             (append ',object-syms ',quantified-object-syms
                     (when (next-method-p) (call-next-method)))))
-       
-         #+nil
+
+	 ;;
+	 ;; FLAG -- below is experimental
+	 ;;
+	 (defmethod gdl-rule::%object-keywords%
+             ((,self-arg ,name))
+	   (let ((class (find-class ,name)))
+	     (or (objects-cache class)
+		 (setf (objects-cache class)
+		       (remove-duplicates
+			(append (objects class) (quantified-objects class)
+				(when (next-method-p) (call-next-method))))))))
+
+	 #+nil
          (defmethod gdl-rule::%hidden-object-keywords%
              ((,self-arg ,name))
            (remove-duplicates
             (append ',hidden-object-syms ',quantified-hidden-object-syms
                     (when (next-method-p) (call-next-method)))))
+
+
+	 (defmethod gdl-rule::%hidden-object-keywords%
+             ((,self-arg ,name))
+	   (let ((class (find-class ,name)))
+	     (or (hidden-objects-cache class)
+		 (setf (hidden-objects-cache class)
+		       (remove-duplicates
+			(append (hidden-objects class) (quantified-hidden-objects class)
+				(when (next-method-p) (call-next-method))))))))
+
        
          ;;
-         ;; FLAG -- maybe some of these others can go away as well. 
+         ;; FLAG -- below can probably go away.
          ;;
 
 
@@ -661,6 +696,7 @@ overview of <tt>define-object</tt> syntax."
          ;;
          ;; FLAG -- use uiop:list-to-hash-set
          ;;
+	 #+nil
          (defmethod gdl-rule::%trickle-down-slots% 
              ((,self-arg ,name))
            (let ((class (class-of ,self-arg)))
@@ -673,14 +709,39 @@ overview of <tt>define-object</tt> syntax."
                         (ht (glisp:make-sans-value-hash-table :size (length trickles))))
                    (dolist (trickle trickles ht)
                      (setf (gethash trickle ht) t))))))
-       
+
+
+	 ;;
+	 ;; FLAG -- figure out how to call these only once per class
+	 ;; rather than instance. 
+	 ;;
+	 (defmethod gdl-rule::%trickle-down-slots% 
+             ((,self-arg ,name))
+           (let ((class (class-of ,self-arg)))
+             (or (trickle-down-cache class)
+		 (setf
+		  (trickle-down-cache class)
+                  (let* ((trickles (remove-duplicates
+				    (mapcar #'make-keyword
+					    (append (objects class)
+						    (quantified-objects class)
+						    (hidden-objects class)
+						    (quantified-hidden-objects class)
+						    (when (next-method-p)
+						      (list-hash (call-next-method)))))))
+                         (ht (glisp:make-sans-value-hash-table :size (length trickles))))
+		    (dolist (trickle trickles ht) (setf (gethash trickle ht) t)))))))
+	 
 
 	 (defmethod gdl-rule::%settable-slot-list%
              ((,self-arg ,name))
-           (remove-duplicates
-            (mapcar #'make-keyword
-                    (append (settable-slots (find-class ',name))
-                            (when (next-method-p) (call-next-method))))))
+	   (let ((class (class-of ,self-arg)))
+	     (or (settable-cache class)
+		 (setf (settable-cache class)
+		       (remove-duplicates
+			(mapcar #'make-keyword
+				(append (settable-slots (find-class ',name))
+					(when (next-method-p) (call-next-method)))))))))
 	 
 	 
          (defmethod gdl-rule::%settable-slots% 
