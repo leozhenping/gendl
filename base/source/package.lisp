@@ -188,6 +188,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:index-filter
 	   #:inverted-readtable
            #:iso-8601-date
+           #:local-timezone
 	   #:universal-time-from-iso-8601
 	   #:universal-time-to-plist
 	   #:keywordize-plist

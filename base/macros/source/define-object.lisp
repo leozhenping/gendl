@@ -280,10 +280,10 @@ future GenDL release."
                      (append object-syms quantified-object-syms hidden-object-syms 
                              quantified-hidden-object-syms trickle-down-slot-syms))))
            (new-settable-slots
-            (remove-duplicates 
-             (append (settable-slots class)
-                     (list (append required-input-slot-syms settable-input-slot-syms 
-                                   settable-defaulted-input-slot-syms settable-computed-slot-syms)))))
+             (remove-duplicates 
+	      (append (settable-slots class)
+		      (append required-input-slot-syms settable-input-slot-syms 
+			      settable-defaulted-input-slot-syms settable-computed-slot-syms))))
            
            (supers (remove-duplicates (append (glisp:direct-superclass-names class) mixin-list)
                                       :from-end t))
@@ -674,16 +674,15 @@ overview of <tt>define-object</tt> syntax."
                    (dolist (trickle trickles ht)
                      (setf (gethash trickle ht) t))))))
        
-       
-         (defmethod gdl-rule::%settable-slot-list%
+
+	 (defmethod gdl-rule::%settable-slot-list%
              ((,self-arg ,name))
            (remove-duplicates
             (mapcar #'make-keyword
-                    (append ',(append settable-input-slot-syms 
-                                      settable-defaulted-input-slot-syms
-                                      settable-computed-slot-syms)
+                    (append (settable-slots (find-class ',name))
                             (when (next-method-p) (call-next-method))))))
-       
+	 
+	 
          (defmethod gdl-rule::%settable-slots% 
              ((,self-arg ,name))
            (let ((,ht-arg (glisp:make-sans-value-hash-table))
