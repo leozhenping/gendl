@@ -724,7 +724,8 @@ overview of <tt>define-object</tt> syntax."
 		  (trickle-down-cache class)
                   (let* ((trickles (remove-duplicates
 				    (mapcar #'make-keyword
-					    (append (objects class)
+					    (append (trickle-down-slots class)
+						    (objects class)
 						    (quantified-objects class)
 						    (hidden-objects class)
 						    (quantified-hidden-objects class)
