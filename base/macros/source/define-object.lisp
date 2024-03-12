@@ -634,9 +634,9 @@ overview of <tt>define-object</tt> syntax."
          ,@(functions-section name functions)
        
          ,@(methods-section name methods)
-       
+
          ,@(trickle-down-slots-section trickle-down-slot-syms)
-       
+
          ,@(trickle-down-slots-section (append object-syms quantified-object-syms hidden-object-syms quantified-hidden-object-syms)
                                        :from-objects? t)
 
