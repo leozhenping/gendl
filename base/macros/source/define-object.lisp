@@ -730,8 +730,7 @@ overview of <tt>define-object</tt> syntax."
 						    (when (next-method-p)
 						      (list-hash (call-next-method)))))))
                          (ht (glisp:make-sans-value-hash-table :size (length trickles))))
-		    (when trickles
-		      (dolist (trickle trickles ht) (setf (gethash trickle ht) t))))))))
+		    (dolist (trickle trickles ht) (setf (gethash trickle ht) t)))))))
 	 
 
 	 (defmethod gdl-rule::%settable-slot-list%
