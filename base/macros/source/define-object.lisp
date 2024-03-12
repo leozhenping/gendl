@@ -725,10 +725,6 @@ overview of <tt>define-object</tt> syntax."
                   (let* ((trickles (remove-duplicates
 				    (mapcar #'make-keyword
 					    (append (trickle-down-slots class)
-						    (objects class)
-						    (quantified-objects class)
-						    (hidden-objects class)
-						    (quantified-hidden-objects class)
 						    (when (next-method-p)
 						      (list-hash (call-next-method)))))))
                          (ht (glisp:make-sans-value-hash-table :size (length trickles))))
