@@ -714,13 +714,25 @@ overview of <tt>define-object</tt> syntax."
                      (setf (gethash trickle ht) t))))))
 
 
-	 ;;
+
+	 #+nil
+	 (defmethod gdl::try-next-method ((,self-arg ,name))
+
+	   (print-variables ,self-arg ',name)
+	   
+	   (when (next-method-p)
+
+	     (format t "calling next-method for ~a~%" ,self-arg)
+	     
+	     (call-next-method)))
+
+	 
 	 ;; FLAG -- figure out how to call these only once per class
 	 ;; rather than instance. 
 	 ;;
 	 (defmethod gdl-rule::%trickle-down-slots% 
              ((,self-arg ,name))
-           (let ((class (class-of ,self-arg)))
+           (let ((class (find-class ',name)))
              (or (trickle-down-cache class)
 		 (setf
 		  (trickle-down-cache class)
@@ -735,7 +747,7 @@ overview of <tt>define-object</tt> syntax."
 
 	 (defmethod gdl-rule::%settable-slot-list%
              ((,self-arg ,name))
-	   (let ((class (class-of ,self-arg)))
+	   (let ((class (find-class ',name)))
 	     (or (settable-cache class)
 		 (setf (settable-cache class)
 		       (remove-duplicates
