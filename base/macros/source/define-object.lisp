@@ -444,6 +444,8 @@ future GenDL release."
 			      (setf (gethash key *message-list-hashes*) nil))
 			  (gethash class *class-used-by-hash*))))
 
+
+	   (clear-metaclass-caches)
 	   
            )))))
 
@@ -728,7 +730,8 @@ overview of <tt>define-object</tt> syntax."
 						    (when (next-method-p)
 						      (list-hash (call-next-method)))))))
                          (ht (glisp:make-sans-value-hash-table :size (length trickles))))
-		    (dolist (trickle trickles ht) (setf (gethash trickle ht) t)))))))
+		    (when trickles
+		      (dolist (trickle trickles ht) (setf (gethash trickle ht) t))))))))
 	 
 
 	 (defmethod gdl-rule::%settable-slot-list%
@@ -802,7 +805,8 @@ overview of <tt>define-object</tt> syntax."
 			(gethash class *class-used-by-hash*))))
 
        
-       
+	 (clear-metaclass-caches)
+	 
 	 (find-class ',name)))))
 
 
