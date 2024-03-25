@@ -134,7 +134,10 @@
            (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) nil))
   
   (when (and (find-package :zacl) (find-package :net.aserve))
-    (funcall (read-from-string "net.aserve:shutdown"))
+    (when gwl:*http-server* (funcall (read-from-string "net.aserve:shutdown")
+				     :server gwl:*http-server*))
+    (when gwl:*https-server* (funcall (read-from-string "net.aserve:shutdown")
+				     :server gwl:*https-server*))
     (makunbound (read-from-string "net.aserve:*wserver*"))
     (setq gwl:*http-server* nil)
     (setq gwl:*https-server* nil)

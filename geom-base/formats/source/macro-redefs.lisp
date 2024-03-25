@@ -60,8 +60,6 @@ supports a full range of output options such as page dimensions, view transforms
 	     (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))))
 
 
-         (print-variables (format-slot external-format) (format-slot :element-type))
-         
          (let ((*stream* (if file?
                              (open ,stream-or-file 
 				   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
