@@ -798,7 +798,7 @@ and the return-code was:
       (funcall (read-from-string "cl-smtp:send-email")
 	       host from to subject body
 	       :cc cc :bcc bcc :reply-to reply-to
-	       :headers headers :attachments attachments)
+	       :extra-headers headers :attachments attachments)
       (warn "Send-letter attempted but cl-smtp is not
 loaded.  You may want to `(ql:quickload :cl-smtp)` or otherwise add
 cl-smtp to your dependencies.~%"))
@@ -809,7 +809,7 @@ cl-smtp to your dependencies.~%"))
 	     host from to body
 	     :subject subject
 	     :cc cc :bcc bcc :reply-to reply-to
-	     :extra-headers headers :attachments attachments)))
+	     :headers headers :attachments attachments)))
 
 			       
 
