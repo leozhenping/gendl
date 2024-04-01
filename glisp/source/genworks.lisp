@@ -792,24 +792,48 @@ and the return-code was:
     (#+allegro excl.osi:setgid #+ccl ccl::setgid #+sbcl sb-posix:setgid num))
 
   
-(defun send-letter (host from to subject body &key cc bcc reply-to headers attachments)
+(defun send-letter (host from to subject body &key cc bcc reply-to headers attachments
+						(port 25) ssl authentication)
   #+(or sbcl ccl)
   (if (find-package :cl-smtp)
       (funcall (read-from-string "cl-smtp:send-email")
 	       host from to subject body
 	       :cc cc :bcc bcc :reply-to reply-to
-	       :extra-headers headers :attachments attachments)
+	       :extra-headers headers :attachments attachments
+	       ;;
+	       ;; FLAG - port 587 with `:ssl :starttls` and
+	       ;; `:authentication '("<login>" "<password>")` is not
+	       ;; working -- tested with smtppro.zoho.com.
+	       ;;
+	       ;; getting a cl+ssl error.
+	       ;;  
+    
+	       ;; 
+	       ;;
+	       :port port :ssl ssl :authentication authentication)
       (warn "Send-letter attempted but cl-smtp is not
 loaded.  You may want to `(ql:quickload :cl-smtp)` or otherwise add
 cl-smtp to your dependencies.~%"))
   #+allegro
   (progn
-    (require :smtp)
-    (funcall (read-from-string "net.post-office:send-letter")
-	     host from to body
-	     :subject subject
-	     :cc cc :bcc bcc :reply-to reply-to
-	     :headers headers :attachments attachments)))
+
+    (let* ((starttls? (case ssl (:starttls t)
+			   (nil nil)
+			   (otherwise (error "Only ssl of nil or :starttls are currently supported."))))
+
+	    (host (if (consp host)
+		    (error "host must be a string. Use :port and :ssl as separate key arguments")
+		    (list host :port port :starttls starttls?))))
+	  
+      (destructuring-bind (login password) (or authentication (list nil nil))
+
+	(require :smtp)
+	(funcall (read-from-string "net.post-office:send-letter")
+		 host from to body
+		 :subject subject
+		 :cc cc :bcc bcc :reply-to reply-to
+		 :headers headers :attachments attachments :login login
+		 :password password)))))
 
 			       
 
