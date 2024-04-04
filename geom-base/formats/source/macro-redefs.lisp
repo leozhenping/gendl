@@ -19,6 +19,8 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
+
+
 (in-package :geom-base)
 
 #+nil
@@ -37,15 +39,9 @@ supports a full range of output options such as page dimensions, view transforms
       `(let ((*%format%* (make-instance ',format ,@args)))
 	 (let ((*stream* (if (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))
 			     (open ,stream-or-file :if-does-not-exist :create 
-				   :if-exists :supersede :direction :output
-				   :external-format ,(or external-format :default)
-
-				   #+nil ,(or external-format
-					      #+mswindows 
-					      (excl:crlf-base-ef :1252) 
-					      #-mswindows 
-					      :default))
-			   ,stream-or-file))
+						   :if-exists :supersede :direction :output
+				   :external-format ,(or external-format :default))
+			     ,stream-or-file))
 	       (,flag t))
 	   (unwind-protect
 	       (progn (multiple-value-prog1
@@ -110,13 +106,13 @@ supports a full range of output options such as page dimensions, view transforms
 				   :if-does-not-exist (or (format-slot if-does-not-exist) :create)
                                    :if-exists (or (format-slot if-exists) :error)
 				   :direction (or (format-slot direction) :output)
-				   :external-format (format-slot external-format)
+				   ;;:external-format (format-slot external-format)
 				   :element-type (format-slot element-type) 
 				   ;; FLAG -- below element-type seems necessary for generate-sample-drawing 
 				   ;; from an aserve  thread on CCL (at least). Make this as a passable
 				   ;; arg for with-format png and other known binary types. 
 				   ;;:element-type '(unsigned-byte 8)
-                                   ;;:external-format ,(or external-format :default)
+                                   :external-format (or (format-slot external-format) :default)
 				   )
                            ,stream-or-file))
                (,flag t))

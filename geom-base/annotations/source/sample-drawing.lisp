@@ -53,7 +53,7 @@
     (let ((self (apply #'make-object 'sample-drawing init-args)))
       (ecase format 
         (:pdf
-         (with-format (pdf output-file :page-length (the page-length) 
+         (with-format (pdf output-file  :page-length (the page-length) 
                            :page-width (the page-width)) 
            (write-the cad-output)))
         (:png 
