@@ -125,86 +125,100 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 (defun start-gwl (&key (https? *https?*)
                     (port (if https? *https-port* *http-port*))
+                    (https-port *https-port*)
                     (listeners *aserve-listeners*)
-                    ;;
-                    ;; FLAG -- figure out external-format for the other Lisps.
-                    ;;
-                    (external-format #+allegro :utf8-base #-allegro :utf8)
+                    (external-format *http-server-external-format*)
                     aserve-start-args
                     ;;
                     ;; FLAG give proper continuations here to allow
                     ;; user to set the paths.
                     ;;
-                    (fullchain-pem
-                     (when https?
-                       (let ((path *fullchain-pem-path*))
-                         (if path (namestring path)
-                             (warn "~%Your fullchain.pem is missing.
+                    )
+  
+  (dolist (server-type (list :non-ssl :ssl))
+    (let ((doit? (or (and (eql server-type :non-ssl) *start-http?* (not https?))
+                     (and (eql server-type :ssl) (or *start-https?* https?)))))
+
+      (when doit?
+        (let* ((https? (eql server-type :ssl))
+               (fullchain-pem
+                 (when https?
+                   (let ((path *fullchain-pem-path*))
+                     (if path (namestring path)
+                         (warn "~%Your fullchain.pem is missing.
 Please set gwl:*fullchain-pem-path* to a valid fullchain.pem as
 can be obtained for example from letsencrypt certbot.~&~%")))))
-                    (privkey-pem
-                     (when https?
-                       (let ((path *privkey-pem-path*))
-                         (if path (namestring path)
-                             (warn "~%Your privkey.pem is missing.
+               (privkey-pem
+                 (when https?
+                   (let ((path *privkey-pem-path*))
+                     (if path (namestring path)
+                         (warn "~%Your privkey.pem is missing.
 Please set gwl:*privkey-pem-path* to a valid privkey.pem as
 can be obtained for example from letsencrypt certbot.~&~%"))))))
-
-  ;;
-  ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
-  ;; or finally set valid paths into the parameters.
-  ;;
-  (when (and https? (not (and fullchain-pem privkey-pem)))
-    (error "~%ERROR: Can't start SSL server due to missing cert files, and
+               
+          ;;
+          ;; FLAG -- make this into one last continuation where they have a choice to start a normal server
+          ;; or finally set valid paths into the parameters.
+          ;;
+          (when (and https? (not (and fullchain-pem privkey-pem)))
+            (error "~%ERROR: Can't start SSL server due to missing cert files, and
 we're not gonna guess what it is you're trying to do and risk stepping on
 other servers. Bailing.~&"))
 
-  (let ((wait-time 1)
-        (bypass-client-test? (or (and (not https?) *http-server* (server-port :server *http-server*)
-                                      (= (server-port :server *http-server*) port))
-                                 (and https? *https-server* (server-port :server *https-server*)
-                                        (= (server-port :server *https-server*) port)))))
-    (block :outer
-      (do () (nil)
-        (let ((port port))
-          (block :inner
-            (do ((port-free? (client-test port :bypass? bypass-client-test?)
-                             (client-test port :bypass? bypass-client-test?)))
-                (port-free?
-                 (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
-                               "~&Trying to start AllegroServe on ~a...~%") port)
-                 (if (ignore-errors
-                      (if https?
-                          (progn
-                            (setq *https-port* port
-                                  *https-server*
-                                  (apply #'net.aserve:start
-                                         #+clasp :host #+clasp "localhost"
-                                         :port *https-port* :listeners listeners
-                                         :external-format external-format
-                                         :server (or *https-server* :new)
-                                         :ssl fullchain-pem
-                                         :ssl-key privkey-pem
-                                         :ssl-args (list :key privkey-pem
-                                                         :certificate fullchain-pem)
-                                         aserve-start-args)))
+    
+          (let ((wait-time 1)
+                (bypass-client-test?
+                  (or (and (not https?) *http-server* (server-port :server *http-server*)
+                           (= (server-port :server *http-server*) port))
+                      (and https? *https-server* (server-port :server *https-server*)
+                           (= (server-port :server *https-server*) port)))))
 
-                          (progn
-                            (setq *http-port* port
-                                  *http-server*
-                                  (apply #'net.aserve:start
-                                         #+clasp :host #+clasp "localhost"
-                                         ;; :server defaults to *wserver*
-                                         :server (or *http-server* *wserver* :new)
-                                         :port *http-port* :listeners listeners
-                                         :external-format external-format
-                                         aserve-start-args)
-                                  *wserver* *http-server*))))
-                     (return-from :outer port)
-                     (progn (sleep (random wait-time)) (return-from :inner))))
-              (incf port))))
-        (incf wait-time 0.1))))
-  (publish-uris))
+            (block :outer
+              (do () (nil)
+                (let ((port port))
+                  (block :inner
+                    (do ((port-free? (client-test port :bypass? bypass-client-test?)
+                                     (client-test port :bypass? bypass-client-test?)))
+                        (port-free?
+                         (format t (if (> wait-time 1) "~&Retrying AllegroServe on ~a...~%"
+                                       "~&Trying to start AllegroServe on ~a...~%") port)
+
+                         (if (with-error-handling () ;;ignore-errors
+                               (if https?
+                                   (progn
+                                     (setq *https-port* https-port
+                                           *https-server*
+                                           (apply #'net.aserve:start
+                                                  #+clasp :host #+clasp "localhost"
+                                                  :port *https-port* :listeners listeners
+                                                  :external-format external-format
+                                                  :server (or *https-server* :new)
+                                                  :ssl fullchain-pem
+                                                  :ssl-key privkey-pem
+                                                  :ssl-args (list :key privkey-pem
+                                                                  :certificate fullchain-pem)
+                                                  ;;#+ccl :chunking #+ccl nil
+                                                  aserve-start-args)))
+
+                                   (progn
+                                     (setq *http-port* port
+                                           *http-server*
+                                           (apply #'net.aserve:start 
+                                                  #+clasp :host #+clasp "localhost"
+                                                  ;; :server defaults to *http-server*
+                                                  ;;:server (or *http-server* *wserver* :new)
+                                                  :server (or *http-server* :new)
+                                                  :port *http-port* :listeners listeners
+                                                  :external-format external-format
+                                                  ;;#+ccl :chunking #+ccl nil
+                                                  aserve-start-args)
+                                           ;;*wserver* *http-server*
+                                           ))))
+                             (return-from :outer port)
+                             (progn (sleep (random wait-time)) (return-from :inner))))
+                      (incf port))))
+                (incf wait-time 0.1))))))))
+        (publish-uris))
 
 
 
@@ -266,16 +280,20 @@ other servers. Bailing.~&"))
     (start-gwl)
     anything-changed?))
 
-(defun renew-wserver (&key (global-var-sym '*wserver*))
+(defun renew-wserver (&key (global-var-syms '(*http-server* *https-server*)))
   (when (find-package :zacl)
     (setq excl:*initial-terminal-io* *terminal-io*)
-    (let ((new-wserver (make-instance 'net.aserve:wserver)))
-      ;; FLAG try this later -- to retain publishings.
-      (when (boundp global-var-sym)
-        (setf (net.aserve:wserver-locators new-wserver)
-              (net.aserve:wserver-locators (symbol-value global-var-sym))))
-      (setf (symbol-value global-var-sym) new-wserver))))
-
+    (let ((enable-compression? (and (member :zlib-deflate *features*) t)))
+      (dolist (global-var-sym global-var-syms)
+        (unless (and (symbol-value global-var-sym)
+                     (server-port :server (symbol-value global-var-sym)))
+          (let ((new-wserver
+                  (make-instance 'net.aserve:wserver
+                                 :enable-compression enable-compression?)))
+            (when (and (boundp global-var-sym) (symbol-value global-var-sym))
+              (setf (net.aserve:wserver-locators new-wserver)
+                    (net.aserve:wserver-locators (symbol-value global-var-sym))))
+            (setf (symbol-value global-var-sym) new-wserver)))))))
 
 ;;
 ;; FLAG -- get platform-specific stuff into glisp package.

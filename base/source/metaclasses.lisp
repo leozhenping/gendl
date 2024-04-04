@@ -41,12 +41,16 @@
    (cached-functions :accessor cached-functions :initform nil)
    (cached-methods :accessor cached-methods :initform nil)
    (objects :accessor objects :initform nil)
+   (objects-cache :accessor objects-cache :initform nil)
    (quantified-objects :accessor quantified-objects :initform nil)
    (hidden-objects :accessor hidden-objects :initform nil)
+   (hidden-objects-cache :accessor hidden-objects-cache :initform nil)
    (quantified-hidden-objects :accessor quantified-hidden-objects :initform nil)
    (trickle-down-slots :accessor trickle-down-slots :initform nil)
    (trickle-down-effective :accessor trickle-down-effective :initform nil)
+   (trickle-down-cache :accessor trickle-down-cache :initform nil)
    (settable-slots :accessor settable-slots :initform nil)
+   (settable-cache :accessor settable-cache :initform nil)
    (message-documentation :accessor message-documentation :initform nil)
    
    (message-source :accessor message-source :initform nil)
@@ -58,6 +62,7 @@
    (child-inputs :accessor child-inputs :initform nil)
    
    ))
+
 
 
 (defclass gdl-format-class (standard-class)
@@ -72,3 +77,12 @@
 (defmethod glisp:validate-superclass  ((class gdl-class) (superclass standard-class)) t)
 (defmethod glisp:validate-superclass  ((class gdl-format-class) (superclass standard-class)) t)
 (defmethod glisp:validate-superclass  ((class gdl-skin-class) (superclass standard-class)) t)
+
+
+(defmethod clear-caches ((class gdl-class))
+  (setf (trickle-down-cache class) nil
+	(settable-cache class) nil
+	(objects-cache class) nil
+	(hidden-objects-cache class) nil))
+  
+  

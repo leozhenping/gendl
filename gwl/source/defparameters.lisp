@@ -26,6 +26,13 @@
 
 (setq *ui-server* (make-instance 'gwl-gdl-ui))
 
+(let ((enable-compression? (and (member :zlib-deflate *features*) t)))
+  (setq *http-server* (make-instance 'wserver :enable-compression enable-compression?)
+        *https-server* (make-instance 'wserver :enable-compression enable-compression?)))
+
+(defparameter *start-http?* t)
+(defparameter *start-https?* nil)
+
 (defparameter *keys-to-preserve* (list :/yadd))
 
 (defparameter *bypass-security-check?* nil
@@ -145,3 +152,4 @@ Defaults to t.")
 
 (defvar *incoming-remote-to-case*  nil)
 
+(defparameter *http-server-external-format* uiop:*utf-8-external-format*)

@@ -422,3 +422,10 @@ or <tt>~/genworks/gendl/emacs/glime.lisp</tt>.
   (let ((readtable (copy-readtable)))
     (setf (readtable-case readtable) :invert)
     readtable))
+
+(defun clear-metaclass-caches ()
+  (do-all-symbols (symbol)
+    (let ((class (find-class symbol nil)))
+      (when (eq (class-of class) (find-class 'gdl-class))
+	(clear-caches class)))))
+

@@ -135,18 +135,31 @@ sequence."  strings-for-display (format
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 
-   ;;#+nil
-   (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
-   
    #+nil
-   (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
-   
+   (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
+
+   ;;
+   #+nil
+   (%object-keywords% (let ((unsorted
+                              (mapcar #'make-keyword (gdl-rule::%object-keywords% self))))
+                        (if *sort-children?* (sort unsorted #'string-lessp) unsorted)))
+
    #+nil
    (%object-keywords% (safe-sort (append (the (message-list :category :objects))
                                          (the (message-list :category :quantified-objects)))
                                  #'string-lessp))
 
-   #+nil
+
+   ;;
+   ;; Put this (maybe slow) one back for
+   ;; now... new one hasn't been tested enough.
+   ;;
+   ;; After release we can provide hotpatches to test other variants.
+   ;; Infrastructure in define-object macro remains in place to allow
+   ;; switching to it for testing. Hopefully that will not noticeably
+   ;; bloat the .fasl files.
+   ;;
+   ;; #+nil
    (%object-keywords% (let ((unsorted (append (the (message-list :category :objects))
                                              (the (message-list :category :quantified-objects)))))
                         (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))

@@ -1,4 +1,4 @@
-;;
+;;;;  -*- Coding: utf-8-unix -*-
 ;; Copyright 2002, 2012 Genworks International
 ;;
 ;; This source file is part of the General-purpose Declarative
@@ -89,7 +89,9 @@
 		    
 ;;(publish-gwl-app "/hey-now" 'hey-now)
 
-(publish-shared  'hey-now  :path "/hey-now")
+(with-all-servers
+    (server)
+    (publish-shared  'hey-now  :server server :path "/hey-now"))
 
 
 (register-test-definition 'hey-now)
