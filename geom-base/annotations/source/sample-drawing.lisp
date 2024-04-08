@@ -37,13 +37,18 @@
               :object-roots (ensure-list (the object-roots)))))
 
 
+(defparameter yadd::*sample-drawing-format* :pdf)
 
 (defun generate-sample-drawing (&key objects object-roots 
-                                     (format :pdf)
-                                     (output-file  
-                                      (merge-pathnames "example.pdf" (glisp:temporary-folder)))
-                                     projection-direction
-                                     page-length page-width)
+                                  (format yadd::*sample-drawing-format*)
+                                  (output-file
+				   (merge-pathnames (format nil "example.~a"
+							    (ecase format
+							      (:pdf "pdf")
+							      (:png "png")))
+						    (glisp:temporary-folder)))
+                                  projection-direction
+                                  page-length page-width)
   
   (let ((init-args (append (when objects (list :objects objects))
                            (when object-roots (list :object-roots object-roots))
