@@ -361,7 +361,7 @@ set to nil to improve memory performance.")
 ;;
 (defparameter *with-format-external-format* ;;nil ;;uiop:*utf-8-external-format*
   #+(and allegro windows) (excl:crlf-base-ef :default)
-  #-(and allegro windows) :default
+  #-(and allegro windows) nil
   "External-format. The default for the :external-format format-slot
   for the base format. Defaults to nil which means no :external-format
   will be included in streams output with this format.. Maybe needs a
