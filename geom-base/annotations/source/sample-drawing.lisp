@@ -54,7 +54,7 @@
       (ecase format 
         (:pdf
          (with-format (pdf output-file  :page-length (the page-length) 
-                           :page-width (the page-width)) 
+					:page-width (the page-width))
            (write-the cad-output)))
         (:png 
          (with-format (png output-file :page-length (the page-length) 
