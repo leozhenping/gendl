@@ -29,10 +29,24 @@
   
   :input-slots
   ("List of 3D Points. The vertices (``corners'') of the polyline."
-   vertex-list)
+   vertex-list
+
+
+   ("Boolean. Controls whether the filleted-polyline should automatically be closed."
+    closed? (coincident-point? (first (the :vertex-list))
+                               (lastcar (the :vertex-list))))
+
+   )
   
   :computed-slots
-  ((%corners%  (bounding-box-from-points (the vertex-list)))
+  ((%vertex-list% (if (and (the closed?)
+			   (not (coincident-point? (first (the vertex-list))
+						   (lastcar (the vertex-list)))))
+		      (let ((vertex-list (the vertex-list)))
+			(append vertex-list (list (first vertex-list))))
+		      (the vertex-list)))
+
+   (%corners%  (bounding-box-from-points (the %vertex-list%)))
 
    (%lines-to-draw% (the :lines))
    (%%vertex-array%% (flatten-lines (the %lines-to-draw%)))
@@ -43,17 +57,17 @@
                                     (the %lines-to-draw%))))
    
    
-   (path-info (append (list :move (first (the vertex-list)))
+   (path-info (append (list :move (first (the %vertex-list%)))
 		      (mapcan #'(lambda(point) (list :line point))
-			      (rest (the vertex-list)))))
+			      (rest (the %vertex-list%)))))
 
    (%renderer-info% (list :vrml? t :view-default :top))
    
    ("List of pairs of 3D points. Each pair represents the start and end of each line segment in the polyline."
-    lines (let ((vertex-list (the vertex-list)))
+    lines (let ((vertex-list (the %vertex-list%)))
             (mapcar #'list vertex-list (rest vertex-list))))
 
-   (vertex-list-local (mapcar #'(lambda(vertex) (the (global-to-local vertex))) (the vertex-list)))
+   (vertex-list-local (mapcar #'(lambda(vertex) (the (global-to-local vertex))) (the %vertex-list%)))
    
    (invariant-component (let ((vertex-list (the vertex-list-local)))
                           (cond ((every #'near-to? (mapcar #'get-x vertex-list) 
@@ -67,9 +81,9 @@
                      (the (global-to-local 
                            (let ((normal (the (face-normal-vector (ecase (the invariant-component) 
                                                                     (:x :right) (:y :rear) (:z :top))))))
-                             (inter-line-plane (the center) normal (first (the vertex-list)) normal))))))
+                             (inter-line-plane (the center) normal (first (the %vertex-list%)) normal))))))
    
-   (bounding-box (bounding-box-from-points (the vertex-list))))
+   (bounding-box (bounding-box-from-points (the %vertex-list%))))
 
   
   :functions

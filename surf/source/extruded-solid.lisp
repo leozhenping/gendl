@@ -56,7 +56,7 @@ length of the brep."
 				       (the profile))
 			       (list (the profile (copy-new :finalize? nil))))
                        
-			   (the axis-vector) (the distance)) 
+			   (unitize-vector (the axis-vector)) (the distance)) 
                       
 			  (tag-edges *geometry-kernel* brep (get-long *geometry-kernel* brep))
 
