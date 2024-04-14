@@ -48,7 +48,7 @@ main-sheet-body, which produces a \"No Body has been defined\" message by defaul
 but which you can fill in your own specific lens to do something useful for the body."
 
                   
-                               :examples "<pre>
+		  :examples "<pre>
  (in-package :gdl-user)
 
  (gwl:define-package :ajax-test (:export #:assembly))
@@ -169,7 +169,7 @@ to the content produced by the :output-function of the same name
 in the applicable lens for  html-format."
                  main-sheet-body (with-output-to-string (*stream*)
                                    (with-format (html-format *stream*)
-                                     (write-the main-sheet-body))))
+				     (write-the main-sheet-body))))
                 
                 ("String or nil. Names the value of class attribute for the body tag. Default is nil."
                  body-class nil)
@@ -256,7 +256,7 @@ interface. Defaults to nil."
                    
                    ("String of HTML. Provides the developer control links for current sheet."
 		    development-links
-                    (with-cl-who-string () (write-the development-links))))
+		    (with-cl-who-string () (write-the development-links))))
 
   :hidden-objects
   ((standard-javascript-section
@@ -276,15 +276,6 @@ interface. Defaults to nil."
 				(the proxy-prepend))))
 	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.bgiframe.js"
 				(the proxy-prepend))))))
-      
-      (when (the use-x3dom?)
-    
-	((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.layout.min.js"
-			       (the proxy-prepend))))
-	((:script :src (format nil "~a/static/3rdpty/jquery/js/superfish.min.js"
-			       (the proxy-prepend))))
-	((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.bgiframe.js"
-			       (the proxy-prepend)))))
       
       (when (the use-x3dom?)
 	(htm ((:script :src (if (the local-assets?)
@@ -351,64 +342,64 @@ interface. Defaults to nil."
 		   :src (the ui-specific-layout-js))))))))
   
 
-   :functions ((prepend-url-depth
-		(string)
-		(prepend-url-depth string (the url-depth)))
+  :functions ((prepend-url-depth
+	       (string)
+	       (prepend-url-depth string (the url-depth)))
 
-	       (back-link 
-		(&key (display-string "&lt;-Back"))
-		(w-c-w-s 
-                 () 
-                 ((:a :href (the return-object url)) (str display-string))))
+	      (back-link 
+	       (&key (display-string "&lt;-Back"))
+	       (w-c-w-s 
+                   () 
+                   ((:a :href (the return-object url)) (str display-string))))
               
-               (update-root! () 
-                             (unpublish-instance-urls (the instance-id) (the url))
-                             (the root update!)
-                             (the url)
-                             )
+	      (update-root! () 
+			    (unpublish-instance-urls (the instance-id) (the url))
+			    (the root update!)
+			    (the url)
+			    )
 
-               (reset-html-sections! 
-		()
-		(the (restore-slot-default! :%html-section-root-paths%))
-		)
+	      (reset-html-sections! 
+	       ()
+	       (the (restore-slot-default! :%html-section-root-paths%))
+	       )
               
-               (self-link 
-		(&key (display-string (the strings-for-display))
-                      (display-color nil)
-                      (target nil)
-                      (title nil)
-                      class id
-                      on-click
-                      on-mouse-over on-mouse-out
-                      local-anchor)
-		(with-cl-who-string () 
-                  (write-the (self-link 
-                              :display-string display-string
-                              :display-color display-color
-                              :target target 
-                              :title title
-                              :class class
-                              :id id
-                              :on-click on-click
-                              :on-mouse-over on-mouse-over
-                              :on-mouse-out on-mouse-out
-                              :local-anchor local-anchor))))
+	      (self-link 
+	       (&key (display-string (the strings-for-display))
+		     (display-color nil)
+		     (target nil)
+		     (title nil)
+		     class id
+		     on-click
+		     on-mouse-over on-mouse-out
+		     local-anchor)
+	       (with-cl-who-string () 
+                 (write-the (self-link 
+			     :display-string display-string
+			     :display-color display-color
+			     :target target 
+			     :title title
+			     :class class
+			     :id id
+			     :on-click on-click
+			     :on-mouse-over on-mouse-over
+			     :on-mouse-out on-mouse-out
+			     :local-anchor local-anchor))))
               
-               (set-self () 
-                         (if *break-on-set-self?*
-                             (progn (set-self self)
-                                    (let ((*package* (symbol-package (the type)))) (break)))
-                             (progn
-                               (set-self self))))
+	      (set-self () 
+                        (if *break-on-set-self?*
+			    (progn (set-self self)
+                                   (let ((*package* (symbol-package (the type)))) (break)))
+			    (progn
+			      (set-self self))))
 
-	       ("Void. This is a hook function which applications can use to restore automatically 
+	      ("Void. This is a hook function which applications can use to restore automatically 
 from a saved snapshot file."
-		custom-snap-restore!
-		()
+	       custom-snap-restore!
+	       ()
 
-		)
+	       )
 
-	       ))
+	      ))
 
 
 (define-lens (html-format base-ajax-sheet)()
