@@ -375,8 +375,8 @@ set to nil to improve memory performance.")
 (defparameter *with-format-element-type*
   #+allegro nil
   #+(and pdf-binary sbcl) :default
-  #+(and (not pdf-binary) sbcl) 'base-char
-  #+ccl '(unsigned-byte 8)
+  #+(and pdf-binary (not sbcl)) '(unsigned-byte 8)
+  #+(and (not pdf-binary) (not allegro)) 'base-char
   #-(or allegro sbcl ccl)
   (error "*with-format-element-type* needs a value for ~a.~%"
 	 (lisp-implementation-type))
