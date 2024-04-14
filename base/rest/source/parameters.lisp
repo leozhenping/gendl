@@ -371,6 +371,19 @@ set to nil to improve memory performance.")
 ;;
 ;; FLAG -- determine what this should really be, i.e. establish a glisp:*element-type-default*
 ;;
+
+(defparameter *with-format-element-type*
+  #+allegro nil
+  #+(and pdf-binary sbcl) :default
+  #+(and (not pdf-binary) sbcl) 'base-char
+  #+ccl '(unsigned-byte 8)
+  #-(or allegro sbcl ccl)
+  (error "*with-format-element-type* needs a value for ~a.~%"
+	 (lisp-implementation-type))
+"Element-type. The default for the :element-type format-slot
+  for the base format. Defaults to nil. Needs a better default.")
+
+#+nil
 (defparameter *with-format-element-type*
   #+allegro nil
   #+pdf-binary #+sbcl :default #+ccl '(unsigned-byte 8)
