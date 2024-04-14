@@ -37,10 +37,10 @@
               :object-roots (ensure-list (the object-roots)))))
 
 
-(defparameter yadd::*sample-drawing-format* :pdf)
+(defparameter *sample-drawing-format* :pdf)
 
 (defun generate-sample-drawing (&key objects object-roots 
-                                  (format yadd::*sample-drawing-format*)
+                                  (format *sample-drawing-format*)
                                   (output-file
 				   (merge-pathnames (format nil "example.~a"
 							    (ecase format
