@@ -158,6 +158,8 @@ but which you can fill in your own specific lens to do something useful for the 
 
   :input-slots ((local-assets? t)
 
+		(proxy-prepend "") 
+
 		(url-depth 0)
 
 
@@ -264,21 +266,36 @@ interface. Defaults to nil."
     (with-cl-who-string (:indent t)
       (when (the use-jquery?)
 	(htm 
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery-ui.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.layout.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/superfish.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.bgiframe.js"))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery-ui.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.layout.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/superfish.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.bgiframe.js"
+				(the proxy-prepend))))))
       
+      (when (the use-x3dom?)
+    
+	((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.layout.min.js"
+			       (the proxy-prepend))))
+	((:script :src (format nil "~a/static/3rdpty/jquery/js/superfish.min.js"
+			       (the proxy-prepend))))
+	((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.bgiframe.js"
+			       (the proxy-prepend)))))
       
       (when (the use-x3dom?)
 	(htm ((:script :src (if (the local-assets?)
-				"/static/3rdpty/x3dom/x3dom.js"
+				(format nil "~a/static/3rdpty/x3dom/x3dom.js"
+					(the proxy-prepend))
 				"https://www.x3dom.org/download/1.7.2/x3dom.js")
 		       :id "x3dom_script"))
 	     #+nil
 	     ((:link :href (if (the local-assets?)
-			       "/static/3rdpty/x3dom/x3dom.css"
+			       (format nil "~a/static/3rdpty/x3dom/x3dom.css"
+				       (the proxy-prepend))
 			       "https://www.x3dom.org/download/1.7.2/x3dom.css")
 		     :rel "stylesheet"))))
 
@@ -287,7 +304,8 @@ interface. Defaults to nil."
 	(htm ((:script
 	       :id "raphael-script"
 	       :src (if (the local-assets?)
-			"/static/3rdpty/raphael/js/raphael-min.js"
+			(format nil "~a/static/3rdpty/raphael/js/raphael-min.js"
+				(the proxy-prepend))
 			"https://cdnjs.cloudflare.com/ajax/libs/raphael/2.2.7/raphael.min.js")))))
 
 
@@ -295,7 +313,8 @@ interface. Defaults to nil."
 	(htm ((:script
 	       :id "svg-panzoom"
 	       :src (if (the local-assets?)
-			"/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
+			(format nil "~a/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
+				(the proxy-prepend))
 			"https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.5.0/dist/svg-pan-zoom.min.js")))))
 			   
 
@@ -303,7 +322,8 @@ interface. Defaults to nil."
 	(htm ((:link :id "fontawesome-css"
 		     :rel "stylesheet"
 		     :href (if (the local-assets?)
-			       "/static/3rdpty/fa/css/all.min.css"
+			       (format nil "~a/static/3rdpty/fa/css/all.min.css"
+				       (the proxy-prepend))
 			       "https://use.fontawesome.com/releases/v5.3.1/css/all.css")
 		     :integrity (unless (the local-assets?)
 				  "sha384-mzrmE5qonljUremFsqc01SB46JvROS7bZs3IO2EmfFsd15uHvIt+Y8vEf7N7fWAU")
@@ -312,7 +332,8 @@ interface. Defaults to nil."
       (when (the use-anyresize?)
 	(htm ((:script :id "anyresize-script"
 		       :src (if (the local-assets?)
-				"/static/3rdpty/resize/any-resize-event.js"
+				(format nil "~a/static/3rdpty/resize/any-resize-event.js"
+					(the proxy-prepend))
 				"https://is.gd/sAeEPt")))))
 
       (when (the use-ajax?)
@@ -320,7 +341,8 @@ interface. Defaults to nil."
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	 
 	 ((:script :src (if (the local-assets?)
-			    "/static/gwl/js/gdlajax1595.js"
+			    (format nil "~a/static/gwl/js/gdlajax1595.js"
+				    (the proxy-prepend))
 			    "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
       
       (when (the ui-specific-layout-js)
@@ -401,7 +423,9 @@ from a saved snapshot file."
 	(:title (str (the title)))
         (:meta :charset "UTF-8")
         (when (the include-default-favicon?)
-          (htm (:link :rel "icon" :type "image/x-icon" :href "/static/gwl/images/favicon.ico")))
+          (htm (:link :rel "icon" :type "image/x-icon"
+		      :href (format nil "~a/static/gwl/images/favicon.ico"
+				    (the proxy-prepend)))))
         (when (the additional-header-content) (str (the additional-header-content)))
         (str (the standard-javascript-section main-div))
         (when (the additional-header-js-content)
