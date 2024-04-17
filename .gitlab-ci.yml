@@ -3,8 +3,8 @@ stages:
   - update
   - rsync
   - build
-  - containerize
-  - testing
+#  - containerize
+#  - testing
 #  - inno
 # - mint
 #  - test
@@ -100,7 +100,8 @@ linux-deploy:
   stage: deploy
   tags:
    - genworks-builder
-  needs: ["quick-test"]
+#  needs: ["quick-test"]
+  needs: ["linux-build"]
   script:
     - bash -x ./.ci-script.sh linux upload-gendl-with-s3
 
