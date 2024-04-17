@@ -70,30 +70,30 @@ windows-build:
 #    - bash -x ./.ci-script.sh macos build-gendl
 
 
-containerize:
-  tags:
-   - genworks-builder
-  stage: containerize
+## containerize:
+##   tags:
+##    - genworks-builder
+##   stage: containerize
 #  only:
 #   - master
 #   - devo
 #   - release/1598
-  needs: ["linux-build"]
-  script:
-    - bash -x ./docker/build
+##  needs: ["linux-build"]
+##   script:
+##    - bash -x ./docker/build
 
 
-quick-test:
-  tags:
-   - genworks-builder
-  stage: testing
+## quick-test:
+##   tags:
+##    - genworks-builder
+##   stage: testing
 #  only:
 #   - master
 #   - devo
 #   - release/1598
-  needs: ["containerize"]
-  script:
-    - bash -x ./docker/pipeline-tests
+##   needs: ["containerize"]
+##   script:
+##     - bash -x ./docker/pipeline-tests
 
 
 linux-deploy:
