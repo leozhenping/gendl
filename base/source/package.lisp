@@ -117,6 +117,8 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*stream*
            #:*ui-server*
            #:*undeclared-parameters-enabled?*
+	   #:*with-format-external-format*
+	   #:*with-format-element-type*
            #:*zero-epsilon*
            #:+kappa+
            #:+phi+
@@ -332,6 +334,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    ;; FLAG -- alphabetize all these here in this package export list.
    ;;
    #:*external-text-format*
+   #:*text-element-type*
    #:*gdl-home*
    #:*gendl-home*
    #:*gdl-program-home*

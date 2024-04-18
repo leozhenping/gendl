@@ -23,7 +23,21 @@
 (in-package :com.genworks.lisp)
 
 
-(defparameter *external-text-format* :default)
+(defparameter *external-text-format*
+  #+(and allegro windows) (excl:crlf-base-ef :default)
+  #-(and allegro windows) nil)
+
+
+
+(defparameter *text-element-type*
+  #+allegro nil
+  #-allegro 'base-char
+  #-(or allegro sbcl ccl)
+  (error "*with-format-element-type* needs a value for ~a.~%"
+	 (lisp-implementation-type))
+"Element-type. The default for the :element-type format-slot
+  for the base format. Defaults to nil for allegro or 'base-char for
+  non-allegro.")
 
 
 (defparameter *fasl-extension*

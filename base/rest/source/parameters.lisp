@@ -359,19 +359,16 @@ set to nil to improve memory performance.")
 ;;
 ;; FLAG -- maybe need to add crlf-base-ef for Allegro Windows
 ;;
-(defparameter *with-format-external-format* ;;nil ;;uiop:*utf-8-external-format*
-  #+(and allegro windows) (excl:crlf-base-ef :default)
-  #-(and allegro windows) nil
+(defparameter *with-format-external-format* glisp:*external-text-format*
   "External-format. The default for the :external-format format-slot
-  for the base format. Defaults to nil which means no :external-format
-  will be included in streams output with this format.. Maybe needs a
-  better default eventually.")
+  for the base format. Defaults to gdl::*external-text-format*.")
 
+(defparameter *with-format-element-type* glisp:*text-element-type*)
 
 ;;
 ;; FLAG -- determine what this should really be, i.e. establish a glisp:*element-type-default*
 ;;
-
+#+nil
 (defparameter *with-format-element-type*
   #+allegro nil
   #+(and pdf-binary sbcl) :default

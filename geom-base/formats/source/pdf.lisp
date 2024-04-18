@@ -26,6 +26,9 @@
                   :description "PDF is the most developed output format in GDL currently. Using PDF you can produce wireframe
 renderings for geometric objects, text output with specified fonts and sizes, and arbitrary PDF commands. Full-blown typeset 
 output is coming later.")
+
+  :slots ((element-type #+pdf-binary #+sbcl :default #-sbcl '(unsigned-byte 8)
+				     #-pdf-binary gdl:*with-format-element-type*))
   
   :functions
   ((postnet-bar 
