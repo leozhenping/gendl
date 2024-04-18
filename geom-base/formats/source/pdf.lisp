@@ -34,7 +34,7 @@ output is coming later.")
   
   :slots ((external-format
 	   #+ccl :latin1
-	   #+sbcl latin-1
+	   #+sbcl :latin-1
 	   #-(or allegro ccl sbcl) :default
 	   #+(and allegro mswindows) :octets
 	   #+(and allegro unix) :default
