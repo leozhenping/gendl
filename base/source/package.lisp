@@ -471,6 +471,7 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:raphael
 	   #:svg
 	   #:*raphael-translation*
+	   #:*sample-drawing-format*
 	   #:*svg-translation*
 	   #:make-vector
 	   #:make-point
