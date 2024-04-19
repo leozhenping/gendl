@@ -27,8 +27,25 @@
 renderings for geometric objects, text output with specified fonts and sizes, and arbitrary PDF commands. Full-blown typeset 
 output is coming later.")
 
-  :slots ((element-type #+pdf-binary #+sbcl :default #-sbcl '(unsigned-byte 8)
-				     #-pdf-binary gdl:*with-format-element-type*))
+  ;;
+  ;; Below external-format and element-type values are taken from
+  ;; cl-pdf/config.lisp:
+  ;;
+  
+  :slots ((external-format
+	   #+ccl :latin1
+	   #+sbcl :latin-1
+	   #-(or allegro ccl sbcl) :default
+	   #+(and allegro mswindows) :octets
+	   #+(and allegro unix) :default
+	   )
+
+	  (element-type #+(and pdf-binary sbcl) :default
+			#+(and pdf-binary ccl) '(unsigned-byte 8)
+			#+(and pdf-binary allegro) nil
+			#-(or sbcl ccl allegro) (error "Need element-type for ~a~% "
+						       (lisp-implementation-type))
+			#-pdf-binary gdl:*with-format-element-type*))
   
   :functions
   ((postnet-bar 
