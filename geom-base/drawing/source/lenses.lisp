@@ -23,8 +23,9 @@
 
 (defparameter *fixed-scale?* nil)
 
+(defparameter *dxf-entity-id* nil)
 
-(eval-when (compile load eval) (export '*fixed-scale?*))
+(eval-when (:compile-toplevel :load-toplevel :execute) (export '*fixed-scale?*))
 
 ;;
 ;; FLAG -- the basic PDF views from here will go back to internal codebase.
@@ -43,7 +44,43 @@
 
 (define-lens (pdf base-drawing)()
   :output-functions
-  ((cad-output
+  (#+nil
+   (cad-output
+    ()
+    (with-format-slots (view)
+      (let ((view-center (if (the user-center) 
+                             (scalar*vector (the user-scale) (the user-center)) 
+                             (make-point 0 0 0))))
+
+        (pdf:with-saved-state
+          (when view (unless *fixed-scale?* (pdf:scale (the-object view view-scale-total) 
+                                                       (the-object view view-scale-total))))
+
+          (mapc #'(lambda(child-view) 
+                    (let ((width (the-object child-view width))
+                          (length (the-object child-view length))
+                          (center (the-object child-view center)))
+                      
+                      (pdf:with-saved-state
+			(with-translated-state (:pdf  (make-point (- (get-x view-center)) (- (get-y view-center))))
+		       
+                          (let ((rotation (angle-between-vectors-d 
+                                           +rear-vector+ 
+                                           (the-object child-view (face-normal-vector :rear)) 
+                                           +top-vector+)))
+                            ;;(pdf:rotate rotation)
+                          
+                            (pdf:basic-rect (+ (get-x center) (- (half width)))
+                                            (+ (get-y center) (- (half length)))
+                                            width length)
+                            (pdf:clip-path) 
+
+			    (if (the-object child-view border-box?) (pdf:stroke) 
+				(pdf:end-path-no-op))
+                           
+                            (write-the-object child-view (cad-output rotation))))))) (the views))))))
+
+   (cad-output
     ()
     (with-format-slots (view)
       (let ((view-center (if (the user-center) 
@@ -79,7 +116,7 @@
 (define-lens (pdf base-view)()
   :output-functions
   ((cad-output
-    ()
+    (&optional rotation)
     
     (set-format-slot view self)
     
@@ -89,8 +126,7 @@
                                       (keyed-transform*vector (the view-transform)
                                                               (the view-center)))))
       (with-translated-state (:pdf center)
-        
-        
+        (pdf:rotate rotation)
         ;;
         ;; FLAG - look into capturing this translate in the
         ;; vertex-array-2d-scaled in view-object-cache.  so it will
