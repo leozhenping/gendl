@@ -126,7 +126,7 @@
                                       (keyed-transform*vector (the view-transform)
                                                               (the view-center)))))
       (with-translated-state (:pdf center)
-        (pdf:rotate rotation)
+        (when rotation (pdf:rotate rotation))
         ;;
         ;; FLAG - look into capturing this translate in the
         ;; vertex-array-2d-scaled in view-object-cache.  so it will
