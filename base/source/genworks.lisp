@@ -373,15 +373,15 @@
   (let (anything-changed?)
 
 
-    (gdl:print-variables settings)
+    ;;(gdl:print-variables settings)
     
     (dolist (setting settings)
 
-      (gdl:print-variables setting)
+      ;;(gdl:print-variables setting)
       
       (destructuring-bind (symbol default new-value-or-func) setting
 
-	(gdl:print-variables symbol default new-value-or-func)
+	;;(gdl:print-variables symbol default new-value-or-func)
 	
 	(let ((new-value (or default
 			     (if (functionp new-value-or-func)
