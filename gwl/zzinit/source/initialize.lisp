@@ -222,9 +222,11 @@ other servers. Bailing.~&"))
 
 
 
-(defvar *settings*
+(defun settings (&key (privkey-pem-path *privkey-pem-path*)
+		   (fullchain-pem-path *fullchain-pem-path*)
+		   (static-home *static-home*))
   (list
-   (list '*privkey-pem-path* *privkey-pem-path*
+   (list '*privkey-pem-path* privkey-pem-path
          #'(lambda()
              (or (and glisp:*gendl-home*
                       (or
@@ -232,7 +234,7 @@ other servers. Bailing.~&"))
                        (probe-file (merge-pathnames "test-certs/privkey.pem" glisp:*gendl-home*))))
                  (probe-file "/etc/certs/privkey.pem"))))
 
-   (list '*fullchain-pem-path* *fullchain-pem-path*
+   (list '*fullchain-pem-path* fullchain-pem-path
          #'(lambda()
              (or (and glisp:*gendl-home*
                       (or
@@ -240,7 +242,7 @@ other servers. Bailing.~&"))
                        (probe-file (merge-pathnames "test-certs/fullchain.pem" glisp:*gendl-home*))))
                  (probe-file "/etc/certs/fullchain.pem"))))
 
-   (list '*static-home* *static-home*
+   (list '*static-home* static-home
          #'(lambda()
              (or (and glisp:*gendl-source-home*
                       (probe-file (merge-pathnames "gwl/static/"
@@ -255,6 +257,10 @@ other servers. Bailing.~&"))
 
                  (warn "~%Static home not found in source directory or parent of program directory.~%"))))))
 
+
+(defvar *settings* (settings))
+
+(defun reset-settings () (setq *settings* (settings)))
 
 ;;
 ;; FLAG -- move publishes into global param with the basic publishing data and

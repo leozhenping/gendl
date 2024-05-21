@@ -371,10 +371,21 @@
 
 (defun set-settings (settings)
   (let (anything-changed?)
+
+
+    (gdl:print-variables settings)
+    
     (dolist (setting settings)
+
+      (gdl:print-variables setting)
+      
       (destructuring-bind (symbol default new-value-or-func) setting
-	(let ((new-value (if (functionp new-value-or-func)
-			     (funcall new-value-or-func) new-value-or-func)))
+
+	(gdl:print-variables symbol default new-value-or-func)
+	
+	(let ((new-value (or default
+			     (if (functionp new-value-or-func)
+				 (funcall new-value-or-func) new-value-or-func))))
 	  (unless (equalp (symbol-value symbol) new-value)
 	    (setf (symbol-value symbol) new-value)
 	    (setq anything-changed? t)

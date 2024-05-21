@@ -114,13 +114,14 @@ If you specify :instance-supplied, do not specify :part-symbol-supplied or :part
 If you specify :part-symbol-supplied, do not specify :instance-supplied."))
                     (or (the :instance-supplied)
                         (make-canonical-part (the :part-full-symbol)))))
-   ;;(inherit? t
-   (inherit? nil)
+   ;;(inherit? t)
+   ;;(inherit? nil)
    
    (show-all-messages? t))
 
   :computed-slots
-  (
+  ((inherit? t)
+   
    (main-sheet-body
     (with-cl-who-string ()
       (str (the main-section main-div))))
