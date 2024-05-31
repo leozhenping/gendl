@@ -76,7 +76,13 @@ surface object, it does not make a copy)"
    
    (%schedule-finalization?% t)
    
-   (native-surface (get-nurbs-from-surface *geometry-kernel* (the native-surface-iw)))
+   (native-surface
+    (let ((surface (get-nurbs-from-surface *geometry-kernel* (the native-surface-iw))))
+      (unless surface
+	(error "native-surface attempted from apparently null-pointer native-surface-iw
+
+Root-path is ~s~%" (the root-path)))
+      surface))
    
    (native-pointer nil)
    

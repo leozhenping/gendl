@@ -108,8 +108,13 @@
    (%reversed?% nil)
    (%derivative?% nil)
 
-   (native-curve (when (the native-curve-iw)
-                   (get-nurbs-from-curve *geometry-kernel* (the native-curve-iw))))
+   (native-curve
+    (let ((curve (get-nurbs-from-curve *geometry-kernel* (the native-curve-iw))))
+      (unless curve
+	(warn "native-curve attempted from apparently null-pointer native-curve-iw~%
+
+Root-path is ~s~%" (the root-path)))
+      curve))
    
    
    ("GDL Curve object. The corresponding UV curve for the primary surface on which this curve lies, if any. If
@@ -204,45 +209,51 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
       (make-array (length beziers) :initial-contents beziers)))
    
 
-   (%lines-to-draw% (cond ((and (= (the degree) 1) (not (the rational?)))
-			   (let ((control-points (the b-spline-data)))
-			     (mapcar #'(lambda(start end)
-					 (list start end))
-				     control-points
-				     (rest control-points))))
-                          (*curve-tessellation?*
-                           (let ((points (the (equi-spaced-points 
-                                               (max 2 (floor (* (the total-length) )))))))
-                             (mapcar #'list points (rest points))))
-                          (t nil)))
+   (%lines-to-draw%
+    (when (the success?)
+      (cond ((and (= (the degree) 1) (not (the rational?)))
+	     (let ((control-points (the b-spline-data)))
+	       (mapcar #'(lambda(start end)
+			   (list start end))
+		       control-points
+		       (rest control-points))))
+            (*curve-tessellation?*
+             (let ((points (the (equi-spaced-points 
+				 (max 2 (floor (* (the total-length) )))))))
+               (mapcar #'list points (rest points))))
+            (t nil))))
 
 
    (%curves-to-draw%
+    (when (the success?)
       (unless (or *curve-tessellation?*
 		  (near-to? (the total-length) 0))
 	(if (typep self 'arc-curve)
 	    (call-next-method)
-	    (if (or (the %decomposed?%) (= (the %decomposed% curves number-of-elements) 1))
+	    (if (or (the %decomposed?%)
+		    (= (the %decomposed% curves number-of-elements) 1))
 		(unless (and (= (the degree) 1) (not (the rational?)))
 		  (when (list-elements (the beziers))
 		    (let (result)
 		      (dolist (bezier 
-				(if t ;;*chain-beziers-for-display?*
-				    (chain-nurbs-curves (list-elements (the beziers)))
-				    (list-elements (the beziers)))
+			       (if t ;;*chain-beziers-for-display?*
+				   (chain-nurbs-curves (list-elements (the beziers)))
+				   (list-elements (the beziers)))
 			       result)
 			(if (null result)
 			    (setq result (the-object bezier %curves-to-draw%))
 			    (nconc result (the-object bezier %curves-to-draw%)))))))
 		(append-elements (the %decomposed% curves) 
-				 (the-element %curves-to-draw%))))))
-
+				 (the-element %curves-to-draw%)))))))
 
    ;;(closed? (coincident-point? (the start) (the end) :tolerance (the closed-tolerance)))
    (closed? (coincident-point? (the start) (the end)))
    
    ("Boolean. This will be t if the curve is generated successfully, nil otherwise."
-    success? (when (the native-curve) t))
+    success? (if (the native-curve) t
+		 ;; warn automatically returns nil
+		 (warn "Curve at ~s success? is nil"
+		       (the root-path))))
    
    ("Number. The lowest parameter value of the underlying mathematical definition for this parametric curve"
     u-min (multiple-value-bind (min max) (the parameter-bounds)
