@@ -39,7 +39,7 @@ and continuing for `search-length`."
             (setq active? nil)))))))
 
 ;; Example usage:
-(print-characters "Hello, Lisp!")
+;;(print-characters "Hello, Lisp!")
 
 
 (defmacro with-format ((format stream-or-file &rest args) &body body)
@@ -79,30 +79,41 @@ supports a full range of output options such as page dimensions, view transforms
                 (multiple-value-prog1
                     ,(case format
                        (pdf
-                        `(pdf:with-document() 
-			   (pdf:with-page
-                               (:bounds (make-array 4 :initial-contents 
-						    (list 0 0 (format-slot page-width) 
-							  (format-slot page-length))))
-			     (with-format-slots (page-width page-length background-color)
-			       (setq background-color (coerce (lookup-color background-color 
-									    :ground :background) 'list))
-			       (pdf:with-saved-state 
-				 (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
-				 (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
-				 (pdf:move-to 0 0) 
-				 (pdf:line-to page-width 0) 
-				 (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
-				 (pdf:line-to 0 0) (pdf:fill-and-stroke)))
-			     (with-format-slots (page-width page-length)
-			       (pdf:translate (half page-width) (half page-length)))
-			     ,@body)
-			   (pdf:write-document *stream*)))
+                        `(let ((temp-file (glisp:temporary-file)))
+			   (pdf:with-document() 
+			     (pdf:with-page
+				 (:bounds (make-array 4 :initial-contents 
+						      (list 0 0 (format-slot page-width) 
+							    (format-slot page-length))))
+			       (with-format-slots (page-width page-length background-color)
+				 (setq background-color (coerce (lookup-color background-color 
+									      :ground :background) 'list))
+				 (pdf:with-saved-state 
+				   (apply #'pdf:set-rgb-stroke (coerce background-color 'list))
+				   (apply #'pdf:set-rgb-fill (coerce background-color 'list)) 
+				   (pdf:move-to 0 0) 
+				   (pdf:line-to page-width 0) 
+				   (pdf:line-to page-width page-length) (pdf:line-to 0 page-length) 
+				   (pdf:line-to 0 0) (pdf:fill-and-stroke)))
+			       (with-format-slots (page-width page-length)
+				 (pdf:translate (half page-width) (half page-length)))
+			       ,@body)
+			     (pdf:write-document temp-file))
 
+			   (let ((content (alexandria:read-file-into-string
+					   temp-file)))
+			     ;;(delete-file temp-file)
+			     (write-string content *stream*))))
 
                        (pdf-multipage
-                        `(pdf:with-document() ,@body
-                           (pdf:write-document *stream*)))
+                        `(let ((temp-file (glisp:temporary-file)))
+			   (with-open-file (temp-out temp-file :direction :output
+							       :if-exists :supersede)
+			     (pdf:with-document() ,@body
+                               (pdf:write-document temp-out)))
+			   (let ((content (alexandria:read-file-into-string temp-file)))
+			     (delete-file temp-file)
+			     (write-string content *stream*))))
                               
 		       ;;
 		       ;; FLAG -- update multipage to match pdf case behavior
@@ -129,3 +140,42 @@ supports a full range of output options such as page dimensions, view transforms
                   (setq ,flag nil)))
            (when (and (or (stringp ,stream-or-file) (pathnamep ,stream-or-file)) (streamp *stream*))
              (close *stream* :abort ,flag))) nil))))
+
+
+
+(in-package :pdf)
+
+(defmethod write-to-page ((string string) (encoding single-byte-encoding) &optional escape)
+  ;; There is no point to interpret \n and others in a special way
+  ;; as they are not control characters within content stream
+   
+  (write-char #\( *page-stream*)
+  (if (or escape
+	  ;;
+	  ;; DJC -- commented out the next two lines, will lodge Issue.
+	  ;;
+          ;;#+lispworks (lw:text-string-p string)		; may include unicode
+          ;;#+allegro t
+	  )
+      (loop with charset = (charset encoding)
+            for char across string
+            do (case char
+                 ((#\( #\) #\\)
+                  (write-char #\\ *page-stream*)
+                  (write-char char *page-stream*))
+                 ;(#\Newline
+                 ; (write-string "\\n" *page-stream*))
+                 ;(#\Return
+                 ; (write-string "\\r" *page-stream*))
+                 ;(#\Tab
+                 ; (write-string "\\t" *page-stream*))
+                 (otherwise
+                  (write-char (if #+lispworks (lw:base-char-p char)
+                                  #+(or allegro sbcl) (standard-char-p char)
+                                  #-(or lispworks allegro sbcl) t
+                                  char
+                                  (code-char (char-external-code char charset)))
+                              *page-stream*))))
+      (write-string string *page-stream*))
+  (write-string ") " *page-stream*))
+
