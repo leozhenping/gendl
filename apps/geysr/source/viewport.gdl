@@ -378,13 +378,13 @@ function x3draw ()
  console.log('running x3draw for view-~(~a~)');
 
  if (x3dom.type != 'undefined') x3dom.reload(); 
-// var elem = document.getElementById('view-~(~a~)');
-// if (elem) elem.setAttribute('set_bind', 'true');
-// var x3dom1 = document.getElementById('x3dom-1');
-// var xruntime;
-// if (x3dom1) xruntime= x3dom1.runtime;
-// if (xruntime) xruntime.resetView();  // FLAG -- remember user specified view and set to that.
-// if (xruntime) xruntime.fitAll(xruntime.getSceneBBox().min, xruntime.getSceneBBox().max);
+ var elem = document.getElementById('view-~(~a~)');
+ if (elem) elem.setAttribute('set_bind', 'true');
+ var x3dom1 = document.getElementById('x3dom-1');
+ var xruntime;
+ if (x3dom1) xruntime= x3dom1.runtime;
+ if (xruntime) xruntime.resetView();  // FLAG -- remember user specified view and set to that.
+ if (xruntime) xruntime.fitAll(xruntime.getSceneBBox().min, xruntime.getSceneBBox().max);
 
  console.log('Done running x3draw');
 
