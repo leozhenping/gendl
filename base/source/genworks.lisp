@@ -22,7 +22,9 @@
 
 (in-package :com.genworks.lisp)
 
+(defparameter *external-text-format* :default)
 
+#+nil
 (defparameter *external-text-format*
   #+(and allegro windows) (excl:crlf-base-ef :default)
   #-(and allegro windows) nil)
