@@ -152,4 +152,7 @@ Defaults to t.")
 
 (defvar *incoming-remote-to-case*  nil)
 
-(defparameter *http-server-external-format* uiop:*utf-8-external-format*)
+(defparameter *http-server-external-format*
+  #+(and windows allegro) :utf8-base
+  #-(and windows allegro) uiop:*utf-8-external-format*)
+

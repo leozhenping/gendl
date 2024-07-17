@@ -346,3 +346,14 @@ other servers. Bailing.~&"))
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (when *set-_?* (set-dispatch-macro-character #\# #\_ nil))
   (when *set-$?* (set-dispatch-macro-character #\# #\$ nil)))
+
+
+
+(in-package :net.aserve)
+(unless (find "wasm" net.aserve::*file-type-to-mime-type*
+	      :test #'string-equal :key #'second)
+  (setq *file-type-to-mime-type*
+	(append *file-type-to-mime-type* 
+		`(("application/wasm" "wasm"))))
+  (setq *mime-types* nil)
+  (build-mime-types-table))

@@ -22,7 +22,6 @@
 (in-package :gwl)
 
 (define-format html-format (base-format)
-  :slots ((external-format :default))
 
   :functions
   ((:file-fields 
