@@ -30,6 +30,26 @@
 (defmethod gdl-slots::object-keywords ((basis gdl-basis) &rest args)
   (declare (optimize (speed 2)(debug 3)(safety 1))))
 
+
+(defun gdl-rule::%trickle-down-try% (self)
+  (let ((self-class (class-of self)))
+    (or (gdl::trickle-down-cache self-class)
+	(setf (gdl::trickle-down-cache self-class)
+	      (let ((classes
+		      (remove-if-not #'(lambda(cla) (eql (class-of cla)
+							 (find-class 'gdl-class)))
+		      		     (cons (class-of self)
+					   (mapcar #'find-class (the all-mixins))))))
+		(let* ((trickles
+			 (remove-duplicates
+			  (apply #'append
+				 (mapcar #'(lambda(class)
+					     (trickle-down-slots class))
+					 classes))))
+		       (ht (glisp:make-sans-value-hash-table :size (length trickles))))
+		  (dolist (trickle trickles ht)
+		    (setf (gethash (make-keyword trickle) ht) t))))))))
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -49,10 +69,10 @@ toplevel of the define-object form.")
    (quantify-box (or (the parent) self))
    
    (transitory-slots nil)
-   (%name% :toplevel)
+   (%name% :toplevel :settable)
    (%parent% nil)
    (%aggregate% nil)
-   (%index% nil)
+   (%index% nil :settable)
    
    ("String or List of Strings. Determines how the name of objects of
 this type will be printed in most places.  This defaults to the
@@ -131,7 +151,9 @@ sequence."  strings-for-display (format
                                              (the %name%) 
                                              self)))
    
-   (%trickle-down-slots% (gdl-rule::%trickle-down-slots% self))
+   ;;(%trickle-down-slots% (gdl-rule::%trickle-down-slots% self))
+
+   (%trickle-down-slots% (gdl-rule::%trickle-down-try% self))
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 

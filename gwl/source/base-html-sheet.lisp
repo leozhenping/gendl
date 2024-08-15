@@ -89,6 +89,7 @@ of side-effecting anything at all to the default *stream*."
 (defmacro with-htm (&body body)
   `(with-cl-who-string () ,@body))
 
+(defparameter *lock-session-responses?* t)
 
 (define-object base-html-sheet (sheet-section)
 
@@ -168,7 +169,14 @@ the browser in development mode). Defaults to NIL (the empty list)."
    
    (query-toplevel nil :settable)
 
-   (url-extensions (list "index.html" "")))
+   (url-extensions (list "index.html" ""))
+
+   (response-lock (bt2:make-lock
+		   :name (format nil
+				 "Response Lock for ~a" (the instance-id)))
+		  :defaulting)
+
+   (lock-responses? *lock-session-responses?*))
 
   
   :computed-slots
@@ -308,8 +316,14 @@ values are set into the specified bashee."
 			   (server-port)
 			   (the url)))))
 
-
-   (present-part (req ent)
+   (present-part
+    (req ent)
+    (if (the lock-responses?)
+	(bt2:with-lock-held ((the response-lock))
+	  (the (%present-part req ent)))
+	(the (%present-part req ent))))   
+   
+   (%present-part (req ent)
   
      (let ((cookies (when *process-cookies?* (get-cookie-values req))))
        (let* ((skin (third (gethash (the instance-id) *instance-hash-table*)))

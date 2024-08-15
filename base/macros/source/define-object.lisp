@@ -660,6 +660,8 @@ overview of <tt>define-object</tt> syntax."
 	 ;;
 	 ;; FLAG -- below is experimental
 	 ;;
+	 ;; FLAG put back a variant of this for vanilla-mixin* when we can test
+	 #+nil
 	 (defmethod gdl-rule::%object-keywords%
              ((,self-arg ,name))
 	   (let ((class (find-class ',name)))
@@ -677,6 +679,7 @@ overview of <tt>define-object</tt> syntax."
                     (when (next-method-p) (call-next-method)))))
 
 
+	 #+nil ;; ditto for %object-keywords% above
 	 (defmethod gdl-rule::%hidden-object-keywords%
              ((,self-arg ,name))
 	   (let ((class (find-class ',name)))
@@ -686,12 +689,11 @@ overview of <tt>define-object</tt> syntax."
 			(append (hidden-objects class) (quantified-hidden-objects class)
 				(when (next-method-p) (call-next-method))))))))
 
-       
          ;;
          ;; FLAG -- below can probably go away.
          ;;
 
-
+	 #+nil
          (let ((,self-arg (find-class ',name nil)))
            (when ,self-arg
              (setf (trickle-down-effective ,self-arg) nil)))
@@ -730,6 +732,10 @@ overview of <tt>define-object</tt> syntax."
 	 ;; FLAG -- figure out how to call these only once per class
 	 ;; rather than instance. 
 	 ;;
+	 ;; FLAG -- write the following methods only once generically, no need
+	 ;; to write with hardcoded names as below.
+	 ;;
+	 #+nil ;; this has been moved to a method in vanilla-mixin.lisp
 	 (defmethod gdl-rule::%trickle-down-slots% 
              ((,self-arg ,name))
            (let ((class (find-class ',name)))
@@ -745,6 +751,12 @@ overview of <tt>define-object</tt> syntax."
 		    (dolist (trickle trickles ht) (setf (gethash trickle ht) t)))))))
 	 
 
+	 ;;
+	 ;; FLAG -- all of the below methods should be out of here and written
+	 ;; once in vanilla-mixin.lisp. 
+	 ;;
+
+	 
 	 (defmethod gdl-rule::%settable-slot-list%
              ((,self-arg ,name))
 	   (let ((class (find-class ',name)))

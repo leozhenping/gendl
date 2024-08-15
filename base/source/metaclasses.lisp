@@ -47,7 +47,7 @@
    (hidden-objects-cache :accessor hidden-objects-cache :initform nil)
    (quantified-hidden-objects :accessor quantified-hidden-objects :initform nil)
    (trickle-down-slots :accessor trickle-down-slots :initform nil)
-   (trickle-down-effective :accessor trickle-down-effective :initform nil)
+   ;;(trickle-down-effective :accessor trickle-down-effective :initform nil)
    (trickle-down-cache :accessor trickle-down-cache :initform nil)
    (settable-slots :accessor settable-slots :initform nil)
    (settable-cache :accessor settable-cache :initform nil)
