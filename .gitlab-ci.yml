@@ -28,7 +28,7 @@ linux-build:
     - bash -x ./.ci-script.sh linux build-gendl-ccl
     - bash -x ./.ci-script.sh linux build-gendl-sbcl
 
- windows-build:
+windows-build:
   tags:
     - genworks-builder
   stage: build
