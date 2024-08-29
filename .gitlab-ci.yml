@@ -13,12 +13,12 @@ update:
   script:
     - bash -x ./.ci-script.sh linux git-pull
 
-#windows-update:
-#  tags:
-#    - genworks-builder
-#  stage: rsync
-#  script:
-#    - bash -x ./.ci-script.sh windows rsync-from-manager
+windows-update:
+  tags:
+    - genworks-builder
+  stage: rsync
+  script:
+    - bash -x ./.ci-script.sh windows rsync-from-manager
 
 linux-build:
   tags:
@@ -28,13 +28,13 @@ linux-build:
     - bash -x ./.ci-script.sh linux build-gendl-ccl
     - bash -x ./.ci-script.sh linux build-gendl-sbcl
 
-# windows-build:
-#  tags:
-#    - genworks-builder
-#  stage: build
-#  script:
-#   - bash -x ./.ci-script.sh windows build-gendl-ccl
-#     - bash -x ./.ci-script.sh windows build-gendl-sbcl
+ windows-build:
+  tags:
+    - genworks-builder
+  stage: build
+  script:
+    - bash -x ./.ci-script.sh windows build-gendl-ccl
+    - bash -x ./.ci-script.sh windows build-gendl-sbcl
     
 containerize:
   tags:
@@ -61,13 +61,13 @@ linux-deploy:
   script:
     - bash -x ./.ci-script.sh linux upload-gendl-with-s3
 
-#windows-deploy:
-#  stage: deploy
-#  tags:
-#    - genworks-builder
-#  needs: ["windows-build"]
-#  script:
-#    - bash -x ./.ci-script.sh windows upload-gendl-with-s3
+windows-deploy:
+  stage: deploy
+  tags:
+    - genworks-builder
+  needs: ["windows-build"]
+  script:
+    - bash -x ./.ci-script.sh windows upload-gendl-with-s3
 
 
   
