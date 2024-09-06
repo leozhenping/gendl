@@ -568,11 +568,11 @@ Defaults to nil. Use number-form-control to get a default of t."
     (when *debug?* (print-messages value domain str-ready-string))
     
     (if (> (the rows) 1)
-        (with-expanded-html-output (*stream* nil)
+        (with-expanded-html-output (*stream* :stream nil)
           ((:textarea :rows (the rows) :cols (the cols) :name (the field-name) :id (the id))
            (when (the str-ready-string) 
              (str (the str-ready-string)))))
-      (with-expanded-html-output (*stream* nil)
+      (with-expanded-html-output (*stream* :stream nil)
         ((:input :type (cond ((the password?) :password)
 			     ((the number?) :number)
 			     ((the email?) :email)
@@ -703,7 +703,7 @@ eql for keywords, string-equal for strings, and equalp otherwise."
   :output-functions
   ((form-control
     ()
-    (with-expanded-html-output (*stream* nil)
+    (with-expanded-html-output (*stream* :stream nil)
       ((:select :name (the field-name) :id (the id) 
         :multiple (when (the multiple?) t))
        (dolist (key (plist-keys (the effective-choice-plist)))
@@ -765,7 +765,7 @@ Default is :paragraph-append."
 Contact Genworks if you need this documented."
     input-tag
     (&key key count)
-    (with-expanded-html-output (*stream* nil)
+    (with-expanded-html-output (*stream* :stream nil)
       ((:input :type :radio :name (the field-name) 
                :id (format nil "~a-~a" (the id) count)
 	       :disabled (when (member key (the disabled-keys)) "disabled")
@@ -828,7 +828,7 @@ Contact Genworks if you need this documented."
   :output-functions
   ((form-control
     ()
-    (with-expanded-html-output (*stream* nil)
+    (with-expanded-html-output (*stream* :stream nil)
       ((:button :name (the field-name) 
                 :id (the id)
                 :type (the button-type)
@@ -865,7 +865,7 @@ the same name, where each can return a different value)." domain :boolean)
   :output-functions
   ((form-control
     ()
-    (with-expanded-html-output (*stream* nil)
+    (with-expanded-html-output (*stream* :stream nil)
       ((:input :name (the field-name) 
                :id (the id)
                :type :checkbox
