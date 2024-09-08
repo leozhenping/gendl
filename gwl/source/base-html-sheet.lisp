@@ -234,7 +234,7 @@ the submitted form fields automatically."
 
   :trickle-down-slots
   (tree-root instance-id plain-url? host home-page query-toplevel 
-	     fixed-url-prefix)
+	     fixed-url-prefix response-lock)
 
   :hidden-objects
   (($$update :type 'update

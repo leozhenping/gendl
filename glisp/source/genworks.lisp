@@ -141,7 +141,7 @@ potentially dead symlinks."
 
 #+(or allegro lispworks clozure sbcl)
 (defun copy-file (from to)
-  #+allegro (sys:copy-file from to)
+  #+allegro (sys:copy-file from to :overwrite t)
   #+lispworks (lw:copy-file from to)
   #+clozure (ccl:copy-file from to)
   #+sbcl (uiop:copy-file from to))
