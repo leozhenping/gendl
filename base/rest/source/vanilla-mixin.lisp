@@ -69,7 +69,8 @@ toplevel of the define-object form.")
    (quantify-box (or (the parent) self))
    
    (transitory-slots nil)
-   (%name% :toplevel :settable)
+   ;;(%name% :toplevel :settable) ;; :settable causes issues with expanded input methods
+   (%name% :toplevel) 
    (%parent% nil)
    (%aggregate% nil)
    (%index% nil :settable)
