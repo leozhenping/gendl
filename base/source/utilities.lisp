@@ -429,3 +429,65 @@ or <tt>~/genworks/gendl/emacs/glime.lisp</tt>.
       (when (eq (class-of class) (find-class 'gdl-class))
 	(clear-caches class)))))
 
+(defun evaluate-if-handled (object message &rest args)
+  (let* ((type (the-object object type))
+	 (message-hash (or (gethash type *message-list-hashes*)
+			   (setf (gethash type *message-list-hashes*)
+				 (let* ((messages (the-object object message-list))
+					(hash (glisp:make-sans-value-hash-table :size (length messages))))
+				   (dolist (message messages hash) (setf (gethash message hash) t)))))))
+    (let ((handled? (gethash (gdl::make-key message) message-hash)))
+      (cond ((and handled? args) (the-object object ((evaluate message) (:apply args))))
+	    (handled? (the-object object (evaluate message)))
+	    (t (values nil :not-handled))))))
+
+(defun make-rule-symbol (symbol) (glisp:intern (symbol-name symbol) :gdl-acc))
+
+(defun compose (&rest functions)
+  (destructuring-bind (function-1 . rest) (reverse functions)
+    #'(lambda(&rest args)
+        (reduce #'(lambda(v f) (funcall f v))
+                rest
+                :initial-value (apply function-1 args)))))
+
+(defun make-accessible-slots (keys &key inputs?)
+  (mapcar #'(lambda(key) `(,key :accessor ,key :initform 'gdl-rule::%unbound%
+                                ,@(when inputs? `(:initarg ,(make-keyword key)))))
+          keys))
+
+(defun make-standard-slots ()
+  `((gdl-acc::%version-tree% :accessor gdl-acc::%version-tree% :initform nil)
+    (gdl-acc::%toplevel-inputs% :accessor gdl-acc::%toplevel-inputs% :initform nil :initarg :%toplevel-inputs%)
+    (gdl-acc::%root% :accessor gdl-acc::%root% :initform nil :initarg :%root%)
+    (gdl-acc::%god-parents% :accessor gdl-acc::%god-parents% :initform nil :initarg :%god-parents%)))
+
+
+(defun first-symbol (list)
+  (first (strip-strings list)))
+
+(defun strip-strings (list)
+  (if (stringp (first list))
+      (strip-strings (rest list))
+    list))
+
+(defun message-symbol (message-list)
+  (first-symbol message-list))
+
+(defun message-source-code (message-list)
+  (second (strip-strings message-list)))
+
+(defun message-strings (list &optional (depth 0))
+  (cond ((stringp (first list))
+         (string-append (first list)
+                        (if (stringp (second list)) " " "")
+                        (message-strings (rest list) (1+ depth))))
+        ((zerop depth) nil)
+        (t "")))
+
+(defun group-remark-strings (list)
+  (let (result prev)
+    (dolist (item list (mapcar #'nreverse (nreverse result)))
+      (if (or (null prev) (symbolp prev))
+          (push (list item) result)
+        (push item (first result)))
+      (setq prev item))))
