@@ -429,6 +429,7 @@ or <tt>~/genworks/gendl/emacs/glime.lisp</tt>.
       (when (eq (class-of class) (find-class 'gdl-class))
 	(clear-caches class)))))
 
+#+nil
 (defun evaluate-if-handled (object message &rest args)
   (let* ((type (the-object object type))
 	 (message-hash (or (gethash type *message-list-hashes*)
