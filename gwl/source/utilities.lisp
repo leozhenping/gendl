@@ -1,5 +1,7 @@
 (in-package :gwl)
 
+(defparameter *always-error-for-with-error-handling?* nil)
+  
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (#+allegro 
    excl:without-redefinition-warnings 
@@ -21,12 +23,14 @@ A warning is given if an error condition occurs with <b>body</b>.
   
      (if error? `(progn ,@body)
 	 (let ((values (gensym)) (error (gensym)))
-	   (let ((code `(let* ((,values (multiple-value-list (ignore-errors ,@body)))
-			       (,error (second ,values)))
-			  (if (and ,error (typep ,error 'error))
-			      (progn (warn "~a" ,error)
-				     (values nil ,error))
-			      (apply #'values ,values)))))
+	   (let ((code `(if *always-error-for-with-error-handling?*
+                            (progn ,@body)
+                            (let* ((,values (multiple-value-list (ignore-errors ,@body)))
+			           (,error (second ,values)))
+			      (if (and ,error (typep ,error 'error))
+			          (progn (warn "~a" ,error)
+				         (values nil ,error))
+			          (apply #'values ,values))))))
 	     (if timeout 
 		 `(,(glisp:with-timeout-sym) (,timeout ,timeout-body) ,code)
 		 code)))))))
