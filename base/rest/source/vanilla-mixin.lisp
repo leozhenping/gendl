@@ -25,10 +25,10 @@
   (format t "Finalizing ~s...~%" obj))
 
 (defmethod gdl-slots::object-keywords ((basis t) &rest args)
-  (declare (optimize (speed 2)(debug 3)(safety 1))))
+  (declare (ignorable args) (optimize (speed 2)(debug 3)(safety 1))))
 
 (defmethod gdl-slots::object-keywords ((basis gdl-basis) &rest args)
-  (declare (optimize (speed 2)(debug 3)(safety 1))))
+  (declare (ignorable args) (optimize (speed 2)(debug 3)(safety 1))))
 
 
 (defun gdl-rule::%trickle-down-try% (self)
@@ -154,7 +154,7 @@ sequence."  strings-for-display (format
    
    ;;(%trickle-down-slots% (gdl-rule::%trickle-down-slots% self))
 
-   (%trickle-down-slots% (gdl-rule::%trickle-down-try% self))
+   (%trickle-down-slots% (gdl-rule::%trickle-down-try% self) :uncached)
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 

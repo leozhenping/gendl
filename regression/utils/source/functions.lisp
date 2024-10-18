@@ -32,13 +32,13 @@
 (defun register-test-definition* (symbol &key source-pathname)
   (when source-pathname
     (let ((seed-data-file
-            (probe-file (make-pathname
-                         :name (string-downcase symbol) :type "seed"
-                         :directory (pathname-directory
-                                     (merge-pathnames "../seed-data/" source-pathname))
-                         :defaults source-pathname))))
-
+            (make-pathname
+             :name (string-downcase symbol) :type "seed"
+             :directory (pathname-directory
+                         (merge-pathnames "../seed-data/" source-pathname))
+             :defaults source-pathname)))
       (ensure-directories-exist seed-data-file)
+      (with-open-file (out seed-data-file :direction :output :if-exists :supersede :if-does-not-exist :create) (print nil out))
       (setf (gethash symbol *seed-files-hash*) seed-data-file)
       (setf (gethash symbol *input-directories-hash*)
             (make-pathname :name nil :type nil
@@ -60,7 +60,7 @@
 
 (defmacro register-test-definition (symbol)
   `(register-test-definition*
-    ,symbol :source-pathname #-sbcl (glisp:source-pathname)
+    ,symbol :source-pathname (glisp:source-pathname)
                              ;;
                              ;; Have to find the path more explicitly for sbcl because
                              ;; of apparently missing *source-pathname* functionality.
