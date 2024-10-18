@@ -218,7 +218,7 @@
 		(or (near-to? (abs a1) (abs a2) 11.0)
 		    (format t "~&~% ~s is not equal enough to ~s to pass the test.~%~%" a1 a2)))
 	       (t (or (near-to? (abs a1) (abs a2) (* (abs a1) 0.1))
-		      (format t "~&~% ~s is not equal enough to ~s to pass the test.~%~%" a1 a2)))))
+s		      (format t "~&~% ~s is not equal enough to ~s to pass the test.~%~%" a1 a2)))))
 	((and (stringp a1) (stringp a2))
 	 (string-equal a1 a2))
 	((and (arrayp a1) (arrayp a2))

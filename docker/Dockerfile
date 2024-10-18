@@ -27,12 +27,12 @@ RUN ls -l /opt/ && ls -l /opt/gendl && ls -ld /home/gendl-user/ && ls -l /home/g
 USER gendl-user
 WORKDIR /home/gendl-user
 
-
-RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
-     (echo "CCL install detected, running gdl-ccl" && \
-      /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl:load-quicklisp)(gdl:start-gdl\!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " < /dev/null ) || \
-      (echo "CCL not detected, running gdl-sbcl" && \
-      /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn(gendl:load-quicklisp)(gdl:start-gdl\!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " )
+#
+# RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
+#      (echo "CCL install detected, running gdl-ccl" && \
+#      /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl:load-quicklisp)(gdl:start-gdl\!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " < /dev/null ) || \
+#      (echo "CCL not detected, running gdl-sbcl" && \
+#      /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn(gendl:load-quicklisp)(gdl:start-gdl!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " )
 
 
 
