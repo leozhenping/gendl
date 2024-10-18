@@ -5,7 +5,11 @@ stages:
   - containerize
   - testing
   - deploy
-  
+
+# Define a variable to control whether Windows stages should run
+variables:
+  WINDOWS_ENABLED: "false"  # Set to "true" to enable Windows stages
+
 update:
   tags:
     - genworks-builder
@@ -19,6 +23,8 @@ windows-update:
   stage: rsync
   script:
     - bash -x ./.ci-script.sh windows rsync-from-manager
+  rules:
+    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
 
 linux-build:
   tags:
@@ -35,7 +41,9 @@ windows-build:
   script:
     - bash -x ./.ci-script.sh windows build-gendl-ccl
     - bash -x ./.ci-script.sh windows build-gendl-sbcl
-    
+  rules:
+    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
+
 containerize:
   tags:
     - genworks-builder
@@ -52,7 +60,6 @@ quick-test:
   script:
     - bash -x ./docker/pipeline-tests
 
-
 linux-deploy:
   stage: deploy
   tags:
@@ -68,6 +75,5 @@ windows-deploy:
   needs: ["windows-build"]
   script:
     - bash -x ./.ci-script.sh windows upload-gendl-with-s3
-
-
-  
+  rules:
+    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
