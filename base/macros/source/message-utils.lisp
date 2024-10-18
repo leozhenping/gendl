@@ -229,6 +229,10 @@ and you should proceed this way only if you really know what you are doing.")
                    (safe-sort reserved-violations #'string-lessp :key #'string)))))))
 
 
+(defmacro expand-defclass-metaclass (name supers slots-body)
+  `(defclass ,name ,supers (,@slots-body) (:metaclass gdl-class)))
+
+
 (defmacro with-gdl-message-symbols ((&rest specs) &rest body)
   
   `(let ((messages (mapcan #'(lambda(section)

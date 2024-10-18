@@ -7,7 +7,9 @@
     :computed-slots
     ((a "aye")
      (b "bee")
-     (c "cee"))
+     (c "cee")
+
+     (d "dee"))
 
     :trickle-down-slots (a)
 
@@ -18,5 +20,4 @@
   (define-object trickle-down-1 () :input-slots (c)))
 
 
-(define-object-amendment trickle-top ()
-  :trickle-down-slots (a b))
+

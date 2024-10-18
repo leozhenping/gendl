@@ -45,110 +45,113 @@ future GenDL release."
 
   (clear-metaclass-caches)
 
-  (with-gdl-message-symbols ()
-    
-    (let ((message-ht (make-hash-table :size (length messages))))
-      (dolist (message messages)
-        (push message (gethash message message-ht)))
-      (let ((duplicates (let (duplicates)
-                          (maphash #'(lambda(key val)
-                                       (if (consp (rest val)) 
-                                           (push key duplicates))) message-ht) duplicates)))
-        (let ((duplicates (remove-if #'(lambda(dup) (member dup method-syms)) duplicates)))
-          (when duplicates
-            (error "duplicate slot name~p: ~{~a~^, ~}" 
-                   (length duplicates) (sort duplicates #'string-lessp :key #'symbol-name))))))
+  (with-gdl-message-symbols
+      ()
+      (let ((message-ht (make-hash-table :size (length messages))))
+        (dolist (message messages)
+          (push message (gethash message message-ht)))
+        (let ((duplicates (let (duplicates)
+                            (maphash #'(lambda(key val)
+                                         (if (consp (rest val)) 
+                                             (push key duplicates))) message-ht) duplicates)))
+          (let ((duplicates (remove-if #'(lambda(dup) (member dup method-syms)) duplicates)))
+            (when duplicates
+              (error "duplicate slot name~p: ~{~a~^, ~}" 
+                     (length duplicates) (sort duplicates #'string-lessp :key #'symbol-name))))))
 
 
-    `(let* ((class (find-class name))
-            (new-messages (remove-duplicates (append (messages class) messages)))
-            (new-computed-slots (remove-duplicates (append (computed-slots class) ,computed-slot-syms)))
-            (new-required-input-slots (remove-duplicates (append (required-input-slots class) ,required-input-slot-syms)))
-            (new-optional-input-slots (remove-duplicates (append (optional-input-slots class) ,optional-input-slot-syms)))
-            (new-defaulted-input-slots (remove-duplicates (append (defaulted-input-slots class) ,defaulted-input-slot-syms)))
-            (new-query-slots (remove-duplicates (append (query-slots class) ,query-slot-syms)))
-            (new-settable-computed-slots 
-              (remove-duplicates (append (settable-computed-slots class) ,settable-computed-slot-syms)))
-            (new-uncached-computed-slots 
-              (remove-duplicates (append (uncached-computed-slots class) ,uncached-computed-slot-syms)))
-            (new-settable-optional-input-slots
-              (remove-duplicates (append (settable-optional-input-slots class) ,settable-input-slot-syms)))
-            (new-settable-defaulted-input-slots 
-              (remove-duplicates (append (settable-defaulted-input-slots class) ,settable-defaulted-input-slot-syms)))
-            (new-functions (remove-duplicates (append (functions class) ,function-syms)))
-            (new-methods (remove-duplicates (append (methods class) ,method-syms)))
-            (new-cached-methods (remove-duplicates (append (cached-methods class) ,cached-method-syms)))
-            (new-cached-functions (remove-duplicates (append (cached-functions class) ,cached-function-syms)))
-            (new-objects (remove-duplicates (append (objects class) ,object-syms)))
-            (new-quantified-objects (remove-duplicates (append (quantified-objects class) ,quantified-object-syms)))
-            (new-hidden-objects (remove-duplicates (append (hidden-objects class) ,hidden-object-syms)))
-            (new-quantified-hidden-objects 
-              (remove-duplicates (append (quantified-hidden-objects class) ,quantified-hidden-object-syms)))
-            (new-trickle-down-slots
-              (remove-duplicates 
-               (append (trickle-down-slots class)
-                       (append ,object-syms ,quantified-object-syms ,hidden-object-syms 
-                               ,quantified-hidden-object-syms ,trickle-down-slot-syms))))
-            (new-settable-slots
-              (remove-duplicates 
-	       (append (settable-slots class)
-		       (append ,required-input-slot-syms ,settable-input-slot-syms 
-			       ,settable-defaulted-input-slot-syms ,settable-computed-slot-syms))))
+      (let* ((class (find-class name))
+             (new-messages (remove-duplicates (append (messages class) messages)))
+             (new-computed-slots (remove-duplicates (append (computed-slots class) computed-slot-syms)))
+             (new-required-input-slots (remove-duplicates (append (required-input-slots class) required-input-slot-syms)))
+             (new-optional-input-slots (remove-duplicates (append (optional-input-slots class) optional-input-slot-syms)))
+             (new-defaulted-input-slots (remove-duplicates (append (defaulted-input-slots class) defaulted-input-slot-syms)))
+             (new-query-slots (remove-duplicates (append (query-slots class) query-slot-syms)))
+             (new-settable-computed-slots 
+               (remove-duplicates (append (settable-computed-slots class) settable-computed-slot-syms)))
+             (new-uncached-computed-slots 
+               (remove-duplicates (append (uncached-computed-slots class) uncached-computed-slot-syms)))
+             (new-settable-optional-input-slots
+               (remove-duplicates (append (settable-optional-input-slots class) settable-input-slot-syms)))
+             (new-settable-defaulted-input-slots 
+               (remove-duplicates (append (settable-defaulted-input-slots class) settable-defaulted-input-slot-syms)))
+             (new-functions (remove-duplicates (append (functions class) function-syms)))
+             (new-methods (remove-duplicates (append (methods class) method-syms)))
+             (new-cached-methods (remove-duplicates (append (cached-methods class) cached-method-syms)))
+             (new-cached-functions (remove-duplicates (append (cached-functions class) cached-function-syms)))
+             (new-objects (remove-duplicates (append (objects class) object-syms)))
+             (new-quantified-objects (remove-duplicates (append (quantified-objects class) quantified-object-syms)))
+             (new-hidden-objects (remove-duplicates (append (hidden-objects class) hidden-object-syms)))
+             (new-quantified-hidden-objects 
+               (remove-duplicates (append (quantified-hidden-objects class) quantified-hidden-object-syms)))
+             (new-trickle-down-slots
+               (remove-duplicates 
+                (append (trickle-down-slots class)
+                        (append object-syms quantified-object-syms hidden-object-syms 
+                                quantified-hidden-object-syms trickle-down-slot-syms))))
+             (new-settable-slots
+               (remove-duplicates 
+	        (append (settable-slots class)
+		        (append required-input-slot-syms settable-input-slot-syms 
+			        settable-defaulted-input-slot-syms settable-computed-slot-syms))))
            
-            (supers (remove-duplicates (append (glisp:direct-superclass-names class) ,mixin-list)
-                                       :from-end t)))
+             (supers (remove-duplicates (append (glisp:direct-superclass-names class) mixin-list)
+                                        :from-end t)))
            
       
-       (reserved-word-warning-or-error name messages supers)
+        (reserved-word-warning-or-error name messages supers)
 
-       (progn 
-	 ,(when (and *compile-documentation-database?* documentation)
-            `(when *load-documentation-database?*
-	       (setf (gdl-documentation class) ',documentation)))
-         (setf (messages class) new-messages)
-         (setf (required-input-slots class)  new-required-input-slots)
-         (setf (optional-input-slots class)  new-optional-input-slots)
-         (setf (defaulted-input-slots class)  new-defaulted-input-slots)
-         (setf (computed-slots class) new-computed-slots)
-         (setf (query-slots class) new-query-slots)
-         (setf (settable-computed-slots class) new-settable-computed-slots)
-         (setf (uncached-computed-slots class) new-uncached-computed-slots)
-         (setf (settable-optional-input-slots class) new-settable-optional-input-slots)
-         (setf (settable-defaulted-input-slots class) new-settable-defaulted-input-slots)
-         (setf (functions class)  new-functions)
-         (setf (methods class)  new-methods)
-         (setf (cached-functions class) new-cached-functions)
-         (setf (cached-methods class) new-cached-methods)
-         (setf (objects class)  new-objects)
-         (setf (quantified-objects class) new-quantified-objects)
-         (setf (hidden-objects class)  new-hidden-objects)
-         (setf (quantified-hidden-objects class) new-quantified-hidden-objects)
-         (setf (trickle-down-slots class) new-trickle-down-slots)
-         (setf (settable-slots class) new-settable-slots)
+        (print-variables new-computed-slots)
+
+        `(progn 
+	   ,(when (and *compile-documentation-database?* documentation)
+              `(when *load-documentation-database?*
+	         (setf (gdl-documentation ,class) ',documentation)))
+           
+           (setf (messages ,class) ',new-messages)
+           (setf (required-input-slots ,class)  ',new-required-input-slots)
+           (setf (optional-input-slots ,class)  ',new-optional-input-slots)
+           (setf (defaulted-input-slots ,class)  ',new-defaulted-input-slots)
+           (setf (computed-slots ,class) ',new-computed-slots)
+           (setf (query-slots ,class) ',new-query-slots)
+           (setf (settable-computed-slots ,class) ',new-settable-computed-slots)
+           (setf (uncached-computed-slots ,class) ',new-uncached-computed-slots)
+           (setf (settable-optional-input-slots ,class) ',new-settable-optional-input-slots)
+           (setf (settable-defaulted-input-slots ,class) ',new-settable-defaulted-input-slots)
+           (setf (functions ,class)  ',new-functions)
+           (setf (methods ,class)  ',new-methods)
+           (setf (cached-functions ,class) ',new-cached-functions)
+           (setf (cached-methods ,class) ',new-cached-methods)
+           (setf (objects ,class)  ',new-objects)
+           (setf (quantified-objects ,class) ',new-quantified-objects)
+           (setf (hidden-objects ,class)  ',new-hidden-objects)
+           (setf (quantified-hidden-objects ,class) ',new-quantified-hidden-objects)
+           (setf (trickle-down-slots ,class) ',new-trickle-down-slots)
+           (setf (settable-slots ,class) ',new-settable-slots)
          
-         (eval-when (:compile-toplevel :load-toplevel :execute) (glisp:begin-redefinitions-ok))
-         (defclass ,name supers
-           (,@(remove-duplicates 
-               (append (make-standard-slots)
-                       (make-accessible-slots `new-computed-slots)
-                      (make-accessible-slots `new-query-slots)
-                       (make-accessible-slots `new-settable-computed-slots)
-                       (make-accessible-slots `new-uncached-computed-slots)
-                       (make-accessible-slots `new-objects)
-                       (make-accessible-slots `new-quantified-objects)
-                       (make-accessible-slots `new-hidden-objects)
-                       (make-accessible-slots `new-quantified-hidden-objects)
-                       (make-accessible-slots `new-cached-functions)
-                       (make-accessible-slots `new-cached-methods)
-                       (make-accessible-slots `new-required-input-slots :inputs? t)
-                       (make-accessible-slots `new-optional-input-slots :inputs? t)
-                       (make-accessible-slots `new-settable-optional-input-slots :inputs? t)
-                       (make-accessible-slots `new-defaulted-input-slots :inputs? t)
-                       (make-accessible-slots `new-settable-defaulted-input-slots :inputs? t)) :key #'first))
-           (:metaclass gdl-class)
-             
-             
-           )
+           (eval-when (:compile-toplevel :load-toplevel :execute) (glisp:begin-redefinitions-ok))
+
+           ,(let ((slots-body (remove-duplicates 
+                               (append (make-standard-slots)
+                                       (make-accessible-slots new-computed-slots)
+                                       (make-accessible-slots new-query-slots)
+                                       (make-accessible-slots new-settable-computed-slots)
+                                       (make-accessible-slots new-uncached-computed-slots)
+                                       (make-accessible-slots new-objects)
+                                       (make-accessible-slots new-quantified-objects)
+                                       (make-accessible-slots new-hidden-objects)
+                                       (make-accessible-slots new-quantified-hidden-objects)
+                                       (make-accessible-slots new-cached-functions)
+                                       (make-accessible-slots new-cached-methods)
+                                       (make-accessible-slots new-required-input-slots :inputs? t)
+                                       (make-accessible-slots new-optional-input-slots :inputs? t)
+                                       (make-accessible-slots new-settable-optional-input-slots :inputs? t)
+                                       (make-accessible-slots new-defaulted-input-slots :inputs? t)
+                                       (make-accessible-slots new-settable-defaulted-input-slots :inputs? t)) :key #'first)))
+
+              `(defclass ,name ,supers (,@slots-body) (:metaclass gdl-class)))
+           
+
            (eval-when (:compile-toplevel  :load-toplevel :execute) (glisp:end-redefinitions-ok))
        
            
@@ -240,14 +243,14 @@ future GenDL release."
 	   (eval-when (:load-toplevel)
 	     (let ((class (find-class ',name)))
 	       (dolist (super (cons class (all-superclasses class)))
-		 (let ((ht (or (gethash super *class-used-by-hash*)
+	         (let ((ht (or (gethash super *class-used-by-hash*)
 			       (setf (gethash super *class-used-by-hash*)
 				     (glisp:make-sans-value-hash-table)))))
 		   (setf (gethash class ht) t)))
 	       (maphash #'(lambda(key value)
 			    (declare (ignore value))
 			    (setf (gethash key *message-list-hashes*) nil))
-			(gethash class *class-used-by-hash*))))
+		        (gethash class *class-used-by-hash*))))
 
 
 	   (clear-metaclass-caches)))))
