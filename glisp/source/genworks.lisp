@@ -485,7 +485,10 @@ the \"current\" error."
     (error "keyword arguments :newlines-special, :case-fold, :return, and :shortest 
 are no longer supported by glisp:match-regexp.~%"))
 
-  #+allegro (excl:match-regexp string-or-regexp string-to-match :start start :end end)
+  #+allegro (let ((result (multiple-value-list
+			   (excl:match-regexp string-or-regexp string-to-match :start start :end end :return :index))))
+	      (when (and result (consp result) (first result))
+		(values (first (second result)) (rest (second result)))))
   
   #-allegro (let ((end-default (or end (length string-to-match))))
 	      (cl-ppcre:scan string-or-regexp string-to-match :start start :end end-default)))
