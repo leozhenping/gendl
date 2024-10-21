@@ -96,14 +96,16 @@ future GenDL release."
 			        settable-defaulted-input-slot-syms settable-computed-slot-syms))))
            
              (supers (remove-duplicates (append (glisp:direct-superclass-names class) mixin-list)
-                                        :from-end t)))
+                                        :from-end t))
+
+	     (class (gensym)))
            
       
         (reserved-word-warning-or-error name messages supers)
 
         (print-variables new-computed-slots)
 
-        `(progn 
+        `(let ((,class (find-class ',name)))
 	   ,(when (and *compile-documentation-database?* documentation)
               `(when *load-documentation-database?*
 	         (setf (gdl-documentation ,class) ',documentation)))
