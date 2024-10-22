@@ -101,7 +101,6 @@ instance at what time should the recovery instance expire?"
   (instance-id ))
 
 
-
 (defun answer (req ent)
   (let ((query (request-query req)))
     
@@ -115,142 +114,148 @@ instance at what time should the recovery instance expire?"
            (iid (make-keyword-sensitive 
                  (rest (assoc "iid" query :test #'string-equal))))
            (hash-entry (gethash iid *instance-hash-table*))
-	   (root-object (or (first hash-entry) (restore-from-snap iid)))
-	   (skin (third hash-entry))
-           (recovery-object? (typep root-object 'session-recovery))
-           (requestor (when (and root-object (not recovery-object?)) 
-                        (the-object root-object 
-                                    (follow-root-path requestor))))
-           (bashee (when requestor (the-object requestor bashee)))
-           (rest-plist (when (not recovery-object?)
-                         (merge-plist-duplicates
-                          (assoc-list-to-plist 
-                           (remove-if 
-                            #'(lambda(item) 
-                                (member (first item) 
-                                        (list "requestor" "iid") 
-                                        :test #'string-equal)) query) 
-                           :case-sensitive? t))))
-           (possible-nils (when (not recovery-object?) 
-                            (the-object requestor possible-nils)))
-           (rest-plist (when requestor 
-                         (append rest-plist 
-                                 (mapcan #'(lambda(key) (list key nil)) 
-                                         (set-difference possible-nils
-                                                         (plist-keys rest-plist))))))
-           (settables (when bashee (the-object bashee %settable-slots%)))
-           (rest-keys (plist-keys rest-plist))
-           (query-plist (mapcan #'(lambda(key) (list key (getf rest-plist key)))
-                                (remove-if #'(lambda(key) (gethash (make-keyword-sensitive key) settables)) rest-keys))))
+	   (root-object (or (first hash-entry) (restore-from-snap iid))))
       
+      (if (and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
+	  (bt2:with-lock-held ((theo root-object response-lock))
+	    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))
+	  (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))))
+
+
+(defun finish-answer (req ent &key query requestor iid hash-entry root-object)
+  (let* ((skin (third hash-entry))
+         (recovery-object? (typep root-object 'session-recovery))
+         (requestor (when (and root-object (not recovery-object?)) 
+                      (the-object root-object 
+                                  (follow-root-path requestor))))
+         (bashee (when requestor (the-object requestor bashee)))
+         (rest-plist (when (not recovery-object?)
+                       (merge-plist-duplicates
+			(assoc-list-to-plist 
+                         (remove-if 
+                          #'(lambda(item) 
+                              (member (first item) 
+                                      (list "requestor" "iid") 
+                                      :test #'string-equal)) query) 
+                         :case-sensitive? t))))
+         (possible-nils (when (not recovery-object?) 
+                          (the-object requestor possible-nils)))
+         (rest-plist (when requestor 
+                       (append rest-plist 
+                               (mapcan #'(lambda(key) (list key nil)) 
+                                       (set-difference possible-nils
+                                                       (plist-keys rest-plist))))))
+         (settables (when bashee (the-object bashee %settable-slots%)))
+         (rest-keys (plist-keys rest-plist))
+         (query-plist (mapcan #'(lambda(key) (list key (getf rest-plist key)))
+                              (remove-if #'(lambda(key) (gethash (make-keyword-sensitive key) settables)) rest-keys))))
       
-      
-      (let ((respondent (the-object requestor respondent)))
+    (let ((respondent (the-object requestor respondent)))
         
-        (the-object respondent root (set-remote-host! req))
+      (the-object respondent root (set-remote-host! req))
       
-        (unless (the-object respondent root do-security-check)
-          (with-http-response (req ent)
-            (setf (reply-header-slot-value req :cache-control) "no-cache")
-            (setf (reply-header-slot-value req :pragma) "no-cache")
+      (unless (the-object respondent root do-security-check)
+        (with-http-response (req ent)
+          (setf (reply-header-slot-value req :cache-control) "no-cache")
+          (setf (reply-header-slot-value req :pragma) "no-cache")
                      
-            (with-http-body (req ent)
-              (let ((*req* req) (*ent* ent))
-                (the-object respondent root security-check-failed write-html-sheet))))
-          (return-from answer nil)))
+          (with-http-body (req ent)
+            (let ((*req* req) (*ent* ent))
+              (the-object respondent root security-check-failed write-html-sheet))))
+        (return-from finish-answer nil)))
         
       
-      (when gwl::*debug?* (print-variables query 
-                                           requestor 
-                                           iid 
-                                           hash-entry 
-                                           root-object 
-                                           recovery-object?
-                                           requestor 
-                                           bashee 
-                                           rest-plist 
-                                           possible-nils
-                                           settables 
-                                           rest-keys 
-                                           query-plist))
+    (when gwl::*debug?* (print-variables query 
+                                         requestor 
+                                         iid 
+                                         hash-entry 
+                                         root-object 
+                                         recovery-object?
+                                         requestor 
+                                         bashee 
+                                         rest-plist 
+                                         possible-nils
+                                         settables 
+                                         rest-keys 
+                                         query-plist))
       
-      (let ((fe-processor (make-object 'form-element-processor 
-                                       :bashee bashee 
-                                       :query-plist query-plist)))
+    (let ((fe-processor (make-object 'form-element-processor 
+                                     :bashee bashee 
+                                     :query-plist query-plist)))
         
-        (cond (recovery-object? (with-http-response (req ent :response *response-moved-permanently*)
-                                  (setf (reply-header-slot-value req :location)
-                                        (defaulting (the-object root-object recovery-url) *failed-request-url*))
-                                  (setf (reply-header-slot-value req :cache-control) "no-cache")
-                                  (setf (reply-header-slot-value req :pragma) "no-cache")
-                                  (with-http-body (req ent))))
-              ((null requestor) (net.aserve::failed-request req))
-              (t (let ((*query-plist* query-plist) (*field-plist* rest-plist)) 
-                   (the-object requestor (before-set!)))
+      (cond (recovery-object? (with-http-response (req ent :response *response-moved-permanently*)
+                                (setf (reply-header-slot-value req :location)
+                                      (defaulting (the-object root-object recovery-url) *failed-request-url*))
+                                (setf (reply-header-slot-value req :cache-control) "no-cache")
+                                (setf (reply-header-slot-value req :pragma) "no-cache")
+                                (with-http-body (req ent))))
+            ((null requestor) (net.aserve::failed-request req))
+            (t (let ((*query-plist* query-plist) (*field-plist* rest-plist)) 
+                 (the-object requestor (before-set!)))
               
-                 ;;(when *debug?* (print-variables *query-plist* rest-plist rest-keys))
+               ;;(when *debug?* (print-variables *query-plist* rest-plist rest-keys))
 
-                 (when *debug?* (setq *f-e-p* fe-processor))
+               (when *debug?* (setq *f-e-p* fe-processor))
                  
-                 (dolist (key rest-keys)
-                   (when (gethash (make-keyword-sensitive key) settables)
-                     ;;(when *debug?* (print-variables key))
-                     (the-object bashee (set-slot-if-needed! (make-keyword-sensitive key) (getf rest-plist key)))))
+               (dolist (key rest-keys)
+                 (when (gethash (make-keyword-sensitive key) settables)
+                   ;;(when *debug?* (print-variables key))
+                   (the-object bashee (set-slot-if-needed! (make-keyword-sensitive key) (getf rest-plist key)))))
                  
-                 (the-object fe-processor validate-and-set!)
+               (the-object fe-processor validate-and-set!)
                  
-                 (when 
-                     (and (fboundp 'process-graphics-fields)
-                          (typep (the-object requestor) (read-from-string "gwl:base-html-graphics-sheet"))
-                          (the-object requestor (evaluate :view-object)))
-                   (setq query-plist (funcall (read-from-string "gwl::process-graphics-fields")
-                                              query query-plist root-object requestor)))
+               (when 
+                   (and (fboundp 'process-graphics-fields)
+                        (typep (the-object requestor) (read-from-string "gwl:base-html-graphics-sheet"))
+                        (the-object requestor (evaluate :view-object)))
+                 (setq query-plist (funcall (read-from-string "gwl::process-graphics-fields")
+                                            query query-plist root-object requestor)))
 
 
-                 (when (not (equalp (the-object bashee query-plist) query-plist))
-                   (the-object bashee 
-                               (set-slot! :query-plist query-plist 
-                                          :remember? (not (member :query-plist 
-                                                                  (the-object bashee transitory-slots))))))
+               (when (not (equalp (the-object bashee query-plist) query-plist))
+                 (the-object bashee 
+                             (set-slot! :query-plist query-plist 
+                                        :remember? (not (member :query-plist 
+                                                                (the-object bashee transitory-slots))))))
       
-                 (let ((result (let ((*req* req) (*ent* ent) (*skin* skin) 
-                                     (*query* query)) (the-object requestor (after-set!)))))
+               (let ((result (let ((*req* req) (*ent* ent) (*skin* skin) 
+                                   (*query* query)) (the-object requestor (after-set!)))))
                    
-                   (let ((respondent (if (and (consp result) (eql (first result) :go-to)) (second result)
-                                         (the-object requestor respondent))))
-                     ;;
-                     ;; Dashboard stuff
-                     ;;
-                     ;;
-                     ;; FLAG - use actual application-root rather than simple root.
-                     ;;
-                     (when (typep root-object 'session-control-mixin) (the-object root-object (set-expires-at)))
-                     (the-object respondent root (set-time-last-touched!))
+                 (let ((respondent (if (and (consp result) (eql (first result) :go-to)) (second result)
+                                       (the-object requestor respondent))))
+                   ;;
+                   ;; Dashboard stuff
+                   ;;
+                   ;;
+                   ;; FLAG - use actual application-root rather than simple root.
+                   ;;
+                   (when (typep root-object 'session-control-mixin) (the-object root-object (set-expires-at)))
+                   (the-object respondent root (set-time-last-touched!))
                      
-                     (the-object respondent root (set-slot! :last-visited-root-path 
-                                                            (the-object respondent root-path)))
-                     ;;
-                     ;;
-                     ;;
+                   (the-object respondent root (set-slot! :last-visited-root-path 
+                                                          (the-object respondent root-path)))
+                   ;;
+                   ;;
+                   ;;
                    
-                     (with-http-response (req ent :response *response-found*)
-                       (setf (reply-header-slot-value req :cache-control) "no-cache")
-                       (setf (reply-header-slot-value req :pragma) "no-cache")
+                   (with-http-response (req ent :response *response-found*)
+                     (setf (reply-header-slot-value req :cache-control) "no-cache")
+                     (setf (reply-header-slot-value req :pragma) "no-cache")
                      
-                       (setf (reply-header-slot-value req :location) (the-object respondent url))
+                     (setf (reply-header-slot-value req :location) (the-object respondent url))
                      
-                       (let ((keys (plist-keys (the-object respondent header-plist)))
-                             (values (plist-values (the-object respondent header-plist))))
-                         (mapc #'(lambda(key val)
-                                   (setf (reply-header-slot-value req key) val)) keys values))
+                     (let ((keys (plist-keys (the-object respondent header-plist)))
+                           (values (plist-values (the-object respondent header-plist))))
+                       (mapc #'(lambda(key val)
+                                 (setf (reply-header-slot-value req key) val)) keys values))
 
-                       (with-http-body (req ent)
-                         (let ((*req* req) (*ent* ent) (*skin* skin))
-                           (multiple-value-bind (check error)
-                               (when (the-object respondent check-sanity?)
-                                 (ignore-errors (the-object respondent check-sanity)))
-                             (declare (ignore check))
-                             (if error (the-object respondent (sanity-error error)))))))))))))))
+                     (with-http-body (req ent)
+                       (let ((*req* req) (*ent* ent) (*skin* skin))
+                         (multiple-value-bind (check error)
+                             (when (the-object respondent check-sanity?)
+                               (ignore-errors (the-object respondent check-sanity)))
+                           (declare (ignore check))
+                           (if error (the-object respondent (sanity-error error))))))))))))))
 
 
 (defun process-multipart-submission (req)
