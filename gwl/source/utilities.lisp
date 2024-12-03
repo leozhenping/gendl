@@ -105,3 +105,8 @@ e.g. (gwl:with-all-servers (server)
 
 "
             )))
+
+(defun enable-debug-xmit (&key (debug-features '(:xmit-server-response-headers :xmit-server-response-headers
+						 :xmit-server-request-command
+						 :xmit-server-request-headers :xmit-server-request-body)))
+  (dolist (feature debug-features) (net.aserve::debug-on feature)))
