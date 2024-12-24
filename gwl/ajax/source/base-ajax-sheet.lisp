@@ -28,6 +28,7 @@
 (defun prepend-url-depth (string depth)
   (string-append (format nil "~v@{~A~:*~}" depth "../") string))
 
+(defparameter *new-js?* nil)
 
 (define-object base-ajax-sheet (base-html-sheet)
   :documentation (:description "(Note: this documentation will be moved
@@ -332,9 +333,10 @@ interface. Defaults to nil."
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	 
 	 ((:script :src (if (the local-assets?)
-			    (format nil "~a/static/gwl/js/gdlajax1595.js"
-				    (the proxy-prepend))
-			    "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
+			    (format nil "~a/static/gwl/js/gdlajax~a.js"
+				    (the proxy-prepend) (if *new-js?* 1598 1595))
+			    (format nil "https://genworks.com/static/gwl/js/gdlajax~a.js"
+				    (if *new-js?* 1598 1595)))))))
       
       (when (the ui-specific-layout-js)
 	(htm
