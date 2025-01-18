@@ -1,3 +1,4 @@
+;;; -*- lisp-package: "power" -*- 
 ;;
 ;; Copyright 2002-2011 Genworks International 
 ;;
@@ -18,17 +19,12 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;; 
-
 (in-package :gwl)
-
-
 
 (defmacro w-c-w-s ((&rest args) &rest body) `(with-cl-who-string ,args ,@body))
 
 (defun prepend-url-depth (string depth)
   (string-append (format nil "~v@{~A~:*~}" depth "../") string))
-
-(defparameter *new-js?* nil)
 
 (define-object base-ajax-sheet (base-html-sheet)
   :documentation (:description "(Note: this documentation will be moved
@@ -322,21 +318,25 @@ interface. Defaults to nil."
 		     :crossorigin "anonymous"))))
 
       (when (the use-anyresize?)
-	(htm ((:script :id "anyresize-script"
-		       :src (if (the local-assets?)
-				(format nil "~a/static/3rdpty/resize/any-resize-event.js"
-					(the proxy-prepend))
-				"https://is.gd/sAeEPt")))))
+	(htm ((:script
+	       :id "anyresize-script"
+	       :src (if (the local-assets?)
+			(format nil
+				"~a/static/3rdpty/resize/any-resize-event.js"
+				(the proxy-prepend))
+			"https://is.gd/sAeEPt")))))
 
       (when (the use-ajax?)
 	(htm
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
-	 
-	 ((:script :src (if (the local-assets?)
-			    (format nil "~a/static/gwl/js/gdlajax~a.js"
-				    (the proxy-prepend) (if *new-js?* 1598 1595))
-			    (format nil "https://genworks.com/static/gwl/js/gdlajax~a.js"
-				    (if *new-js?* 1598 1595)))))))
+
+	 ((:script :src
+		   ;;"/static/gwl/js/gdlajax1598.js"
+		   (if (the local-assets?)
+		       (format nil "~a/static/gwl/js/gdlajax~a.js"
+			       (the proxy-prepend) 1595)
+		       (format nil "https://genworks.com/static/gwl/js/gdlajax~a.js"
+			       1595))))))
       
       (when (the ui-specific-layout-js)
 	(htm
@@ -397,12 +397,9 @@ interface. Defaults to nil."
 	      ("Void. This is a hook function which applications can use to restore automatically 
 from a saved snapshot file."
 	       custom-snap-restore!
-	       ()
+	       ())))
 
-	       )
-
-	      ))
-
+(in-package :gwl)
 
 (define-lens (html-format base-ajax-sheet)()
   
@@ -496,7 +493,6 @@ from a saved snapshot file."
     ()
     (with-html-output (*stream*)
       "No Body has been defined."))))
-
 
 
 
