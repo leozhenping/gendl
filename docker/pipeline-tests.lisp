@@ -8,7 +8,10 @@
                             (probe-file "/opt/gendl-regression/")
                             (probe-file "~/genworks/gendl/regression/")
                             (probe-file "/home/builder/genworks/manager/git/all/gendl/regression/"))
-                        tmp-regression))
+                        tmp-regression)
+
+  (print-variables tmp-regression))
+
 
 (load-quicklisp)
 (pushnew "~/tmp/regression/" ql:*local-project-directories* :test #'equalp)

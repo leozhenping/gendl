@@ -19,6 +19,7 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
+
 (in-package :surf)
 
 (define-object revolved-surface (brep surface)
@@ -49,9 +50,7 @@ a central axis and axis point."
  </pre>")
 
   
-  :computed-slots (;;(%native-brep% (the sewn-brep %native-brep%))
-                   
-                   (%native-brep% (the components brep  %native-brep%))
+  :computed-slots ((%native-brep% (the (components 0) brep  %native-brep%))
                    
                    (native-surface (if (eql (the components number-of-elements) 1)
                                        (the (components 0) native-surface)

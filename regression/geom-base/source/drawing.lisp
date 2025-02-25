@@ -19,8 +19,13 @@
                       (subseq lines 0 (- (length lines) (the truncate-lines)))))
 
                      
-                   (drawing-pdf-string (with-output-to-string (ss)
-                                         (with-format (pdf ss) (write-the drawing cad-output)))))
+                   (drawing-pdf-string
+                    (let ((file (glisp:temporary-file)))
+                      (with-format (pdf file) (write-the drawing cad-output))
+                      (prog1
+                          (alexandria:read-file-into-string file)
+                        (delete-file file)))))
+
   
   :objects      
   ((drawing :type 'box-annotated-drawing

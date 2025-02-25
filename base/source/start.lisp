@@ -27,7 +27,8 @@
 
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 
-                       (http-port gwl:*http-port*)(https-port gwl:*https-port*)(https? gwl:*https?*))
+                       (http-port gwl:*http-port*)(https-port gwl:*https-port*)
+                       (https? gwl:*https?*))
   (let ((gwl:*http-port* http-port) (gwl:*https-port* https-port) (gwl:*https?* https?))
     (dolist (feature features)
       ;;
@@ -120,7 +121,7 @@ Within ~a ~a
 ~a
 
 Welcome to Gendl®
-Copyright© 2022, Genworks® International, Birmingham MI, USA.
+Copyright© 2024, Genworks® International, Bloomfield Hills, MI, USA.
 All Rights Reserved.
 
 This program contains free software: you can redistribute it and/or

@@ -40,22 +40,25 @@
 (defun downcase-plist (plist)
   (change-plist-case plist :down))
 
+
+(defun change-case (object function)
+  (typecase object
+    (keyword (make-keyword (funcall function (string object))))
+    (symbol (cond ((null object) nil)
+                  (t (let* ((name (funcall function (symbol-name object)))
+                            (package (symbol-package object)))
+                       (intern name package)))))
+    (list (mapcar (lambda (item) (change-case item function)) object))
+    (t object)))
+
 (defun change-plist-case (plist up-or-down)
   (let ((function (ecase up-or-down (:up #'string-upcase) (:down #'string-downcase))))
-    (mapcan #'(lambda(key value)
-		(list (make-keyword (funcall function key))
-		      (cond ((keywordp value) (make-keyword
-					       (funcall function value)))
-			    ((symbolp value)
-			     (cond ((null value) nil)
-				   (t (funcall function
-				       (string
-					(intern (string value)
-						(symbol-package value)))))))
-			    ((consp value) (change-plist-case value up-or-down))
-			    ((stringp value) value)
-			    (t value))))
-	    (plist-keys plist) (plist-values plist))))
+    (let ((keys (plist-keys plist))
+          (values (plist-values plist)))
+      (mapcan #'(lambda (key value)
+                  (list (make-keyword (funcall function key))
+                        (change-case value function)))
+              keys values))))
 
 
 (defmethod encode-plist-for-url ((syntax (eql :json)) plist)
@@ -64,18 +67,6 @@
     
     (base64-encode-safe (format nil "~s" yason-string))))
 
-
-#+nil
-(defun yasonify (value)
-  (cond ((or (null value) (eql value t) (numberp value) (stringp value)) value)
-        ((vectorp value) (map 'vector #'yasonify value))
-        ((atom value) (let ((*print-readably* t)) (format nil "~s" value)))
-        ((and (keywordp (car value)) (evenp (length value)))
-         (loop with hash = (make-hash-table :test 'equal)
-           for (key val) on value by #'cddr
-           do (setf (gethash (symbol-name key) hash) (yasonify val))
-           finally (print-hash hash) (return hash)))
-        (t (mapcar #'yasonify value))))
 
 
 (defun yasonify (value)
@@ -218,7 +209,7 @@
         (cond ((and (consp result) (eql (first result) :error)
                     (eql (second result) :no-such-object))
                (progn
-                 (warn "~&Remote object returned error, creating a new one...~%")
+                 (when *warnings?* (warn "~&Remote object returned error, creating a new one...~%"))
                  (the (set-slot! :remote-id nil :warn-on-non-toplevel? nil))
                  (the (restore-slot-default! :remote-id))
                  (the (send (:apply (cons message args))))))
@@ -281,11 +272,13 @@
 
 
 (defun decode-from-http (item)
-  (if (consp item)
-      (multiple-value-bind (object-type initargs) (destructure-object-from-http item)
+  (if (and (consp item) (not (metatilities:dotted-pair-p item)))
+      (multiple-value-bind (object-type initargs)
+          (destructure-object-from-http item)
         (or (and object-type (evaluate-object object-type initargs))
             (mapcar #'decode-from-http item)))
       item))
+
 
 (defun encode-plist-args (plist)
   ;;
@@ -293,12 +286,10 @@
   ;; with mlisp slave. 
   ;;
   (let ((*print-case* :downcase))
-    #+allegro
-    (when (eql excl:*current-case-mode* :case-sensitive-lower)
-      (setq plist (upcase-plist plist)))
     (when plist
       (cons (first plist)
-	    (cons (encode-for-http (second plist)) (encode-plist-args (rest (rest plist))))))))
+	    (cons (encode-for-http (second plist))
+                  (encode-plist-args (rest (rest plist))))))))
 
 (defun stringify-plist (plist)
   (loop for (key val) on plist by #'cddr
@@ -365,8 +356,8 @@
 
 (defun gwl-host ()
   ;; FIXME: better way to get this ?
-  (when (boundp '*wserver*)
-    (let ((sock (wserver-socket *wserver*)))
+  (when (boundp '*http-server*)
+    (let ((sock (wserver-socket *http-server*)))
       (when sock (glisp:local-host sock)))))
 
 (defun encode-remote-gdl-instance (item id)

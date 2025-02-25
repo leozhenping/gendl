@@ -314,7 +314,8 @@ of this brep. Exact supported format will be documented here when ready."
    ;;
    ;; FLAG -- make this work for in-memory!!
    ;;
-   (%tess-data% (the (tessellation :in-memory? nil)))
+   ;;(%tess-data% (the (tessellation :in-memory? nil)))
+   (%tess-data% (the tessellation))
 
    ;;
    ;; FLAG -- copied back from base-object -- should be a cleaner way to do this.
@@ -342,25 +343,23 @@ of this brep. Exact supported format will be documented here when ready."
                             nil)
                            (t (append-elements (the faces) (the-element %curves-to-draw%)))))
 
-   (tessellation-lines 
-    (let ((faces (the %tess-data%)))
-      (mapcan 
-       #'(lambda(face)
-           (destructuring-bind (vertex-counts vertex-indices 3d-points surface-normals) 
-               face
-             (declare (ignore vertex-counts surface-normals))
-             (let ((3d-points (coerce 3d-points 'vector))
-                   (index-triplets (make-triplets vertex-indices)))
-               (mapcan 
-                #'(lambda(triplet)
-                    (list (list (apply-make-point (svref 3d-points (first triplet)))
-                                (apply-make-point (svref 3d-points (second triplet))))
-                          (list (apply-make-point (svref 3d-points (second triplet)))
-                                (apply-make-point (svref 3d-points (third triplet))))
-                          (list (apply-make-point (svref 3d-points (third triplet)))
-                                (apply-make-point (svref 3d-points (first triplet)))))) 
-                       index-triplets)))) faces)))
 
+   (tessellation-lines
+    ;;
+    ;;
+    ;;
+    (destructuring-bind
+	(&key vertex-indices 3d-points &allow-other-keys) (the %tess-data%)
+      (let ((3d-points (coerce 3d-points 'vector))
+            (index-triplets (make-triplets vertex-indices)))
+        (mapcan 
+         #'(lambda(triplet)
+             (list (list (svref 3d-points (first triplet))
+                         (svref 3d-points (second triplet)))
+                   (list (svref 3d-points (second triplet))
+                         (svref 3d-points (third triplet)))
+                   (list (svref 3d-points (third triplet))
+                         (svref 3d-points (first triplet))))) index-triplets))))
 
    ;;
    ;; FLAG -- review this!

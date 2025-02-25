@@ -24,6 +24,32 @@
 (defun vanilla-finalization (obj)
   (format t "Finalizing ~s...~%" obj))
 
+(defmethod gdl-slots::object-keywords ((basis t) &rest args)
+  (declare (ignorable args) (optimize (speed 2)(debug 3)(safety 1))))
+
+(defmethod gdl-slots::object-keywords ((basis gdl-basis) &rest args)
+  (declare (ignorable args) (optimize (speed 2)(debug 3)(safety 1))))
+
+
+(defun gdl-rule::%trickle-down-try% (self)
+  (let ((self-class (class-of self)))
+    (or (gdl::trickle-down-cache self-class)
+	(setf (gdl::trickle-down-cache self-class)
+	      (let ((classes
+		      (remove-if-not #'(lambda(cla) (eql (class-of cla)
+							 (find-class 'gdl-class)))
+		      		     (cons (class-of self)
+					   (mapcar #'find-class (the all-mixins))))))
+		(let* ((trickles
+			 (remove-duplicates
+			  (apply #'append
+				 (mapcar #'(lambda(class)
+					     (trickle-down-slots class))
+					 classes))))
+		       (ht (glisp:make-sans-value-hash-table :size (length trickles))))
+		  (dolist (trickle trickles ht)
+		    (setf (gethash (make-keyword trickle) ht) t))))))))
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -43,10 +69,11 @@ toplevel of the define-object form.")
    (quantify-box (or (the parent) self))
    
    (transitory-slots nil)
-   (%name% :toplevel)
+   ;;(%name% :toplevel :settable) ;; :settable causes issues with expanded input methods
+   (%name% :toplevel) 
    (%parent% nil)
    (%aggregate% nil)
-   (%index% nil)
+   (%index% nil :settable)
    
    ("String or List of Strings. Determines how the name of objects of
 this type will be printed in most places.  This defaults to the
@@ -125,18 +152,37 @@ sequence."  strings-for-display (format
                                              (the %name%) 
                                              self)))
    
-   (%trickle-down-slots% (gdl-rule::%trickle-down-slots% self))
+   ;;(%trickle-down-slots% (gdl-rule::%trickle-down-slots% self))
+
+   (%trickle-down-slots% (gdl-rule::%trickle-down-try% self) :uncached)
 
    (%settable-slots% (gdl-rule::%settable-slots% self))
 
    #+nil
-   (%object-keywords% (mapcar #'make-keyword (gdl-rule::%object-keywords% self)))
-   
+   (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
+
+   ;;
+   #+nil
+   (%object-keywords% (let ((unsorted
+                              (mapcar #'make-keyword (gdl-rule::%object-keywords% self))))
+                        (if *sort-children?* (sort unsorted #'string-lessp) unsorted)))
+
    #+nil
    (%object-keywords% (safe-sort (append (the (message-list :category :objects))
                                          (the (message-list :category :quantified-objects)))
                                  #'string-lessp))
-   
+
+
+   ;;
+   ;; Put this (maybe slow) one back for
+   ;; now... new one hasn't been tested enough.
+   ;;
+   ;; After release we can provide hotpatches to test other variants.
+   ;; Infrastructure in define-object macro remains in place to allow
+   ;; switching to it for testing. Hopefully that will not noticeably
+   ;; bloat the .fasl files.
+   ;;
+   ;; #+nil
    (%object-keywords% (let ((unsorted (append (the (message-list :category :objects))
                                              (the (message-list :category :quantified-objects)))))
                         (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
@@ -287,13 +333,23 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
    
    ;;(finalization #'vanilla-finalization)
    
-   
-   
-   
    )
 
   :functions
-  (("Void. Sets giving slot to its boolean opposite.
+  ((object-keywords
+    ()
+    (declare (optimize (speed 2)(debug 3)(safety 1)))
+    (let* ((my-class (class-of self))
+           (superclass-objects (call-next-method))
+           (current-messages (messages my-class))
+           (remaining-from-supers
+             (set-difference superclass-objects current-messages)))
+      (remove-duplicates
+       (append (objects my-class) (quantified-objects my-class)
+               remaining-from-supers))))
+
+
+   ("Void. Sets giving slot to its boolean opposite.
 &args (slot \"Keyword symbol. Name of the slot as a keyword symbol.\")"
     toggle-slot! (slot) (the (set-slot! slot (not (the (evaluate slot))))))
 
@@ -326,11 +382,11 @@ root, to their default values. Note that any call to `set-slot!` or
 \"remembered values\". Note that there is a `:remember?` keyword
 argument to `set-slot!` which defaults to `t` but if you specify it as
 `nil`, you can bash values without having them \"remembered\" and such
-slots would not be affected by this function." restore-root! ()
+slots would not be affected by this function." restore-root! (&key root-paths-to-ignore)
         (let ((root-paths 0)(messages 0))
           (dolist (entry (gdl-acc::%version-tree% (the root)))
             (destructuring-bind (root-path &rest plist) entry
-              (when plist
+              (when (and plist (not (member root-path root-paths-to-ignore :test #'equalp)))
                 (incf root-paths)
                 (let ((node (with-error-handling () (the root (follow-root-path root-path)))))
                   (when node

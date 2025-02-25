@@ -117,6 +117,8 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*stream*
            #:*ui-server*
            #:*undeclared-parameters-enabled?*
+	   #:*with-format-external-format*
+	   #:*with-format-element-type*
            #:*zero-epsilon*
            #:+kappa+
            #:+phi+
@@ -188,6 +190,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:index-filter
 	   #:inverted-readtable
            #:iso-8601-date
+           #:local-timezone
 	   #:universal-time-from-iso-8601
 	   #:universal-time-to-plist
 	   #:keywordize-plist
@@ -331,6 +334,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    ;; FLAG -- alphabetize all these here in this package export list.
    ;;
    #:*external-text-format*
+   #:*text-element-type*
    #:*gdl-home*
    #:*gendl-home*
    #:*gdl-program-home*
@@ -451,6 +455,10 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:setuid
    #:getuid
    #:setgid
+
+   #:send-letter
+   #:copy-file
+   
    
    ))
 
@@ -463,6 +471,7 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:raphael
 	   #:svg
 	   #:*raphael-translation*
+	   #:*sample-drawing-format*
 	   #:*svg-translation*
 	   #:make-vector
 	   #:make-point
@@ -888,6 +897,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*http-server*
      #:*https-server*
      #:*https?*
+     #:*start-http?*
+     #:*start-https?*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
@@ -1063,6 +1074,17 @@ If you are interested in this effort we would love to hear from you at open-sour
   (defvar *https-server* nil)
   (defvar *https?* nil))
 
+
+(defmacro with-all-servers ((server) &rest body)
+  (let ((server-symbol (gensym)))
+    `(dolist (,server-symbol (list '*http-server* '*https-server*))
+       (unless (symbol-value ,server-symbol)
+         (setf (symbol-value ,server-symbol)
+               (make-instance (read-from-string "net.aserve:wserver")
+                              :enable-compression (and (member :zlib-deflate *features*) t))))
+       (let ((,server (symbol-value ,server-symbol))) ,@body))))
+
+#+nil
 (defmacro with-all-servers ((server) &rest body)
   (let ((server-var (gensym)))
     `(dolist (,server-var (list *http-server* *https-server*))

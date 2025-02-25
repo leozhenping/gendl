@@ -97,8 +97,8 @@
 
     (case (the image-format-selector value)
       ((:x3dom :svg :png :jpeg)
-       (format nil 
-       "
+       (format nil
+	       "
 console.log ('running popup-menu-text...');     
 
 function getPosition(e) {
@@ -130,8 +130,108 @@ var menuPositionX;
 var menuPositionY;
 
 
-//var can = document.getElementById('x3dom-x3dom-1-canvas') || document.getElementById('svg-1')
-//          || document.getElementById('');
+var can = document.getElementById('x3dom-x3dom-1-canvas');
+var  domid = document.getElementById('~a');
+
+var obj = can || domid;
+
+
+var menuState = 0;
+var active = 'popup-menu-visible';
+var vmenu = document.getElementById('~a');
+
+
+function positionMenu(e) {
+ 
+  let popup = document.querySelector('.popup-menu');
+  popup.classList.remove('mode-left');
+  popup.classList.remove('mode-top');
+  menuPosition = getPosition(e);
+  let windowWidth = window.innerWidth;
+  let windowHeight = window.innerHeight;
+  let positionX = menuPosition.x;
+  let positionY = menuPosition.y;
+  const menuWidth = 170;
+  const subMenuWidth = 200;
+  const menuHeight = 120;
+  const subMenuHeight = 84;
+
+  if( positionX + menuWidth >= windowWidth ) {
+    positionX -= menuWidth;
+  }
+  if( positionX + menuWidth + subMenuWidth >= windowWidth ) {
+    popup.classList.add('mode-left');
+  }
+
+  if(positionY + menuHeight > windowHeight) {
+     positionY -= menuHeight;
+  }
+  if(positionY + menuHeight + subMenuHeight > windowHeight) {
+     popup.classList.add('mode-top');
+  }
+   
+  menuPositionX = positionX + 'px';
+  menuPositionY = positionY + 'px';
+   
+  console.log('position-x: ' + menuPosition.x + 'position-y: ' + menuPosition.y);
+  console.log('vmenu is: ' + vmenu);
+   
+  vmenu.style.left = menuPositionX;
+  vmenu.style.top = menuPositionY;
+}
+
+var mouse_pos;
+
+
+// DJC
+
+function inactivateMenu ()
+{
+    menuState = 0;
+    vmenu.classList.remove(active);
+
+}
+
+
+inactivateMenu ();
+
+// document.addEventListener('click', inactivateMenu);
+
+console.log ('Done running popup-menu-text...');     
+
+"
+
+	       #+nil
+	       "
+console.log ('running popup-menu-text...');     
+
+function getPosition(e) {
+var posx = 0;
+var posy = 0;
+
+if (!e) var e = window.event;
+
+if (e.pageX || e.pageY) {
+   posx = e.pageX;
+   posy = e.pageY;
+ } 
+  else if (e.clientX || e.clientY) {
+    posx = e.clientX + document.body.scrollLeft + 
+                       document.documentElement.scrollLeft;
+    posy = e.clientY + document.body.scrollTop + 
+                       document.documentElement.scrollTop;
+  }
+
+  return {
+    x: posx,
+    y: posy
+  }
+}
+
+
+var menuPosition;
+var menuPositionX;
+var menuPositionY;
 
 
 var can = document.getElementById('x3dom-x3dom-1-canvas');
@@ -140,8 +240,6 @@ var  domid = document.getElementById('~a');
 var obj = can || domid;
 
 if (can) {
-
-
 
 can.addEventListener('mousedown', function(e) {
 
@@ -205,6 +303,9 @@ function positionMenu(e) {
 
 var mouse_pos;
 
+
+// DJC
+
 if (obj)
 {
 
@@ -212,6 +313,9 @@ obj.addEventListener('mousedown', function(e){
  mouse_pos = getPosition();
 });
 
+
+
+// DJC
 
 obj.addEventListener('contextmenu', function(e){
 
@@ -237,6 +341,7 @@ console.log('position: x: ' + position.x + ' y: ' + position.y);
 //     menuState = 0;
 //     vmenu.classList.remove(active);
    }
+
 
 
    console.log('menuState: ' + menuState);
@@ -280,12 +385,12 @@ function x3draw ()
  if (x3dom1) xruntime= x3dom1.runtime;
  if (xruntime) xruntime.resetView();  // FLAG -- remember user specified view and set to that.
  if (xruntime) xruntime.fitAll(xruntime.getSceneBBox().min, xruntime.getSceneBBox().max);
+
+ console.log('Done running x3draw');
+
  }
 
 x3draw();
-
-console.log('Done running x3draw');
-
 
 
 "  (the view-selector value) (the view-selector value)))

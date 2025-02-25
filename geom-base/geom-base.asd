@@ -3,8 +3,8 @@
 (asdf:defsystem #:geom-base :description
  "The Gendl® Wireframe Geometry" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20230310" :depends-on
- (:base :cl-pdf :cl-typesetting :cl-who) :components
+ :serial t :version "20240612" :depends-on
+ (:base :cl-pdf :cl-typesetting :cl-who :alexandria) :components
  ((:file "prereqs/source/presets")
   (:file "prereqs/source/cl-pdf-patches")
   (:file "prereqs/source/matrix") (:file "prereqs/source/parameters")
@@ -49,8 +49,7 @@
   (:file "annotations/source/sample-drawing")
   (:file "annotations/source/vertical-dimension")
   (:file "drawing/source/base-view")
-  (:file "drawing/source/document")
-  (:file "drawing/source/lenses-exp") (:file "drawing/source/lenses")
+  (:file "drawing/source/document") (:file "drawing/source/lenses")
   (:file "drawing/source/renderer-mixin")
   (:file "text/source/general-note")
   (:file "text/source/typeset-block") (:file "graphs/source/graph")

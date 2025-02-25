@@ -26,12 +26,7 @@
   :documentation (:description "Generates a polyline with the corners filleted according to default radius or the radius-list.")
   
   :input-slots
-  (vertex-list
-   
-   ("Boolean. Controls whether the filleted-polyline should automatically be closed."
-    closed? (coincident-point? (first (the :vertex-list))
-                               (lastcar (the :vertex-list))))
-   ("List of Numbers. Specifies the radius for each vertex (``corner'') of the filleted-polyline."
+  (("List of Numbers. Specifies the radius for each vertex (``corner'') of the filleted-polyline."
     radius-list nil)
    
    ("Number. Specifies a radius to use for all vertices. Radius-list will take precedence over this."
@@ -132,14 +127,14 @@ filleted-polyline."
 of the filleted-polyline."
     fillets :type (:sequence (the fillet-types))
             :sequence (:size (if (the :closed?) 
-                                 (1- (length (the :vertex-list)))
-                               (- (length (the :vertex-list)) 2)))
+                                 (1- (length (the %vertex-list%)))
+				 (- (length (the %vertex-list%)) 2)))
             :radius (or (nth (the-child :index)(the :radius-list))
                         (the :default-radius)
                         (error "You must specify a radius for global-filleted-polyline - root-path is ~s~%"
                                (the root-path)))
 	    
-            :local-vertex (nth (1+ (the-child :index)) (the :vertex-list))
+            :local-vertex (nth (1+ (the-child :index)) (the %vertex-list%))
              
             :direction-vectors (the (fillet-tests (the-child index)) direction-vectors))
    
