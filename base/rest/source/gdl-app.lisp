@@ -147,12 +147,14 @@ sudo killall -q -9 ~a || true
                (uiop:with-current-directory (kitchen) (uiop:run-program "chmod 755 *"))
 
                ;;     (Assume we are running build on deploy host as same user)
-               (uiop:with-current-directory (kitchen)
+	       (uiop:with-current-directory (kitchen)
                  (when (probe-file (getf (the restart-script) :name))
-                   (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
-                                     :ignore-error-status t))))))
+		   (multiple-value-bind (output error result)
+                       (uiop:run-program (format nil "./~a"  (getf (the restart-script) :name))
+					 :ignore-error-status t)
+		     (print-variables output error result)))))))
 
-          ((the deploy?)
+	  ((the deploy?)
            (warn "The :deploy? option is not implemented for non-Linux platforms at this juncture.
 
 Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in the repository:

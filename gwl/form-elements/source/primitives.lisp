@@ -526,12 +526,17 @@ Defaults to nil. Use number-form-control to get a default of t."
     number? nil)
    
    ("Integer. The number of columns for a TEXTAREA (if rows is > 1). Defaults to (the size)." 
-    cols (the size)))
+    cols (the size))
+
+   (format-string "~a")
+   
+   )
 
   :computed-slots
   ((str-ready-string (if (eql (the domain) :pass-thru)
                          (escape-string (format nil "~s" (the value)))
-                       (escape-string (format nil "~a" (or (the value) ""))))))
+			 (escape-string (format nil (the format-string)
+						(or (the value) ""))))))
   
   :functions
   ((set-actual-slot! 
@@ -551,7 +556,8 @@ Defaults to nil. Use number-form-control to get a default of t."
 
 (define-object number-form-control (text-form-control)
   :input-slots ((min nil) (max nil) (step nil)
-		(domain :number))
+			  (domain :number)
+			  (format-string nil))
   :computed-slots ((number? t)))
 
 
@@ -572,24 +578,24 @@ Defaults to nil. Use number-form-control to get a default of t."
           ((:textarea :rows (the rows) :cols (the cols) :name (the field-name) :id (the id))
            (when (the str-ready-string) 
              (str (the str-ready-string)))))
-      (with-expanded-html-output (*stream* :stream nil)
-        ((:input :type (cond ((the password?) :password)
-			     ((the number?) :number)
-			     ((the email?) :email)
-			     (t :text) )
-                 :value (when (the str-ready-string)
-                          (the str-ready-string))
+	(with-expanded-html-output (*stream* :stream nil)
+          ((:input :type (cond ((the password?) :password)
+			       ((the number?) :number)
+			       ((the email?) :email)
+			       (t :text) )
+                   :value (when (the str-ready-string)
+                            (the str-ready-string))
 
-		 :min (when (and (the number?)
-				 (the min))
-			(the min))
-		 :max (when (and (the number?)
-				 (the max))
-			(the max))
-		 :step (when (and (the number?)
-				 (the step))
-			(the step))
-                 :name (the field-name) :id (the id))))))))
+		   :min (when (and (the number?)
+				   (the min))
+			  (the min))
+		   :max (when (and (the number?)
+				   (the max))
+			  (the max))
+		   :step (when (and (the number?)
+				    (the step))
+			   (the step))
+                   :name (the field-name) :id (the id))))))))
 
 
 ;;
