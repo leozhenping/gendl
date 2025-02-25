@@ -4,7 +4,7 @@
  "The Gendl® Base Core Kernel Engine" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20230622" :depends-on nil :components
+ :version "20240925" :depends-on (:uiop) :components
  ((:file "source/package") (:file "source/genworks")
   (:file "source/presets") (:file "source/parameters")
   (:file "source/metaclasses") (:file "source/utilities")
@@ -19,6 +19,7 @@
   (:file "macros/source/define-object")
   (:file "macros/source/defaulting")
   (:file "macros/source/define-format")
+  (:file "macros/source/define-object-amendment")
   (:file "rest/source/parameters")
   (:file "rest/source/quantification")
   (:file "rest/source/aggregate") (:file "rest/source/utilities")

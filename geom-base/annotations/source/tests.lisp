@@ -713,11 +713,13 @@ NOTE: before compiling/loading this file, do:
 
   :objects      
   ((drawing :type 'box-annotated-drawing
-            :display-objects (list (the box) (the curve)))
+            :display-objects (list (the box)
+                                   ;;(the curve)
+                                   ))
 
    ;;(the curve)
 
-
+   #+nil
    (curve :type 'b-spline-curve
 	  :control-points (list (make-point 0 0 0)
 				(make-point 4 6.0 0.0) 
@@ -736,7 +738,9 @@ NOTE: before compiling/loading this file, do:
                 (witness-line-gap 10)
                 (witness-line-length 15)
                 (witness-line-ext 5))
-    
+
+  :computed-slots ((box (first (the display-objects))))
+  
   :objects
   ((tri-view :type 'base-view 
               :projection-vector (getf *standard-views* :trimetric)

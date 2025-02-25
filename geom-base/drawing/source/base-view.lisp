@@ -274,7 +274,7 @@ the box should be facing. Defaults to <tt>*nominal-y-vector*</tt>."
             (let ((x-spread (- xmax xmin)) (y-spread (- ymax ymin))
                   (printable-x (- (the width) (twice (the left-margin))))
                   (printable-y (- (the length) (twice (the front-margin)))))
-              
+
               
               (let ((scale (cond ((and (zerop x-spread) (zerop y-spread)) 
                                   (warn "No Information to Determine the view-scale -- defaulting to 1.") 1)

@@ -22,8 +22,24 @@
 
 (in-package :com.genworks.lisp)
 
-
 (defparameter *external-text-format* :default)
+
+#+nil
+(defparameter *external-text-format*
+  #+(and allegro windows) (excl:crlf-base-ef :default)
+  #-(and allegro windows) nil)
+
+
+
+(defparameter *text-element-type*
+  #+allegro nil
+  #-allegro 'base-char
+  #-(or allegro sbcl ccl)
+  (error "*with-format-element-type* needs a value for ~a.~%"
+	 (lisp-implementation-type))
+"Element-type. The default for the :element-type format-slot
+  for the base format. Defaults to nil for allegro or 'base-char for
+  non-allegro.")
 
 
 (defparameter *fasl-extension*
@@ -357,10 +373,21 @@
 
 (defun set-settings (settings)
   (let (anything-changed?)
+
+
+    ;;(gdl:print-variables settings)
+    
     (dolist (setting settings)
+
+      ;;(gdl:print-variables setting)
+      
       (destructuring-bind (symbol default new-value-or-func) setting
-	(let ((new-value (if (functionp new-value-or-func)
-			     (funcall new-value-or-func) new-value-or-func)))
+
+	;;(gdl:print-variables symbol default new-value-or-func)
+	
+	(let ((new-value (or default
+			     (if (functionp new-value-or-func)
+				 (funcall new-value-or-func) new-value-or-func))))
 	  (unless (equalp (symbol-value symbol) new-value)
 	    (setf (symbol-value symbol) new-value)
 	    (setq anything-changed? t)
@@ -391,6 +418,7 @@
 (defun set-window-titles ())
 
 #-(or allegro lispworks abcl clozure sbcl clasp) (warn "Find out how to get the source-pathname  in current lisp.")
+#-sbcl
 (defun source-pathname ()
   #+allegro excl:*source-pathname*
   #+lispworks dspec:*source-pathname*
@@ -400,6 +428,9 @@
   #+abcl (extensions:source-pathname)
   )
 
+#+sbcl
+(defmacro source-pathname ()
+  `,(or *compile-file-truename* *load-truename*))
 
 ;;#+sbcl
 #+nil
@@ -489,7 +520,7 @@
 #+ccl
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-development-system) init-file)
   (declare (ignore init-file))
-  (gendl::initialize :startup-banner? t)
+  (unless (uiop:getenv "EMACS_GDL") (gendl::initialize :startup-banner? t))
   (when (fboundp 'gdl::*restart-init-function*)
     (funcall #'gdl::*restart-init-function*)))
 
@@ -497,15 +528,14 @@
 #+ccl
 (defmethod ccl:toplevel-function :before ((a gendl:gendl-runtime-system) init-file)
   (declare (ignore init-file))
-  (gendl::initialize :startup-banner? t)
+  (unless (uiop:getenv "EMACS_GDL") (gendl::initialize :startup-banner? t))
   (when (fboundp 'gdl::*restart-init-function*)
     (funcall #'gdl::*restart-init-function*)))
-
 
 #+sbcl
 (defun set-init-hooks ()
   (pushnew #'(lambda()
-               (gendl::initialize :startup-banner? t)
+               (unless (uiop:getenv "EMACS_GDL") (gendl::initialize :startup-banner? t))
                (when (fboundp 'gdl::*restart-init-function*)
                  (funcall #'gdl::*restart-init-function*))) sb-ext:*init-hooks*))
                            

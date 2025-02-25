@@ -18,428 +18,7 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;; 
-
 (in-package :gdl)
-
-(defun make-rule-symbol (symbol) (glisp:intern (symbol-name symbol) :gdl-acc))
-
-(defun compose (&rest functions)
-  (destructuring-bind (function-1 . rest) (reverse functions)
-    #'(lambda(&rest args)
-        (reduce #'(lambda(v f) (funcall f v))
-                rest
-                :initial-value (apply function-1 args)))))
-
-(defun make-accessible-slots (keys &key inputs?)
-  (mapcar #'(lambda(key) `(,key :accessor ,key :initform 'gdl-rule::%unbound%
-                                ,@(when inputs? `(:initarg ,(make-keyword key)))))
-          keys))
-
-(defmacro with-gdl-message-symbols ((&rest specs) &rest body)
-  
-  `(let ((messages (mapcan #'(lambda(section)
-                               (mapcar #'(lambda(item)
-                                           (make-rule-symbol (if (symbolp item) item (first-symbol item))))
-                                       (remove-if-not #'(lambda(item)
-                                                          (or (consp item) (symbolp item))) section)))
-                           (list input-slots computed-slots objects hidden-objects functions methods)))
-
-         (required-input-slot-syms (mapcar #'make-rule-symbol (remove-if-not #'symbolp input-slots)))
-        
-         (optional-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                           (remove-if-not #'(lambda(slot) 
-                                                              (and (consp slot) (null (rest (rest (strip-strings slot)))))) 
-                                                          input-slots)))
-        
-         (defaulted-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                            (remove-if-not 
-                                             #'(lambda(slot) 
-                                                 (and (consp slot) 
-                                                      (member :defaulting (rest (rest (strip-strings slot))))
-                                                      (not (member :settable (rest (rest (strip-strings slot)))))))
-                                             input-slots)))
-        
-         (settable-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                           (remove-if-not 
-                                            #'(lambda(slot) 
-                                                (and (consp slot) 
-                                                     (member :settable (rest (rest (strip-strings slot))))
-                                                     (not (member :defaulting (rest (rest (strip-strings slot)))))))
-                                            input-slots)))
-        
-        
-         (settable-defaulted-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                                     (remove-if-not 
-                                                      #'(lambda(slot) 
-                                                          (and (consp slot) 
-                                                               (member :settable (rest (rest (strip-strings slot))))
-                                                               (member :defaulting (rest (rest (strip-strings slot))))))
-                                                      input-slots)))
-        
-         (computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                     (remove-if-not #'(lambda(slot) (and (consp slot) (null (rest (rest (strip-strings slot)))))) 
-                                                    computed-slots)))
-        
-         (query-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol) query-slots))
-        
-         (trickle-down-slot-syms (mapcar #'make-rule-symbol (remove-if-not #'symbolp trickle-down-slots)))
-        
-         (settable-computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                              (remove-if-not #'(lambda(slot)
-                                                                 (and (consp slot) 
-                                                                      (member :settable (rest (rest (strip-strings slot))))))
-                                                             computed-slots)))
-         
-         (uncached-computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                              (remove-if-not #'(lambda(slot)
-                                                                 (and (consp slot) 
-                                                                      (member :uncached (rest (rest (strip-strings slot))))))
-                                                             computed-slots)))
-         
-         
-        
-         (function-syms (mapcar (compose #'make-rule-symbol #'first-symbol) 
-                                (remove-if #'(lambda(function)
-                                               (member (second (strip-strings function)) 
-                                                       (list :cached :cached-eql :cached-= :cached-eq 
-                                                             :cached-equal :cached-equalp)))
-                                           functions)))
-
-         (method-syms (mapcar (compose #'make-rule-symbol #'first-symbol) 
-                              (remove-if #'(lambda(method)
-                                             (member (second (strip-strings method)) 
-                                                     (list :cached :cached-eql :cached-= :cached-eq 
-                                                           :cached-equal :cached-equalp))) methods)))
-
-        
-         (cached-function-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                       (remove-if-not #'(lambda(function)
-                                                          (member (second (strip-strings function)) 
-                                                                  (list :cached :cached-eql :cached-= :cached-eq 
-                                                                        :cached-equal :cached-equalp)))
-                                                      functions)))
-
-         (cached-method-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
-                                     (remove-if-not #'(lambda(method)
-                                                        (member (second (strip-strings method)) 
-                                                                (list :cached :cached-eql :cached-= :cached-eq 
-                                                                      :cached-equal :cached-equalp)))
-                                                    methods)))
-         
-         
-         (object-syms 
-          (mapcar (compose #'make-rule-symbol #'first-symbol) 
-                  (remove-if #'(lambda(part) 
-                                 (intersection (list :quantify :sequence)
-                                               (plist-keys (rest (strip-strings part))))
-                                 ) 
-                             objects)))
-        
-         (quantified-object-syms 
-          (mapcar (compose #'make-rule-symbol #'first-symbol)
-                  (remove-if-not #'(lambda(part) 
-                                     (intersection (list :quantify :sequence)
-                                               (plist-keys (rest (strip-strings part))))
-                                     ) 
-                                 objects)))
-        
-         (hidden-object-syms 
-          (mapcar (compose #'make-rule-symbol #'first-symbol) 
-                  (remove-if #'(lambda(part) 
-                                 (intersection (list :quantify :sequence)
-                                               (plist-keys (rest (strip-strings part))))
-                                 ) 
-                             hidden-objects)))
-        
-         (quantified-hidden-object-syms 
-          (mapcar (compose #'make-rule-symbol #'first-symbol)
-                  (remove-if-not #'(lambda(part) 
-                                     (intersection (list :quantify :sequence)
-                                               (plist-keys (rest (strip-strings part))))
-                                     )
-                                 hidden-objects)))
-         
-
-	 ,@(when (getf specs :new)
-             `((old-message-keys '+old-message-keys+)
-               (new-message-keys '+new-message-keys+)
-               (symbol-arg '+symbol-arg+)
-               (symbols-arg '+symbols-arg+)
-               (non-settables-arg '+non-settables-arg+)
-               (ht-arg '+ht-arg+)
-               (message-arg '+message-arg+)
-               (depth-arg '+depth-arg+)
-               (category-arg '+category-arg+)
-               (message-type-arg '+message-type-arg+)
-               (base-part-type-arg '+base-part-type-arg+)
-               (class-arg '+class-arg+)))
-
-
-	 
-         ;;,@
-	 #+nil
-	 (when (getf specs :new)
-             `((old-message-keys (gensym))
-               (new-message-keys (gensym))
-               (symbol-arg (gensym))
-               (symbols-arg (gensym))
-               (non-settables-arg (gensym))
-               (ht-arg (gensym))
-               (message-arg (gensym))
-               (depth-arg (gensym))
-               (category-arg (gensym))
-               (message-type-arg (gensym))
-               (base-part-type-arg (gensym))
-               (class-arg (gensym)))))
-     ,@body))
-  
-
-
-(defmacro define-object-amendment (name mixin-list &rest spec-plist)
-  "Supplements or alters an existing GDL object definition. Syntax is similar to that for <tt>define-object</tt>.
-Note that there is currently no way to undefine messages defined with this macro, other than redefining the 
-original object or restarting the GDL session. Support for surgically removing messages will be added in a
-future GenDL release."  
-  `(%define-object-amendment% ,name ,mixin-list ,@(merge-common-keys spec-plist)))
-
-
-(defparameter *class-used-by-hash* (make-hash-table :size 100))
-
-(defparameter *message-list-hashes* (make-hash-table :size 100))
-
-(defun evaluate-if-handled (object message &rest args)
-  (let* ((type (the-object object type))
-	 (message-hash (or (gethash type *message-list-hashes*)
-			   (setf (gethash type *message-list-hashes*)
-				 (let* ((messages (the-object object message-list))
-					(hash (glisp:make-sans-value-hash-table :size (length messages))))
-				   (dolist (message messages hash) (setf (gethash message hash) t)))))))
-    (let ((handled? (gethash (gdl::make-key message) message-hash)))
-      (cond ((and handled? args) (the-object object ((evaluate message) (:apply args))))
-	    (handled? (the-object object (evaluate message)))
-	    (t (values nil :not-handled))))))
-
-
-(defmacro %define-object-amendment% (name mixin-list 
-                                     &key input-slots 
-                                       computed-slots
-                                       objects
-                                       hidden-objects
-                                       functions
-                                       methods
-                                       documentation
-                                       trickle-down-slots
-                                       query-slots)
-
-  (check-syntax name input-slots computed-slots objects hidden-objects 
-                functions methods documentation trickle-down-slots query-slots)
-
-  (with-gdl-message-symbols ()
-    
-    
-    (let ((message-ht (make-hash-table :size (length messages))))
-      (dolist (message messages)
-        (push message (gethash message message-ht)))
-      (let ((duplicates (let (duplicates)
-                          (maphash #'(lambda(key val)
-                                       (if (consp (rest val)) 
-                                           (push key duplicates))) message-ht) duplicates)))
-        (let ((duplicates (remove-if #'(lambda(dup) (member dup method-syms)) duplicates)))
-          (when duplicates
-            (error "duplicate slot name~p: ~{~a~^, ~}" 
-                   (length duplicates) (sort duplicates #'string-lessp :key #'symbol-name))))))
-
-
-    (let* ((class (find-class name))
-           (new-messages (remove-duplicates (append (messages class) messages)))
-           (new-computed-slots (remove-duplicates (append (computed-slots class) computed-slot-syms)))
-           (new-required-input-slots (remove-duplicates (append (required-input-slots class) required-input-slot-syms)))
-           (new-optional-input-slots (remove-duplicates (append (optional-input-slots class) optional-input-slot-syms)))
-           (new-defaulted-input-slots (remove-duplicates (append (defaulted-input-slots class) defaulted-input-slot-syms)))
-           (new-query-slots (remove-duplicates (append (query-slots class) query-slot-syms)))
-           (new-settable-computed-slots 
-            (remove-duplicates (append (settable-computed-slots class) settable-computed-slot-syms)))
-           (new-uncached-computed-slots 
-            (remove-duplicates (append (uncached-computed-slots class) uncached-computed-slot-syms)))
-           (new-settable-optional-input-slots
-            (remove-duplicates (append (settable-optional-input-slots class) settable-input-slot-syms)))
-           (new-settable-defaulted-input-slots 
-            (remove-duplicates (append (settable-defaulted-input-slots class) settable-defaulted-input-slot-syms)))
-           (new-functions (remove-duplicates (append (functions class) function-syms)))
-           (new-methods (remove-duplicates (append (methods class) method-syms)))
-           (new-cached-methods (remove-duplicates (append (cached-methods class) cached-method-syms)))
-           (new-cached-functions (remove-duplicates (append (cached-functions class) cached-function-syms)))
-           (new-objects (remove-duplicates (append (objects class) object-syms)))
-           (new-quantified-objects (remove-duplicates (append (quantified-objects class) quantified-object-syms)))
-           (new-hidden-objects (remove-duplicates (append (hidden-objects class) hidden-object-syms)))
-           (new-quantified-hidden-objects 
-            (remove-duplicates (append (quantified-hidden-objects class) quantified-hidden-object-syms)))
-           (new-trickle-down-slots
-            (remove-duplicates 
-             (append (trickle-down-slots class)
-                     (append object-syms quantified-object-syms hidden-object-syms 
-                             quantified-hidden-object-syms trickle-down-slot-syms))))
-           (new-settable-slots
-            (remove-duplicates 
-             (append (settable-slots class)
-                     (list (append required-input-slot-syms settable-input-slot-syms 
-                                   settable-defaulted-input-slot-syms settable-computed-slot-syms)))))
-           
-           (supers (remove-duplicates (append (glisp:direct-superclass-names class) mixin-list)
-                                      :from-end t))
-           
-           (class (gensym)))
-      
-      (reserved-word-warning-or-error name messages supers)
-
-      `(progn 
-         ,(when (and *compile-documentation-database?* documentation)
-                `(when *load-documentation-database?*
-                   (setf (gdl-documentation ,class) ',documentation)))
-         
-         (let* ((,class (find-class ',name)))
-           (setf (messages ,class) ',new-messages)
-           (setf (required-input-slots ,class)  ',new-required-input-slots)
-           (setf (optional-input-slots ,class)  ',new-optional-input-slots)
-           (setf (defaulted-input-slots ,class)  ',new-defaulted-input-slots)
-           (setf (computed-slots ,class) ',new-computed-slots)
-           (setf (query-slots ,class) ',new-query-slots)
-           (setf (settable-computed-slots ,class) ',new-settable-computed-slots)
-           (setf (uncached-computed-slots ,class) ',new-uncached-computed-slots)
-           (setf (settable-optional-input-slots ,class) ',new-settable-optional-input-slots)
-           (setf (settable-defaulted-input-slots ,class) ',new-settable-defaulted-input-slots)
-           (setf (functions ,class)  ',new-functions)
-           (setf (methods ,class)  ',new-methods)
-           (setf (cached-functions ,class) ',new-cached-functions)
-           (setf (cached-methods ,class) ',new-cached-methods)
-           (setf (objects ,class)  ',new-objects)
-           (setf (quantified-objects ,class) ',new-quantified-objects)
-           (setf (hidden-objects ,class)  ',new-hidden-objects)
-           (setf (quantified-hidden-objects ,class) ',new-quantified-hidden-objects)
-           (setf (trickle-down-slots ,class) ',new-trickle-down-slots)
-           (setf (settable-slots ,class) ',new-settable-slots)
-         
-           (eval-when (:compile-toplevel :load-toplevel :execute) (glisp:begin-redefinitions-ok))
-           (defclass ,name ,supers
-             (,@(remove-duplicates 
-                 (append (make-standard-slots)
-                         (make-accessible-slots new-computed-slots)
-                         (make-accessible-slots new-query-slots)
-                         (make-accessible-slots new-settable-computed-slots)
-                         (make-accessible-slots new-uncached-computed-slots)
-                         (make-accessible-slots new-objects)
-                         (make-accessible-slots new-quantified-objects)
-                         (make-accessible-slots new-hidden-objects)
-                         (make-accessible-slots new-quantified-hidden-objects)
-                         (make-accessible-slots new-cached-functions)
-                         (make-accessible-slots new-cached-methods)
-                         (make-accessible-slots new-required-input-slots :inputs? t)
-                         (make-accessible-slots new-optional-input-slots :inputs? t)
-                         (make-accessible-slots new-settable-optional-input-slots :inputs? t)
-                         (make-accessible-slots new-defaulted-input-slots :inputs? t)
-                         (make-accessible-slots new-settable-defaulted-input-slots :inputs? t)) :key #'first))
-             (:metaclass gdl-class)
-             
-             
-             )
-           (eval-when (:compile-toplevel  :load-toplevel :execute) (glisp:end-redefinitions-ok))
-       
-
-           
-           
-           
-           ;;
-           ;; FLAG -- make sure these next two are ok. 
-           ;;
-           ,@(message-generics (set-difference messages (append method-syms cached-method-syms)))
-                 
-           ,(input-slots-generics (append (group-remark-strings (remove-if-not #'(lambda(item)
-                                                                                   (or (symbolp item) (stringp item)))
-                                                                               input-slots))
-                                          (remove-if-not #'consp input-slots)))
-
-
-           ;; FLAG -- consider pre-cooking these expression lists
-           ;;
-       
-           ,@(input-slots-section name (group-remark-strings (remove-if-not #'(lambda(item)
-                                                                                (or (symbolp item) (stringp item)))
-                                                                            input-slots)))
-
-       
-           ,@(optional-input-slots-section 
-              name (remove-if-not #'(lambda(slot) (and (consp slot) (null (rest (rest (strip-strings slot))))))
-                                  input-slots))
-
-           ,@(optional-input-slots-section 
-              name (remove-if-not 
-                    #'(lambda(slot) 
-                        (and (consp slot) 
-                             (member :settable (rest (rest (strip-strings slot))))
-                             (not (member :defaulting (rest (rest (strip-strings slot)))))))
-                    input-slots))
-
-           ,@(optional-input-slots-section 
-              name (remove-if-not #'(lambda(slot) 
-                                      (and (consp slot) 
-                                           (member :defaulting (rest (rest (strip-strings slot))))
-                                           (not (member :settable (rest (rest (strip-strings slot)))))))
-                                  input-slots) t)
-       
-           ,@(optional-input-slots-section
-              name (remove-if-not 
-                    #'(lambda(slot) 
-                        (and (consp slot) 
-                             (member :settable (rest (rest (strip-strings slot))))
-                             (member :defaulting (rest (rest (strip-strings slot))))))
-                    input-slots) t)
-              
-           ,@(computed-slots-section 
-              name (remove-if-not #'(lambda(slot) (and (consp slot) (null (rest (rest (strip-strings slot))))))
-                                  computed-slots))
-           
-           ,@(functions-section 
-              name (mapcar #'(lambda(slot)
-                               (if (stringp (first slot))
-                                   (list (first slot) (second slot) nil (third slot))
-                                   (list (first slot) nil (second slot))))
-                           (remove-if-not #'(lambda(slot) (and (consp slot) (eql (first (rest (rest (strip-strings slot))))
-                                                                                 :uncached)))
-                                          computed-slots)))
-           
-           ,@(computed-slots-section 
-              name (remove-if-not #'(lambda(slot)
-                                      (and (consp slot) (eql (first (rest (rest (strip-strings slot)))) 
-                                                             :settable)))
-                                  computed-slots))
-       
-           ,@(computed-slots-section name query-slots :query? t)
-       
-           ,@(objects-section name objects) ,@(objects-section name hidden-objects) 
-       
-           ,@(functions-section name functions)
-       
-           ,@(methods-section name methods)
-       
-           ,@(trickle-down-slots-section 
-              (append object-syms quantified-object-syms hidden-object-syms 
-                      quantified-hidden-object-syms trickle-down-slot-syms))
-
-	   (eval-when (:load-toplevel)
-	       (let ((class (find-class ',name)))
-		 (dolist (super (cons class (all-superclasses class)))
-		   (let ((ht (or (gethash super *class-used-by-hash*)
-				 (setf (gethash super *class-used-by-hash*)
-				       (glisp:make-sans-value-hash-table)))))
-		     (setf (gethash class ht) t)))
-		 (maphash #'(lambda(key value)
-			      (declare (ignore value))
-			      (setf (gethash key *message-list-hashes*) nil))
-			  (gethash class *class-used-by-hash*))))
-
-	   
-           )))))
-
 
 
 (defmacro define-object (name mixin-list &rest spec-plist)
@@ -464,6 +43,7 @@ overview of <tt>define-object</tt> syntax."
   (check-syntax name input-slots computed-slots objects hidden-objects 
                 functions methods documentation trickle-down-slots query-slots)
 
+  (clear-metaclass-caches)
 
   (remhash name *reserved-words-hash*)
   
@@ -626,33 +206,64 @@ overview of <tt>define-object</tt> syntax."
          ,@(functions-section name functions)
        
          ,@(methods-section name methods)
-       
+
          ,@(trickle-down-slots-section trickle-down-slot-syms)
-       
+
          ,@(trickle-down-slots-section (append object-syms quantified-object-syms hidden-object-syms quantified-hidden-object-syms)
                                        :from-objects? t)
-       
-       
-       
-         #+nil
+
+	 ;;
+	 ;; FLAG -- rewrite all of the below to use the metaclass slot
+	 ;;         accessors rather than literally trying to collect
+	 ;;         the lists of symbols here. That way it won't have
+	 ;;         to be redefined for amendments.  As is it
+	 ;;         currently, I think trickle-down-slots methods below
+	 ;;         might be broken for amendments. 
+	 ;;
+	 #+nil
          (defmethod gdl-rule::%object-keywords%
              ((,self-arg ,name))
            (remove-duplicates
             (append ',object-syms ',quantified-object-syms
                     (when (next-method-p) (call-next-method)))))
-       
-         #+nil
+
+	 ;;
+	 ;; FLAG -- below is experimental
+	 ;;
+	 ;; FLAG put back a variant of this for vanilla-mixin* when we can test
+	 #+nil
+	 (defmethod gdl-rule::%object-keywords%
+             ((,self-arg ,name))
+	   (let ((class (find-class ',name)))
+	     (or (objects-cache class)
+		 (setf (objects-cache class)
+		       (remove-duplicates
+			(append (objects class) (quantified-objects class)
+				(when (next-method-p) (call-next-method))))))))
+
+	 #+nil
          (defmethod gdl-rule::%hidden-object-keywords%
              ((,self-arg ,name))
            (remove-duplicates
             (append ',hidden-object-syms ',quantified-hidden-object-syms
                     (when (next-method-p) (call-next-method)))))
-       
-         ;;
-         ;; FLAG -- maybe some of these others can go away as well. 
-         ;;
 
 
+	 #+nil ;; ditto for %object-keywords% above
+	 (defmethod gdl-rule::%hidden-object-keywords%
+             ((,self-arg ,name))
+	   (let ((class (find-class ',name)))
+	     (or (hidden-objects-cache class)
+		 (setf (hidden-objects-cache class)
+		       (remove-duplicates
+			(append (hidden-objects class) (quantified-hidden-objects class)
+				(when (next-method-p) (call-next-method))))))))
+
+         ;;
+         ;; FLAG -- below can probably go away.
+         ;;
+
+	 #+nil
          (let ((,self-arg (find-class ',name nil)))
            (when ,self-arg
              (setf (trickle-down-effective ,self-arg) nil)))
@@ -660,6 +271,7 @@ overview of <tt>define-object</tt> syntax."
          ;;
          ;; FLAG -- use uiop:list-to-hash-set
          ;;
+	 #+nil
          (defmethod gdl-rule::%trickle-down-slots% 
              ((,self-arg ,name))
            (let ((class (class-of ,self-arg)))
@@ -672,17 +284,60 @@ overview of <tt>define-object</tt> syntax."
                         (ht (glisp:make-sans-value-hash-table :size (length trickles))))
                    (dolist (trickle trickles ht)
                      (setf (gethash trickle ht) t))))))
-       
-       
-         (defmethod gdl-rule::%settable-slot-list%
+
+
+
+	 #+nil
+	 (defmethod gdl::try-next-method ((,self-arg ,name))
+
+	   (print-variables ,self-arg ',name)
+	   
+	   (when (next-method-p)
+
+	     (format t "calling next-method for ~a~%" ,self-arg)
+	     
+	     (call-next-method)))
+
+	 
+	 ;; FLAG -- figure out how to call these only once per class
+	 ;; rather than instance. 
+	 ;;
+	 ;; FLAG -- write the following methods only once generically, no need
+	 ;; to write with hardcoded names as below.
+	 ;;
+	 #+nil ;; this has been moved to a method in vanilla-mixin.lisp
+	 (defmethod gdl-rule::%trickle-down-slots% 
              ((,self-arg ,name))
-           (remove-duplicates
-            (mapcar #'make-keyword
-                    (append ',(append settable-input-slot-syms 
-                                      settable-defaulted-input-slot-syms
-                                      settable-computed-slot-syms)
-                            (when (next-method-p) (call-next-method))))))
-       
+           (let ((class (find-class ',name)))
+             (or (trickle-down-cache class)
+		 (setf
+		  (trickle-down-cache class)
+                  (let* ((trickles (remove-duplicates
+				    (mapcar #'make-keyword
+					    (append (trickle-down-slots class)
+						    (when (next-method-p)
+						      (list-hash (call-next-method)))))))
+                         (ht (glisp:make-sans-value-hash-table :size (length trickles))))
+		    (dolist (trickle trickles ht) (setf (gethash trickle ht) t)))))))
+	 
+
+	 ;;
+	 ;; FLAG -- all of the below methods should be out of here and written
+	 ;; once in vanilla-mixin.lisp. 
+	 ;;
+
+	 
+	 (defmethod gdl-rule::%settable-slot-list%
+             ((,self-arg ,name))
+	   (let ((class (find-class ',name)))
+	     (or (settable-cache class)
+		 (setf (settable-cache class)
+		       (remove-duplicates
+			(mapcar #'make-keyword
+				(append (settable-slots (find-class ',name))
+					(when (next-method-p) (call-next-method)))))))))
+	 
+	 
          (defmethod gdl-rule::%settable-slots% 
              ((,self-arg ,name))
            (let ((,ht-arg (glisp:make-sans-value-hash-table))
@@ -743,45 +398,11 @@ overview of <tt>define-object</tt> syntax."
 			(gethash class *class-used-by-hash*))))
 
        
-       
+	 (clear-metaclass-caches)
+	 
 	 (find-class ',name)))))
 
 
 
-(defun make-standard-slots ()
-  `((gdl-acc::%version-tree% :accessor gdl-acc::%version-tree% :initform nil)
-    (gdl-acc::%toplevel-inputs% :accessor gdl-acc::%toplevel-inputs% :initform nil :initarg :%toplevel-inputs%)
-    (gdl-acc::%root% :accessor gdl-acc::%root% :initform nil :initarg :%root%)
-    (gdl-acc::%god-parents% :accessor gdl-acc::%god-parents% :initform nil :initarg :%god-parents%)))
 
-
-(defun first-symbol (list)
-  (first (strip-strings list)))
-
-(defun strip-strings (list)
-  (if (stringp (first list))
-      (strip-strings (rest list))
-    list))
-
-(defun message-symbol (message-list)
-  (first-symbol message-list))
-
-(defun message-source-code (message-list)
-  (second (strip-strings message-list)))
-
-(defun message-strings (list &optional (depth 0))
-  (cond ((stringp (first list))
-         (string-append (first list)
-                        (if (stringp (second list)) " " "")
-                        (message-strings (rest list) (1+ depth))))
-        ((zerop depth) nil)
-        (t "")))
-
-(defun group-remark-strings (list)
-  (let (result prev)
-    (dolist (item list (mapcar #'nreverse (nreverse result)))
-      (if (or (null prev) (symbolp prev))
-          (push (list item) result)
-        (push item (first result)))
-      (setq prev item))))
       

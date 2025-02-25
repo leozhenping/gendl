@@ -201,15 +201,12 @@
 
 (defun slime-init-command (port-filename _coding-system)
   "Return a string to initialize Lisp."
-  (let ((loader (if (file-name-absolute-p slime-backend)
-                    slime-backend
-                  (concat slime-path slime-backend))))
-    ;; Return a single form to avoid problems with buffered input.
-    (format "%S\n\n"
-            `(progn
-               (gendl::initialize)
-               (glisp:load-swank :from-emacs? t)
-               (swank:start-server ,(slime-to-lisp-filename port-filename))))))
+  ;; Return a single form to avoid problems with buffered input.
+  (format "%S\n\n"
+          `(progn
+             ;;(gendl::initialize)
+             ;;(glisp:load-swank :from-emacs? t)
+             (swank:start-server ,(slime-to-lisp-filename port-filename)))))
 
 
 (require 'slime-autoloads)
@@ -283,14 +280,12 @@
 ;; 4.4. Prior to SLIME
 
 (defun prior-to-glime ()
-  (unless inhibit-gendl-splash-p
-    (find-file (concat *gendl-home* "emacs/README.txt"))
-    (toggle-read-only)
-    (let ((frame-title "Genworks® GDL Interactive Authoring Environment"))
-      (modify-frame-parameters nil (list (cons 'name frame-title))))
-    (setq inhibit-splash-screen t)
-    (cd "~/")))
-  
+  ;;(find-file (concat *gendl-home* "emacs/README.txt"))
+  (read-only-mode 1) ;; (toggle-read-only)
+  (let ((frame-title "Genworks® GDL Interactive Authoring Environment"))
+    (modify-frame-parameters nil (list (cons 'name frame-title))))
+  (setq inhibit-splash-screen t)
+  (cd "~/"))
 
 (defun load-user-emacs-glime ()
   (interactive)
@@ -350,7 +345,7 @@
 	  
     (setq gdl:*gdl-toplevel* 
 	  (concat gdl:*gdl-toplevel-base*
-		  (if (equalp (subseq (file-name-sans-extension (file-name-nondirectory executable))
+		  (if (cl-equalp (cl-subseq (file-name-sans-extension (file-name-nondirectory executable))
 				      0 1) "a")
 		      "(ANSI)" "(modern)")))
     (fi:common-lisp gdl:*gdl-toplevel* *gendl-home* executable nil)
@@ -371,7 +366,8 @@
     ;;
     (end-of-buffer)
     (goto-char (point-max))
-    (insert user-startup-string)
+    (when user-startup-string
+      (insert user-startup-string))
     (fi:inferior-lisp-newline)
     (end-of-buffer)))
 
