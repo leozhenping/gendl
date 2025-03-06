@@ -41,10 +41,10 @@ After some time, you should see a "GDL-USER>" (or "gdl-user>") command
 prompt, as well as a message telling you which port is serving GDL's
 interface.
 
-This will typically be port 9000, or the next available port
+This will typically be port 9080, or the next available port
 above 9000. For example:
 
-  http://localhost:9000/color-map
+  http://localhost:9080/color-map
 
 should display a simple color map page. 
 

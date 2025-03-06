@@ -117,6 +117,8 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*stream*
            #:*ui-server*
            #:*undeclared-parameters-enabled?*
+	   #:*with-format-external-format*
+	   #:*with-format-element-type*
            #:*zero-epsilon*
            #:+kappa+
            #:+phi+
@@ -188,6 +190,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:index-filter
 	   #:inverted-readtable
            #:iso-8601-date
+           #:local-timezone
 	   #:universal-time-from-iso-8601
 	   #:universal-time-to-plist
 	   #:keywordize-plist
@@ -236,6 +239,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:print-hash
            #:print-messages
            #:print-variables
+           #:with-trace
            #:quantification
            #:query-collect
 	   #:query-license-server
@@ -331,6 +335,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    ;; FLAG -- alphabetize all these here in this package export list.
    ;;
    #:*external-text-format*
+   #:*text-element-type*
    #:*gdl-home*
    #:*gendl-home*
    #:*gdl-program-home*
@@ -370,6 +375,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:set-window-titles
    #:sexpr-from-file
    #:source-pathname
+   #:find-definition-pathname
    #:system-description
    #:system-home
    #:set-genworks-source-home-if-known
@@ -450,6 +456,10 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:setuid
    #:getuid
    #:setgid
+
+   #:send-letter
+   #:copy-file
+   
    
    ))
 
@@ -462,6 +472,7 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:raphael
 	   #:svg
 	   #:*raphael-translation*
+	   #:*sample-drawing-format*
 	   #:*svg-translation*
 	   #:make-vector
 	   #:make-point
@@ -785,6 +796,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            
            
            #:box-solid
+	   #:torus-solid
            #:cone-solid
            #:cylinder-solid
            #:separated-solid
@@ -886,6 +898,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*http-server*
      #:*https-server*
      #:*https?*
+     #:*start-http?*
+     #:*start-https?*
      #:*aserve-listeners*
      #:*aserve-start-args*
      #:*req*
@@ -1052,8 +1066,8 @@ If you are interested in this effort we would love to hear from you at open-sour
 (in-package :gwl)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *http-port* (or (uiop:getenv "HTTP_PORT") 9080))
-  (defvar *https-port* (or (uiop:getenv "HTTPS_PORT") 9443))
+  (defvar *http-port* (let ((value (uiop:getenv "HTTP_PORT"))) (if value (parse-integer value)  9080)))
+  (defvar *https-port* (let ((value (uiop:getenv "HTTPS_PORT"))) (if value (parse-integer value)  9443)))
   (defvar *aserve-listeners* 25)
   (defvar *aserve-start-args* nil)
   (defvar *publishers* nil)
@@ -1061,6 +1075,17 @@ If you are interested in this effort we would love to hear from you at open-sour
   (defvar *https-server* nil)
   (defvar *https?* nil))
 
+
+(defmacro with-all-servers ((server) &rest body)
+  (let ((server-symbol (gensym)))
+    `(dolist (,server-symbol (list '*http-server* '*https-server*))
+       (unless (symbol-value ,server-symbol)
+         (setf (symbol-value ,server-symbol)
+               (make-instance (read-from-string "net.aserve:wserver")
+                              :enable-compression (and (member :zlib-deflate *features*) t))))
+       (let ((,server (symbol-value ,server-symbol))) ,@body))))
+
+#+nil
 (defmacro with-all-servers ((server) &rest body)
   (let ((server-var (gensym)))
     `(dolist (,server-var (list *http-server* *https-server*))

@@ -222,3 +222,9 @@ values are a color indicator for the default foreground and background of graphi
 (defvar *quicklisp-home* nil)
 
 
+(defparameter *class-used-by-hash* (make-hash-table :size 100))
+
+(defparameter *message-list-hashes* (make-hash-table :size 100))
+
+
+

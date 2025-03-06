@@ -1,5 +1,7 @@
 (in-package :gwl)
 
+(defparameter *always-error-for-with-error-handling?* nil)
+  
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (#+allegro 
    excl:without-redefinition-warnings 
@@ -21,27 +23,39 @@ A warning is given if an error condition occurs with <b>body</b>.
   
      (if error? `(progn ,@body)
 	 (let ((values (gensym)) (error (gensym)))
-	   (let ((code `(let* ((,values (multiple-value-list (ignore-errors ,@body)))
-			       (,error (second ,values)))
-			  (if (and ,error (typep ,error 'error))
-			      (progn (warn "~a" ,error)
-				     (values nil ,error))
-			      (apply #'values ,values)))))
+	   (let ((code `(if *always-error-for-with-error-handling?*
+                            (progn ,@body)
+                            (let* ((,values (multiple-value-list (ignore-errors ,@body)))
+			           (,error (second ,values)))
+			      (if (and ,error (typep ,error 'error))
+			          (progn (warn "~a" ,error)
+				         (values nil ,error))
+			          (apply #'values ,values))))))
 	     (if timeout 
 		 `(,(glisp:with-timeout-sym) (,timeout ,timeout-body) ,code)
 		 code)))))))
 
-(defun server-port (&optional (wserver net.aserve:*wserver*))
-  (when wserver
-    (let ((socket (net.aserve:wserver-socket wserver)))
+(defun server-port (&key (server *http-server*))
+  (when server
+    (let ((socket (net.aserve:wserver-socket server)))
       (when socket
         (glisp:local-port socket)))))
 
 (defun announce-server-port ()
-  (let ((http-port (server-port *http-server*))
-        (http-host-port (uiop:getenv "HTTP_HOST_PORT"))
-        (https-port (server-port *https-server*))
-        (https-host-port (uiop:getenv "HTTPS_HOST_PORT")))
+  (let ((http-port (server-port :server *http-server*))
+        (http-host-port (let ((value (uiop:getenv "HTTP_HOST_PORT")))
+                          (when value (parse-integer value))))
+        (https-port (server-port :server *https-server*))
+        (https-host-port (let ((value (uiop:getenv "HTTPS_HOST_PORT")))
+                           (when value (parse-integer value))))
+        (swank-port (when (find-package :swank)
+                      (or
+                       (first (mapcar (lambda (s) (funcall (read-from-string "swank::local-port") (first s)))
+                                      (symbol-value (read-from-string "swank::*servers*"))))
+                       ;;(uiop:getenv "SWANK_PORT") 4200
+                       )))
+        (swank-host-port (let ((value (uiop:getenv "SWANK_HOST_PORT")))
+                           (when value (parse-integer value)))))
 
     (flet ((display-http-port ()
              (format t "~&~%***** ~%Your http server is listening on port ~a.~%~a"
@@ -49,18 +63,41 @@ A warning is given if an error condition occurs with <b>body</b>.
                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" http-host-port)
                                    (format nil "*****~%"))))
            (display-https-port ()
-             (format t "~&~%***** ~%Your https server is listening on port ~a.~%"
+             (format t "~&~%***** ~%Your https server is listening on port ~a.~%~a"
                      https-port (if https-host-port
                                     (format nil "(MAPPED to --> ~a on your host)~%*****~%" https-host-port)
-                                    (format nil "*****~%")))))
-      (cond ((and http-port https-port) (display-http-port) (display-https-port))
-            (http-port (display-http-port)
-                       (format t "~%You can start an https server with (gendl:start-gendl :https? t)~%~%"))
-            (https-port (display-https-port)
-                        (format t "~%You can start an http server with (gendl:start-gendl)~%~%"))
-            (t (format t "~%~%You're not running any webservers that we know of.~%")
-               (format t "~%You can start one with `(gendl:start-gendl!)`~%~%"))))
+                                    (format nil "*****~%"))))
 
+           (display-test-certs-warning ()
+             (when (and *https-server*
+                        (search "test-certs" (slot-value *https-server* 'net.aserve::ssl)))
+               (warn "~&~%You have started the https server with the default built-in 
+test certificates. Your browser will give scary warnings, which you can safely 
+click past for local development.
+
+For production deployment, you should obtain your own certificates, 
+e.g. for free from LetsEncrypt.
+
+You can preset your fullchain.pem and privkey.pem paths 
+by setting gwl:*fullchain-pem-path* and gwl:*privkey-pem-path* 
+to the appropriate paths before starting the https server.~&~%")))
+
+           (display-swank-port ()
+             (format t "~&~%***** ~%Your swank server is listening on port ~a.~%~a"
+                     swank-port (if swank-host-port
+                                    (format nil "(MAPPED to --> ~a on your host)~%*****~%" swank-host-port)
+                                    (format nil "*****~%")))))
+
+      (when http-port (display-http-port))
+      (when https-port (display-https-port) (display-test-certs-warning))
+      (when swank-port (display-swank-port)))
+
+    (unless http-port (format t "~%You can start an http server with (gendl:start-gendl!)~%~%"))
+    (unless https-port (format t "~%You can start an https server with (gendl:start-gendl! :https? t)~%~%"))
+    (unless swank-port (when (find-package :swank)
+                         (format t "~%You can start a swank server with (swank:create-server :port ~a :interface \"0.0.0.0\" :dont-close t)~%~%"
+                                 swank-port)))
+      
     (format t "~%NOTE: Your publishings should be done inside a (gwl:with-all-servers (server) ...)
 
 e.g. (gwl:with-all-servers (server)
@@ -68,3 +105,8 @@ e.g. (gwl:with-all-servers (server)
 
 "
             )))
+
+(defun enable-debug-xmit (&key (debug-features '(:xmit-server-response-headers :xmit-server-response-headers
+						 :xmit-server-request-command
+						 :xmit-server-request-headers :xmit-server-request-body)))
+  (dolist (feature debug-features) (net.aserve::debug-on feature)))

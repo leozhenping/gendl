@@ -327,6 +327,8 @@ moved with respect to the original. Default is *zero-epsilon*"
                              :center (the from-center)
                              :orientation (the from-orientation))
     (to-orientation-object :type 'base-object
+			   ;; following shouldn't be needed as they're trickle-down.
+			   ;; :pass-down (orientation length height width) 
                            :center (the from-center))))
 
 

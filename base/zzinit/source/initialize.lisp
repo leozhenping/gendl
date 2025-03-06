@@ -52,7 +52,7 @@
   (when (and (find-package :ql) (boundp (read-from-string "ql:*quicklisp-home*"))
 	     (not (probe-file (symbol-value (read-from-string "ql:*quicklisp-home*")))))
     (setf (symbol-value (read-from-string "ql:*quicklisp-home*")) *quicklisp-home*))
-
+  
   (when (fboundp 'cl-user::setup-cl+ssl) (funcall #'cl-user::setup-cl+ssl))
   
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
@@ -65,8 +65,22 @@
 
   (uiop:setup-temporary-directory)
 
-  (when (find-package :gwl) (funcall (read-from-string "gwl:renew-wserver")))
-
+  (when (find-package :gwl)
+    (funcall (read-from-string "gwl:renew-wserver"))
+    (flet ((true? (val) (and val (not (or (and (stringp val)
+                                               (or (string-equal val "false")
+                                                   (string-equal val "0")
+                                                   (string-equal val "")
+                                                   (string-equal val "nil")))
+                                          (and (numberp val) (zerop val)))))))
+      (let ((start-http? (or gwl:*start-http?*
+                             (null (uiop:getenv "START_HTTP"))
+                             (true? (uiop:getenv "START_HTTP"))))
+            (start-https? (or gwl:*start-https?*
+                              (true? (uiop:getenv "START_HTTPS")))))
+        (setq gwl:*start-http?* start-http?
+              gwl:*start-https?* start-https?))))
+  
   (when (find-package :pdf)
     (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) glisp:*gdl-home*)
     (setf (symbol-value (read-from-string "pdf::*afm-files-directories*"))
@@ -106,9 +120,27 @@
         gwl::*fullchain-pem-path* nil
         gwl::*privkey-pem-path* nil)
 
+  (reset-gdl-init-files-flag!)
+
+  (when (find-package :pdf)
+    (setf (symbol-value (read-from-string "pdf::*cl-pdf-base-directory*")) nil)
+    (setf (symbol-value (read-from-string "pdf::*afm-files-directories*")) nil)
+    )
+
+  (when (find-package :cl-typesetting-hyphen)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*cl-typesetting-base-directory*")) nil)
+    (setf (symbol-value
+           (read-from-string "cl-typesetting-hyphen::*hyphen-patterns-directory*")) nil))
+  
   (when (and (find-package :zacl) (find-package :net.aserve))
-    (funcall (read-from-string "net.aserve:shutdown"))
+    (when gwl:*http-server* (funcall (read-from-string "net.aserve:shutdown")
+				     :server gwl:*http-server*))
+    (when gwl:*https-server* (funcall (read-from-string "net.aserve:shutdown")
+				     :server gwl:*https-server*))
     (makunbound (read-from-string "net.aserve:*wserver*"))
+    (setq gwl:*http-server* nil)
+    (setq gwl:*https-server* nil)
     (makunbound (read-from-string "excl:*initial-terminal-io*")))
   ;;
   ;; FLAG -- cffi prolly has one function to call to do all this & more.

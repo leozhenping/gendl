@@ -32,8 +32,8 @@
   :functions
   ((write-html-sheet
     nil
-    (html (:html (:title "Andrew's Color Map"))
-          (:body (:center (:h2 "Andrew's Color Map"))
+    (html (:html (:title "RGB Color Map"))
+          (:body (:center (:h2 "RGB Color Map"))
                  ((:table :border 1) (:tr (:th "Color") (:th "Hex") (:th "Decimal"))
                                      (maphash #'(lambda (key hex)
                                                   (html (:tr ((:td :bgcolor hex) (:prin1 key))

@@ -1,4 +1,4 @@
-;;
+;;;;  -*- Coding: utf-8-unix -*-
 ;; Copyright 2002, 2012 Genworks International
 ;;
 ;; This source file is part of the General-purpose Declarative
@@ -19,7 +19,7 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-(in-package :gwl-user)
+(in-package :gwl-lift-tests)
 
 
 
@@ -41,26 +41,60 @@
   :input-slots ((language-default :english))
 
   :computed-slots
-  ((lang (the language-choice value))
+  ((title "Hey Now")
+   (lang (the language-choice value))
 
    (html-sections (list (the main-section)))
 
    (main-sheet-body (with-cl-who-string ()
-		      (str (the main-section main-div)))))
+		      (str (the main-section main-div))))
 
+
+   (instance-id "hey-now")
+
+
+   (regression-test-data
+    (read-from-string
+     (string-upcase
+      (not (null
+            (search "中国的" 
+                    (let ((s1 (progn (gwl:start-gwl)
+                                     (net.aserve.client:do-http-request
+                                         (format nil "http://localhost:~a/hey-now"
+                                                 (gwl::server-port :server *http-server*))
+                                       :external-format :utf-8)))
+                          (s2 (progn (gwl:start-gwl)
+                                     (net.aserve.client:do-http-request
+                                         (format nil "http://localhost:~a/hey-now"
+                                                 (gwl::server-port :server *http-server*))
+                                       :external-format :utf-8))))
+                      ;;(sleep 1)
+                      (string-append s1 s2)))))))))
 
   :objects
-  ((main-section :type 'sheet-section 
+  ((main-section :type 'sheet-section
+                 :dom-id "main-section"
 		 :inner-html (with-cl-who-string ()
 			       (:p (str (the development-links)))
-			       (:p (:h1 (str (locale-string :hey-now))))
+			       (:p (:h1 (str (getf (locale-string :hey-now) :english))))
 			       (:p (:fieldset (str (the language-choice html-string))))))
 
    (language-choice :type 'menu-form-control
+                    :id "language-choice"
 		    :size 1
 		    :prompt "Choose Language"
 		    :ajax-submit-on-change? t
 		    :default (the language-default)
 		    :choice-plist (list :english "English" :chinese "中国的"))))
 		    
-(publish-gwl-app "/hey-now" 'hey-now)
+;;(publish-gwl-app "/hey-now" 'hey-now)
+
+(with-all-servers
+    (server)
+    (publish-shared  'hey-now  :server server :path "/hey-now"))
+
+
+(register-test-definition 'hey-now)
+
+
+

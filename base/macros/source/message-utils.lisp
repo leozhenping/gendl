@@ -23,6 +23,7 @@
 
 
 
+
 (defun all-inputs (symbol)
   (cond ((atom symbol)
          (all-inputs-single symbol))
@@ -228,3 +229,164 @@ and you should proceed this way only if you really know what you are doing.")
                    (safe-sort reserved-violations #'string-lessp :key #'string)))))))
 
 
+(defmacro expand-defclass-metaclass (name supers slots-body)
+  `(defclass ,name ,supers (,@slots-body) (:metaclass gdl-class)))
+
+
+(defmacro with-gdl-message-symbols ((&rest specs) &rest body)
+  
+  `(let ((messages (mapcan #'(lambda(section)
+                               (mapcar #'(lambda(item)
+                                           (make-rule-symbol (if (symbolp item) item (first-symbol item))))
+                                       (remove-if-not #'(lambda(item)
+                                                          (or (consp item) (symbolp item))) section)))
+                           (list input-slots computed-slots objects hidden-objects functions methods)))
+
+         (required-input-slot-syms (mapcar #'make-rule-symbol (remove-if-not #'symbolp input-slots)))
+        
+         (optional-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                           (remove-if-not #'(lambda(slot) 
+                                                              (and (consp slot) (null (rest (rest (strip-strings slot)))))) 
+                                                          input-slots)))
+        
+         (defaulted-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                            (remove-if-not 
+                                             #'(lambda(slot) 
+                                                 (and (consp slot) 
+                                                      (member :defaulting (rest (rest (strip-strings slot))))
+                                                      (not (member :settable (rest (rest (strip-strings slot)))))))
+                                             input-slots)))
+        
+         (settable-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                           (remove-if-not 
+                                            #'(lambda(slot) 
+                                                (and (consp slot) 
+                                                     (member :settable (rest (rest (strip-strings slot))))
+                                                     (not (member :defaulting (rest (rest (strip-strings slot)))))))
+                                            input-slots)))
+        
+        
+         (settable-defaulted-input-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                                     (remove-if-not 
+                                                      #'(lambda(slot) 
+                                                          (and (consp slot) 
+                                                               (member :settable (rest (rest (strip-strings slot))))
+                                                               (member :defaulting (rest (rest (strip-strings slot))))))
+                                                      input-slots)))
+        
+         (computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                     (remove-if-not #'(lambda(slot) (and (consp slot) (null (rest (rest (strip-strings slot)))))) 
+                                                    computed-slots)))
+        
+         (query-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol) query-slots))
+        
+         (trickle-down-slot-syms (mapcar #'make-rule-symbol (remove-if-not #'symbolp trickle-down-slots)))
+        
+         (settable-computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                              (remove-if-not #'(lambda(slot)
+                                                                 (and (consp slot) 
+                                                                      (member :settable (rest (rest (strip-strings slot))))))
+                                                             computed-slots)))
+         
+         (uncached-computed-slot-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                              (remove-if-not #'(lambda(slot)
+                                                                 (and (consp slot) 
+                                                                      (member :uncached (rest (rest (strip-strings slot))))))
+                                                             computed-slots)))
+         
+         
+        
+         (function-syms (mapcar (compose #'make-rule-symbol #'first-symbol) 
+                                (remove-if #'(lambda(function)
+                                               (member (second (strip-strings function)) 
+                                                       (list :cached :cached-eql :cached-= :cached-eq 
+                                                             :cached-equal :cached-equalp)))
+                                           functions)))
+
+         (method-syms (mapcar (compose #'make-rule-symbol #'first-symbol) 
+                              (remove-if #'(lambda(method)
+                                             (member (second (strip-strings method)) 
+                                                     (list :cached :cached-eql :cached-= :cached-eq 
+                                                           :cached-equal :cached-equalp))) methods)))
+
+        
+         (cached-function-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                       (remove-if-not #'(lambda(function)
+                                                          (member (second (strip-strings function)) 
+                                                                  (list :cached :cached-eql :cached-= :cached-eq 
+                                                                        :cached-equal :cached-equalp)))
+                                                      functions)))
+
+         (cached-method-syms (mapcar (compose #'make-rule-symbol #'first-symbol)
+                                     (remove-if-not #'(lambda(method)
+                                                        (member (second (strip-strings method)) 
+                                                                (list :cached :cached-eql :cached-= :cached-eq 
+                                                                      :cached-equal :cached-equalp)))
+                                                    methods)))
+         
+         
+         (object-syms 
+          (mapcar (compose #'make-rule-symbol #'first-symbol) 
+                  (remove-if #'(lambda(part) 
+                                 (intersection (list :quantify :sequence)
+                                               (plist-keys (rest (strip-strings part))))
+                                 ) 
+                             objects)))
+        
+         (quantified-object-syms 
+          (mapcar (compose #'make-rule-symbol #'first-symbol)
+                  (remove-if-not #'(lambda(part) 
+                                     (intersection (list :quantify :sequence)
+                                               (plist-keys (rest (strip-strings part))))
+                                     ) 
+                                 objects)))
+        
+         (hidden-object-syms 
+          (mapcar (compose #'make-rule-symbol #'first-symbol) 
+                  (remove-if #'(lambda(part) 
+                                 (intersection (list :quantify :sequence)
+                                               (plist-keys (rest (strip-strings part))))
+                                 ) 
+                             hidden-objects)))
+        
+         (quantified-hidden-object-syms 
+          (mapcar (compose #'make-rule-symbol #'first-symbol)
+                  (remove-if-not #'(lambda(part) 
+                                     (intersection (list :quantify :sequence)
+                                               (plist-keys (rest (strip-strings part))))
+                                     )
+                                 hidden-objects)))
+         
+
+	 ,@(when (getf specs :new)
+             `((old-message-keys '+old-message-keys+)
+               (new-message-keys '+new-message-keys+)
+               (symbol-arg '+symbol-arg+)
+               (symbols-arg '+symbols-arg+)
+               (non-settables-arg '+non-settables-arg+)
+               (ht-arg '+ht-arg+)
+               (message-arg '+message-arg+)
+               (depth-arg '+depth-arg+)
+               (category-arg '+category-arg+)
+               (message-type-arg '+message-type-arg+)
+               (base-part-type-arg '+base-part-type-arg+)
+               (class-arg '+class-arg+)))
+
+
+	 
+         ;;,@
+	 #+nil
+	 (when (getf specs :new)
+             `((old-message-keys (gensym))
+               (new-message-keys (gensym))
+               (symbol-arg (gensym))
+               (symbols-arg (gensym))
+               (non-settables-arg (gensym))
+               (ht-arg (gensym))
+               (message-arg (gensym))
+               (depth-arg (gensym))
+               (category-arg (gensym))
+               (message-type-arg (gensym))
+               (base-part-type-arg (gensym))
+               (class-arg (gensym)))))
+     ,@body))

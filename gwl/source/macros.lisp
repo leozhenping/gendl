@@ -23,7 +23,9 @@
 
 
 
-
+;;
+;; FLAG -- the following two can probaby be deleted. 
+;;
 (define-object form-mixin ())
 
 
@@ -104,8 +106,6 @@ FLAG -- fill in.
            
          ((:input :type :hidden :name :|iid| :value (the instance-id))) ,@body)))))
 
-        
-  
   
 
 (defmacro wmd (string)

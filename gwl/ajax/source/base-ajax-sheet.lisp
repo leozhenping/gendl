@@ -1,3 +1,4 @@
+;;; -*- lisp-package: "power" -*- 
 ;;
 ;; Copyright 2002-2011 Genworks International 
 ;;
@@ -18,16 +19,12 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;; 
-
 (in-package :gwl)
-
-
 
 (defmacro w-c-w-s ((&rest args) &rest body) `(with-cl-who-string ,args ,@body))
 
 (defun prepend-url-depth (string depth)
   (string-append (format nil "~v@{~A~:*~}" depth "../") string))
-
 
 (define-object base-ajax-sheet (base-html-sheet)
   :documentation (:description "(Note: this documentation will be moved
@@ -48,7 +45,7 @@ main-sheet-body, which produces a \"No Body has been defined\" message by defaul
 but which you can fill in your own specific lens to do something useful for the body."
 
                   
-                               :examples "<pre>
+		  :examples "<pre>
  (in-package :gdl-user)
 
  (gwl:define-package :ajax-test (:export #:assembly))
@@ -158,6 +155,8 @@ but which you can fill in your own specific lens to do something useful for the 
 
   :input-slots ((local-assets? t)
 
+		(proxy-prepend "") 
+
 		(url-depth 0)
 
 
@@ -167,7 +166,7 @@ to the content produced by the :output-function of the same name
 in the applicable lens for  html-format."
                  main-sheet-body (with-output-to-string (*stream*)
                                    (with-format (html-format *stream*)
-                                     (write-the main-sheet-body))))
+				     (write-the main-sheet-body))))
                 
                 ("String or nil. Names the value of class attribute for the body tag. Default is nil."
                  body-class nil)
@@ -254,7 +253,7 @@ interface. Defaults to nil."
                    
                    ("String of HTML. Provides the developer control links for current sheet."
 		    development-links
-                    (with-cl-who-string () (write-the development-links))))
+		    (with-cl-who-string () (write-the development-links))))
 
   :hidden-objects
   ((standard-javascript-section
@@ -264,21 +263,27 @@ interface. Defaults to nil."
     (with-cl-who-string (:indent t)
       (when (the use-jquery?)
 	(htm 
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery-ui.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.layout.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/superfish.min.js"))
-	 ((:script :src "/static/3rdpty/jquery/js/jquery.bgiframe.js"))))
-      
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery-ui.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.layout.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/superfish.min.js"
+				(the proxy-prepend))))
+	 ((:script :src (format nil "~a/static/3rdpty/jquery/js/jquery.bgiframe.js"
+				(the proxy-prepend))))))
       
       (when (the use-x3dom?)
 	(htm ((:script :src (if (the local-assets?)
-				"/static/3rdpty/x3dom/x3dom.js"
+				(format nil "~a/static/3rdpty/x3dom/x3dom.js"
+					(the proxy-prepend))
 				"https://www.x3dom.org/download/1.7.2/x3dom.js")
 		       :id "x3dom_script"))
 	     #+nil
 	     ((:link :href (if (the local-assets?)
-			       "/static/3rdpty/x3dom/x3dom.css"
+			       (format nil "~a/static/3rdpty/x3dom/x3dom.css"
+				       (the proxy-prepend))
 			       "https://www.x3dom.org/download/1.7.2/x3dom.css")
 		     :rel "stylesheet"))))
 
@@ -287,7 +292,8 @@ interface. Defaults to nil."
 	(htm ((:script
 	       :id "raphael-script"
 	       :src (if (the local-assets?)
-			"/static/3rdpty/raphael/js/raphael-min.js"
+			(format nil "~a/static/3rdpty/raphael/js/raphael-min.js"
+				(the proxy-prepend))
 			"https://cdnjs.cloudflare.com/ajax/libs/raphael/2.2.7/raphael.min.js")))))
 
 
@@ -295,7 +301,8 @@ interface. Defaults to nil."
 	(htm ((:script
 	       :id "svg-panzoom"
 	       :src (if (the local-assets?)
-			"/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
+			(format nil "~a/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
+				(the proxy-prepend))
 			"https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.5.0/dist/svg-pan-zoom.min.js")))))
 			   
 
@@ -303,25 +310,33 @@ interface. Defaults to nil."
 	(htm ((:link :id "fontawesome-css"
 		     :rel "stylesheet"
 		     :href (if (the local-assets?)
-			       "/static/3rdpty/fa/css/all.min.css"
+			       (format nil "~a/static/3rdpty/fa/css/all.min.css"
+				       (the proxy-prepend))
 			       "https://use.fontawesome.com/releases/v5.3.1/css/all.css")
 		     :integrity (unless (the local-assets?)
 				  "sha384-mzrmE5qonljUremFsqc01SB46JvROS7bZs3IO2EmfFsd15uHvIt+Y8vEf7N7fWAU")
 		     :crossorigin "anonymous"))))
 
       (when (the use-anyresize?)
-	(htm ((:script :id "anyresize-script"
-		       :src (if (the local-assets?)
-				"/static/3rdpty/resize/any-resize-event.js"
-				"https://is.gd/sAeEPt")))))
+	(htm ((:script
+	       :id "anyresize-script"
+	       :src (if (the local-assets?)
+			(format nil
+				"~a/static/3rdpty/resize/any-resize-event.js"
+				(the proxy-prepend))
+			"https://is.gd/sAeEPt")))))
 
       (when (the use-ajax?)
 	(htm
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
-	 
-	 ((:script :src (if (the local-assets?)
-			    "/static/gwl/js/gdlajax1595.js"
-			    "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
+
+	 ((:script :src
+		   ;;"/static/gwl/js/gdlajax1598.js"
+		   (if (the local-assets?)
+		       (format nil "~a/static/gwl/js/gdlajax~a.js"
+			       (the proxy-prepend) 1595)
+		       (format nil "https://genworks.com/static/gwl/js/gdlajax~a.js"
+			       1595))))))
       
       (when (the ui-specific-layout-js)
 	(htm
@@ -329,65 +344,62 @@ interface. Defaults to nil."
 		   :src (the ui-specific-layout-js))))))))
   
 
-   :functions ((prepend-url-depth
-		(string)
-		(prepend-url-depth string (the url-depth)))
+  :functions ((prepend-url-depth
+	       (string)
+	       (prepend-url-depth string (the url-depth)))
 
-	       (back-link 
-		(&key (display-string "&lt;-Back"))
-		(w-c-w-s 
-                 () 
-                 ((:a :href (the return-object url)) (str display-string))))
+	      (back-link 
+	       (&key (display-string "&lt;-Back"))
+	       (w-c-w-s 
+                   () 
+                   ((:a :href (the return-object url)) (str display-string))))
               
-               (update-root! () 
-                             (unpublish-instance-urls (the instance-id) (the url))
-                             (the root update!)
-                             (the url)
-                             )
+	      (update-root! () 
+			    (unpublish-instance-urls (the instance-id) (the url))
+			    (the root update!)
+			    (the url)
+			    )
 
-               (reset-html-sections! 
-		()
-		(the (restore-slot-default! :%html-section-root-paths%))
-		)
+	      (reset-html-sections! 
+	       ()
+	       (the (restore-slot-default! :%html-section-root-paths%))
+	       )
               
-               (self-link 
-		(&key (display-string (the strings-for-display))
-                      (display-color nil)
-                      (target nil)
-                      (title nil)
-                      class id
-                      on-click
-                      on-mouse-over on-mouse-out
-                      local-anchor)
-		(with-cl-who-string () 
-                  (write-the (self-link 
-                              :display-string display-string
-                              :display-color display-color
-                              :target target 
-                              :title title
-                              :class class
-                              :id id
-                              :on-click on-click
-                              :on-mouse-over on-mouse-over
-                              :on-mouse-out on-mouse-out
-                              :local-anchor local-anchor))))
+	      (self-link 
+	       (&key (display-string (the strings-for-display))
+		     (display-color nil)
+		     (target nil)
+		     (title nil)
+		     class id
+		     on-click
+		     on-mouse-over on-mouse-out
+		     local-anchor)
+	       (with-cl-who-string () 
+                 (write-the (self-link 
+			     :display-string display-string
+			     :display-color display-color
+			     :target target 
+			     :title title
+			     :class class
+			     :id id
+			     :on-click on-click
+			     :on-mouse-over on-mouse-over
+			     :on-mouse-out on-mouse-out
+			     :local-anchor local-anchor))))
               
-               (set-self () 
-                         (if *break-on-set-self?*
-                             (progn (set-self self)
-                                    (let ((*package* (symbol-package (the type)))) (break)))
-                             (progn
-                               (set-self self))))
+	      (set-self () 
+                        (if *break-on-set-self?*
+			    (progn (set-self self)
+                                   (let ((*package* (symbol-package (the type)))) (break)))
+			    (progn
+			      (set-self self))))
 
-	       ("Void. This is a hook function which applications can use to restore automatically 
+	      ("Void. This is a hook function which applications can use to restore automatically 
 from a saved snapshot file."
-		custom-snap-restore!
-		()
+	       custom-snap-restore!
+	       ())))
 
-		)
-
-	       ))
-
+(in-package :gwl)
 
 (define-lens (html-format base-ajax-sheet)()
   
@@ -401,7 +413,9 @@ from a saved snapshot file."
 	(:title (str (the title)))
         (:meta :charset "UTF-8")
         (when (the include-default-favicon?)
-          (htm (:link :rel "icon" :type "image/x-icon" :href "/static/gwl/images/favicon.ico")))
+          (htm (:link :rel "icon" :type "image/x-icon"
+		      :href (format nil "~a/static/gwl/images/favicon.ico"
+				    (the proxy-prepend)))))
         (when (the additional-header-content) (str (the additional-header-content)))
         (str (the standard-javascript-section main-div))
         (when (the additional-header-js-content)
@@ -479,7 +493,6 @@ from a saved snapshot file."
     ()
     (with-html-output (*stream*)
       "No Body has been defined."))))
-
 
 
 

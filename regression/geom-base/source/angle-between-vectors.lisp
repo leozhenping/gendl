@@ -29,7 +29,7 @@
 
 			       (angle-between-vectors (the vector-1) (the vector-2) (the vector-3-r) )
 			       (angle-between-vectors-d (the vector-1) (the vector-2) (the vector-3-r))
-			       (angle-between-vectors-d (the vector-1) (the vector-2) (the vector-3-r))
+
 			       (angle-between-vectors-d (the vector-1) (the vector-2) (the vector-3-r) :epsilon 0.1)
 
 			       ))))

@@ -84,18 +84,67 @@
 (defvar *wild-entry*
   (make-pathname :name :wild :type :wild :version :wild))
 
+#+sbcl
+;;
+;; From Quicklisp, impl-util.lisp
+;;
+(defun map-directory-tree (directory fun)
+  "Call FUN for every file in directory and all its subdirectories,
+recursively. Uses the truename of directory as a starting point. Does
+not follow symlinks, but, on some implementations, DOES include
+potentially dead symlinks."
+  (let ((directories-to-process (list (truename directory))))
+    (loop
+      (unless directories-to-process
+        (return))
+      (let* ((current (pop directories-to-process))
+             (entries (directory-entries current)))
+        (dolist (entry entries)
+          (if (glisp:file-directory-p entry)
+              (push entry directories-to-process)
+              (funcall fun entry)))))))
 
-#+(or allegro clozure)
+#+sbcl
+(defun directory-entries (directory)
+  "Return a list of all entries in DIRECTORY."
+  (directory (merge-pathnames *wild-entry* directory)
+             :resolve-symlinks nil))
+
+#+(or allegro clozure sbcl)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
   #+allegro (excl:copy-directory from-dir to-dir)
-  #+clozure (ccl::recursive-copy-directory from-dir to-dir ))
+  #+clozure (ccl::recursive-copy-directory from-dir to-dir )
+  ;;
+  ;; From Quicklisp, bundle.lisp
+  ;;
+  #+sbcl
+  (progn
+    (setf from-dir (truename from-dir))
+    (map-directory-tree
+     from-dir
+     (lambda (from-pathname)
+       (when (probe-file from-pathname)
+         (let* ((relative (enough-namestring from-pathname from-dir))
+                (relative-directory (pathname-directory relative))
+                (to-pathname (merge-pathnames relative to-dir)))
+           (unless (or (null relative-directory)
+                       (eql (first relative-directory)
+                            :relative))
+             (error "Expected relative pathname to copy from ~A ~
+                   - bad symlink? - ~S"
+                    from-pathname
+                    relative))
+           (ensure-directories-exist to-pathname)
+           (copy-file from-pathname to-pathname)))))))
 
-#+(or allegro lispworks clozure)
+
+#+(or allegro lispworks clozure sbcl)
 (defun copy-file (from to)
-  #+allegro (sys:copy-file from to)
+  #+allegro (sys:copy-file from to :overwrite t)
   #+lispworks (lw:copy-file from to)
-  #+clozure (ccl:copy-file from to))
+  #+clozure (ccl:copy-file from to)
+  #+sbcl (uiop:copy-file from to))
 
 
 
@@ -436,7 +485,10 @@ the \"current\" error."
     (error "keyword arguments :newlines-special, :case-fold, :return, and :shortest 
 are no longer supported by glisp:match-regexp.~%"))
 
-  #+allegro (excl:match-regexp string-or-regexp string-to-match :start start :end end)
+  #+allegro (let ((result (multiple-value-list
+			   (excl:match-regexp string-or-regexp string-to-match :start start :end end :return :index))))
+	      (when (and result (consp result) (first result))
+		(values (first (second result)) (rest (second result)))))
   
   #-allegro (let ((end-default (or end (length string-to-match))))
 	      (cl-ppcre:scan string-or-regexp string-to-match :start start :end end-default)))
@@ -727,18 +779,64 @@ and the return-code was:
 "
                        command-list output error-output return-code)))))))))
 
-
+#+linux
 (defun getuid ()
-  #-(or allegro ccl) (error "need getuid impl.")
-  #+(or allegro ccl)
-  (#+allegro excl.osi:getuid #+ccl ccl::getuid))
+  #-(or allegro ccl sbcl) (error "need getuid impl.")
+  (#+allegro excl.osi:getuid #+ccl ccl::getuid #+sbcl sb-posix:getuid))
 
+#+linux
 (defun setuid (num)
-    #-(or allegro ccl) (error "need setuid impl.")
-    (#+allegro excl.osi:setuid #+ccl ccl::setuid num))
+    #-(or allegro ccl sbcl) (error "need setuid impl.")
+    (#+allegro excl.osi:setuid #+ccl ccl::setuid #+sbcl sb-posix:setuid num))
 
+#+linux
 (defun setgid (num)
-    #-(or allegro ccl) (error "need setgid impl.")
-    (#+allegro excl.osi:setgid #+ccl ccl::setgid num))
+    #-(or allegro ccl sbcl) (error "need setgid impl.")
+    (#+allegro excl.osi:setgid #+ccl ccl::setgid #+sbcl sb-posix:setgid num))
 
   
+(defun send-letter (host from to subject body &key cc bcc reply-to headers attachments
+						(port 25) ssl authentication)
+  #+(or sbcl ccl)
+  (if (find-package :cl-smtp)
+      (funcall (read-from-string "cl-smtp:send-email")
+	       host from to subject body
+	       :cc cc :bcc bcc :reply-to reply-to
+	       :extra-headers headers :attachments attachments
+	       ;;
+	       ;; FLAG - port 587 with `:ssl :starttls` and
+	       ;; `:authentication '("<login>" "<password>")` is not
+	       ;; working -- tested with smtppro.zoho.com.
+	       ;;
+	       ;; getting a cl+ssl error.
+	       ;;  
+    
+	       ;; 
+	       ;;
+	       :port port :ssl ssl :authentication authentication)
+      (warn "Send-letter attempted but cl-smtp is not
+loaded.  You may want to `(ql:quickload :cl-smtp)` or otherwise add
+cl-smtp to your dependencies.~%"))
+  #+allegro
+  (progn
+
+    (let* ((starttls? (case ssl (:starttls t)
+			   (nil nil)
+			   (otherwise (error "Only ssl of nil or :starttls are currently supported."))))
+
+	    (host (if (consp host)
+		    (error "host must be a string. Use :port and :ssl as separate key arguments")
+		    (list host :port port :starttls starttls?))))
+	  
+      (destructuring-bind (login password) (or authentication (list nil nil))
+
+	(require :smtp)
+	(funcall (read-from-string "net.post-office:send-letter")
+		 host from to body
+		 :subject subject
+		 :cc cc :bcc bcc :reply-to reply-to
+		 :headers headers :attachments attachments :login login
+		 :password password)))))
+
+			       
+
