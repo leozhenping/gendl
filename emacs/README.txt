@@ -3,9 +3,23 @@
    
              ================================================
 
-                            Gendl/GDL 1598
+
+                            GendL/GDL 1599
+
 
              ================================================
+
+
+      Please Visit
+
+           https://gornschool.com for GendL tutorials and documentation.
+
+     Additionally, reference documentation is available "live" from your
+     running system, at
+
+                 http://localhost:9000/yadd
+
+
 
 Note on Naming:
 ===============
@@ -38,16 +52,7 @@ See "Troubleshooting" below if you experience trouble starting up.
 
 
 
-Documentation
-=============
 
-Further documentation is published at http://genworks.com/documentation.
-
-
-Additionally, reference documentation is available "live" from your
-running system, at
-
-   http://localhost:9000/yadd
 
 
 ==================

@@ -21,6 +21,8 @@
 
 (in-package :gwl)
 
+(defparameter *reload-debug?* nil)
+
 (defparameter *ajax-snap-restore?* nil)
 
 (defparameter *self* nil)
@@ -246,12 +248,13 @@
   ((respond! 
     ()
 
-    (when *debug?* (print-messages replace-lists))
+    ;;(when *debug?* (print-messages replace-lists))
 
     (when (the mismatch?)
       (warn "the js-to-eval-previous is not the same length as html-section-objects in ~s~%" 
 	    (the respondent)))
 
+    
     (let* ((replace-lists (the replace-lists))
            (layed-out-root-paths-before-after
 	     (when (the respondent evaluate-html-sections?)
@@ -263,13 +266,18 @@
            (layout-same? (or (null layed-out-root-paths-before-after)
 			     (destructuring-bind (before after) layed-out-root-paths-before-after
 			       (let ((same? (equalp before after)))
-				 (unless same? (when *debug?* (print-variables  before after)))
 				 same?)))))
+
+      
+      (when *reload-debug?* (print-variables  layed-out-root-paths-before-after))
+
+
+      
       (with-http-response ((the req) (the ent) :content-type "text/xml")
         (with-http-body ((the req) (the ent))
 	  (with-html-output (*html-stream* nil)
 
-	    (when *debug?* (print-variables (socket:remote-host (net.aserve:request-socket (the req)))))
+	    (when *debug?* (print-variables layout-same? (get-layout-refresh-lockout)))
 	    (if (or layout-same? (get-layout-refresh-lockout))
                 (htm
 		 (set-layout-refresh-lockout :timeout 1)
