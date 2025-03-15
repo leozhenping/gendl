@@ -30,6 +30,7 @@
     (case (the os)
       (:linux
        (list :contents (format nil "#!/bin/bash
+# meant to be run as root -- process will setuid to normal user after webserver startup.
 
 killall -q -9 ~a || true
 
@@ -58,6 +59,8 @@ fi
       (:linux
        (list :contents (format nil "#!/bin/sh -e
 
+# meant to be run as root e.g. at boot time.
+
 kitchen=`dirname $0`
 
 script=~a
@@ -75,7 +78,7 @@ exit 0
       (:linux (list :name "restart"
                     :contents (format nil "#!/bin/bash
 
-killall -q -9 ~a || true
+sudo killall -q -9 ~a || true
 "
                                       (the application-name))))
       (otherwise (warn "restart-script not yet implemented for ~a.~%" (the os)))))
@@ -84,6 +87,8 @@ killall -q -9 ~a || true
     (case (the os)
       (:linux
        (list :contents (format nil "#!/bin/bash
+
+# meant to be run as root
 
 killall -q -9 ~a || true
 
@@ -377,7 +382,7 @@ This function will be run in the initiating image after the build is complete."
          #+ccl (ccl:quit))))
 
 
-  (toplevel-function (when (the restart-app-function)
+   (toplevel-function (when (the restart-app-function)
                         `(lambda()
                            (gendl::initialize :startup-banner? t)
                            ,(when (the restart-init-function)
