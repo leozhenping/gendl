@@ -1,5 +1,5 @@
 ;;
-;; Copyright 2002-2011 Genworks International 
+;; Copyright 2002-2025 Genworks International 
 ;;
 ;; This source file is part of the General-purpose Declarative
 ;; Language project (GDL).
@@ -69,6 +69,11 @@
   ((length (twice (the radius)))
    (width (twice (the radius)))
    (height (twice (the radius)))
+   
+   (volume (let ((outer-volume (* 4/3 pi (expt (the radius) 3))))
+             (if (the inner-radius)
+                 (- outer-volume (* 4/3 pi (expt (the inner-radius) 3)))
+                 outer-volume)))
 
    
    (%renderer-info% (list :vrml? t :view-default :trimetric))
