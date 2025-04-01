@@ -8,7 +8,7 @@
 #
 
 
-# You can change or preset before running this script USER_SRC to the
+# You can change or preset before running this script USER_PROJECTS to the
 # source directory you want to use inside the container.
 
 CURRDIR=`dirname $0`
@@ -42,7 +42,9 @@ export START_SWANK=${START_SWANK:-true}
 export START_TELNET=${START_TELNET:-false}
 
 
-USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../../"; pwd`/"}
+# USER_SRC=${USER_SRC:-"`cd "${CURRDIR}/../../"; pwd`/"}
+mkdir -p ~/projects/
+USER_PROJECTS=${USER_PROJECTS:-~/projects/}
 
 cd ${CURRDIR}
 
@@ -50,12 +52,7 @@ cd ${CURRDIR}
 # Below here should not need to be changed.
 #
 
-SRC_BASENAME="$(basename $USER_SRC)"
-
-if ! [ -z ${USER_ALT} ]; then
-    ALT_BASENAME="$(basename $USER_ALT)"
-fi
-
+PROJECTS_BASENAME="$(basename $USER_PROJECTS)"
 
 HOST_USER_UID=$(id -u)
 HOST_USER_NAME=${USER}
@@ -107,18 +104,13 @@ echo "START_SWANK=${START_SWANK}"
 echo "START_HTTP=${START_HTTP}"
 echo "START_HTTPS=${START_HTTPS}"
 echo "START_TELNET=${START_TELNET}"
-echo "USER_SRC=${USER_SRC}"
-echo "SRC_BASENAME=${SRC_BASENAME}"
+echo "USER_PROJECTS=${USER_PROJECTS}"
+echo "PROJECTS_BASENAME=${PROJECTS_BASENAME}"
 echo "gendl_user=${gendl_user}"
 
 
 
-DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_SRC},dst=/home/${gendl_user}/${SRC_BASENAME}/"
-if ! [ -z ${USER_ALT} ];
-then
-    DOCKER_MOUNT_OPTIONS="${DOCKER_MOUNT_OPTIONS} --mount type=bind,src=${USER_ALT},dst=/home/${gendl_user}/${ALT_BASENAME}/"
-fi
-
+DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_PROJECTS},dst=/home/${gendl_user}/${PROJECTS_BASENAME}/"
 
 DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl}  \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
@@ -160,9 +152,19 @@ else
 #    fi
 
 
+    docker exec -d ${DOCKER_GENDL_CID} ln -s /home /Users # could do in Dockerfile
+    docker exec -d ${DOCKER_GENDL_CID} ln -s /home/${gendl_user} ${HOME}
+    echo "Doing: docker exec -d ${DOCKER_GENDL_CID} ln -s /home/${gendl_user}/${PROJECTS_BASENAME} /${PROJECTS_BASENAME}"
+
+    docker exec -d ${DOCKER_GENDL_CID} ln -s /home/${gendl_user}/${PROJECTS_BASENAME} /${PROJECTS_BASENAME}
+    
+
     echo ""
-    echo "New container has been started and ${USER_SRC} from this host has been mounted to:"
-    echo "/home/${gendl_user}/${SRC_BASENAME}/ in the container."
+    echo "New container has been started and:"
+    echo "${USER_PROJECTS}"
+    echo "from this host has been mounted to:"
+    echo "${HOME}/${PROJECTS_BASENAME}/"
+    echo "in the container."
     echo ""
     echo "The new container ID is ${DOCKER_GENDL_CID}."
     echo ""
@@ -170,11 +172,13 @@ else
         echo "If you need slime loaded into your emacs, you can get it with:"
         echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
         echo ""
-        echo "Swank is listening on port ${SWANK_HOST_PORT} on the host, so you can connect from emacs (after loading slime) with:"
+        echo "Swank is listening on port ${SWANK_HOST_PORT} on the host,"
+	echo "so you can connect from a slime-enabled emacs with:"
         echo ""
         echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
         echo ""
     fi
+
     echo "Container ID is:"
     echo ""
     echo ${DOCKER_GENDL_CID}

@@ -1,5 +1,16 @@
 #!/bin/bash
 
-/opt/gendl/run-gendl-services
+GENDL_MODE=${GENDL_MODE:-default}
+HTTP_PORT=${HTTP_PORT:-9080}  # Single source of truth for HTTP port
+
+if [ "$GENDL_MODE" = "mcp" ]; then
+    # MCP mode: Start Gendl services in the background, Node.js in the foreground
+    START_HTTP=true START_SWANK=true /opt/gendl/run-gendl-services >> /var/log/gendl.log &
+    exec su - gendl-user -c "node /opt/gendl/mcp-wrapper.js \"$@\""
+else
+  # Default mode: Run Gendl services in the foreground, binding I/O to Lisp
+  /opt/gendl/run-gendl-services
+fi
+
 
 
