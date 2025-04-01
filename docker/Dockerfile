@@ -17,6 +17,7 @@ RUN mkdir -p /projects && chown gendl-user:gendl-user /projects
 COPY --chown=gendl-user:gendl-user gendl-build/. /opt/gendl/
 RUN rm /opt/gendl/run-gdl
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-gendl-services /opt/gendl/run-gendl-services
+COPY --chown=gendl-user:gendl-user gendl/docker/build-build/safe-run-gendl-services /opt/gendl/safe-run-gendl-services
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/start-services.lisp /opt/gendl/gdl/start-services.lisp
 COPY --chown=gendl-user:gendl-user gendl/docker/build-build/etc/rc.local /etc/rc.local
 COPY --chown=gendl-user:gendl-user gendl/docker/pipeline-tests.lisp /opt/gendl/gdl/pipeline-tests.lisp
