@@ -1,6 +1,5 @@
 #!/bin/bash
 
-GENDL_MODE=${GENDL_MODE:-default}
 HTTP_PORT=${HTTP_PORT:-9080}  # Single source of truth for HTTP port
 
 if [ -f /opt/gendl/gdl/program/gdl-ccl ]; then
@@ -10,22 +9,13 @@ else
 fi
 
 
-mkdir -p  /opt/gendl/logs
-chown gendl-user:gendl-user /opt/gendl/logs
-
 # Write .gdlinit.cl if GDLINIT is provided
 if [ -n "$GDLINIT" ]; then
   echo "$GDLINIT" > /home/gendl-user/.gdlinit.cl
   chown gendl-user:gendl-user /home/gendl-user/.gdlinit.cl
 fi
 
-if [ "$GENDL_MODE" = "mcp" ]; then
-    START_HTTP=true START_SWANK=true /opt/gendl/safe-run-gendl-services >> \
-		    /opt/gendl/logs/gendl.log 2>&1 &
-  exec su - gendl-user -c "node /opt/gendl/mcp-wrapper.js \"$@\""
-else
-  # Default mode: Run Lisp in foreground, preserve stdin/stdout/stderr
-  /opt/gendl/run-gendl-services
-fi
+/opt/gendl/run-gendl-services
+
 
 
