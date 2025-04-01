@@ -4,8 +4,8 @@
  "The Gendl® Generative Web Language (GWL)" :author
  "Dave Cooper, Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20250331" :depends-on
- (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :cl-markdown)
+ :version "20250401" :depends-on
+ (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :cl-markdown :cl-json)
  :components
  ((:file "source/package") (:file "source/defparameters")
   (:file "source/base-html-sheet") (:file "source/html-format")
