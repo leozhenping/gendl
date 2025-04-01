@@ -32,5 +32,10 @@
 
 
 (when (string-equal (uiop:getenv "GENDL_MODE") "mcp")
-  (gendl-mcp:initialize-standard-endpoints))
+  (format t "Running as a background server. Initializing MCP
+  endpoints and sleepign main thread...")
+  (gendl-mcp:initialize-standard-endpoints)
+  (do ()()(sleep 10000)))
+
+
 
