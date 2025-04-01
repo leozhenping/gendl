@@ -21,6 +21,12 @@ else
     offset=1 # add 1 offset for each HOST_PORT for ccl
 fi
 
+#
+#  GENDL_MODE: default: Lisp stdio  mcp: json mcp stdio. 
+#
+export GENDL_MODE=${GENDL_MODE:-default}  # default or mcp
+
+
 # You can change or preset any of the below to customize the various
 # ports used for services:
 
@@ -107,7 +113,7 @@ echo "START_TELNET=${START_TELNET}"
 echo "USER_PROJECTS=${USER_PROJECTS}"
 echo "PROJECTS_BASENAME=${PROJECTS_BASENAME}"
 echo "gendl_user=${gendl_user}"
-
+echo "GENDL_MODE=${GENDL_MODE}"
 
 
 DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_PROJECTS},dst=/home/${gendl_user}/${PROJECTS_BASENAME}/"
@@ -119,7 +125,7 @@ DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl}  \
                           -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
                           -e SWANK_HOST_PORT -e TELNET_HOST_PORT \
                           -e START_HTTP -e START_HTTPS -e START_SWANK -e START_TELNET \
-                          -e HOST_USER_UID \
+                          -e HOST_USER_UID -e GENDL_MODE \
                           ${DOCKER_MOUNT_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
                           dcooper8/gendl:${branch}-${impl})
