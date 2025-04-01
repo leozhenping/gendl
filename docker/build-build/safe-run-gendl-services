@@ -1,0 +1,11 @@
+#!/bin/bash
+
+pkill -9 run-gendl-services || true
+
+kitchen=`dirname $0`
+
+while [ 1 ]
+do
+  ${kitchen}/run-gendl-services
+  echo "gendl services exited, restarting"
+done

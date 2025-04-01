@@ -3,6 +3,13 @@
 GENDL_MODE=${GENDL_MODE:-default}
 HTTP_PORT=${HTTP_PORT:-9080}  # Single source of truth for HTTP port
 
+if [ -f /opt/gendl/gdl/program/gdl-ccl ]; then
+    GENDL_EXE=gdl-ccl
+else
+    GENDL_EXE=gdl-sbcl
+fi
+
+
 mkdir -p  /opt/gendl/logs
 chown gendl-user:gendl-user /opt/gendl/logs
 
@@ -13,15 +20,8 @@ if [ -n "$GDLINIT" ]; then
 fi
 
 if [ "$GENDL_MODE" = "mcp" ]; then
-  # MCP mode: Safe-start Lisp in background, Node.js in foreground
-  (
-    while true; do
-	START_HTTP=true START_SWANK=true /opt/gendl/run-gendl-services >> \
-			/opt/gendl/logs/gendl.log 2>&1
-      echo "Gendl process exited, restarting..." >> /opt/gendl/logs/gendl.log
-      sleep 1  # Brief delay to avoid thrashing
-    done
-  ) &
+    START_HTTP=true START_SWANK=true /opt/gendl/safe-run-gendl-services >> \
+		    /opt/gendl/logs/gendl.log 2>&1 &
   exec su - gendl-user -c "node /opt/gendl/mcp-wrapper.js \"$@\""
 else
   # Default mode: Run Lisp in foreground, preserve stdin/stdout/stderr
