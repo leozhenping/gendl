@@ -1,6 +1,7 @@
 (in-package :common-lisp-user)
 
 
+
 (flet ((true? (val) (and val (not (or (and (stringp val)
                                            (or (string-equal val "false")
                                                (string-equal val "0")
@@ -30,5 +31,6 @@
     ))
 
 
-
+(when (string-equal (uiop:getenv "GENDL_MODE") "mcp")
+  (gendl-mcp:initialize-standard-endpoints))
 
