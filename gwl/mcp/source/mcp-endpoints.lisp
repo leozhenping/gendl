@@ -28,7 +28,7 @@
              (with-http-body (req ent)
                (let ((stream (request-reply-stream req)))
 		 (format stream
-			 "Gendl MCP server is ready for Claude interaction!"))))))
+			 "pong"))))))
 
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
@@ -53,6 +53,10 @@
 					(with-input-from-string (stream body-string)
 					  (json:decode-json stream))))
 			  (code (rest (assoc :code json-input)))
+			  (package-key
+			    (make-keyword
+			     (or (rest (assoc :package json-input))
+				 (package-name *package*))))
 			  result
 			  (error (unless json-input
 				   (format nil "Malformed or missing input.
@@ -62,10 +66,23 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 
 " body-string)))
 			  success)
+
+		     (format t "At 2~%")
+		     (print-variables body-string json-input code package-key result)
+		     
 		     (when (and (null error) code)
 		       (handler-case
 			   (progn
-			     (setq result (eval (read-safe-string code)))
+			     (setq result
+				   (let ((*package* (find-package package-key)))
+				     (print-variables *package*)
+				     (format t "Evaluating:
+
+~s
+
+in ~a package..."
+					     code *package*)
+				     (eval (read-safe-string code))))
 			     (setq success t))
 			 (error (condition)
 			   (setq error (format nil "~a" condition))
