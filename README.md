@@ -1,19 +1,26 @@
 
-## Gendl
+# Gendl - Generative Engineering Design Language
+
+*Unlocking the power of Knowledge-Based Engineering for the modern era*
+
+## Overview
 
 
-### Docker Quick-start
+## 📦 Quick Start with Docker
 
-1. Clone this repo.
-2. Check out desired branch (optional).
-3. `./docker/run`  # at shell prompt
-4. M-x slime-connect RET 4200 RET  ;; in emacs
-5. You should now be connected through Slime. 
+Get up and running with Gendl in minutes:
 
-See below for more detail on running Gendl in docker. 
+1. Clone this repository: `git clone https://gitlab.common-lisp.net/gendl/gendl.git`
+2. Navigate to the repository: `cd gendl`
+3. Start the Gendl container: `./docker/run`
+4. Connect with Emacs: `M-x slime-connect RET 5200 RET`
+5. Start Gendl services: Enter `(gendl:start-gendl!)` in the REPL
+6. Open your browser to [http://localhost:9081/geysr](http://localhost:9081/geysr)
 
+That's it! You're ready to start exploring Gendl's capabilities.
 
-### Overview
+See the [Docker section](#docker-continuous-integration-builds) below for more details on running Gendl in Docker.
+
 
 Gendl® is a Generative Programming and Knowledge Based Engineering
 framework, implementing concepts which date back to the 1980s and
@@ -38,11 +45,13 @@ with your system as it is developed.
 The web-based GUI framework used to make geysr (GWL) is also available
 for creating your own custom web-based user interfaces. 
 
-### Fundamental KBE Features Provided
+### ✨ Fundamental KBE Features
 
-- Declarative (non-procedural) Syntax
-- Object and value caching (i.e. runtime memorization)
-- Dependency-tracking (cached values get recomputed when needed)
+- **Declarative (non-procedural) Syntax** - Express WHAT you want, not HOW to get it
+- **Object and Value Caching** - Automatic runtime memorization for performance
+- **Dependency-Tracking** - Values get recomputed only when their inputs change
+- **Object-Oriented Design** - Model complex systems as hierarchies of objects
+- **Automatic UI Generation** - Create interactive interfaces from your object models
 
 Gendl ships with a full set of wireframe 3D and 2D geometry primitives
 along with output *lenses* for standard browser-based viewing and
@@ -143,9 +152,9 @@ loading Glime and Gendl into an emacs environment.
 
  3. Invoke the `gendl/docker/run` script in this repository. This will
     spin up a pre-built Gendl image based on CCL (Clozure CL), with
-    Swank listening on port 4200 mapped to port 4200 on your docker
+    Swank listening on port 5200 mapped to port 4200 on your docker
     host. At this point, you can do `M-x slime-connect` and connect to
-    `localhost` on port `4200`, and you'll be connected and ready to
+    `localhost` on port `5200`, and you'll be connected and ready to
     start developing with Gendl! (do `(gendl:start-gendl!)` to
     initiate services). 
     
@@ -167,19 +176,13 @@ Also, more detail on operating the emacs environment can be found
 in `gdl/emacs/README.txt`.
 
 
-Further documentation is published
-[here](http://genworks.com/documentation).
-
-
-
-
 ### Support/Community
 
-* #gendl on freenode.irc.net (irc://irc.freenode.net/gendl)
-* @gendl and @genworks on Twitter
+* Issues list at https://gitlab.common-lisp.net/gendl/gendl/-/issues (preferred)
+* #gendl on libera.chat (irc://irc.libera.chat/gendl)
+* @gendl and @genworks on X
 * (common-lisp.net mailing list hopefully/possibly coming soon)
-* [Genworks Google Group](http://groups.google.com/group/genworks)
-* #lisp, #quicklisp, #emacs channels on irc.freenode.net
+* #commonlisp, #common-lisp.net, #quicklisp, #emacs channels on irc.libera.chat
 
 ### Training/Coaching
 
@@ -253,6 +256,20 @@ Genworks® GDL product from [Genworks®
 International](http://gen.works).
 
 
+### AI Integration with Claude
+
+Gendl now offers integration with AI assistants like Claude through
+the **Gendl MCP adapter**. This powerful connection allows you to:
+
+- Leverage AI to help solve complex engineering problems
+- Have Claude write and test GDL code for you
+- Have Claude compile & load GDL code for you
+- Query the Gendl knowledge base for documentation and examples
+- Create a seamless workflow between natural language and generative design
+
+The Gendl MCP adapter is available at [github.com/gendl/gendl-mcp](https://github.com/gendl/gendl-mcp/) and can be easily integrated with Claude Desktop.
+
+
 ### License
 
 [Affero Gnu General Public License](http://www.gnu.org/licenses/agpl.txt).
@@ -264,10 +281,10 @@ distributed at all).
 
 ### Proprietary Distribution
 
-For Proprietary (closed-source) development and distribution, the
-commercial Genworks® GDL system (including Gendl® technology and,
-optionally, commercial CL engines, technical support, and commercial
-solid modeling engine) is available from [Genworks](http://genworks.com). 
+For proprietary (closed-source) development and distribution, the commercial Genworks® GDL system (including Gendl® technology, commercial CL engines, technical support, and commercial solid modeling engine) is available from [Genworks](http://genworks.com).
+
+Genworks offers an "AGPL escape clause" for applications which need to keep closed-source code, in the form of a 5% self-reported quarterly royalty. More information and payment gateway for this option will be available at [payments.genworks.com](https://payments.genworks.com).
+
 
 
 ### Contributing

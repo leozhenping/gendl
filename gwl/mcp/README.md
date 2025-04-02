@@ -22,7 +22,7 @@ This package allows you to:
 ```
 Loading the system will also publish the standard endpoints by side-effect. We 
 assume you already have your AllegroServe HTTP server accessible 
-on http://127.0.0.1:9081 
+on http://127.0.0.1:10080 (default HTTP_HOST_PORT)
 
 ## MCP Tools
 
@@ -87,12 +87,12 @@ You can test the endpoints directly:
 
 1. Test the ping endpoint:
    ```
-   GET http://127.0.0.1:9081/mcp/claude/ping
+   GET http://127.0.0.1:10080/mcp/claude/ping
    ```
 
 2. Test Lisp evaluation:
    ```
-   POST http://127.0.0.1:9081/mcp/lisp-eval
+   POST http://127.0.0.1:10080/mcp/lisp-eval
    Content-Type: application/json
    
    {"code": "(+ 1 2 3)"}
@@ -100,7 +100,7 @@ You can test the endpoints directly:
 
 3. List available tools:
    ```
-   GET http://127.0.0.1:9081/mcp/tools/list
+   GET http://127.0.0.1:10080/mcp/tools/list
    ```
 
 ## Claude Desktop Configuration
