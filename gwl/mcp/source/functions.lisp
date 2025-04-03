@@ -28,7 +28,13 @@
 	     ("package"
 	      . (("type" . "string")
 		 ("description" .
-		  "The package to use for the evaluation (optional)."))))
+		  "The package to use for the evaluation (optional).")))
+
+	     ("mode"
+	      . (("type" . "string")
+		 ("description" .
+		  "The mode to use to talk to Gendl, either http (default) or stdio.
+Stdio will only be respected for local Gendl containers started by the MCP server itself."))))
 
            :required '("code"))
 
