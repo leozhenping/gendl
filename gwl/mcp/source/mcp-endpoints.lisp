@@ -37,15 +37,6 @@
 	       :server server
                :content-type "application/json"
                :function
-	       #+nil
-	       #'(lambda (req ent)
-		   (format t "At 1~%")
-		   (with-http-response (req ent)
-		     (with-http-body (req ent)
-		       (write-string "Body: " (request-reply-stream req))
-		       (write-string (get-request-body req) (request-reply-stream req)))))
-
-	       
                #'(lambda (req ent)
 		   (let* ((body-string (get-request-body req))
 			  (json-input (when (plusp (length body-string))
@@ -56,6 +47,7 @@
 			    (make-keyword
 			     (or (rest (assoc :package json-input))
 				 (package-name *package*))))
+			  stdout-string
 			  result
 			  (error (unless json-input
 				   (format nil "Malformed or missing input.
@@ -66,25 +58,36 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 " body-string)))
 			  success)
 
-		     (print-variables body-string json-input code package-key result)
-		     
+		     (format t "DEBUG: Attempting to evaluate code: ~s~%" code)
+		     (format t "DEBUG: Current package: ~a~%" package-key)
+
 		     (when (and (null error) code)
 		       (handler-case
 			   (progn
-			     (setq result
-				   (let ((*package* (find-package package-key)))
-				     (eval (read-from-string code))))
+			     (setq stdout-string
+				   (with-output-to-string (*standard-output*)
+				     (setq result
+					   (let ((*package* (find-package package-key))
+						 (*standard-output* *standard-output*))
+					     (eval (read-from-string code))))))
+			     
+			     (format t "DEBUG: Captured stdout-string: ~s~%" stdout-string)
+			     (format t "DEBUG: Stdout string length: ~a~%" (length stdout-string))
+			     
 			     (setq success t))
 			 (error (condition)
 			   (setq error (format nil "~a" condition))
 			   (setq success nil))))
 		     (with-http-response (req ent)
 		       (with-http-body (req ent)
-			 (json:encode-json-alist 
-			  `(("success" . ,success)
-			    (result . ,(format nil "~s" result))
-			    ,(when error `("error" . ,error)))
-			  (request-reply-stream req)))))))
+			 (let ((json-alist
+				 `(("success" . ,success)
+				   ("result" . ,(format nil "~s" result))
+				   ("stdout" . ,stdout-string)
+				   ,@(when error `(("error" . ,error))))))
+			   (format t "DEBUG: JSON-ALIST: ~s~%" json-alist)
+			   (json:encode-json-alist json-alist (request-reply-stream req))))))))
+
 
    
       ;; Tools list endpoint - required for MCP initialization
@@ -115,7 +118,3 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 
 
 (initialize-standard-endpoints)
-
-  
-
-
