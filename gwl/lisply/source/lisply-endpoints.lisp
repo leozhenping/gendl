@@ -1,26 +1,26 @@
-(in-package :gendl-mcp)
+(in-package :gendl-lisply)
 
-;;;; MCP Supported Endpoints
+;;;; Lisply Supported Endpoints
 
-;; Define supported MCP endpoints for common Gendl operations
-;; including those needed for MCP handshaking e.g. /mcp/tools/list
+;; Define supported Lisply endpoints for common Gendl operations
+;; including those needed for Lisply handshaking e.g. /lisply/tools/list
 
 (defun initialize-standard-endpoints ()
-  "Set up standard MCP endpoints."
+  "Set up standard Lisply endpoints."
   
   (with-all-servers
       (server)
 
-      ;; toplevel mcp handler.
-      #+nil ;; moved to standalone mcp-server-final.lisp
-      (net.aserve:publish :path "/mcp"
+      ;; toplevel lisply handler.
+      #+nil ;; moved to standalone lisply-server-final.lisp
+      (net.aserve:publish :path "/lisply"
 			  :server server
 			  :content-type "application/json"
-			  :function 'setup-mcp-handler)
+			  :function 'setup-lisply-handler)
       
       ;; Basic ping endpoint for alive test
       (publish
-       :path "/mcp/ping-gendl"
+       :path "/lisply/ping-lisp"
        :server server
        :function
        #'(lambda(req ent)
@@ -33,7 +33,7 @@
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
       ;; with this.
-      (publish :path "/mcp/lisp-eval"
+      (publish :path "/lisply/lisp-eval"
 	       :server server
                :content-type "application/json"
                :function
@@ -90,9 +90,9 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 
 
    
-      ;; Tools list endpoint - required for MCP initialization
+      ;; Tools list endpoint - required for Lisply initialization
       (publish
-       :path "/mcp/tools/list"
+       :path "/lisply/tools/list"
        :server server
        :content-type "application/json"
        :function
@@ -100,20 +100,20 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
            (with-http-response (req ent)
              (with-http-body (req ent)
                (let ((stream (request-reply-stream req)))
-		 (write-string (generate-mcp-tool-description) stream))))))
+		 (write-string (generate-lisply-tool-description) stream))))))
 
 
       ;; Configuration endpoint - should give the specs which need to be written
       ;; into claude_desktop_config.json. 
       (publish
-       :path "/mcp/specs"
+       :path "/lisply/specs"
        :server server
        :function
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
 	       (let ((stream (request-reply-stream req)))
-		 (write-string (generate-mcp-openapi-spec) stream))))))))
+		 (write-string (generate-lisply-openapi-spec) stream))))))))
 
 
 

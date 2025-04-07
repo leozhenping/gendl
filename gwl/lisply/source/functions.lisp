@@ -1,12 +1,12 @@
-(in-package :gendl-mcp)
+(in-package :gendl-lisply)
 
-;;;; MCP Protocol for Claude integration
+;;;; Lisply Protocol for Claude integration
 
-;; This file contains functions to help define the Model Context Protocol
+;; This file contains functions to help define the Lisply Protocol
 ;; for Claude to interact with Gendl objects
 
-(defun generate-mcp-tool-description ()
-  "Generate a tool description for Claude MCP integration."
+(defun generate-lisply-tool-description ()
+  "Generate a tool description for Claude Lisply integration."
   ;; Generate JSON tool descriptions in the format expected by MCP
   (with-output-to-string (ss)
     (json:encode-json
@@ -14,7 +14,7 @@
 	.
         ,(vector
           (make-tool-def
-           :name "ping_gendl"
+           :name "ping_lisp"
            :description "Check if the Gendl server is available"
            :properties nil
            :required nil)
@@ -75,11 +75,11 @@ Stdio will only be respected for local Gendl containers started by the MCP serve
                      ("required" . ,(or required (vector)))))))
 
 ;; Configuration for Claude desktop
-(defun generate-mcp-openapi-spec (&key (local? t))
+(defun generate-lisply-openapi-spec (&key (local? t))
   "Generate an OpenAPI specification for Claude MCP integration."
   ;; Returns string with API spec suitable for inclusion in claude-desktop-json.conf
-  (let ((local-endpoint "http://127.0.0.1:9081/mcp")
-        (prod-endpoint "https://gornskew.com/mcp"))
+  (let ((local-endpoint "http://127.0.0.1:9081/lisply")
+        (prod-endpoint "https://gornskew.com/lisply"))
     (format nil "~
 {
   \"tools\": {
@@ -90,4 +90,3 @@ Stdio will only be respected for local Gendl containers started by the MCP serve
 }
 "
             (if local? local-endpoint prod-endpoint))))
-

@@ -1,8 +1,8 @@
-;;;; mcp-server-final.lisp
-;;;; MCP server implementation specifically designed for use with mcp-remote
+;;;; lisply-server-final.lisp
+;;;; Lisply server implementation specifically designed for use with mcp-wrapper
 ;;;; This correctly implements the SSE and JSON-RPC endpoints as expected by the Model Context Protocol
 
-(in-package :gendl-mcp)
+(in-package :gendl-lisply)
 
 ;;; Configuration parameters
 (defparameter *gendl-port* *http-port* "Port on which the Gendl HTTP server is listening")
@@ -13,7 +13,7 @@
 (defun debug-log (format-string &rest args)
   "Log a debug message if debug mode is enabled"
   (when *debug-mode*
-    (apply #'format *error-output* (concatenate 'string "[MCP-DEBUG] " format-string "~%") args)
+    (apply #'format *error-output* (concatenate 'string "[LISPLY-DEBUG] " format-string "~%") args)
     (force-output *error-output*)))
 
 ;;; JSON utilities
@@ -61,7 +61,7 @@
                                                (:resources . ((:subscribe . nil) 
                                                              (:listChanged . nil)))
                                                (:tools . ((:listChanged . nil)))))
-                               (:serverInfo . ((:name . "gendl-mcp-lisp")
+                               (:serverInfo . ((:name . "gendl-lisply-lisp")
                                              (:version . "1.0.0")))))
     (error (e)
       (debug-log "Error in initialize request handler: ~A" e)
@@ -73,8 +73,8 @@
   
   (make-json-rpc-response id 
                          `((:tools . ,(list
-                                       ;; ping_gendl tool
-                                       `((:name . "ping_gendl")
+                                       ;; ping_lisp tool
+                                       `((:name . "ping_lisp")
                                          (:description . "Check if the Gendl server is available")
                                          (:inputSchema . ((:type . "object")
                                                          (:properties . ())
@@ -139,9 +139,9 @@
     
     (handler-case
         (cond
-          ;; Tool: ping_gendl
-          ((string= tool-name "ping_gendl")
-           (make-text-response id "Gendl MCP server is ready for Claude interaction!"))
+          ;; Tool: ping_lisp
+          ((string= tool-name "ping_lisp")
+           (make-text-response id "Gendl Lisply server is ready for Claude interaction!"))
           
           ;; Tool: lisp_eval
           ((string= tool-name "lisp_eval")
@@ -355,22 +355,22 @@
        (loop
          (sleep 60))))))
 
-;;; Main MCP HTTP handlers for specific endpoints
-(defun handle-mcp-sse (req ent)
-  "Handle the /mcp/sse endpoint for SSE connections"
-  (debug-log "MCP SSE request received at /mcp/sse")
+;;; Main Lisply HTTP handlers for specific endpoints
+(defun handle-lisply-sse (req ent)
+  "Handle the /lisply/sse endpoint for SSE connections"
+  (debug-log "Lisply SSE request received at /lisply/sse")
   (handle-sse-connection req ent))
 
-(defun handle-mcp-json-rpc (req ent)
-  "Handle the /mcp endpoint for JSON-RPC requests and SSE connections"
-  (debug-log "At 1 in handle-mcp-json-rpc")
+(defun handle-lisply-json-rpc (req ent)
+  "Handle the /lisply endpoint for JSON-RPC requests and SSE connections"
+  (debug-log "At 1 in handle-lisply-json-rpc")
   (debug-log "path is ~a" (uri-path (request-uri req)))
   (let ((method (make-keyword (request-method req))))
-    (debug-log "MCP request received at /mcp: ~A" method)
+    (debug-log "Lisply request received at /lisply: ~A" method)
     
     (case method
       (:post 
-       (debug-log "Handling JSON-RPC POST request at /mcp")
+       (debug-log "Handling JSON-RPC POST request at /lisply")
        (handle-json-rpc-request req ent))
       
       (:options 
@@ -389,7 +389,7 @@
          (debug-log "Accept header: ~A" accept-header)
          (if (and accept-header (search "text/event-stream" accept-header))
              (progn
-               (debug-log "Handling SSE connection request at /mcp")
+               (debug-log "Handling SSE connection request at /lisply")
                (handle-sse-connection req ent))
              
              ;; For GET requests that aren't SSE, return 405
@@ -406,12 +406,12 @@
            (write-string "Method not allowed" *html-stream*)))))))
 
 ;;; Handle test endpoint
-(defun handle-mcp-test (req ent)
+(defun handle-lisply-test (req ent)
   "Handle test endpoint for verifying server functionality"
-  (debug-log "MCP test request received")
+  (debug-log "Lisply test request received")
   (with-http-response (req ent :content-type "text/plain")
     (with-http-body (req ent :headers '((:access-control-allow-origin . "*")))
-      (write-string "MCP server is running correctly" *html-stream*))))
+      (write-string "Lisply server is running correctly" *html-stream*))))
 
 ;;; Utility functions
 (defun http-request (path &key (host *gendl-host*) (method "GET") headers body)
@@ -435,27 +435,27 @@
             (t (error "HTTP request failed: ~D" response-code))))))
 
 ;;; Register URL handlers for specific endpoints
-(defun register-mcp-handlers ()
-  "Register the MCP endpoints with the HTTP server"
+(defun register-lisply-handlers ()
+  "Register the Lisply endpoints with the HTTP server"
   (with-all-servers
       (server)
-      ;; Register the /mcp/sse endpoint for SSE connections
-      (publish :server server :path "/mcp/sse" :function 'handle-mcp-sse)
+      ;; Register the /lisply/sse endpoint for SSE connections
+      (publish :server server :path "/lisply/sse" :function 'handle-lisply-sse)
   
-      ;; Register the /mcp endpoint for JSON-RPC requests
-      (publish :server server :path "/mcp" :function 'handle-mcp-json-rpc :content-type "*/*")
+      ;; Register the /lisply endpoint for JSON-RPC requests
+      (publish :server server :path "/lisply" :function 'handle-lisply-json-rpc :content-type "*/*")
   
       ;; Add specific endpoint for model-context-protocol connections
-      (publish :server server :path "/mcp/initialize" :function 'handle-mcp-json-rpc :content-type "*/*")
+      (publish :server server :path "/lisply/initialize" :function 'handle-lisply-json-rpc :content-type "*/*")
       
       ;; Add test endpoint
-      (publish :server server :path "/mcp/test" :function 'handle-mcp-test))
+      (publish :server server :path "/lisply/test" :function 'handle-lisply-test))
   
-  (debug-log "MCP endpoints registered:
-  - /mcp/sse for SSE connections
-  - /mcp for JSON-RPC requests
-  - /mcp/initialize for direct initialization requests
-  - /mcp/test for connection testing"))
+  (debug-log "Lisply endpoints registered:
+  - /lisply/sse for SSE connections
+  - /lisply for JSON-RPC requests
+  - /lisply/initialize for direct initialization requests
+  - /lisply/test for connection testing"))
 
 ;; Register the handlers when this file is loaded
-(register-mcp-handlers)
+(register-lisply-handlers)
