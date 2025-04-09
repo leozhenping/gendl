@@ -50,7 +50,7 @@ The Lisply implementation consists of:
 2. **JavaScript wrapper** - Node.js script that translates between Claude's MCP protocol and the Lisp server endpoints
 3. **Claude desktop configuration** - Configuration that connects Claude to the Lisply server
 
-Important: The JavaScript wrapper (`mcp-wrapper.js`) is not part of this repository. It is maintained in the separate repository `github.com/gornskew/lisply-mcp.git` under the `/scripts` directory.
+The JavaScript wrapper is provided by the [lisply-mcp project](https://github.com/gornskew/lisply-mcp), which is a comprehensive Model Context Protocol (MCP) wrapper designed to connect AI agents to Lisp-speaking backends. This project is maintained separately and provides the necessary translation layer between Claude and the Gendl Lisply backend.
 
 ## Using with Claude
 
@@ -128,4 +128,6 @@ To configure Claude Desktop to use this Lisply server, add the following to your
 
 You can get the exact configuration by querying the `/lisply/specs` endpoint.
 
-Note: The MCP wrapper script (`mcp-wrapper.js`) is maintained in the separate repository at `github.com/gornskew/lisply-mcp.git` and not in this Gendl repository.
+## License
+
+This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
