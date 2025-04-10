@@ -11,13 +11,6 @@
   (with-all-servers
       (server)
 
-      ;; toplevel lisply handler.
-      #+nil ;; moved to standalone lisply-server-final.lisp
-      (net.aserve:publish :path "/lisply"
-			  :server server
-			  :content-type "application/json"
-			  :function 'setup-lisply-handler)
-      
       ;; Basic ping endpoint for alive test
       (publish
        :path "/lisply/ping-lisp"
@@ -30,6 +23,29 @@
 		 (format stream
 			 "pong"))))))
 
+      
+      (publish
+       :path "/lisply/resources/list"
+       :server server
+       :function
+       #'(lambda(req ent)
+           (with-http-response (req ent)
+             (with-http-body (req ent)
+               (let ((stream (request-reply-stream req)))
+		 (format stream
+			 "Resources currently empty."))))))
+
+      (publish
+       :path "/lisply/prompts/list"
+       :server server
+       :function
+       #'(lambda(req ent)
+           (with-http-response (req ent)
+             (with-http-body (req ent)
+               (let ((stream (request-reply-stream req)))
+		 (format stream
+			 "Prompts currently empty."))))))
+      
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
       ;; with this.
@@ -58,9 +74,6 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 " body-string)))
 			  success)
 
-		     (format t "DEBUG: Attempting to evaluate code: ~s~%" code)
-		     (format t "DEBUG: Current package: ~a~%" package-key)
-
 		     (when (and (null error) code)
 		       (handler-case
 			   (progn
@@ -70,10 +83,6 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 					   (let ((*package* (find-package package-key))
 						 (*standard-output* *standard-output*))
 					     (eval (read-from-string code))))))
-			     
-			     (format t "DEBUG: Captured stdout-string: ~s~%" stdout-string)
-			     (format t "DEBUG: Stdout string length: ~a~%" (length stdout-string))
-			     
 			     (setq success t))
 			 (error (condition)
 			   (setq error (format nil "~a" condition))
@@ -85,7 +94,6 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 				   ("result" . ,(format nil "~s" result))
 				   ("stdout" . ,stdout-string)
 				   ,@(when error `(("error" . ,error))))))
-			   (format t "DEBUG: JSON-ALIST: ~s~%" json-alist)
 			   (json:encode-json-alist json-alist (request-reply-stream req))))))))
 
 
@@ -103,17 +111,7 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 		 (write-string (generate-lisply-tool-description) stream))))))
 
 
-      ;; Configuration endpoint - should give the specs which need to be written
-      ;; into claude_desktop_config.json. 
-      (publish
-       :path "/lisply/specs"
-       :server server
-       :function
-       #'(lambda(req ent)
-           (with-http-response (req ent)
-             (with-http-body (req ent)
-	       (let ((stream (request-reply-stream req)))
-		 (write-string (generate-lisply-openapi-spec) stream))))))))
+      ))
 
 
 

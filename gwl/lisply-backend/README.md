@@ -13,7 +13,7 @@ This package allows you to:
 ## Installation
 
 [Note: If you're running a recent Gendl, this install step may not be
-necessary, as the Lisply Backend (`:lisply-gendl` package) is now
+necessary, as the Lisply Backend (`:gendl-lisply` package) is now
 built in to Gendl]
 
 1. Place this system where ASDF can find it
@@ -26,7 +26,7 @@ built in to Gendl]
 ```
 Loading the system will also publish the standard endpoints by side-effect. We 
 assume you already have your AllegroServe HTTP server accessible 
-on http://127.0.0.1:10080 (default HTTP_HOST_PORT)
+on http://127.0.0.1:9081 (default HTTP_HOST_PORT)
 
 ## MCP Tools
 
@@ -44,7 +44,6 @@ The system provides the required Lisply protocol endpoints:
 - `/lisply/prompts/list` - List available prompts (currently empty)
 - `/lisply/ping-lisp` - Check if the server is accessible (used by ping_lisp tool)
 - `/lisply/lisp-eval` - Evaluate Lisp code (used by lisp_eval tool)
-- `/lisply/specs` - Get Lisply configuration for claude-desktop-json.conf
 
 ## Architecture
 
@@ -93,12 +92,12 @@ You can test the endpoints directly:
 
 1. Test the ping endpoint:
    ```
-   GET http://127.0.0.1:10080/lisply/ping-lisp
+   GET http://127.0.0.1:9081/lisply/ping-lisp
    ```
 
 2. Test Lisp evaluation:
    ```
-   POST http://127.0.0.1:10080/lisply/lisp-eval
+   POST http://127.0.0.1:9081/lisply/lisp-eval
    Content-Type: application/json
    
    {"code": "(+ 1 2 3)"}
@@ -106,13 +105,14 @@ You can test the endpoints directly:
 
 3. List available tools:
    ```
-   GET http://127.0.0.1:10080/lisply/tools/list
+   GET http://127.0.0.1:9081/lisply/tools/list
    ```
 
 ## Claude Desktop Configuration
 
 To configure Claude Desktop to use this Lisply server, add the following to your `claude_desktop_config.json`:
 
+### WSL version:
 ```json
 {
   "mcpServers": {
@@ -130,7 +130,24 @@ To configure Claude Desktop to use this Lisply server, add the following to your
 }
 ```
 
-You can get the exact configuration by querying the `/lisply/specs` endpoint.
+###  native NodeJS version:
+```json
+{
+  "mcpServers": {
+    "gendl": {
+      "command": "node",
+      "args": ["/path/to/lisply-mcp/scripts/mcp-wrapper.js"],
+      "env": {
+        "NODE_ENV": "production",
+        "DEBUG": "*"
+      },
+      "persistent": true,
+      "timeout": 60000
+    }
+  }
+}
+```
+
 
 ## License
 

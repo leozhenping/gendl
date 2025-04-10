@@ -1,9 +1,5 @@
 (in-package :gdl-user)
 
 (gwl:define-package :gendl-lisply
-    (:export 
-     #:initialize-standard-endpoints
+    (:export #:initialize-lisply-endpoints))
 
-     #:ping-lisp
-     #:lisp-eval
-     #:http-request))
