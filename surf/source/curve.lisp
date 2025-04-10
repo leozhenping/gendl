@@ -788,13 +788,30 @@ are equal.
     (vector)
     (the (curve-solves (make-object 'linear-curve :start (make-point 0 0 0) :end vector) :normalize)))
    
-   
    ("Plist. The returned plist contains information about the minimum distance from this curve to the curve given as the argument.
 
 :arguments (curve \"GDL Curve object\")"
     minimum-distance-to-curve
     (curve)
-    (the (curve-solve curve :minimize)))
+    (or (the (curve-solve curve :minimize))
+	(let ((second-try-params (minimum-distance-between-curves self curve)))
+
+	  (when second-try-params
+	    (destructuring-bind (curve-1-u curve-2-u) second-try-params
+
+	      (let ((point-3d-1 (the (point curve-1-u)))
+		    (point-3d-2 (theo curve (point curve-2-u))))
+
+
+		(list :point-on-curve
+		      (make-surface-point :parameter curve-1-u
+					  :3d-point point-3d-1)
+		      :point-on-other-curve
+		      (make-surface-point :parameter curve-2-u
+					  :3d-point point-3d-2)
+		      :distance (3d-distance point-3d-1 point-3d-2))))))))
+		    
+	
    
    ("Plist. The returned plist contains information about the maximum distance from this curve to the curve given as the argument.
 
@@ -824,21 +841,110 @@ are equal.
    
    (curve-solve
     (curve operation)
-    (destructuring-bind (parameter other-parameter) 
-        (first (global-curve-solve *geometry-kernel* self :other-curve curve :operation-type operation))
-      
-      (let ((point-on-curve (when parameter (make-surface-point :parameter parameter
-                                                                :3d-point (the (point parameter)))))
-            (point-on-other-curve (when other-parameter 
-                                    (make-surface-point :parameter other-parameter
-                                                        :3d-point (the-object curve (point other-parameter))))))
-        (let ((distance (when (and point-on-curve point-on-other-curve)
-                          (3d-distance (get-3d-point-of point-on-curve) (get-3d-point-of point-on-other-curve)))))
-          (list :point-on-curve point-on-curve :point-on-other-curve point-on-other-curve :distance distance)))))))
+    (let ((solution
+	    (first
+	     (global-curve-solve *geometry-kernel*
+				 self :other-curve curve :operation-type operation))))
+      (when (consp (rest solution)) ;; first is list of length 2
+	(destructuring-bind (parameter other-parameter) solution
+	  (let ((point-on-curve
+		  (when parameter (make-surface-point :parameter parameter
+						      :3d-point (the (point parameter)))))
+		(point-on-other-curve
+		  (when other-parameter 
+                    (make-surface-point
+		     :parameter other-parameter
+                     :3d-point (the-object curve (point other-parameter))))))
+            (let ((distance (when (and point-on-curve point-on-other-curve)
+			      (3d-distance (get-3d-point-of point-on-curve)
+					   (get-3d-point-of point-on-other-curve)))))
+	      (list :point-on-curve point-on-curve
+		    :point-on-other-curve point-on-other-curve :distance distance)))))))))
+
+
 
 
 
 (define-object null-decomposed-curves (null-object)
   :objects
   ((curves :type 'null-object :sequence (:size 0))))
+o
+
+
+;; Alternative native algorithm to try for cases where
+;; minimum-distance-to-curve fails to return a result.
+;;
+;;
+;; Alternative native algorithm to try for cases where
+;; minimum-distance-to-curve fails to return a result.
+;;
+;;
+;; Alternative native algorithm to try for cases where
+;; minimum-distance-to-curve fails to return a result.
+;;
+;;
+;; Alternative native algorithm to try for cases where
+;; minimum-distance-to-curve fails to return a result.
+;;
+(defun minimum-distance-between-curves (curve-1 curve-2 &key (verbose? nil) (cache? t))
+  "Finds the parameters u on curve-1 and v on curve-2 where the minimum distance occurs.
+   Returns a cons pair (u . v). Optionally caches point evaluations if cache? is t.
+   If verbose? is t, prints diagnostic output including elapsed time."
+  (let ((u-min (theo curve-1 u-min))
+        (u-max (theo curve-1 u-max))
+        (v-min (theo curve-2 u-min))
+        (v-max (theo curve-2 u-max))
+        ;; Cache hash tables, only created if caching is enabled
+        (cache-1 (when cache? (make-hash-table :test #'equal)))
+        (cache-2 (when cache? (make-hash-table :test #'equal))))
+    ;; Helper to get point, either cached or direct
+    (flet ((get-point (curve cache param)
+             (if (and cache? cache)
+                 (multiple-value-bind (point found) (gethash param cache)
+                   (if found
+                       point
+                       (setf (gethash param cache) (theo curve (point param)))))
+                 (theo curve (point param))))
+           ;; Comparison function for minimization
+           (less-than (a b) (< a b)))
+      ;; Function to compute distance from a fixed u to a variable v
+      (flet ((distance-from-u (u)
+               (lambda (v)
+                 (let ((dist (3d-distance (get-point curve-1 cache-1 u)
+                                          (get-point curve-2 cache-2 v))))
+                   (when verbose?
+                     (format t "Inner: u=~a, v=~a, distance=~a~%" u v dist))
+                   dist))))
+        ;; Outer minimization over u on curve-1
+        (let ((best-u nil)
+              (best-v nil)
+              (min-distance nil) ; Initially nil, set on first iteration
+              (start-time (get-internal-real-time)))
+          (flet ((outer-distance (u)
+                   ;; For each u, minimize distance over v on curve-2
+                   (let* ((v-opt (min-max-search (distance-from-u u) #'less-than v-min v-max
+                                                 *zero-epsilon* verbose?))
+                          (dist (3d-distance (get-point curve-1 cache-1 u)
+                                             (get-point curve-2 cache-2 v-opt))))
+                     (when verbose?
+                       (format t "Outer: u=~a, v-opt=~a, distance=~a (min so far: ~a)~%"
+                               u v-opt dist (or min-distance "N/A")))
+                     (when (or (null min-distance) (< dist min-distance))
+                       (setf best-u u
+                             best-v v-opt
+                             min-distance dist))
+                     dist)))
+            ;; Search over u to find the global minimum
+            (min-max-search #'outer-distance #'less-than u-min u-max *zero-epsilon* verbose?)
+            (let ((end-time (get-internal-real-time)))
+              (when verbose?
+                (format t "Final result: u=~a, v=~a, minimum distance=~a~%"
+                        best-u best-v min-distance)
+                (format t "Elapsed time: ~a seconds (caching: ~a)~%"
+                        (div (- end-time start-time) internal-time-units-per-second)
+                        cache?))
+              (list best-u best-v))))))))
+
+
+
 
