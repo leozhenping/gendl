@@ -56,12 +56,7 @@ Stdio will only be respected for local Gendl containers started by the MCP serve
                                            ("default" . "false"))))
            :required '("path"))
 
-          (make-tool-def
-           :name "query_gendl_kb"
-           :description "Search the Gendl documentation knowledge base for information about Gendl/GDL, a General-purpose Declarative Language"
-           :properties '(("query" . (("type" . "string")
-                                     ("description" . "The search query about Gendl/GDL"))))
-           :required '("query"))
+          
                  
           ))) ss)))
 
