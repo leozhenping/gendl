@@ -15,36 +15,33 @@
       (publish
        :path "/lisply/ping-lisp"
        :server server
+       :content-type "text/plain"
        :function
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-               (let ((stream (request-reply-stream req)))
-		 (format stream
-			 "pong"))))))
-
+	       (format *html-stream* "pong")))))
       
       (publish
        :path "/lisply/resources/list"
        :server server
+       :content-type "application/json"
        :function
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-               (let ((stream (request-reply-stream req)))
-		 (format stream
-			 "Resources currently empty."))))))
+	       (json:encode-json nil *html-stream*)))))
 
       (publish
        :path "/lisply/prompts/list"
        :server server
+       :content-type "application/json"
        :function
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-               (let ((stream (request-reply-stream req)))
-		 (format stream
-			 "Prompts currently empty."))))))
+	       (json:encode-json nil *html-stream*)))))
+      
       
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
@@ -56,8 +53,8 @@
                #'(lambda (req ent)
 		   (let* ((body-string (get-request-body req))
 			  (json-input (when (plusp (length body-string))
-					(with-input-from-string (stream body-string)
-					  (json:decode-json stream))))
+					(with-input-from-string (ss body-string)
+					  (json:decode-json ss))))
 			  (code (rest (assoc :code json-input)))
 			  (package-key
 			    (make-keyword
@@ -94,7 +91,7 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 				   ("result" . ,(format nil "~s" result))
 				   ("stdout" . ,stdout-string)
 				   ,@(when error `(("error" . ,error))))))
-			   (json:encode-json-alist json-alist (request-reply-stream req))))))))
+			   (json:encode-json-alist json-alist *html-stream*)))))))
 
 
    
@@ -107,8 +104,7 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-               (let ((stream (request-reply-stream req)))
-		 (write-string (generate-lisply-tool-description) stream))))))
+	       (write-string (generate-lisply-tool-description) *html-stream*))))))
 
 
       ))

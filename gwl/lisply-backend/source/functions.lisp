@@ -30,10 +30,11 @@
 		 ("description" .
 		  "The package to use for the evaluation (optional).")))
 
-	     ("mode"
+	     ("mode" ;; Mode is only used by the middleware but we advertise it here because it's standard.
 	      . (("type" . "string")
 		 ("description" .
-		  "The mode to use to talk to Gendl, either http (default) or stdio.
+		  "The mode used by the middleware lisply mcp-wrapper.js to talk
+to Gendl. Either http (default) or stdio.
 Stdio will only be respected for local Gendl containers started by the MCP server itself."))))
 
            :required '("code"))
