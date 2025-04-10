@@ -35,6 +35,7 @@
   (:file "js-libs/jquery/source/package")
   (:file "js-libs/jquery/source/slider-form-control")
   (:file "lisply-backend/source/package")
-  (:file "lisply-backend/source/endpoints")
+  (:file "lisply-backend/source/defparameters")
   (:file "lisply-backend/source/functions")
+  (:file "lisply-backend/source/endpoints")
   (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))

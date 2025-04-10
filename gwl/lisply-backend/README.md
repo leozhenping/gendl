@@ -1,20 +1,29 @@
-# Gendl Lisply Protocol
+# Gendl Lisply Backend
 
-A Lisply Protocol implementation for Gendl that exposes Gendl functionality via HTTP endpoints, making it accessible as MCP tools for Claude.
+A [Lisply
+Backend](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md)
+implementation for Gendl that exposes Gendl functionality via HTTP
+endpoints, making it accessible as MCP tools for any MCP-capable AI
+Agent (i.e. "MCP Client"), such as Claude Desktop, through a [Node.js
+middleware](https://github.com/gornskew/lisply-mcp) which connects the
+MCP protocol to the (simpler) Lisply protocol. This backend only
+concerns itself with
+[Lisply](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md) and
+not MCP directly.
 
 ## Overview
 
-This package allows you to:
-
-1. Expose Gendl Lisp evaluation to Claude via Lisply protocol
-2. Let Claude evaluate arbitrary Lisp code in your Gendl environment
-3. Rely on Gendl's built-in HTTP server to provide the Lisply interface
+This system exposes arbitrary Gendl Lisp evaluation to the [MCP
+Wrapper](https://github.com/gornskew/lisply-mcp/README.md) via the
+[Lisply](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md)
+protocol. This package Relies on Gendl's built-in HTTP server to
+provide the Lisply interface
 
 ## Installation
 
-[Note: If you're running a recent Gendl, this install step may not be
-necessary, as the Lisply Backend (`:gendl-lisply` package) is now
-built in to Gendl]
+[Note: If you're running a recent Gendl, the following install step
+may not be necessary, as the Lisply Backend (`:gendl-lisply` package)
+is now built in to Gendl by default]
 
 1. Place this system where ASDF can find it
 2. Load it with:
@@ -28,13 +37,6 @@ Loading the system will also publish the standard endpoints by side-effect. We
 assume you already have your AllegroServe HTTP server accessible 
 on http://127.0.0.1:9081 (default HTTP_HOST_PORT)
 
-## MCP Tools
-
-The Gendl Lisply implementation provides two tools for Claude interaction:
-
-- `ping_lisp` - Check if the Gendl server is accessible
-- `lisp_eval` - Evaluate Lisp code in the Gendl environment
-
 ## Lisply Protocol Endpoints
 
 The system provides the required Lisply protocol endpoints:
@@ -45,21 +47,23 @@ The system provides the required Lisply protocol endpoints:
 - `/lisply/ping-lisp` - Check if the server is accessible (used by ping_lisp tool)
 - `/lisply/lisp-eval` - Evaluate Lisp code (used by lisp_eval tool)
 
-## Architecture
+These endpoint paths are configurable via variables in the backend
+implementation to allow alignment with the MCP wrapper configuration.
 
-The Lisply implementation consists of:
 
-1. **Lisp server endpoints** - HTTP endpoints that handle requests from Claude
-2. **JavaScript wrapper** - Node.js script that translates between Claude's MCP protocol and the Lisp server endpoints
-3. **Claude desktop configuration** - Configuration that connects Claude to the Lisply server
+## Using with an AI Agent
 
-The JavaScript wrapper is provided by the [lisply-mcp project](https://github.com/gornskew/lisply-mcp), which is a comprehensive Model Context Protocol (MCP) wrapper designed to connect AI agents to Lisp-speaking backends. This project is maintained separately and provides the necessary translation layer between Claude and the Gendl Lisply backend.
+See the [lisply-mcp
+README](https://github.com/gornskew/lisply-mcp/README.md) for how to
+configure the wrapper with your AI Agent to use this Gendl
+backend. The
+[wrapper](https://github.com/gornskew/lisply-mcp/scripts/mcp-wrapper.js)
+ships with a recent Gendl container image as the default Lisply
+backend, so no further configuration should be needed to play with the
+below examples. The AI Agent can be prompted to evaluate the
+expressions below:
 
-## Using with Claude
-
-You can use the `lisp_eval` tool to accomplish various tasks:
-
-**Note for the below examples:**
+**Syntax Note for the below examples:**
 
 `the` is a referencing macro used to access messages in the
 current object (implicit `self`).
@@ -80,27 +84,21 @@ first argument to `theo` e.g.: `(theo my-instance total-mass)`
 ```
 
 
-### Listing Objects
-
-```lisp
-(lisp_eval "(gendl-objects)")
-```
-
 ### Creating Objects
 
 ```lisp
-lisp_eval with :code "(let ((box (make-object 'box :length 10 :width 5 :height 3)))
-                         (theo box length))"
+(let ((box (make-object 'box :length 10 :width 5 :height 3)))
+   (theo box length))
 ```
-
-### Sending Messages to Objects
+ 
+### Sending Messages to Objects (generic boilerplate example)
 
 ```lisp
-lisp_eval with :code "(let ((obj (make-object '<some-object> ...<params as spliced plist>)))
-                       (theo obj <message-name>))"
+(let ((obj (make-object '<some-object> ...<params as spliced plist>)))
+  (theo obj <message-name>))
 ```
 
-With arguments:
+### Sending Messages to Objects With arguments (generic boilerplate example):
 
 ```lisp
 lisp_eval with :code "(let ((obj (make-object '<some-object> ...<params as spliced plist>)))
@@ -113,25 +111,32 @@ You can test the endpoints directly:
 
 1. Test the ping endpoint:
    ```
-   GET http://127.0.0.1:9081/lisply/ping-lisp
+   curl http://127.0.0.1:9081/lisply/ping-lisp
+   
+   >> pong
    ```
 
 2. Test Lisp evaluation:
    ```
-   POST http://127.0.0.1:9081/lisply/lisp-eval
-   Content-Type: application/json
+   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval \
+   -H "Content-Type: application/json" \
+   -d '{"code": "(+ 1 2 3)"}'
    
-   {"code": "(+ 1 2 3)"}
+   >> {"success":true,"result":"6","stdout":""}
    ```
-
+   
 3. List available tools:
    ```
-   GET http://127.0.0.1:9081/lisply/tools/list
+    curl http://127.0.0.1:9081/lisply/tools/list
+	
+	>> [available tools list as serialized JSON object]
+
    ```
 
-## Claude Desktop Configuration
+## MCP Client (i.e. AI Agent such as Claude Desktop) Configuration
 
-To configure Claude Desktop to use this Lisply server, add the following to your `claude_desktop_config.json`:
+To configure an MCP Client to use this Lisply server, add the
+following or similar to your `claude_desktop_config.json` or similar:
 
 ### WSL version:
 ```json
@@ -158,6 +163,22 @@ To configure Claude Desktop to use this Lisply server, add the following to your
 ```
 
 
+## Error Handling and Debugging
+
+The Lisply backend traps any evaluation errors, and returns them in
+string form via HTTP responses:
+
+- Success responses include a `success` field set to `true`, along with `result` and `stdout` fields
+- Error responses set the `success` field to `false` and include an `error` field with the error message
+
+Interactive Lisp debug levels are not supported in HTTP mode. 
+
+When the MCP wrapper is configured to use stdio mode, and the backend
+compliantly supports a REPL as its foreground standard I/O process (as
+the standard Gendl containers do), then the LLM will be able to engage
+the Lisp in interactive debugging.
+
 ## License
 
-This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0).
+This project is licensed under the GNU Affero General Public License
+v3.0 (AGPL-3.0).

@@ -13,7 +13,7 @@
 
       ;; Basic ping endpoint for alive test
       (publish
-       :path "/lisply/ping-lisp"
+       :path (concatenate 'string *lisply-endpoint-prefix* *lisply-ping-endpoint*)
        :server server
        :content-type "text/plain"
        :function
@@ -23,7 +23,7 @@
 	       (format *html-stream* "pong")))))
       
       (publish
-       :path "/lisply/resources/list"
+       :path (concatenate 'string *lisply-endpoint-prefix* "/resources/list")
        :server server
        :content-type "application/json"
        :function
@@ -33,7 +33,7 @@
 	       (json:encode-json nil *html-stream*)))))
 
       (publish
-       :path "/lisply/prompts/list"
+       :path (concatenate 'string *lisply-endpoint-prefix* "/prompts/list")
        :server server
        :content-type "application/json"
        :function
@@ -46,7 +46,7 @@
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
       ;; with this.
-      (publish :path "/lisply/lisp-eval"
+      (publish :path (concatenate 'string *lisply-endpoint-prefix* *lisply-eval-endpoint*)
 	       :server server
                :content-type "application/json"
                :function
@@ -97,7 +97,7 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
    
       ;; Tools list endpoint - required for Lisply initialization
       (publish
-       :path "/lisply/tools/list"
+       :path (concatenate 'string *lisply-endpoint-prefix* "/tools/list")
        :server server
        :content-type "application/json"
        :function
