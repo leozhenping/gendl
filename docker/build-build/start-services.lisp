@@ -25,7 +25,7 @@
       ;; (telnetd:telnetd :port (uiop:getenv "TELNET_PORT"))
       )
 
-    (gendl-lisply:initialize-standard-endpoints)
+    (gendl-lisply:initialize-lisply-endpoints)
     
     (values)
 

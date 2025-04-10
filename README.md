@@ -1,5 +1,5 @@
 
-# Gendl - Generative Engineering Design Language
+# Gendl - GENeral-purpose Declarative Language
 
 *Unlocking the power of Knowledge-Based Engineering for the modern era*
 
@@ -13,7 +13,7 @@ Get up and running with Gendl in minutes:
 1. Clone this repository: `git clone https://gitlab.common-lisp.net/gendl/gendl.git`
 2. Navigate to the repository: `cd gendl`
 3. Start the Gendl container: `./docker/run`
-4. Connect with Emacs: `M-x slime-connect RET 5200 RET`
+4. Connect with Emacs: `M-x slime-connect RET 5200 RET` (or whatever swank host port is printed)
 5. Start Gendl services: Enter `(gendl:start-gendl!)` in the REPL
 6. Open your browser to [http://localhost:9081/geysr](http://localhost:9081/geysr)
 
@@ -91,14 +91,18 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 ```common-lisp
   (ql:quickload :gendl)
   (gendl:start-gendl!)
+  (gwl:announce-server-port) ;; if unsure of port numbers
 ```
 
 Now you can do a quick sanity check by visiting:
 
-  [http://localhost:9000/geysr](http://localhost:9000/geysr)
+  [http://localhost:9080/geysr](http://localhost:9080/geysr)
 
-in your browser and trying to instantiate the default assembly tree
+in your browser, and trying to instantiate the default assembly tree
 (robot) with File -> New  [robot:assembly].
+
+  (adjust port numbers based on output from
+  `(gwl:announce-server-port)`)
 
 ### Emacs Editor/IDE Support
 
@@ -258,8 +262,9 @@ International](http://gen.works).
 
 ### AI Integration with Claude
 
-Gendl now offers integration with AI assistants like Claude through
-the **Gendl MCP adapter**. This powerful connection allows you to:
+Gendl now offers integration with AI assistants such as Claude Desktop
+through the **Lisply MCP adapter**. This powerful connection allows you
+to:
 
 - Leverage AI to help solve complex engineering problems
 - Have Claude write and test GDL code for you
@@ -267,7 +272,14 @@ the **Gendl MCP adapter**. This powerful connection allows you to:
 - Query the Gendl knowledge base for documentation and examples
 - Create a seamless workflow between natural language and generative design
 
-The Gendl MCP adapter is available at [github.com/gendl/gendl-mcp](https://github.com/gendl/gendl-mcp/) and can be easily integrated with Claude Desktop.
+The Lisply MCP adapter is available at
+[github.com/gornskew/lisply-mcp](https://github.com/gornskew/lisply-mcp/)
+replete with instructions for integrating with e.g. Claude Desktop.
+
+For reference, the Gendl Lisply backend is by default built into Gendl
+as of this version, and its implementation can be found
+[here](./gwl/lisply-backend/).
+
 
 
 ### License

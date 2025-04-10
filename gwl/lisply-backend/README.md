@@ -12,6 +12,10 @@ This package allows you to:
 
 ## Installation
 
+[Note: If you're running a recent Gendl, this install step may not be
+necessary, as the Lisply Backend (`:lisply-gendl` package) is now
+built in to Gendl]
+
 1. Place this system where ASDF can find it
 2. Load it with:
 

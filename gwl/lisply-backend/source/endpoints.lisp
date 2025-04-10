@@ -5,7 +5,7 @@
 ;; Define supported Lisply endpoints for common Gendl operations
 ;; including those needed for Lisply handshaking e.g. /lisply/tools/list
 
-(defun initialize-standard-endpoints ()
+(defun initialize-lisply-endpoints ()
   "Set up standard Lisply endpoints."
   
   (with-all-servers
@@ -117,4 +117,4 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
 
 
 
-(initialize-standard-endpoints)
+(initialize-lisply-endpoints)
