@@ -59,6 +59,27 @@ The JavaScript wrapper is provided by the [lisply-mcp project](https://github.co
 
 You can use the `lisp_eval` tool to accomplish various tasks:
 
+**Note for the below examples:**
+
+`the` is a referencing macro used to access messages in the
+current object (implicit `self`).
+
+`theo` is a synonym for `the-object` and is used to access messages in
+an object that you give as an expression, e.g. a variable, as the
+first argument to `theo` e.g.: `(theo my-instance total-mass)`
+
+`(the ...)` expands exactly to `(the-object self ...)`
+
+
+```
+(the message-name)            ; message to implicit self, message has no args.
+(the (message-name arg1 arg2)) ; implicit self message with args
+(theo object message-name)     ; explicit object, message without args.
+(theo object (message-name arg1 arg2)) ; explicit object, message with args. 
+
+```
+
+
 ### Listing Objects
 
 ```lisp
@@ -68,22 +89,22 @@ You can use the `lisp_eval` tool to accomplish various tasks:
 ### Creating Objects
 
 ```lisp
-(lisp_eval "(let ((box (make-object 'box :length 10 :width 5 :height 3)))
-             (the id box))")
+lisp_eval with :code "(let ((box (make-object 'box :length 10 :width 5 :height 3)))
+                         (theo box length))"
 ```
 
 ### Sending Messages to Objects
 
 ```lisp
-(lisp_eval "(let ((obj (lookup-object <object-id>)))
-             (the <message-name> obj))")
+lisp_eval with :code "(let ((obj (make-object '<some-object> ...<params as spliced plist>)))
+                       (theo obj <message-name>))"
 ```
 
 With arguments:
 
 ```lisp
-(lisp_eval "(let ((obj (lookup-object <object-id>)))
-             (the (<message-name> <arg1> <arg2>) obj))")
+lisp_eval with :code "(let ((obj (make-object '<some-object> ...<params as spliced plist>)))
+                       (theo obj (<message-name> [arg-1] [arg-2] ...)))"
 ```
 
 ## Example HTTP Testing
@@ -118,13 +139,7 @@ To configure Claude Desktop to use this Lisply server, add the following to your
   "mcpServers": {
     "gendl": {
       "command": "wsl",
-      "args": ["node", "/path/to/lisply-mcp/scripts/mcp-wrapper.js"],
-      "env": {
-        "NODE_ENV": "production",
-        "DEBUG": "*"
-      },
-      "persistent": true,
-      "timeout": 60000
+      "args": ["node", "/path/to/lisply-mcp/scripts/mcp-wrapper.js"]
     }
   }
 }
@@ -136,13 +151,7 @@ To configure Claude Desktop to use this Lisply server, add the following to your
   "mcpServers": {
     "gendl": {
       "command": "node",
-      "args": ["/path/to/lisply-mcp/scripts/mcp-wrapper.js"],
-      "env": {
-        "NODE_ENV": "production",
-        "DEBUG": "*"
-      },
-      "persistent": true,
-      "timeout": 60000
+      "args": ["/path/to/lisply-mcp/scripts/mcp-wrapper.js"]
     }
   }
 }
