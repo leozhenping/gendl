@@ -84,13 +84,13 @@ do
 
     mv ${dist_name} gendl-build/
 
-    docker build --progress=plain -t dcooper8/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
+    docker build --progress=plain -t genworks/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
 
     rm -rf gendl-build/
 
     if ! [ ${branch} = "unspecified" ];
     then
-        docker push dcooper8/gendl:${branch}-${impl}
+        docker push genworks/gendl:${branch}-${impl}
     fi
 
 
