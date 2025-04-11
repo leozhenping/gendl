@@ -90,8 +90,8 @@ do
 
     if ! [ ${branch} = "unspecified" ];
     then
-        # docker push genworks/gendl:${branch}-${impl}
-	echo "Not Pushing for temp build"
+        docker push genworks/gendl:${branch}-${impl}
+	# echo "Not Pushing for temp build"
     fi
 
 
