@@ -26,21 +26,12 @@ COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/
 USER gendl-user
 WORKDIR /home/gendl-user
 
+# Copy a helper script to run pipeline tests
+COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-pipeline-tests.sh /opt/gendl/run-pipeline-tests.sh
+RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 
-RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
-    (echo "CCL install detected, running gdl-ccl" && \
-     /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl:load-quicklisp)(gdl:start-gdl\!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " < /dev/null ) || \
-    (echo "CCL not detected, running gdl-sbcl" && \
-    /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn(gendl:load-quicklisp)(gdl:start-gdl!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " )
-
-
+# Run pipeline tests with a 60-second timeout
+RUN /opt/gendl/run-pipeline-tests.sh
 
 USER root
 CMD /etc/rc.local
-
-
-
-
-
-
-
