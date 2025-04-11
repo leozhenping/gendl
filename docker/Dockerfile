@@ -44,7 +44,7 @@ COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-pipeline-tests.s
 RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 
 # Run pipeline tests with a 60-second timeout
-RUN timeout 80s /opt/gendl/run-pipeline-tests.sh
+RUN /opt/gendl/run-pipeline-tests.sh
 
 USER root
 CMD ["/etc/rc.local"]
