@@ -104,10 +104,8 @@ This endpoint needs a json object with {code: <lisp-expression>}. What we got wa
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-	       (write-string (generate-lisply-tool-description) *html-stream*))))))
+	       (write-string (generate-lisply-tool-description) *html-stream*)))))))
 
-
-      ))
 
 
 
