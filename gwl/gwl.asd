@@ -4,7 +4,7 @@
  "The Gendl® Generative Web Language (GWL)" :author
  "Dave Cooper, Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20250407" :depends-on
+ :version "20250410" :depends-on
  (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :cl-markdown :cl-json)
  :components
  ((:file "source/package") (:file "source/defparameters")
@@ -34,6 +34,8 @@
   (:file "gwl-session/source/session-report")
   (:file "js-libs/jquery/source/package")
   (:file "js-libs/jquery/source/slider-form-control")
-  (:file "lisply/source/package") (:file "lisply/source/endpoints")
-  (:file "lisply/source/functions")
+  (:file "lisply-backend/source/package")
+  (:file "lisply-backend/source/defparameters")
+  (:file "lisply-backend/source/functions")
+  (:file "lisply-backend/source/endpoints")
   (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))
