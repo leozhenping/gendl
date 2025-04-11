@@ -4,7 +4,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
-    coreutils procps strace \
+    coreutils procps strace file \
     libncurses6 libncurses-dev zlib1g zlib1g-dev libc6-dev && \
     rm -rf /var/cache/apt/* && apt-get clean
 
@@ -44,7 +44,7 @@ COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-pipeline-tests.s
 RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 
 # Run pipeline tests with a 60-second timeout
-RUN /opt/gendl/run-pipeline-tests.sh
+RUN timeout 80s /opt/gendl/run-pipeline-tests.sh
 
 USER root
-CMD /etc/rc.local
+CMD ["/etc/rc.local"]

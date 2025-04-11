@@ -1,6 +1,7 @@
 (in-package :gdl-user)
 
 
+
 (let ((tmp-regression (translate-logical-pathname "~/tmp/regression/")))
   (ensure-directories-exist tmp-regression)
   (when (probe-file tmp-regression) (uiop:delete-directory-tree tmp-regression :validate t))
@@ -12,8 +13,9 @@
 
   (print-variables tmp-regression))
 
-
 (load-quicklisp)
+(gdl:start-gdl!) 
+
 (pushnew "~/tmp/regression/" ql:*local-project-directories* :test #'equalp)
 (ql:register-local-projects)
 (ql:quickload :regression)
