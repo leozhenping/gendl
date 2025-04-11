@@ -3,7 +3,9 @@ FROM ubuntu:latest
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
-    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs && \
+    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
+    coreutils procps strace file \
+    libncurses6 libncurses-dev zlib1g zlib1g-dev libc6-dev && \
     rm -rf /var/cache/apt/* && apt-get clean
 
 RUN deluser ubuntu && \
@@ -24,23 +26,25 @@ COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/
 
 
 USER gendl-user
+
+# Verify gdl-ccl binary and its dependencies
+RUN if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then \
+        echo "Checking gdl-ccl binary..."; \
+        file /opt/gendl/gdl/program/gdl-ccl; \
+        ldd /opt/gendl/gdl/program/gdl-ccl || true; \
+        /opt/gendl/gdl/program/gdl-ccl --version || true; \
+    else \
+        echo "gdl-ccl not found, will fall back to gdl-sbcl"; \
+    fi
+
 WORKDIR /home/gendl-user
 
+# Copy a helper script to run pipeline tests
+COPY --chown=gendl-user:gendl-user gendl/docker/build-build/run-pipeline-tests.sh /opt/gendl/run-pipeline-tests.sh
+RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 
-RUN test -e /opt/gendl/gdl/program/gdl-ccl && \
-    (echo "CCL install detected, running gdl-ccl" && \
-     /opt/gendl/gdl/program/gdl-ccl -n -b -e "(progn (gendl:load-quicklisp)(gdl:start-gdl\!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " < /dev/null ) || \
-    (echo "CCL not detected, running gdl-sbcl" && \
-    /opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval "(progn(gendl:load-quicklisp)(gdl:start-gdl!)(load \"/opt/gendl/gdl/pipeline-tests.lisp\")) " )
-
-
+# Run pipeline tests with a 60-second timeout
+RUN /opt/gendl/run-pipeline-tests.sh
 
 USER root
-CMD /etc/rc.local
-
-
-
-
-
-
-
+CMD ["/etc/rc.local"]
