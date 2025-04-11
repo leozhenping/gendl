@@ -3,7 +3,8 @@ FROM ubuntu:latest
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
-    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs && \
+    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
+    coreutils procps strace && \
     rm -rf /var/cache/apt/* && apt-get clean
 
 RUN deluser ubuntu && \
