@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Exit on any error
-set -e
+# Do NOT exit on error for now, so we can see all output
+# set -e
 
 # Trap signals to ensure clean exit of child processes
 trap 'kill -TERM $PID 2>/dev/null; wait $PID 2>/dev/null; exit 1' SIGINT SIGTERM
@@ -22,15 +22,22 @@ fi
 run_with_timeout() {
     local cmd="$1"
     local log_file="$2"
-    local strace_file="$3"
 
     echo "Running command: $cmd"
-    # Run the command with timeout, strace, and redirect output
-    timeout --kill-after=10s $TIMEOUT strace -o "$strace_file" -f $cmd < /dev/null > "$log_file" 2>&1 &
+    # Check if the binary is executable
+    binary=$(echo "$cmd" | awk '{print $1}')
+    if [ ! -x "$binary" ]; then
+        echo "Error: $binary is not executable or not found."
+        ls -l "$binary" || true
+        exit 1
+    fi
+
+    # Run the command with timeout and redirect output
+    timeout --kill-after=10s $TIMEOUT $cmd < /dev/null > "$log_file" 2>&1 &
     PID=$!
     echo "Started process with PID $PID"
 
-    # Wait for the process to complete, with a hard limit
+    # Wait for the process to complete
     wait $PID
     STATUS=$?
 
@@ -39,13 +46,8 @@ run_with_timeout() {
         echo "Command output:"
         cat "$log_file"
         rm -f "$log_file"
-    fi
-
-    # Print strace output if the command failed or timed out
-    if [ $STATUS -ne 0 ] && [ -f "$strace_file" ]; then
-        echo "strace output (last 50 lines):"
-        tail -n 50 "$strace_file"
-        rm -f "$strace_file"
+    else
+        echo "No log file generated at $log_file"
     fi
 
     return $STATUS
@@ -58,19 +60,19 @@ SBCL_EVAL="(progn (format t \"Loading Quicklisp...~%\") (force-output) (gendl:lo
 # Check for gdl-ccl and run it if available, otherwise fall back to gdl-sbcl
 if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then
     echo "Running pipeline tests with gdl-ccl..."
-    run_with_timeout "/opt/gendl/gdl/program/gdl-ccl -n -b -e \"$CCL_EVAL\"" "/tmp/gdl-ccl.log" "/tmp/gdl-ccl.strace"
+    run_with_timeout "/opt/gendl/gdl/program/gdl-ccl -n -b -e \"$CCL_EVAL\"" "/tmp/gdl-ccl.log"
     STATUS=$?
     if [ $STATUS -ne 0 ]; then
         echo "gdl-ccl failed with exit status $STATUS"
-        exit 1
+        exit $STATUS
     fi
 else
     echo "gdl-ccl not found, running pipeline tests with gdl-sbcl..."
-    run_with_timeout "/opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval \"$SBCL_EVAL\"" "/tmp/gdl-sbcl.log" "/tmp/gdl-sbcl.strace"
+    run_with_timeout "/opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval \"$SBCL_EVAL\"" "/tmp/gdl-sbcl.log"
     STATUS=$?
     if [ $STATUS -ne 0 ]; then
         echo "gdl-sbcl failed with exit status $STATUS"
-        exit 1
+        exit $STATUS
     fi
 fi
 

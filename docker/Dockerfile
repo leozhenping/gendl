@@ -4,7 +4,8 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
-    coreutils procps strace && \
+    coreutils procps strace \
+    libncurses5 libncurses5-dev zlib1g zlib1g-dev libm-dev && \
     rm -rf /var/cache/apt/* && apt-get clean
 
 RUN deluser ubuntu && \
@@ -25,6 +26,17 @@ COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/
 
 
 USER gendl-user
+
+# Verify gdl-ccl binary and its dependencies
+RUN if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then \
+        echo "Checking gdl-ccl binary..."; \
+        file /opt/gendl/gdl/program/gdl-ccl; \
+        ldd /opt/gendl/gdl/program/gdl-ccl || true; \
+        /opt/gendl/gdl/program/gdl-ccl --version || true; \
+    else \
+        echo "gdl-ccl not found, will fall back to gdl-sbcl"; \
+    fi
+
 WORKDIR /home/gendl-user
 
 # Copy a helper script to run pipeline tests
