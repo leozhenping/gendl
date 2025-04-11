@@ -54,13 +54,12 @@ run_with_timeout() {
 }
 
 # Common Lisp evaluation commands with intermediate logging
-CCL_EVAL="(progn (format t \"Loading Quicklisp...~%\") (force-output) (gendl:load-quicklisp) (format t \"Starting GDL...~%\") (force-output) (gdl:start-gdl!) (format t \"Loading pipeline tests...~%\") (force-output) (load \"$PIPELINE_TESTS\"))"
-SBCL_EVAL="(progn (format t \"Loading Quicklisp...~%\") (force-output) (gendl:load-quicklisp) (format t \"Starting GDL...~%\") (force-output) (gdl:start-gdl!) (format t \"Loading pipeline tests...~%\") (force-output) (load \"$PIPELINE_TESTS\"))"
+SEXPRS_TO_EVAL="(progn (format t \"Loading Quicklisp...~%\") (force-output) (gendl:load-quicklisp) (format t \"Starting GDL...~%\") (force-output) (gdl:start-gdl!) (format t \"Loading pipeline tests...~%\") (force-output) (load \"$PIPELINE_TESTS\"))"
 
 # Check for gdl-ccl and run it if available, otherwise fall back to gdl-sbcl
 if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then
     echo "Running pipeline tests with gdl-ccl..."
-    run_with_timeout "/opt/gendl/gdl/program/gdl-ccl -n -b -e \"$CCL_EVAL\"" "/tmp/gdl-ccl.log"
+    run_with_timeout "/opt/gendl/gdl/program/gdl-ccl -n -b -e \"$SEXPRS_TO_EVAL\"" "/tmp/gdl-ccl.log"
     STATUS=$?
     if [ $STATUS -ne 0 ]; then
         echo "gdl-ccl failed with exit status $STATUS"
@@ -68,7 +67,7 @@ if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then
     fi
 else
     echo "gdl-ccl not found, running pipeline tests with gdl-sbcl..."
-    run_with_timeout "/opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval \"$SBCL_EVAL\"" "/tmp/gdl-sbcl.log"
+    run_with_timeout "/opt/gendl/gdl/program/gdl-sbcl --no-sysinit --no-userinit --non-interactive --eval \"$SEXPRS_TO_EVAL\"" "/tmp/gdl-sbcl.log"
     STATUS=$?
     if [ $STATUS -ne 0 ]; then
         echo "gdl-sbcl failed with exit status $STATUS"

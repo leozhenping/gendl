@@ -5,7 +5,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
     coreutils procps strace \
-    libncurses5 libncurses5-dev zlib1g zlib1g-dev libm-dev && \
+    libncurses6 libncurses-dev zlib1g zlib1g-dev libc6-dev && \
     rm -rf /var/cache/apt/* && apt-get clean
 
 RUN deluser ubuntu && \
