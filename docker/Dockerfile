@@ -1,17 +1,21 @@
-FROM ubuntu:latest
+FROM debian:testing-slim
 
 ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
-    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican nodejs \
-    coreutils procps strace file \
-    libncurses6 libncurses-dev zlib1g zlib1g-dev libc6-dev && \
+    apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican \
+    zlib1g-dev libc6-dev && \
     rm -rf /var/cache/apt/* && apt-get clean
 
-RUN deluser ubuntu && \
-    groupadd -g 1000 gendl-user && \
-    useradd -rm -s /bin/bash -u 1000 -g gendl-user -G sudo gendl-user && \
+#RUN deluser ubuntu && \
+#    groupadd -g 1000 gendl-user && \
+#    useradd -rm -s /bin/bash -u 1000 -g gendl-user -G sudo gendl-user && \
+#    ln -s /home /Users
+
+RUN groupadd -g 1000 gendl-user && \
+    useradd -m -s /bin/bash -u 1000 -g gendl-user gendl-user && \
     ln -s /home /Users
+
 
 RUN mkdir -p /opt/gendl && chown gendl-user:gendl-user /opt/gendl/
 RUN mkdir -p /projects && chown gendl-user:gendl-user /projects
@@ -30,7 +34,6 @@ USER gendl-user
 # Verify gdl-ccl binary and its dependencies
 RUN if [ -e /opt/gendl/gdl/program/gdl-ccl ]; then \
         echo "Checking gdl-ccl binary..."; \
-        file /opt/gendl/gdl/program/gdl-ccl; \
         ldd /opt/gendl/gdl/program/gdl-ccl || true; \
         /opt/gendl/gdl/program/gdl-ccl --version || true; \
     else \
