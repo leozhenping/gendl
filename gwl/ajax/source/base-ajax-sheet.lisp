@@ -331,12 +331,12 @@ interface. Defaults to nil."
 	 ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 
 	 ((:script :src
-		   ;;"/static/gwl/js/gdlajax1598.js"
+		   ;;"/static/gwl/js/gdlajax1595.js"
 		   (if (the local-assets?)
 		       (format nil "~a/static/gwl/js/gdlajax~a.js"
-			       (the proxy-prepend) 1598)
+			       (the proxy-prepend) 1595)
 		       (format nil "https://genworks.com/static/gwl/js/gdlajax~a.js"
-			       1598))))))
+			       1595))))))
       
       (when (the ui-specific-layout-js)
 	(htm
@@ -569,8 +569,8 @@ in the applicable lens for html-format."
 	               (htm
 	                ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	                ((:script :src (if (the local-assets?)
-			                   "/static/gwl/js/gdlajax1598.js"
-			                   "https://genworks.com/static/gwl/js/gdlajax1598.js"))))))
+			                   "/static/gwl/js/gdlajax1595.js"
+			                   "https://genworks.com/static/gwl/js/gdlajax1595.js"))))))
 
                   ((:body :class (the body-class)
 	                  :onpageshow (the body-onpageshow)
@@ -587,7 +587,7 @@ in the applicable lens for html-format."
       (write-string (the main-sheet) *html-stream*)))))
 
 
-;;; Modern naming and additional utility classes for Gendl 1598
+;;; Modern naming and additional utility classes for Gendl 1595
 
 ;; Create base-html-div as a replacement for sheet-section
 (define-object base-html-div (sheet-section)
