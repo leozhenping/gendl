@@ -91,6 +91,10 @@
 
 (defun gdlAjax (req ent)
 
+  (when *debug?*
+    (let ((query (request-query req)))
+      (print-variables query)))
+  
   (let* ((query-plist (gwl::assoc-list-to-plist (request-query req)))
          (plist (progn (when *debug?* (print-variables query-plist))
 		       (read-safe-string 

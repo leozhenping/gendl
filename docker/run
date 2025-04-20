@@ -53,7 +53,8 @@ if [ -e "$USER_PROJECTS" ]; then
     if [ ! -d "$USER_PROJECTS" ]; then
         echo "Error: USER_PROJECTS ($USER_PROJECTS) is not a directory."
         exit 1
-    }
+    fi
+    
 else
     # Create the directory if it doesn't exist
     echo "Creating directory at $USER_PROJECTS"
@@ -93,7 +94,7 @@ if [ -n "${gendl_container}" ]; then
     fi
 fi
 
-docker pull dcooper8/gendl:${branch}-${impl} 2> /dev/null || true
+docker pull genworks/gendl:${branch}-${impl} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
@@ -115,7 +116,7 @@ echo "PROJECTS_BASENAME=${PROJECTS_BASENAME}"
 echo "gendl_user=${gendl_user}"
 echo "GENDL_MODE=${GENDL_MODE}"
 
-DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_PROJECTS},dst=/home/${gendl_user}/${PROJECTS_BASENAME}/"
+DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_PROJECTS},dst=/home/${gendl_user}/${PROJECTS_BASENAME}"
 
 DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl} \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
@@ -127,7 +128,7 @@ DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl} \
                           -e HOST_USER_UID -e GENDL_MODE \
                           ${DOCKER_MOUNT_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          dcooper8/gendl:${branch}-${impl})
+                          genworks/gendl:${branch}-${impl})
 
 if [ -z "$DOCKER_GENDL_CID" ]; then
     echo ""
