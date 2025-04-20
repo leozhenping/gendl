@@ -21,6 +21,13 @@
 
 (in-package :gwl)
 
+(defmacro with-lhtml-string ((&rest args) &body body)
+  "Form. Sets up body to be evaluated as lhtml and to return the resulting string."
+  (let ((string-stream (gensym)))
+    `(with-output-to-string (,string-stream)
+       (cl-who:with-html-output (,string-stream nil ,@args)
+         ,@body))))
+
 
 
 ;;

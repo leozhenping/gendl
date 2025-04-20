@@ -17,8 +17,11 @@ RUN groupadd -g 1000 gendl-user && \
     ln -s /home /Users
 
 
-RUN mkdir -p /opt/gendl && chown gendl-user:gendl-user /opt/gendl/
-RUN mkdir -p /projects && chown gendl-user:gendl-user /projects
+RUN mkdir -p /opt/gendl && chown gendl-user:gendl-user /opt/gendl/ && \
+    mkdir -p /home/gendl-user/projects && \
+    chown gendl-user:gendl-user /home/gendl-user/projects && \
+    ln -s /home/gendl-user/projects /projects  
+
 
 COPY --chown=gendl-user:gendl-user gendl-build/. /opt/gendl/
 RUN rm /opt/gendl/run-gdl
