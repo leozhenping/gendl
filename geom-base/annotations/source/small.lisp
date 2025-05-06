@@ -19,10 +19,52 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
+(in-package :gwl)
+
+
+(define-object pdf-linked-drawing (base-drawing)
+
+  :computed-slots
+  ((pdf-url
+    (let ((url 
+            (format nil "/draw.pdf")))
+      ;;
+      ;; Pre-demand the output in order to set up dependency tracking.
+      ;;
+      (with-format (pdf (make-broadcast-stream) 
+			:page-width (the width)
+			:page-length (the length))
+	(write-the cad-output))
+
+
+
+      (format t "Publishing ~a...~%" url)
+
+      (with-all-servers
+	  (server)
+	  (publish :path url :content-type "application/pdf"
+		   :server server
+		   :format :binary
+		   :function 
+		   #'(lambda (req ent)
+
+		       (with-http-response (req ent)
+			 (setf (reply-header-slot-value req :cache-control) "no-cache")
+			 (with-http-body (req ent :external-format :default)
+			   (with-format
+			       (pdf (net.aserve:request-reply-stream req)
+				    :page-width (the width)
+				    :page-length (the length))
+			     (write-the cad-output)))))))
+      
+      ;;(push url (gethash (make-keyword (the instance-id)) *url-hash-table*))
+
+      url))))
+
 (in-package :gdl-user)
 
 
-(define-object drawing-test (base-drawing)
+(define-object drawing-test (gwl::pdf-linked-drawing)
   
   :input-slots (b-spline-surface paragraph
                 
@@ -31,7 +73,23 @@
   :hidden-objects
   ((empty-view :type 'base-view
                :border-box? t)
-    
+
+   (sample-raster :type 'geom-base::raster-image
+		  :center (the image-view center)
+		  )
+
+   (image-view :type 'base-view
+	       :center (translate (the surface-view center)
+				  :front
+				  (+ (half (the surface-view length))
+				     (half (- (the length)
+					      (the surface-view length)))))
+	       :width (the surface-view width)
+	       :length (- (the length)
+			  (the surface-view length))
+	       :objects (list (the sample-raster)))
+	       
+	       
     
    (paragraph-view :type 'base-view
                    :border-box? t
@@ -68,7 +126,10 @@
               :width (the view-width))
 
    
-   (b-spline-surface :type 'surf::test-b-spline-surface)))
+   (b-spline-surface :type 'surf::test-b-spline-surface
+		     ;;:display-controls (list :color :orange)
+		     )))
+
 
 (define-object ron-paul-text (typeset-block)
 
