@@ -324,6 +324,7 @@ This function will be run in the initiating image after the build is complete."
                             `(mapcar #'load ',(the application-fasls))))
 
 
+   #+nil
    (static-folder-paths
     (and (the application-source-home)
          (the static-folders)
@@ -454,6 +455,7 @@ This function will be run in the initiating image after the build is complete."
         (when (probe-file source)
           (the (copy-with-warning source (merge-pathnames dir (the destination-directory)))))))
 
+    #+nil
     (dolist (static-folder (the static-folder-paths))
       (let* ((name (lastcar (pathname-directory static-folder)))
              (target-subdir (merge-pathnames (string-append name "/") target)))

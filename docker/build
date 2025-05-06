@@ -84,6 +84,8 @@ do
 
     mv ${dist_name} gendl-build/
 
+
+    export DOCKER_BUILDKIT=1
     docker build --progress=plain -t genworks/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
 
     rm -rf gendl-build/
