@@ -21,21 +21,31 @@
 
 (in-package :gwl)
 
+(defvar *update?* nil)
 
 (define-object pdf-linked-drawing (base-drawing)
 
+  :input-slots
+  ((base-url (let ((session (defaulting (the instance-id))))
+	       (format nil "/~a~a~a"
+		       (or session "")
+		       (if (the root-path) (the root-path-string) "")
+		       (if (or session (the root-path)) "/" "")))))
+	     
+  
   :computed-slots
   ((pdf-url
     (let ((url 
-            (format nil "/draw.pdf")))
+            (format nil "~adrawing.pdf" (the base-url))))
       ;;
       ;; Pre-demand the output in order to set up dependency tracking.
       ;;
+
+      #+nil
       (with-format (pdf (make-broadcast-stream) 
 			:page-width (the width)
 			:page-length (the length))
 	(write-the cad-output))
-
 
 
       (format t "Publishing ~a...~%" url)
@@ -47,7 +57,7 @@
 		   :format :binary
 		   :function 
 		   #'(lambda (req ent)
-
+		       (when *update?* (the update!))
 		       (with-http-response (req ent)
 			 (setf (reply-header-slot-value req :cache-control) "no-cache")
 			 (with-http-body (req ent :external-format :default)
@@ -87,6 +97,7 @@
 	       :width (the surface-view width)
 	       :length (- (the length)
 			  (the surface-view length))
+	       :annotation-objects (list (the hey-now))
 	       :objects (list (the sample-raster)))
 	       
 	       
@@ -99,7 +110,10 @@
                    :front-margin 0
                    :left-margin 0
                    :objects (list (the paragraph)))
-    
+
+   (hey-now :type 'general-note
+	    :center (the b-spline-surface bounding-bbox center)
+	    :strings "Hey Now")
     
    (surface-view :type 'base-view
                  :length 300 
@@ -164,8 +178,7 @@ Dr. Paul is the one exception to the Gang of 535 on Capitol Hill."))))))
               :border-box? t
               :objects (list (the circle))))
   
-  
-  :functions
+   :functions
   ((pdf-out 
     ()
     (with-format (pdf "/tmp/try.pdf") (write-the cad-output)))
@@ -173,3 +186,33 @@ Dr. Paul is the one exception to the Gang of 535 on Capitol Hill."))))))
    (dxf-out
     ()
     (with-format (dxf "/tmp/try.dxf") (write-the cad-output)))))
+
+
+
+(define-object general-note-test (gwl::pdf-linked-drawing)
+  
+  :objects 
+  ((general-note-sample :type 'general-note
+                        :character-size 22.5
+			:font "ArialUnicodeMS"
+                        :strings (list (string-append (string (code-char #x2610))
+						      " hey®now")))
+   (main-view :type 'base-view
+	      :annotation-objects (list  (the general-note-sample)))))
+
+(define-object general-notes-test (gwl::pdf-linked-drawing)
+  
+  :objects 
+  ((general-note-sample :type 'general-note
+                        :sequence (:size (length (the blocks-note)))
+                        :center (the (title-block 
+                                      (the-child index)) center)
+                        :character-size 2.5
+                        :strings (nth (the-child index) 
+                                      (the blocks-note)))
+
+   (main-view :type 'base-view
+	      :annotation-objects (list  (the general-note-sample)))))
+  
+
+
