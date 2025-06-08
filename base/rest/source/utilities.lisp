@@ -361,6 +361,36 @@ Returns a freshly created list.
   (let ((copy (copy-list list)))
     (apply #'sort copy args)))
 
+(defun valid-gdl-definition? (string)
+
+  "Boolean. Accepts a string or symbol and returns t iff symbol is valid and names
+a loaded GDL objectdefinition."
+  
+  (unless (or (stringp string) (symbolp string))
+    (error "This is meant to be called on a string or string designator only."))
+  (when (symbolp string) (setq string (format nil "~s" string)))
+  (let ((split-pattern (cond ((glisp:match-regexp "[^:]:[^:]" string) ":")
+                             ((glisp:match-regexp "[^:]::[^:]" string) "::")
+                             (t nil))))
+    (destructuring-bind (pack-string sym-string)
+        (if split-pattern (glisp:split-regexp split-pattern string)
+            (list (package-name *package*) string))
+      (when (eql (readtable-case *READTABLE*) :upcase)
+        (setq pack-string (string-upcase pack-string)
+              sym-string (string-upcase sym-string)))
+      (and (find-package pack-string)
+           (multiple-value-bind (symbol status)
+               ;; FLAG might be able to avoid generating a keyword here. 
+               (find-symbol sym-string (make-keyword pack-string))
+             (and symbol status
+                  (or (null split-pattern)
+                      (ecase status
+                        ((:internal :inherited)
+                         (or (string-equal split-pattern ":")(string-equal split-pattern "::")))
+                        (:external (string-equal split-pattern "::")))))
+             (gdl::gdl-object-symbol? symbol))))))
+
+
 
 (defun gdl-object-symbol? (symbol) (eql (class-of (find-class symbol nil)) (find-class 'gdl-class)))
 (deftype gdl-object-symbol () '(satisfies gdl-object-symbol?))

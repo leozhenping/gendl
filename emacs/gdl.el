@@ -13,9 +13,10 @@
 ;; information.
 
 (require 'cl-lib)
-;;(require 'cl)
+(defvar inhibit-gendl-splash-p nil)
 
 (defvar *default-font-size* 15)
+
 
 (defun maximize-frame ()
   "Maximizes the active frame in Windows"
@@ -108,7 +109,7 @@
 	(gnu/linux "-bitstream-Courier 10 Pitch-normal-normal-normal-*-%s-*-*-*-m-0-iso10646-1"))
       font-size))))
 
-(ignore-errors (gdl:set-font))
+;;(ignore-errors (gdl:set-font))
 
 
 ;; 3.6. Miscellania
@@ -230,7 +231,6 @@
      (add-hook 'slime-connected-hook 'load-user-emacs-glime)))
 
 
-
 (defun load-base-ql ()
   (slime-repl)
   (insert "(load (merge-pathnames \".load-base-ql.lisp\" (user-homedir-pathname)))")
@@ -238,9 +238,7 @@
 
 (defvar gdl-startup-string nil)
 
-
 (setq gdl-startup-string "(gendl::startup-banner)(gdl:start-gdl!)")
-
 
 ;;
 ;; DAP -- user can also setq this in ~/.emacs-gdl
@@ -261,8 +259,6 @@
     (slime-repl-return)
     (insert user-startup-string)
     (slime-repl-return)))
-
-
 
 
 (defun set-slime-shortcuts ()
@@ -290,7 +286,6 @@
     (modify-frame-parameters nil (list (cons 'name frame-title))))
   (setq inhibit-splash-screen t)
   (cd "~/"))
-
 
 (defun load-user-emacs-glime ()
   (interactive)

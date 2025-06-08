@@ -239,6 +239,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:print-hash
            #:print-messages
            #:print-variables
+           #:with-trace
            #:quantification
            #:query-collect
 	   #:query-license-server

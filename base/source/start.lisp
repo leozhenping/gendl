@@ -57,11 +57,13 @@
   (gwl:announce-server-port)
 
   (when banner? (startup-banner))
-  ;;(when init-files? (load-gdl-init-files) )
+
   (values))
 
-(defun start-gdl! (&rest args) (apply #'start-gendl! args))
-
+;;
+;; Below function gets redefined in commercial Genworks GDL.
+;;
+(defun start-gdl! (&rest args) (apply #'start-gendl! args)) 
 
 (let (loaded?)
 
