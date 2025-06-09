@@ -46,52 +46,61 @@
       ;; General-purpose evaluation including compile-file, load-file,
       ;; ql:quickload of systems etc. - powerful so need to be careful
       ;; with this.
-      (publish :path (concatenate 'string *lisply-endpoint-prefix* *lisply-eval-endpoint*)
-	       :server server
-               :content-type "application/json"
-               :function
-               #'(lambda (req ent)
-		   (let* ((body-string (get-request-body req))
-			  (json-input (when (plusp (length body-string))
-					(with-input-from-string (ss body-string)
-					  (json:decode-json ss))))
-			  (code (rest (assoc :code json-input)))
+    (publish
+     :path (concatenate 'string *lisply-endpoint-prefix*
+			*lisply-eval-endpoint*)
+     :server server
+     :content-type "application/json"
+     :function
+     #'(lambda (req ent)
+	 (let* ((body-string (get-request-body req))
+		(json-input (when (plusp (length body-string))
+			      (with-input-from-string
+				  (ss body-string)
+				(json:decode-json ss))))
+		(code (rest (assoc :code json-input)))
 			  (package-key
 			    (make-keyword
 			     (or (rest (assoc :package json-input))
 				 (package-name *package*))))
 			  stdout-string
 			  result
-			  (error (unless json-input
-				   (format nil "Malformed or missing input.
-This endpoint needs a json object with {code: <lisp-expression>}. What we got was:
+		(error
+		  (unless json-input
+		    (format nil "Malformed or missing input.
+This endpoint needs a json object with {code: <lisp-expression>}.
+What we got was:
 
   ~s
 
 " body-string)))
-			  success)
-
-		     (when (and (null error) code)
-		       (handler-case
-			   (progn
-			     (setq stdout-string
-				   (with-output-to-string (*standard-output*)
-				     (setq result
-					   (let ((*package* (find-package package-key))
-						 (*standard-output* *standard-output*))
-					     (eval (read-from-string code))))))
-			     (setq success t))
+		success)
+	   
+	   (when (and (null error) code)
+	     (handler-case
+		 (progn
+		   (setq stdout-string
+			 (with-output-to-string (*standard-output*)
+			   (setq result
+				 (let ((*package*
+					 (find-package package-key))
+				       (*standard-output*
+					 *standard-output*))
+				   (eval
+				    (read-from-string code))))))
+		   (setq success t))
 			 (error (condition)
 			   (setq error (format nil "~a" condition))
 			   (setq success nil))))
-		     (with-http-response (req ent)
-		       (with-http-body (req ent)
-			 (let ((json-alist
-				 `(("success" . ,success)
-				   ("result" . ,(format nil "~s" result))
-				   ("stdout" . ,stdout-string)
-				   ,@(when error `(("error" . ,error))))))
-			   (json:encode-json-alist json-alist *html-stream*)))))))
+	   (with-http-response (req ent)
+	     (with-http-body (req ent)
+	       (let ((json-alist
+		       `(("success" . ,success)
+			 ("result" . ,(format nil "~s" result))
+			 ("stdout" . ,stdout-string)
+			 ,@(when error `(("error" . ,error))))))
+		 (json:encode-json-alist json-alist
+					 *html-stream*)))))))
 
 
    
