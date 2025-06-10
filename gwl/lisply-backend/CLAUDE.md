@@ -4,6 +4,11 @@
 
 This documentation covers access to the Gendl lisply-backend service across different environments. The core Lisp workflows documented here work universally - whether you're using direct HTTP access, MCP-enabled environments, or other interfaces to the backend.
 
+## Related Documentation
+- **Main Gendl Guide**: See `../../CLAUDE.md` for complete Gendl development workflow
+- **Emacs Lisply Backend**: See `skewed-emacs` repository: `dot-files/emacs.d/sideloaded/lisply-backend/CLAUDE.md` for Emacs HTTP API
+- Both Gendl (port 9081) and Emacs (port 7080) lisply services can run simultaneously
+
 **For MCP-capable environments** (like Claude Desktop): Consider using the **lisply-mcp** package, which provides structured tool integration through the Model Context Protocol.
 
 **For non-MCP environments** (like Claude Code): Use the direct HTTP access methods documented here.
@@ -276,5 +281,19 @@ The Gendl backend typically runs with these default endpoints:
 - **HTTP**: `http://localhost:9081/`
 - **Lisp Evaluation**: `http://localhost:9081/lisply/lisp-eval`
 - **Ping**: `http://localhost:9081/lisply/ping-lisp`
+
+### Tested Working Examples (Claude Code)
+```bash
+# Test connection
+curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2>&1 | cat
+
+# Setup development environment
+curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(load-quicklisp)"}' 2>&1 | cat
+curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d "{\"code\": \"(pushnew \\\"/path/to/your/projects/\\\" ql:*local-project-directories* :test #'equalp)\"}" 2>&1 | cat
+curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(setq gwl:*developing?* t)"}' 2>&1 | cat
+
+# Load systems
+curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :modern-site)"}' 2>&1 | cat
+```
 
 For MCP environments, these details are handled automatically by the lisply-mcp middleware.
