@@ -19,10 +19,62 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
+(in-package :gwl)
+
+(defvar *update?* nil)
+
+(define-object pdf-linked-drawing (base-drawing)
+
+  :input-slots
+  ((base-url (let ((session (defaulting (the instance-id))))
+	       (format nil "/~a~a~a"
+		       (or session "")
+		       (if (the root-path) (the root-path-string) "")
+		       (if (or session (the root-path)) "/" "")))))
+	     
+  
+  :computed-slots
+  ((pdf-url
+    (let ((url 
+            (format nil "~adrawing.pdf" (the base-url))))
+      ;;
+      ;; Pre-demand the output in order to set up dependency tracking.
+      ;;
+
+      #+nil
+      (with-format (pdf (make-broadcast-stream) 
+			:page-width (the width)
+			:page-length (the length))
+	(write-the cad-output))
+
+
+      (format t "Publishing ~a...~%" url)
+
+      (with-all-servers
+	  (server)
+	  (publish :path url :content-type "application/pdf"
+		   :server server
+		   :format :binary
+		   :function 
+		   #'(lambda (req ent)
+		       (when *update?* (the update!))
+		       (with-http-response (req ent)
+			 (setf (reply-header-slot-value req :cache-control) "no-cache")
+			 (with-http-body (req ent :external-format :default)
+			   (with-format
+			       (pdf (net.aserve:request-reply-stream req)
+				    :page-width (the width)
+				    :page-length (the length))
+			     (write-the cad-output)))))))
+      
+      ;;(push url (gethash (make-keyword (the instance-id)) *url-hash-table*))
+
+      url))))
+
 (in-package :gdl-user)
 
 
-(define-object drawing-test (base-drawing)
+(define-object drawing-test (gwl::pdf-linked-drawing)
   
   :input-slots (b-spline-surface paragraph
                 
@@ -31,7 +83,24 @@
   :hidden-objects
   ((empty-view :type 'base-view
                :border-box? t)
-    
+
+   (sample-raster :type 'geom-base::raster-image
+		  :center (the image-view center)
+		  )
+
+   (image-view :type 'base-view
+	       :center (translate (the surface-view center)
+				  :front
+				  (+ (half (the surface-view length))
+				     (half (- (the length)
+					      (the surface-view length)))))
+	       :width (the surface-view width)
+	       :length (- (the length)
+			  (the surface-view length))
+	       :annotation-objects (list (the hey-now))
+	       :objects (list (the sample-raster)))
+	       
+	       
     
    (paragraph-view :type 'base-view
                    :border-box? t
@@ -41,7 +110,10 @@
                    :front-margin 0
                    :left-margin 0
                    :objects (list (the paragraph)))
-    
+
+   (hey-now :type 'general-note
+	    :center (the b-spline-surface bounding-bbox center)
+	    :strings "Hey Now")
     
    (surface-view :type 'base-view
                  :length 300 
@@ -68,7 +140,10 @@
               :width (the view-width))
 
    
-   (b-spline-surface :type 'surf::test-b-spline-surface)))
+   (b-spline-surface :type 'surf::test-b-spline-surface
+		     ;;:display-controls (list :color :orange)
+		     )))
+
 
 (define-object ron-paul-text (typeset-block)
 
@@ -103,8 +178,7 @@ Dr. Paul is the one exception to the Gang of 535 on Capitol Hill."))))))
               :border-box? t
               :objects (list (the circle))))
   
-  
-  :functions
+   :functions
   ((pdf-out 
     ()
     (with-format (pdf "/tmp/try.pdf") (write-the cad-output)))
@@ -112,3 +186,33 @@ Dr. Paul is the one exception to the Gang of 535 on Capitol Hill."))))))
    (dxf-out
     ()
     (with-format (dxf "/tmp/try.dxf") (write-the cad-output)))))
+
+
+
+(define-object general-note-test (gwl::pdf-linked-drawing)
+  
+  :objects 
+  ((general-note-sample :type 'general-note
+                        :character-size 22.5
+			:font "ArialUnicodeMS"
+                        :strings (list (string-append (string (code-char #x2610))
+						      " hey®now")))
+   (main-view :type 'base-view
+	      :annotation-objects (list  (the general-note-sample)))))
+
+(define-object general-notes-test (gwl::pdf-linked-drawing)
+  
+  :objects 
+  ((general-note-sample :type 'general-note
+                        :sequence (:size (length (the blocks-note)))
+                        :center (the (title-block 
+                                      (the-child index)) center)
+                        :character-size 2.5
+                        :strings (nth (the-child index) 
+                                      (the blocks-note)))
+
+   (main-view :type 'base-view
+	      :annotation-objects (list  (the general-note-sample)))))
+  
+
+
