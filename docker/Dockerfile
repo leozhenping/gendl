@@ -7,6 +7,10 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     zlib1g-dev libc6-dev curl && \
     rm -rf /var/cache/apt/* && apt-get clean
 
+# Install Docker CLI using static binary (matching lisply-mcp and skewed-emacs approach)
+RUN curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.7.tgz | tar xz --strip-components=1 -C /usr/local/bin docker/docker \
+    && chmod +x /usr/local/bin/docker
+
 #RUN deluser ubuntu && \
 #    groupadd -g 1000 gendl-user && \
 #    useradd -rm -s /bin/bash -u 1000 -g gendl-user -G sudo gendl-user && \

@@ -36,6 +36,9 @@ export START_HTTPS=${START_HTTPS:-false}
 export START_SWANK=${START_SWANK:-true}
 export START_TELNET=${START_TELNET:-false}
 
+# Docker socket support
+export ENABLE_DOCKER=${ENABLE_DOCKER:-false}
+
 # Default to ~/projects if USER_PROJECTS is not set
 USER_PROJECTS=${USER_PROJECTS:-$HOME/projects}
 
@@ -63,6 +66,28 @@ else
         exit 1
     }
 fi
+
+# Function to get Docker group ID
+get_docker_group_id() {
+    # Try to get from environment first
+    if [ -n "$DOCKER_GROUP_ID" ]; then
+        echo "$DOCKER_GROUP_ID"
+        return
+    fi
+    
+    # Try to get from host system
+    if command -v getent >/dev/null 2>&1; then
+        local group_info
+        group_info=$(getent group docker 2>/dev/null || echo "")
+        if [ -n "$group_info" ]; then
+            echo "$group_info" | cut -d: -f3
+            return
+        fi
+    fi
+    
+    # Fallback to common Docker group ID
+    echo "999"
+}
 
 cd "${CURRDIR}"
 
@@ -115,10 +140,31 @@ echo "USER_PROJECTS=${USER_PROJECTS}"
 echo "PROJECTS_BASENAME=${PROJECTS_BASENAME}"
 echo "gendl_user=${gendl_user}"
 echo "GENDL_MODE=${GENDL_MODE}"
+echo "ENABLE_DOCKER=${ENABLE_DOCKER}"
 
 DOCKER_MOUNT_OPTIONS="--mount type=bind,src=${USER_PROJECTS},dst=/home/${gendl_user}/${PROJECTS_BASENAME}"
 
-DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl} \
+# Add Docker socket mount if enabled
+DOCKER_SOCKET_OPTIONS=""
+if [ "$ENABLE_DOCKER" = "true" ]; then
+    if [ -S "/var/run/docker.sock" ]; then
+        DOCKER_GROUP_ID=$(get_docker_group_id)
+        DOCKER_SOCKET_OPTIONS="-v /var/run/docker.sock:/var/run/docker.sock --group-add ${DOCKER_GROUP_ID}"
+        echo "DOCKER_GROUP_ID=${DOCKER_GROUP_ID}"
+        echo "Docker socket access enabled"
+    else
+        echo "Warning: ENABLE_DOCKER=true but /var/run/docker.sock not found"
+    fi
+fi
+
+# Add X11 forwarding for GUI applications
+X11_OPTIONS=""
+if [ -d "/tmp/.X11-unix" ]; then
+    X11_OPTIONS="-v /tmp/.X11-unix:/tmp/.X11-unix -e DISPLAY=${DISPLAY:-:0}"
+    echo "X11 forwarding enabled"
+fi
+
+DOCKER_GENDL_CID=$(docker run -id --rm -h gendl-backend --name gendl-${impl} \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
                           -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
                           -e HTTP_PORT -e HTTPS_PORT -e SWANK_PORT -e TELNET_PORT \
@@ -127,6 +173,8 @@ DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${impl} \
                           -e START_HTTP -e START_HTTPS -e START_SWANK -e START_TELNET \
                           -e HOST_USER_UID -e GENDL_MODE \
                           ${DOCKER_MOUNT_OPTIONS} \
+                          ${DOCKER_SOCKET_OPTIONS} \
+                          ${X11_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
                           genworks/gendl:${branch}-${impl})
 
@@ -153,6 +201,10 @@ else
         echo "so you can connect from a SLIME-enabled Emacs with:"
         echo ""
         echo "M-x slime-connect RET localhost RET ${SWANK_HOST_PORT} RET"
+        echo ""
+    fi
+    if [ "$ENABLE_DOCKER" = "true" ]; then
+        echo "Docker socket access is enabled - you can run Docker commands inside the container."
         echo ""
     fi
     echo "Container ID is:"
