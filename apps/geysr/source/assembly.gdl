@@ -119,7 +119,6 @@ ToDO:
 	 ((:meta :name "author" :content "Genworks"))
 	 ((:meta :name "keywords" :content "KBE, CL"))
 	 ((:meta :name "mobile-web-app-capable" :content "yes"))
-	 ((:meta :name "viewport" :content "width=device-width, initial-scale=1.0"))
          ((:script :src "/static/3rdpty/aframe/aframe.min.js"))
 	 (unless *developing?*
 	   (htm ((:script :type "text/javascript")

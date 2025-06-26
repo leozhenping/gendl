@@ -689,6 +689,11 @@ to call the :write-embedded-x3d-world function."))
     
     (with-cl-who ()
 
+      ;;
+      ;; FLAG - trying to display pdf drawings directly in frame
+      ;; or other way without plugin
+      ;;
+      #+nil
       (let ((drawing (let* ((display-objs (ensure-list (the display-list-objects)))
 			    (maybe-drawing (first display-objs)))
 		       (when (and (null (rest display-objs))
@@ -705,9 +710,7 @@ to call the :write-embedded-x3d-world function."))
 		       :width "100%" :height "100%"
 		       :style "border:none;"))))
 
-	    
       
-      #+nil
       (let ((*display-controls* (the display-controls-hash)))
         (let ((image-format (if (the 2d-boxes?) (the image-format) :png)))
 	  (ecase image-format
