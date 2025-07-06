@@ -113,7 +113,40 @@ What we got was:
        #'(lambda(req ent)
            (with-http-response (req ent)
              (with-http-body (req ent)
-	       (write-string (generate-lisply-tool-description) *html-stream*)))))))
+	       (write-string (generate-lisply-tool-description) *html-stream*)))))
+
+      ;; Documentation list endpoint
+      (publish
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/list")
+       :server server
+       :content-type "application/json"
+       :function
+       #'(lambda(req ent)
+           (with-http-response (req ent)
+             (with-http-body (req ent)
+               (json:encode-json 
+                 `((:docs . ,(vector
+                              `((:id . "claude-md")
+                                (:description . "Gendl backend API and HTTP service documentation")
+                                (:path . "/projects/gendl/gwl/lisply-backend/CLAUDE.md"))
+                              `((:id . "main-claude-md")
+                                (:description . "Main Gendl framework documentation and development guide")
+                                (:path . "/projects/gendl/CLAUDE.md")))))
+                 *html-stream*)))))
+
+      ;; Documentation content endpoint (backend-specific CLAUDE.md)
+      (publish-file
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-md")
+       :server server
+       :file "/projects/gendl/gwl/lisply-backend/CLAUDE.md"
+       :content-type "text/markdown")
+
+      ;; Main documentation content endpoint
+      (publish-file
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/main-claude-md")
+       :server server
+       :file "/projects/gendl/CLAUDE.md"
+       :content-type "text/markdown")))
 
 
 

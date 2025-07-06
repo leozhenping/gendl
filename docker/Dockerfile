@@ -35,6 +35,11 @@ COPY --chown=gendl-user:gendl-user gendl/docker/build-build/etc/rc.local /etc/rc
 COPY --chown=gendl-user:gendl-user gendl/docker/pipeline-tests.lisp /opt/gendl/gdl/pipeline-tests.lisp
 COPY --chown=gendl-user:gendl-user ./gendl/regression/ /opt/gendl-regression/
 
+# Copy CLAUDE.md documentation files for backend access
+RUN mkdir -p /projects/gendl/gwl/lisply-backend
+COPY --chown=gendl-user:gendl-user ./gendl/CLAUDE.md /projects/gendl/CLAUDE.md
+COPY --chown=gendl-user:gendl-user ./gendl/gwl/lisply-backend/CLAUDE.md /projects/gendl/gwl/lisply-backend/CLAUDE.md
+
 
 USER gendl-user
 
