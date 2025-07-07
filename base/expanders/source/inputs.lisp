@@ -39,10 +39,27 @@
 			 (defgeneric ,input-sym (,parent-arg ,val-arg ,self-arg)))) input-slot-syms)))))
 
 
+(defun remove-input-methods (name attr-sym)
+  (dolist (input (getf (child-inputs (find-class name)) attr-sym))
+    (let* ((symbol-function
+	     (symbol-function 
+	      (glisp:intern (symbol-name input) :gdl-inputs)))
+	   (method (find-method
+		    symbol-function
+		    nil
+                    (list (find-class name)
+                          (glisp:eql-specializer attr-sym)
+                          (find-class t)) nil)))
+      (when method (remove-method symbol-function method)
+            (format t "~%Removed object input ~a for object ~a of object definition ~s~%"
+                input attr-sym name))))
+  
+  )
+
 (defun input-methods (name attr-sym keys expressions special-keys)
   (let ((input '+input+ #+nil(gensym)))
     (let ((remove-defunct-expressions
-           (list
+            (list
             `(dolist (,input (set-difference (getf (child-inputs (find-class ',name)) ',attr-sym) ',keys))
                (let ((method (find-method (symbol-function (glisp:intern (symbol-name ,input) :gdl-inputs)) nil
                                           (list (find-class ',name)

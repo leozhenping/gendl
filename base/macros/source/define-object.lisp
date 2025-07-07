@@ -98,12 +98,16 @@ overview of <tt>define-object</tt> syntax."
                  (,new-message-keys ',messages))
              (dolist (key (set-difference ,old-message-keys ,new-message-keys))
                (let ((method (ignore-errors
-                               (find-method (symbol-function (glisp:intern (symbol-name key) :gdl-slots)) nil
-                                            (list ,class-arg) nil))))
+                              (find-method (symbol-function (glisp:intern (symbol-name key) :gdl-slots)) nil (list ,class-arg) nil))))
                  (when method 
                    (when *report-gdl-redefinitions?*
                      (format t "~%Removing slot: ~a for object definition: ~s~%" key ',name))
-                   (remove-method (symbol-function (glisp:intern (symbol-name key) :gdl-slots)) method)))))
+                   (remove-method
+		    (symbol-function
+		     (glisp:intern (symbol-name key) :gdl-slots)) method)
+		   (remove-input-methods ',name key)
+
+		   ))))
        
            ,(when (and *compile-documentation-database?* documentation)
                   `(when *load-documentation-database?*
