@@ -593,12 +593,13 @@ in the applicable lens for html-format."
 (define-object base-html-div (sheet-section)
   :computed-slots ((div (the main-div))))
 
+#+nil
 ;; Create viewport-html-div for 3D visualization in a page section
-(define-object viewport-html-div (base-html-div)
-  :input-slots ((display-list-objects nil) (display-list-object-roots nil))
-  :objects ((view-object :type 'web-drawing
-                         :objects (the display-list-objects)
-                         :object-roots (the display-list-object-roots))))
+  (define-object viewport-html-div (base-html-div)
+    :input-slots ((display-list-objects nil) (display-list-object-roots nil))
+    :objects ((view-object :type 'web-drawing
+                           :objects (the display-list-objects)
+                           :object-roots (the display-list-object-roots))))
 
 ;; Utility functions for file/directory publishing
 (defun publish-relative-file (&key home relative (path (string-append "/" relative)))
