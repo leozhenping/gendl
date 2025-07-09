@@ -8,7 +8,7 @@
     ((15 9) (uiop:quit 0))
     (t (format t "Doing nothing.~%"))))
 
-(setf (signal-handler :term) #'exit-on-signal)
+(setf (trivial-signal:signal-handler :term) #'exit-on-signal)
 
 ;; now run `kill -15 $PID` on the terminal to run `exit-on-signal`
 
