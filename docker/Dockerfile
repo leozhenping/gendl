@@ -4,7 +4,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript wamerican \
-    zlib1g-dev libc6-dev curl gcc libc-dev make && \
+    zlib1g-dev libc6-dev curl  && \
     rm -rf /var/cache/apt/* && apt-get clean
 
 # Install Docker CLI using static binary (matching lisply-mcp and skewed-emacs approach)

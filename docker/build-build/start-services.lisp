@@ -1,15 +1,5 @@
 (in-package :common-lisp-user)
 
-
-(defun exit-on-signal (signo)
-  (format t "~&received ~A~%"
-	  (trivial-signal:signal-name signo))
-  (case signo
-    ((15 9) (uiop:quit 0))
-    (t (format t "Doing nothing.~%"))))
-
-(setf (trivial-signal:signal-handler :term) #'exit-on-signal)
-
 ;; now run `kill -15 $PID` on the terminal to run `exit-on-signal`
 
 
