@@ -31,18 +31,27 @@
    (height 300)
    (image-format-default :svg)
    (vector-graphics-onclick? nil)
-   (projection-vector (getf *standard-views* :trimetric)))
+   (projection-vector (getf *standard-views* :trimetric))
+
+   (background-color (lookup-color (getf *colors-default* :background) :format :decimal))
+   (foreground-color (lookup-color (getf *colors-default* :foreground) :format :decimal))
+
+   ;; FLAG drive this with a UI form-control
+   (image-format (the image-format-default))
+   
+   )
    
   :computed-slots
-  (;; FLAG drive this with a UI form-control
-   (image-format (the image-format-default))
+  ((div-style (format nil "width: ~apx; height: ~apx;" (the width) (the height)))
 
-   (inner-html (ecase (the image-format)
-		 (:svg (the svg-content))
-		 (:png (the png-content))
-		 (:jpeg (the jpeg-content))
-		 (:x3dom (the x3dom-content))
-		 (:a-frame (the a-frame-content))))
+   (inner-html (with-cl-who-string ()
+                 (str (ecase (the image-format)
+                        (:svg (the svg-content))
+                        (:png (the png-content))
+                        (:jpeg (the jpeg-content))
+                        (:x3dom (the x3dom-content))
+                        (:a-frame (the a-frame-content))))
+                 (:script (str (the viewport-js-text)))))
    
    (svg-content (if (the no-graphics?)
                     (with-cl-who-string ()
@@ -50,14 +59,12 @@
                        (:p "No graphics objects specified")))
                     (with-error-handling ()
                       (with-cl-who-string ()
-                        ((:div :id (format nil "svg-viewport-~a" (the base64-encoded-root-path))
-                               :style (format nil "width: ~apx; height: ~apx;" (the width) (the height)))
-                         (str (with-output-to-string (ss)
-                                (with-format (svg ss 
-                                                  :background-color (the background-color)
-                                                  :foreground-color (the foreground-color))
-                                  (write-the view-object cad-output)))))))))
-
+                        (str (with-output-to-string (ss)
+                               (with-format (svg ss
+						 :id (the svg-id)
+                                                 :background-color (the background-color)
+                                                 :foreground-color (the foreground-color))
+                                 (write-the view-object cad-output))))))))
 
    (png-content  "<p>PNG graphics not implemented yet</p>")
    (jpeg-content "<p>JPEG graphics not implemented yet</p>")
@@ -69,8 +76,24 @@
    (no-graphics? (and (null (the display-list-objects))
                       (null (the display-list-object-roots))))
 
-   (background-color (lookup-color (getf *colors-default* :background) :format :decimal))
-   (foreground-color (lookup-color (getf *colors-default* :foreground) :format :decimal)))
+   (svg-id (string-append (the dom-id) "-svg-section"))
+
+   (viewport-js-text
+    (ecase (the image-format)
+      (:svg
+       (format nil "
+if (document.getElementById('~a')) {
+  panZoomSVG~a = svgPanZoom('#~a', {
+    zoomEnabled: true,
+    controlIconsEnabled: true,
+    preventMouseEventsDefault: false,
+    fit: true,
+    minZoom: 0.01,
+    maxZoom: 100,
+    center: true
+  });
+};" (the svg-id) (the dom-id) (the svg-id)))
+      ((:png :jpeg :x3dom :a-frame) ""))))
    
   :objects 
   ((view-object :type 'web-drawing
@@ -91,7 +114,8 @@
    (objects (list (the box-1))))
    
   :computed-slots
-  ((body (with-lhtml-string ()
+  ((use-svgpanzoom? t)
+   (body (with-lhtml-string ()
           (:h1 "Test Page with Viewport")
           (:p "This page demonstrates the new viewport-html-div component:")
           (str (the view-1 div))
@@ -106,5 +130,7 @@
 	   :display-list-objects (the objects))))
 
 
-
-(publish-gwl-app "/test-view" 'test-viewport-page)
+(with-all-servers
+    (server)
+    (publish-gwl-app "/test-view" 'test-viewport-page
+		     :server server))
