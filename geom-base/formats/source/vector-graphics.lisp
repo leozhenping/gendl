@@ -30,4 +30,6 @@
 
 (define-format svg (vector-graphics)
   :documentation (:author "David J Cooper Jr [Genworks]"
-                  :description "Direct SVG for inline inclusion in a web page or application"))
+                  :description "Direct SVG for inline inclusion in a web page or application")
+  :slots ((id (string (gensym)))))
+

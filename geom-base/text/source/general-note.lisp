@@ -286,7 +286,7 @@ is specified), so it is necessary to explicitly give either start or center for 
 ;;
 (define-lens (pdf text-line)()
   :output-functions
-  ((cad-output
+ ((cad-output
     ()
     (with-format-slots (view)
       (let ((view-scale (if view (the-object view view-scale-total) 1))
@@ -297,6 +297,9 @@ is specified), so it is necessary to explicitly give either start or center for 
                              (matrix*vector (the-object view view-transform-inverse) +rear-vector+ )
                            +rear-vector+)
                          (the (face-normal-vector :rear)) +top-vector+)))
+	  
+	  ;;(print-variables view-scale corner font-size rotation %text-to-draw%)
+
           (with-translated-state (:pdf corner)
             (write-the rgb-stroke-setting)
             (unless (zerop rotation) (pdf:rotate rotation))

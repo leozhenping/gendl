@@ -523,9 +523,13 @@ This function will be run in the initiating image after the build is complete."
 
         (the populate-static-folders))
 
-      (when (the generate-scripts?) (the generate-scripts!))
+      (when (the post-make-function) (funcall (the post-make-function)))
       
-      (when (the post-make-function) (funcall (the post-make-function)))))))
+      (when (the generate-scripts?) (the generate-scripts!))
+
+      (the destination-directory)
+
+      ))))
 
 #-allegro
 (defun make-gdl-app (&rest args)

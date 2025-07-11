@@ -1,5 +1,6 @@
 (in-package :common-lisp-user)
 
+;; now run `kill -15 $PID` on the terminal to run `exit-on-signal`
 
 
 (flet ((true? (val) (and val (not (or (and (stringp val)
@@ -15,8 +16,10 @@
 
     (when start-http? (gendl:start-gendl!))
     (when start-https? (gwl:start-gwl :https? t))
-    (when start-swank? (swank:create-server :port (parse-integer (or (uiop:getenv "SWANK_PORT") 4200))
-                                            :interface "0.0.0.0" :dont-close t))
+    (when start-swank?
+      (swank:create-server
+       :port (parse-integer (or (uiop:getenv "SWANK_PORT") 4200))
+       :interface "0.0.0.0" :dont-close t))
     ;;
 
     (when start-telnet?

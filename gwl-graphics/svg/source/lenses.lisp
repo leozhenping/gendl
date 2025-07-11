@@ -42,7 +42,7 @@
                                            (the parent (gdl-ajax-call :function-key :dig-point :bashee (the parent)
                                                                       :respondent (the parent :respondent)))))
                           
-                           ((:svg :id "svg-1" :viewBox (format nil "0 0 ~a ~a" width length)
+                           ((:svg :id (format-slot id) :viewBox (format nil "0 0 ~a ~a" width length)
                                   :width width
                                   :class (the svg-class)
                                   :height length

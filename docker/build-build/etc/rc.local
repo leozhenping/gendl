@@ -1,5 +1,7 @@
 #!/bin/bash
 
+
+
 HTTP_PORT=${HTTP_PORT:-9080}  # Single source of truth for HTTP port
 
 if [ -f /opt/gendl/gdl/program/gdl-ccl ]; then
@@ -15,7 +17,7 @@ if [ -n "$GDLINIT" ]; then
   chown gendl-user:gendl-user /home/gendl-user/.gdlinit.cl
 fi
 
-/opt/gendl/run-gendl-services
+exec /opt/gendl/run-gendl-services
 
 
 
