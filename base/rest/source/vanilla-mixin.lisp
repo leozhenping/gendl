@@ -127,7 +127,11 @@ sequence."  strings-for-display (format
 
 
   :computed-slots
-  ((%corners% nil)
+  ((object-unique-id (let ((id (glisp:increment-object-counter)))
+		       (when *track-object-lifecycles?*
+			 (setf (gethash id *object-weak-hash*) self))
+		       id))
+   (%corners% nil)
    (%vertex-array% nil)
    
    (null-part? (typep self 'null-part))
@@ -1250,7 +1254,10 @@ object as a toplevel input at the time of object instantiation.</li></ol>"
    ))
    
 
-
+(defmethod print-object ((object vanilla-mixin) stream)
+  (print-unreadable-object (object stream :type t)
+    (format stream "~a" (theo object object-unique-id))))
+  
 
 (define-object vanilla-mixin (vanilla-mixin* gdl-basis)
   :no-vanilla-mixin? t)

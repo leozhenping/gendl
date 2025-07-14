@@ -838,5 +838,6 @@ cl-smtp to your dependencies.~%"))
 		 :headers headers :attachments attachments :login login
 		 :password password)))))
 
-			       
 
+(defun increment-object-counter ()
+  (bt2:atomic-integer-incf *object-counter-atomic*))

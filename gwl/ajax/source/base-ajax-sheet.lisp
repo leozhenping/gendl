@@ -354,10 +354,15 @@ interface. Defaults to nil."
                    () 
                    ((:a :href (the return-object url)) (str display-string))))
               
-	      (update-root! () 
-			    (unpublish-instance-urls (the instance-id) (the url))
+	      (update-root! ()
+			    (when (search "sessions" (the url))
+			      (unpublish-instance-urls
+			       (the instance-id) (the url)))
+
 			    (the root update!)
+			    
 			    (the url)
+			    
 			    )
 
 	      (reset-html-sections! 
@@ -479,7 +484,8 @@ from a saved snapshot file."
     ()
     (with-cl-who ()
       ((:span :style "color: blue; cursor: pointer;"
-              :onclick (string-append (the (gdl-sjax-call :function-key :update-root!))
+              :onclick (string-append
+			(the (gdl-sjax-call :function-key :update-root!))
 				      ;;
 				      ;; FLAG -- is below really not needed? 
 				      ;;

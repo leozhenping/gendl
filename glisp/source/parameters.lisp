@@ -24,3 +24,5 @@
 
 (defparameter *these-features* (list :glisp))
 (defparameter *settings* nil)
+(defparameter *object-counter-atomic*
+  (bt2:make-atomic-integer :value 0))

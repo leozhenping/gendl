@@ -226,5 +226,6 @@ values are a color indicator for the default foreground and background of graphi
 
 (defparameter *message-list-hashes* (make-hash-table :size 100))
 
+(defparameter *object-counter* 0)
 
 

@@ -522,3 +522,9 @@ set to nil to improve memory performance.")
   allows list-of-numbers function to return nil instead of error
   when num1 is greater than num2 with positive increment or vice-versa. 
   Default is nil.")
+
+(defparameter *track-object-lifecycles?* nil)
+(defparameter *object-weak-hash* (glisp:make-weak-hash-table
+				  :size 10000
+				  :weakness :value))
+

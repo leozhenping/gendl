@@ -321,14 +321,14 @@ values are set into the specified bashee."
     (if (the lock-responses?)
 	(bt2:with-lock-held ((the response-lock))
 	  (the (%present-part req ent)))
-	(the (%present-part req ent))))   
+	(the (%present-part req ent))))
    
    (%present-part (req ent)
   
      (let ((cookies (when *process-cookies?* (get-cookie-values req))))
        (let* ((skin (third (gethash (the instance-id) *instance-hash-table*)))
 	      (respondent self))
-      
+
 	 (when *debug?* (print-variables (the instance-id) (the root) (the root-path) respondent))
 
 	 ;;

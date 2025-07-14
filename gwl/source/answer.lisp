@@ -444,7 +444,10 @@ being generated dynamically.
     (setf (gethash key *instance-hash-table*) (list self))
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
 	  (function
-	    #'(lambda(req ent) (the (before-response!)) (the (present-part req ent)))))
+	    #'(lambda(req ent)
+	    (the (before-response!))
+  	    (the (present-part req ent)))))
+      
       (dolist (path paths)
 	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
 

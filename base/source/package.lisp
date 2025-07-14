@@ -459,8 +459,9 @@ If you are interested in this effort we would love to hear from you at open-sour
 
    #:send-letter
    #:copy-file
-   
-   
+
+   #:increment-object-counter
+
    ))
 
 (defpackage :geom-base

@@ -107,7 +107,11 @@ the object hierarchy rooted at the instance, as well as all associated published
 (defun unpublish-instance-urls (id &optional base-url)
   (when (not (keywordp id)) (setq id (make-keyword id)))
   
-  (setq base-url (when base-url (subseq base-url 0 (- (length base-url) (length "index.html")))))
+  (setq base-url (cond
+		   ((and base-url (search "index.html" base-url))
+		    (subseq base-url 0 (- (length base-url)
+					  (length "index.html"))))
+		   (t base-url)))
   
   (when *debug?* (print-variables  id base-url))
 

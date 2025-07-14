@@ -540,3 +540,6 @@
                  (funcall #'gdl::*restart-init-function*))) sb-ext:*init-hooks*))
                            
 
+(defun increment-object-counter ()
+  (when (integerp gdl::*object-counter*)
+    (incf gdl::*object-counter*)))
