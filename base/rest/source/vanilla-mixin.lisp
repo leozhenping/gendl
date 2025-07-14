@@ -948,8 +948,7 @@ by the update."
     (&key (replace-bashed-values? t) immune-message-keys)
     (let ((all-messages (the (:message-list)))
           (methods (the (:message-list :category :functions)))
-          (immune-messages (append (list :$$ta2 :$$ta2-object 
-                                         :$$tatu :$$tatu-object)
+          (immune-messages (append (list :object-unique-id)
                                    (ensure-list immune-message-keys)))
           (true-root (if (and (the root parent) (the root parent root?)
                               (defaulting (the root parent root-object-object))
@@ -1256,7 +1255,10 @@ object as a toplevel input at the time of object instantiation.</li></ol>"
 
 (defmethod print-object ((object vanilla-mixin) stream)
   (print-unreadable-object (object stream :type t)
-    (format stream "~a" (theo object object-unique-id))))
+    (format stream "~a (~a)"
+	    (theo object object-unique-id)
+	    (with-output-to-string(ss)(call-next-method object ss)))))
+	    
   
 
 (define-object vanilla-mixin (vanilla-mixin* gdl-basis)

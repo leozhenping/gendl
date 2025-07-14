@@ -329,13 +329,15 @@ values are set into the specified bashee."
        (let* ((skin (third (gethash (the instance-id) *instance-hash-table*)))
 	      (respondent self))
 
-	 (when *debug?* (print-variables (the instance-id) (the root) (the root-path) respondent))
 
+	 (when *debug?* (print-variables (the instance-id) (the root)
+					 (the root-path) respondent))
 	 ;;
 	 ;; FLAG -- use actual application-root rather than global root here
 	 ;;
 	 (when (and respondent (the-object respondent root) 
-                    (typep (the-object respondent root) 'session-control-mixin))
+                    (typep (the-object respondent root)
+			   'session-control-mixin))
            (the-object respondent root (set-expires-at)))
 	 (when (and respondent (the-object respondent root) 
                     (the-object respondent root (set-time-last-touched!))))

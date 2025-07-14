@@ -397,7 +397,8 @@ package-qualified object name\")
 			  (paths (ensure-list path))  
 			  (server *http-server*)
 			  host	 ;; by default this comes from object.
-			  hosts 
+			  hosts
+			  overwrite?
 			  (key (make-keyword-sensitive
 				(format nil "~a~a" (if host (format nil "~a/" host) "") (first paths))))
 			  object ;; if you want to provide an already-instantiated one. Will override object-type. 
@@ -431,27 +432,46 @@ being generated dynamically.
   </pre>"
 
   (assert (consp paths))
-  (assert (every  #'(lambda(path) (and (stringp path) (plusp (length path)) (eql (aref path 0) #\/))) paths))
+  (assert (every  #'(lambda(path) (and (stringp path)
+				       (plusp (length path))
+				       (eql (aref path 0) #\/))) paths))
   
-  (let ((self (or object (apply #'make-object (if (stringp object-type)
-						  (read-safe-string object-type)
-						  object-type)
-				:compute-urls paths
-				:instance-id key
-				:plain-url? t
-				:pre-published? t
-				:host host object-args))))
-    (setf (gethash key *instance-hash-table*) (list self))
+  (let* ((requested-type (if (stringp object-type)
+			     (read-safe-string object-type)
+			     object-type))
+	 (existing nil)
+	 (self (or object
+		   (unless overwrite?
+		     (setq existing (first (gethash key *instance-hash-table*)))
+		     (when (and existing (typep existing requested-type)) existing))
+		  (apply #'make-object requested-type
+			 :compute-urls paths
+			 :instance-id key
+			 :plain-url? t
+			 :pre-published? t
+			 :host host object-args))))
+    (if existing
+	(format t "Found existing ~s, and :overwrite was not specified to publish-shared.
+Not replacing existing instance in `gwl:*instance-hash-table*`~%"
+		requested-type)
+	(progn
+	  (setf (gethash key *instance-hash-table*) (list self))
+	  (format t "Just set ~s into the instance hash table." self)))
+    
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
 	  (function
 	    #'(lambda(req ent)
 	    (the (before-response!))
-  	    (the (present-part req ent)))))
+  	    (the (present-part req ent))
+	    )))
       
       (dolist (path paths)
-	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
+	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*)
+		 :test #'string-equal)
 
-	(when *debug?* (print-variables path server host (or content-type (the content-type)) function aserve-args))
+	(when *debug?* (print-variables path server host
+					(or content-type (the content-type))
+					function aserve-args))
 	
 	(dolist (host hosts)
 	  (apply #'publish :path path
@@ -483,7 +503,8 @@ being generated dynamically.
                            (string-equal (second (getf (the query-plist) key)) "true"))
                   (list (make-keyword-sensitive (glisp:replace-regexp
 						 (glisp:replace-regexp 
-						  (glisp:replace-regexp  (format nil "~a" key) "^RADIO-" "")
+						  (glisp:replace-regexp
+						   (format nil "~a" key) "^RADIO-" "")
 						  "^radio-" "")
 						 "-.*" ""))
                         (first (getf (the query-plist) key)))))
@@ -492,8 +513,10 @@ being generated dynamically.
    (query-plist-all 
     (append (the radios) 
 	    (mapcan #'(lambda(key val)
-			(unless (or (glisp:match-regexp "^radio-" (string-downcase (format nil "~a" key)))
-				    (glisp:match-regexp "-checkedp$" (string-downcase (format nil "~a" key))))
+			(unless (or (glisp:match-regexp "^radio-"
+							(string-downcase (format nil "~a" key)))
+				    (glisp:match-regexp "-checkedp$"
+							(string-downcase (format nil "~a" key))))
 			  (list key val)))
 		    (plist-keys (the query-plist))
 		    (plist-values (the query-plist)))))
