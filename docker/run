@@ -8,6 +8,7 @@
 #
 
 CURRDIR=$(dirname "$0")
+cd "${CURRDIR}"
 
 if [[ "$*" == *"--sbcl"* ]]; then
     impl="sbcl"
@@ -42,7 +43,9 @@ export ENABLE_DOCKER=${ENABLE_DOCKER:-false}
 # Default to ~/projects if USER_PROJECTS is not set
 USER_PROJECTS=${USER_PROJECTS:-$HOME/projects}
 
+#
 # Normalize USER_PROJECTS with realpath if it exists, otherwise use as-is
+#
 if [ -e "$USER_PROJECTS" ]; then
     USER_PROJECTS=$(realpath "$USER_PROJECTS") || {
         echo "Error: Failed to resolve USER_PROJECTS ($USER_PROJECTS)."
@@ -89,11 +92,10 @@ get_docker_group_id() {
     echo "999"
 }
 
-cd "${CURRDIR}"
-
 PROJECTS_BASENAME="projects"
 HOST_USER_UID=$(id -u)
 HOST_USER_NAME=${USER}
+
 gendl_user="gendl-user"
 
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); ret_code=$?; branch=${branch//\//--}
@@ -102,12 +104,13 @@ if [ "$ret_code" -ne "0" ]; then
 fi
 
 echo "impl: $impl"
-gendl_container=$(docker ps -q --filter name=gendl-${impl})
+gendl_container=$(docker ps | grep "gendl:${branch}${impl}")
 
 echo "gendl_container: ${gendl_container}"
 
 if [ -n "${gendl_container}" ]; then
-    echo "Container gendl already exists. Stop it and start a new one? (Y/n)"
+    echo "Container running image gendl:${branch}-${impl} already exists."
+    echo "Stop it and start a new one? (Y/n)"
     read -r y_or_n
     if [ -z "${y_or_n}" ] || [ "${y_or_n}" = "Y" ] || [ "${y_or_n}" = "y" ]; then
         echo "Stopping existing container gendl..."
@@ -164,12 +167,11 @@ if [ -d "/tmp/.X11-unix" ]; then
     echo "X11 forwarding enabled"
 fi
 
-DOCKER_GENDL_CID=$(docker run -id --rm -h gendl-backend --name gendl-${impl} \
+DOCKER_GENDL_CID=$(docker run -id --rm -h gendl --name gendl-${branch}-${impl} \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
                           -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
-                          -e HTTP_PORT -e HTTPS_PORT -e SWANK_PORT -e TELNET_PORT \
-                          -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
-                          -e SWANK_HOST_PORT -e TELNET_HOST_PORT \
+                          -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
+			  -e SWANK_PORT -e SWANK_HOST_PORT -e TELNET_PORT -e TELNET_HOST_PORT \
                           -e START_HTTP -e START_HTTPS -e START_SWANK -e START_TELNET \
                           -e HOST_USER_UID -e GENDL_MODE \
                           ${DOCKER_MOUNT_OPTIONS} \
@@ -192,11 +194,7 @@ else
     echo "in the container."
     echo ""
     echo "The new container ID is ${DOCKER_GENDL_CID}."
-    echo ""
     if [ "${START_SWANK}" != "false" ]; then
-        echo "If you need SLIME loaded into your Emacs, you can get it with:"
-        echo "M-x load-file RET ${GENDL_SRC}/docker/slime/slime.el RET"
-        echo ""
         echo "Swank is listening on port ${SWANK_HOST_PORT} on the host,"
         echo "so you can connect from a SLIME-enabled Emacs with:"
         echo ""

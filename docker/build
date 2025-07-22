@@ -52,7 +52,7 @@ do
 
     dist_zip_release_beta_local=~/genworks/builds/${dist_name_release_beta}.zip
 
-
+    dist_zip_fallback=/tmp/gendl.zip
 
 
     if [ -f "$dist_zip_server_release_beta" ]; then
@@ -68,6 +68,9 @@ do
     elif  [ -f "$dist_zip_release_beta_local" ]; then
         dist_zip=$dist_zip_release_beta_local
         dist_name=$dist_name_release_beta
+    elif  [ -f "$dist_zip_fallback" ]; then
+        dist_zip=$dist_zip_fallback
+	dist_name=gendl-bare-local-${impl}
     else
         echo "Neither $dist_zip_server_release nor $dist_zip_server nor $dist_zip_local was found. Exiting."
         exit 1
