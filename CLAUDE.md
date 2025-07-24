@@ -78,4 +78,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - View inputs only: `(the (message-list :category :inputs))`
 - For uncertain slots: `(defaulting (the slot-name) default-value)`
 
+## Interactive Evaluation vs File Compilation
+
+When developing Gendl objects, there's an important distinction between interactive evaluation and proper file compilation:
+
+**Interactive Evaluation** (via REPL, HTTP API, or MCP):
+- Direct evaluation of `define-object` forms
+- May produce misleading syntax errors due to parsing context
+- Example: "duplicate slot names" errors that don't reflect actual code issues
+- Useful for quick testing but not reliable for syntax validation
+
+**File Compilation** (recommended approach):
+```lisp
+;; Create a proper .gendl file
+(with-temp-file "/path/to/object.gendl" 
+  (insert "(define-object my-object (base-object) ...)"))
+
+;; Compile and load properly
+(load (compile-file "/path/to/object.gendl"))
+```
+
+**Key Benefits of File Compilation:**
+- Accurate syntax error reporting
+- Proper macro expansion context
+- Generates compiled `.lx64fsl` files for faster loading
+- Clean compilation indicates syntactically correct code
+- No false positive errors from evaluation context
+
+**Best Practice:** When troubleshooting syntax issues or developing complex objects, always test with proper file compilation rather than relying solely on interactive evaluation.
+
 also see in gendl codebase `documentation/historical/doc/usage.txt`

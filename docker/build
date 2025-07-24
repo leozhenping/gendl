@@ -1,103 +1,118 @@
 #!/bin/bash
-
-#
-#
-# Don't try running this script at home, kids! This depends on the
-# existence of build output from our legacy build system which is not
-# self-contained in this repo. Hopefully a self-contained docker build
-# will be coming soon.
-#
-#
-
-#
-# FLAG -- this build appears to make the build context way too huge!!
-#
-
-
+pushd .
 set -e
-# export CI_COMMIT_REF_NAME="release/1598"
-echo "CI_COMMIT_REF_NAME is: ${CI_COMMIT_REF_NAME}" 
+cd $(dirname $0)/../
 
-if [ -z "${CI_COMMIT_REF_NAME}" ];
+echo "Containerizing from `pwd`"
+
+if [ -n "${CI_COMMIT_REF_NAME}" ];
 then
-    branch="unspecified"
-else
     branch=${CI_COMMIT_REF_NAME//\//--}
+else
+    branch="local"
 fi
 
+if [ -n "${CI_PIPELINE_ID}" ];
+then
+    pipeline=${CI_PIPELINE_ID}
+else
+    pipeline=local
+fi
 
-echo "branch is: ${branch}" 
+if [ -e /home/builder/genworks/manager/staging/ ];
+then
+    staging=/home/builder/genworks/manager/staging/
+else
+    staging=~/build/
+fi
 
+build_area=~/tmp/docker-gendl-build/
 
-cd `dirname $0`/../../
+rm -rf ${build_area}
+mkdir -p ${build_area}
 
-echo "Present Working Directory: " `pwd`
+cp ./docker/Dockerfile ${build_area} || { echo "Failed to copy Dockerfile"; exit 1; }
 
+# FLAG -- copy entire gdl source when we start doing the full build in-container
+# rsync -a --include='docker/***' --include='regression-gg/***' --exclude='*' ./ ${build_area}/gdl-src/
+rsync -a --exclude='.git' ./ ${build_area}/gendl-src/
 
-CI_PIPELINE_ID=${CI_PIPELINE_ID:="9711"}
+cd ${build_area}
+
+tag="${branch}"
+
 
 for impl in  "ccl" "sbcl"
 #for impl in  "ccl"
 do
 
-    dist_name=gendl-build${CI_PIPELINE_ID}L-linux-${impl}
-    dist_name_release=gendl1598-linux-${impl}
-    dist_name_release_beta=gendl1598-beta-linux-${impl}
-
-    dist_zip_server=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name}.zip
-    dist_zip_server_release=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release}.zip
-    dist_zip_server_release_beta=/home/builder/genworks/manager/staging/gendl/${CI_PIPELINE_ID}L/distribution/${dist_name_release_beta}.zip
-
-    dist_zip_local=~/genworks/builds/${dist_name}.zip
-
-    dist_zip_release_beta_local=~/genworks/builds/${dist_name_release_beta}.zip
-
-    dist_zip_fallback=/tmp/gendl.zip
+    if [ "$impl" = "ccl" ]; then
+	impl_suffix="-ccl"
+    elif [ "$impl" = "sbcl" ]; then
+	impl_suffic="-sbcl"
+    else echo "Invalid impl: $impl" && exit 1
+    fi
 
 
-    if [ -f "$dist_zip_server_release_beta" ]; then
-        dist_zip=$dist_zip_server_release_beta
-        dist_name=$dist_name_release_beta
-    elif [ -f "$dist_zip_server_release" ]; then
-        dist_zip=$dist_zip_server_release
-        dist_name=$dist_name_release
-    elif [ -f "$dist_zip_server" ]; then
-        dist_zip=$dist_zip_server
-    elif  [ -f "$dist_zip_local" ]; then
-        dist_zip=$dist_zip_local
-    elif  [ -f "$dist_zip_release_beta_local" ]; then
-        dist_zip=$dist_zip_release_beta_local
-        dist_name=$dist_name_release_beta
-    elif  [ -f "$dist_zip_fallback" ]; then
-        dist_zip=$dist_zip_fallback
-	dist_name=gendl-bare-local-${impl}
+    if [ "$pipeline" = "local" ]; then
+	distro_dir="${HOME}/build/"
+	dist_zip="gendl1598-beta-linux${impl_suffix}.zip"
     else
-        echo "Neither $dist_zip_server_release nor $dist_zip_server nor $dist_zip_local was found. Exiting."
-        exit 1
+	distro_dir=${staging}/${pipeline}${suffix}/distribution/
+	dist_zip=$(basename -- $(find ${distro_dir} -name "*.zip" | grep $maybe_minus_v ${impl_suffi}))
     fi
 
+    echo pipeline: ${pipeline}, branch: ${branch}
+    echo tag: ${tag}, smp_file_suffix: ${smp_file_suffix}
+    echo impl: ${impl}, impl_suffix: ${impl_suffix}
+    
+    echo Copying ${distro_dir}${dist_zip} into place...
+    cp ${distro_dir}${dist_zip} ./
 
-    cp $dist_zip .
+    unzip -q ${dist_zip}
+    dist_dir=$(echo ${dist_zip} | sed 's/.zip//')
 
-    unzip -q ${dist_name}.zip
+    echo dist_dir is ${dist_dir}
+    echo "Moving ${dist_dir} to \"gendl\" in the docker build context area..."
+    mv ${dist_dir} gendl
+    newtag=${tag}${impl_suffix}
 
-    rm ${dist_name}.zip
-
-    rm -rf gendl-build/
-
-    mv ${dist_name} gendl-build/
-
-
-    export DOCKER_BUILDKIT=1
-    docker build --progress=plain -t genworks/gendl:${branch}-${impl} -f ./gendl/docker/Dockerfile .
-
-    rm -rf gendl-build/
-
-    if ! [ ${branch} = "unspecified" ];
-    then
-        docker push genworks/gendl:${branch}-${impl}
-	# echo "Not Pushing for temp build"
-    fi
-
-
+    ls -l ./Dockerfile || { echo "Dockerfile not found"; exit 1; }
+    cat  ./Dockerfile || { echo "Failed to read Dockerfile"; exit 1; }
+	
+    echo "About to do: docker build -t genworks/gendl:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
+    echo "From: $(pwd)"
+    echo ""
+	
+    # export DOCKER_BUILDKIT=0
+    
+    docker build --progress=plain -t genworks/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" .
+    
+    rm -rf gendl
+    
+    # echo tagging and pushing gendl:${newtag} to the Genworks container registry...
+    docker image tag genworks/gendl:${newtag} genworks/gendl:${newtag}
+    DOCKER_CONFIG=~/.docker-dockerhub-genworks docker push genworks/gendl:${newtag}
 done
+
+#
+# Remove things piecewise for safety
+#
+
+echo "Cleaning up..."
+
+rm *.zip
+rm -r gendl-src/
+rm Dockerfile
+
+
+cd ..
+
+echo "Removing (presumably now empty) directory $build_area"
+rmdir $build_area
+
+popd
+
+echo ""
+echo "Done with docker build job."
+echo ""
