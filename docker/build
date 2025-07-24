@@ -59,7 +59,7 @@ do
 	dist_zip="gendl1598-beta-linux${impl_suffix}.zip"
     else
 	distro_dir=${staging}gendl/${pipeline}L${suffix}/distribution/
-	dist_zip=$(basename -- $(find ${distro_dir} -name "*.zip" | grep $maybe_minus_v ${impl_suffix}))
+	dist_zip=$(basename -- $(find ${distro_dir} -name "*.zip" | grep $maybe_minus_v "${impl_suffix}"))
     fi
 
     echo pipeline: ${pipeline}, branch: ${branch}
