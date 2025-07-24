@@ -43,4 +43,5 @@ ENV HOME=/home/$CONT_USER
 
 RUN /opt/gendl/run-pipeline-tests.sh
 
+ENTRYPOINT [] 
 CMD ["/etc/rc.local"]

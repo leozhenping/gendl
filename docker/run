@@ -167,14 +167,9 @@ if [ -d "/tmp/.X11-unix" ]; then
     echo "X11 forwarding enabled"
 fi
 
-if [ "$INTERACTIVE" = "true" ]; then
-    DOCKER_SWITCHES="-it"
-else
-    DOCKER_SWITCHES="-id"
-fi
+DOCKER_SWITCHES="${DOCKER_SWITCHES:-it}"
 
-
-DOCKER_GENDL_CID=$(docker run $DOCKER_SWITCHES --rm -h gendl --name gendl-${branch}-${impl} \
+DOCKER_GENDL_CID=$(docker run "-$DOCKER_SWITCHES" --rm -h gendl --name gendl-${branch}-${impl} \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
                           -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
                           -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
