@@ -22,6 +22,7 @@ COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/run-gendl-servic
                                    gendl-src/docker/build-build/run-pipeline-tests.sh \    
                                    ./gendl-src/CLAUDE.md /opt/gendl/
 COPY --chown=$CONT_USER:$CONT_USER  gendl-src/docker/build-build/start-services.lisp \
+                                    gendl-src/docker/build-build/pipeline-tests.lisp \
   ./gendl-src/CLAUDE.md /opt/gendl/gdl/
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/etc/rc.local /etc/
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/regression/ /opt/gendl-regression/
