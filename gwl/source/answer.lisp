@@ -451,12 +451,12 @@ being generated dynamically.
 			 :pre-published? t
 			 :host host object-args))))
     (if existing
-	(format t "Found existing ~s, and :overwrite was not specified to publish-shared.
-Not replacing existing instance in `gwl:*instance-hash-table*`~%"
+	(format t ":overwrite not specified to publish-shared, 
+Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 		requested-type)
-	(progn
-	  (setf (gethash key *instance-hash-table*) (list self))
-	  (format t "Just set ~s into the instance hash table." self)))
+	;; set self into there. 
+	(setf (gethash key *instance-hash-table*) (list self)))
+
     
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
 	  (function

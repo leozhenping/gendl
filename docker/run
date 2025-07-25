@@ -98,18 +98,19 @@ HOST_USER_NAME=${USER}
 
 gendl_user="gendl-user"
 
-branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); ret_code=$?; branch=${branch//\//--}
-if [ "$ret_code" -ne "0" ]; then
-    branch="unspecified"
+if [ -n "${CI_COMMIT_REF_NAME}" ]; then
+  branch=${CI_COMMIT_REF_NAME//\/\//--}
+else
+  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); ret_code=$?; branch=${branch//\//--}
+  if [ "$ret_code" -ne "0" ]; then
+      branch="local"
+  fi
 fi
 
-echo "impl: $impl"
-gendl_container=$(docker ps | grep "gendl:${branch}${impl}")
+gendl_container=$(docker ps -q -f name="gendl:${branch}${impl}")
 
-echo "gendl_container: ${gendl_container}"
-
-if [ -n "${gendl_container}" ]; then
-    echo "Container running image gendl:${branch}-${impl} already exists."
+if ! [ "${gendl_container}" = "" ]; then
+    echo "gendl-${branch}-${impl} container already appears to exist, as ${gendl_container}."
     echo "Stop it and start a new one? (Y/n)"
     read -r y_or_n
     if [ -z "${y_or_n}" ] || [ "${y_or_n}" = "Y" ] || [ "${y_or_n}" = "y" ]; then
@@ -122,7 +123,7 @@ if [ -n "${gendl_container}" ]; then
     fi
 fi
 
-docker pull genworks/gendl:${branch}-${impl} 2> /dev/null || true
+DOCKER_CONFIG=~/.docker-dockerhub-genworks docker pull genworks/gendl:${branch}-${impl} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
