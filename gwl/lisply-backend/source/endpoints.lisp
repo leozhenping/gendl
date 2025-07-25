@@ -130,24 +130,24 @@ What we got was:
 		   ,(vector
                      `((:id . "claude-lisply-md")
                        (:description . "Gendl Lisply backend API and HTTP service documentation")
-                       (:path . "/opt/gendl/CLAUDE-Lisply.md"))
+                       (:path . "/src/gendl/gwl/lisply-backend/CLAUDE.md"))
                      `((:id . "claude-gendl-md")
                        (:description . "Main Gendl documentation and development guide")
-                       (:path . "/opt/gendl/CLAUDE.md")))))
+                       (:path . "/src/gendl/CLAUDE.md")))))
                  *html-stream*)))))
 
       ;; Documentation content endpoint (backend-specific CLAUDE.md)
       (publish-file
-       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-md")
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-lisply-md")
        :server server
-       :file "/opt/gendl/CLAUDE-Lisply.md"
+       :file "/src/gendl/gwl/lisply-backend/CLAUDE.md"
        :content-type "text/markdown")
 
       ;; Main documentation content endpoint
       (publish-file
-       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/main-claude-md")
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-gendl-md")
        :server server
-       :file "/opt/gendl/CLAUDE.md"
+       :file "/src/gendl/CLAUDE.md"
        :content-type "text/markdown")))
 
 
