@@ -19,18 +19,13 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
 
 COPY --chown=$CONT_USER:$CONT_USER gendl/. /opt/gendl/
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/run-gendl-services \
-  ./gendl-src/CLAUDE.md /opt/gendl/
+                                   gendl-src/docker/build-build/run-pipeline-tests.sh \    
+                                   ./gendl-src/CLAUDE.md /opt/gendl/
 COPY --chown=$CONT_USER:$CONT_USER  gendl-src/docker/build-build/start-services.lisp \
-  gendl-src/docker/build-build/run-pipeline-tests.sh \
   ./gendl-src/CLAUDE.md /opt/gendl/gdl/
-
-
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/etc/rc.local /etc/
-
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/regression/ /opt/gendl-regression/
-
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/gwl/lisply-backend/CLAUDE.md /opt/gendl/CLAUDE-Lisply.md
-
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/ /src/gendl/
 
 
