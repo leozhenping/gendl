@@ -168,7 +168,8 @@ if [ -d "/tmp/.X11-unix" ]; then
     echo "X11 forwarding enabled"
 fi
 
-DOCKER_GENDL_CID=$(docker run -id  --rm -h gendl --name gendl-${branch}-${impl} \
+
+DOCKER_GENDL_CID=$(docker run -id  -u root --rm -h gendl --name gendl-${branch}-${impl} \
                           -p ${SWANK_HOST_PORT}:${SWANK_PORT} -p ${HTTP_HOST_PORT}:${HTTP_PORT} \
                           -p ${HTTPS_HOST_PORT}:${HTTPS_PORT} \
                           -e HTTP_PORT -e HTTPS_PORT -e HTTP_HOST_PORT -e HTTPS_HOST_PORT \
