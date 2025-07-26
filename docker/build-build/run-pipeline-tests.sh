@@ -4,7 +4,7 @@
 set -e
 
 # Path to pipeline tests
-PIPELINE_TESTS_LISP="/opt/gendl/gdl/pipeline-tests.lisp"
+PIPELINE_TESTS_LISP="/opt/gendl/pipeline-tests.lisp"
 
 echo "Running pipeline tests (timestamp: $(date '+%Y-%m-%d %H:%M:%S'))..."
 

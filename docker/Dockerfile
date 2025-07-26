@@ -18,17 +18,26 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     tar xz --strip-components=1 -C /usr/local/bin docker/docker && \
     chmod +x /usr/local/bin/docker	  
 
+
 COPY --chown=$CONT_USER:$CONT_USER gendl/. /opt/gendl/
-COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/run-gendl-services \
-                                   gendl-src/docker/build-build/run-pipeline-tests.sh /opt/gendl/
-COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/start-services.lisp \
-                                   gendl-src/docker/build-build/pipeline-tests.lisp /opt/gendl/gdl/
-COPY --chown=$CONT_USER:$CONT_USER gendl-src/docker/build-build/etc/rc.local /etc/
-COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/regression/ /opt/gendl-regression/
+
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/ /src/gendl/
 
+USER $CONT_USER
 
-RUN chown $CONT_USER /opt
+RUN cp /src/gendl/docker/build-build/run-gendl-services \
+       /src/gendl/docker/build-build/run-pipeline-tests.sh \
+       /src/gendl/docker/build-build/start-services.lisp \
+       /src/gendl/docker/build-build/pipeline-tests.lisp \
+       /opt/gendl/ && \
+    chmod +x /opt/gendl/run-pipeline-tests.sh && \
+    chmod +x /opt/gendl/run-gendl-services && \
+    cp -ar /src/regression/ /opt/gendl-regression/
+
+USER root
+
+RUN cp /src/gendl/docker/build-build/etc/rc.local /etc/
+
 RUN chmod +x /opt/gendl/run-pipeline-tests.sh 
 
 USER $CONT_USER
