@@ -32,7 +32,7 @@ RUN cp /src/gendl/docker/build-build/run-gendl-services \
        /opt/gendl/ && \
     chmod +x /opt/gendl/run-pipeline-tests.sh && \
     chmod +x /opt/gendl/run-gendl-services && \
-    cp -ar /src/regression/ /opt/gendl-regression/
+    cp -ar /src/gendl/regression/ /opt/gendl-regression/
 
 USER root
 
