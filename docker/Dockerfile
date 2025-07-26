@@ -13,6 +13,7 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     ln -s /home /Users && \
     mkdir -p /opt/ && chown -R $CONT_USER:$CONT_USER /opt && \
     mkdir -p /src/ && chown -R $CONT_USER:$CONT_USER /src && \
+    ln -s /projects /home/${CONT_USER}/projects && \
     curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.7.tgz | \
     tar xz --strip-components=1 -C /usr/local/bin docker/docker && \
     chmod +x /usr/local/bin/docker	  

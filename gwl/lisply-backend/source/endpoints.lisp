@@ -58,10 +58,10 @@
 			      (with-input-from-string
 				  (ss body-string)
 				(json:decode-json ss))))
-		(code (rest (assoc :code json-input)))
+		(code (rest (assoc :CODE json-input)))
 			  (package-key
 			    (make-keyword
-			     (or (rest (assoc :package json-input))
+			     (or (rest (assoc :PACKAGE json-input))
 				 (package-name *package*))))
 			  stdout-string
 			  result
