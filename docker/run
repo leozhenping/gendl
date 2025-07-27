@@ -10,22 +10,24 @@
 CURRDIR=$(dirname "$0")
 cd "${CURRDIR}"
 
+host_offset=1
+internal_offset=0
+
 if [[ "$*" == *"--sbcl"* ]]; then
     impl="sbcl"
-    offset=2 # Add 2 offset for each HOST_PORT for sbcl
+    internal_offset=10 
 else
     impl="ccl"
-    offset=1 # Add 1 offset for each HOST_PORT for ccl
 fi
 
 # GENDL_MODE: default: Lisp stdio, mcp: JSON MCP stdio
 export GENDL_MODE=${GENDL_MODE:-default}
 
 # Customize ports
-export HTTP_PORT=${HTTP_PORT:-9080}
-export HTTPS_PORT=${HTTPS_PORT:-9443}
-export SWANK_PORT=${SWANK_PORT:-4200}
-export TELNET_PORT=${TELNET_PORT:-4023}
+export HTTP_PORT=${HTTP_PORT:-$((9080 + internal_offset))}
+export HTTPS_PORT=${HTTPS_PORT:-$((9443 + internal_offset))}
+export SWANK_PORT=${SWANK_PORT:-$((4200 + internal_offset))}
+export TELNET_PORT=${TELNET_PORT:-$((4023 + internal_offset))}
 
 export HTTP_HOST_PORT=$((HTTP_PORT + offset))
 export HTTPS_HOST_PORT=$((HTTPS_PORT + offset))
