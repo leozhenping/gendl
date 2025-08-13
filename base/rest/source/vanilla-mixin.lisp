@@ -1251,8 +1251,13 @@ object as a toplevel input at the time of object instantiation.</li></ol>"
     nil)
    
    ))
-   
 
+(defmethod print-object ((object vanilla-mixin) stream)
+  (print-unreadable-object (object stream :type t)
+    (format stream "~a"
+	    (theo object object-unique-id))))
+
+#+nil
 (defmethod print-object ((object vanilla-mixin) stream)
   (print-unreadable-object (object stream :type t)
     (format stream "~a (~a)"
