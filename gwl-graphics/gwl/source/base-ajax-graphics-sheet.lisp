@@ -208,7 +208,8 @@ x3draw();
                       (str (the empty-display-list-message))))
                    (with-error-handling ()
                      (with-output-to-string (ss)
-                       (with-format (svg ss 
+                       (with-format (svg ss
+					 :id "svg-1"
                                          :background-color (the background-color)
                                          :foreground-color (the foreground-color))
                          (write-the view-object cad-output))))))

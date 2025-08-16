@@ -34,8 +34,7 @@
                                              ;; The new HTML5 stuff:
                                              ;;
                                              :placeholder (the placeholder)
-                                            
-                                            
+					     :autocomplte (the autocomplete)
                                              :class (the class)
                                              :readonly (if (the readonly?) t nil)
                                              :ismap (if (the ismap?) t nil)

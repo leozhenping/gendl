@@ -312,6 +312,7 @@ and the error string will be appended to the html-string by default. </li>
    ("Boolean. If set to non-nil, this field's value will be sent to server upon enter. Default is nil." ajax-submit-on-enter? nil)
    
    ("String. Text to place in the field by default, overwritten as soon as the field is selected. Works only in HTML5. Default is nil." placeholder nil)
+   ("String. Hint to browser regarding autocomplete. Default is nil." autocomplete nil)
    ("Boolean. Maps to HTML form control attribute of the same name. Default is nil." disabled? nil)
    ("Boolean. Maps to HTML form control attribute of the same name. Default is nil." readonly? nil)
    ("Boolean. Maps to HTML form control attribute of the same name. Default is nil." ismap?  nil)   

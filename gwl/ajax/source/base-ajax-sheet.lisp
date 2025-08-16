@@ -627,7 +627,8 @@ in the applicable lens for html-format."
     (publish-directory :prefix prefix :destination destination) prefix))
 
 ;; Define with-form-string macro
-(defmacro with-form-string ((&key id name enctype target requestor on-submit local-anchor indent) &body body)
+(defmacro with-form-string
+    ((&key id name enctype target requestor on-submit local-anchor indent class) &body body)
   (let ((fixed-prefix (gensym)))
     `(let ((,fixed-prefix (let ((prefix (the fixed-url-prefix)))
 			    (and prefix (string-append "/" prefix)))))
@@ -640,6 +641,7 @@ in the applicable lens for html-format."
                          ,(if local-anchor `(format nil "/answer#~a" local-anchor) "/answer"))
                 :enctype ,enctype
                 :target ,target
+		:class ,class
                 :on-submit ,on-submit
                 (:input :type :hidden :name :|requestor| :value ,(if (null requestor) `(the url-encoded-root-path)
                                                                      `(the-object ,requestor url-encoded-root-path)))
