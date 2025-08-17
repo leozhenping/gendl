@@ -667,6 +667,8 @@
 
 (define-vanilla-wrapper make-approximated-curve (&key curve tolerance pinned-parameters))
 
+(define-vanilla-wrapper make-degree-elevated-curve (&key curve target-degree))
+
 (define-vanilla-wrapper split-surface-at-param (&key native-surface u-or-v parameter))
 
 (define-vanilla-wrapper skin-with-spine (&key profile-curves  

@@ -719,6 +719,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            ;;#:fillet
            #:projected-curve
            #:approximated-curve
+	   #:degree-elevated-curve
            #:silhouette-curves
            #:dropped-curve
            #:surface 

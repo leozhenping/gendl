@@ -4,7 +4,7 @@
  "The Gendl® NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20230103" :depends-on (:geom-base) :components
+ :version "20250816" :depends-on (:geom-base) :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")
@@ -24,8 +24,9 @@
   (:file "source/cone-solid") (:file "source/conic-curve")
   (:file "source/coons-surface") (:file "source/csets")
   (:file "source/decomposed-curves")
-  (:file "source/degenerate-curve") (:file "source/dropped-curve")
-  (:file "source/dual-blend-surface")
+  (:file "source/degenerate-curve")
+  (:file "source/degree-elevated-curve")
+  (:file "source/dropped-curve") (:file "source/dual-blend-surface")
   (:file "source/edge-blend-surface") (:file "source/edge")
   (:file "source/elliptical-curve") (:file "source/extended-curve")
   (:file "source/extended-surface") (:file "source/extruded-solid")
