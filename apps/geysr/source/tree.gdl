@@ -151,6 +151,10 @@ Converting to a string to avoid error."
          (htm ((:span :class "leaf fab fa-envira"))))
 
        ((:span :class "tree-node"
+	       :style (format nil "color: ~a; font-weight: ~a"
+			      (the tatu-color)
+			      (min (floor (* (the tatu-line-thickness) 300))
+				   900))
 	       :title (glisp:replace-regexp (string-capitalize (the click-mode)) "-" " ")
 	       :onclick (when (and (not (the design-mode?)) (the onclick-function))
                           (funcall  (the onclick-function) (the target-object))))
