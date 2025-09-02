@@ -34,8 +34,6 @@ curve will be fixed to be identical to the original curve.
 You can use the pinned-parameters input-slot to specify additional parameter
 values where the new curve will be pinned to be identical with the original curve.
 
-NOTE: This object is currently non-functional and is expected to be
-re-activated in GDL 1585.
 
 "
                   
