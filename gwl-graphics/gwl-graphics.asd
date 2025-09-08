@@ -4,13 +4,14 @@
  "The Gendl® GWL embedded graphics support" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20250708" :depends-on (:geom-base :gwl) :components
+ :version "20250908" :depends-on (:geom-base :gwl) :components
  ((:file "gwl/source/application-mixin")
   (:file "gwl/source/base-ajax-graphics-sheet")
   (:file "gwl/source/base-html-graphics-sheet")
   (:file "gwl/source/layout-mixin")
   (:file "gwl/source/process-graphics-fields")
   (:file "gwl/source/viewport-html-div")
+  (:file "gwl/source/viewport-javascript-support")
   (:file "gwl/source/web-drawing") (:file "gwl/source/x3d-try")
   (:file "raphael/source/package") (:file "raphael/source/formats")
   (:file "raphael/source/lenses") (:file "source/parameters")

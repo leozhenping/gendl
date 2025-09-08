@@ -576,7 +576,14 @@ in the applicable lens for html-format."
 	                ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	                ((:script :src (if (the local-assets?)
 			                   "/static/gwl/js/gdlajax1595.js"
-			                   "https://genworks.com/static/gwl/js/gdlajax1595.js"))))))
+			                   "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
+
+		   (when (or (the use-x3dom?) (the use-svgpanzoom?))
+		     (htm
+		      (:script (str (gwl-clean-helper/script)))))
+
+
+		   )
 
                   ((:body :class (the body-class)
 	                  :onpageshow (the body-onpageshow)
@@ -614,10 +621,13 @@ in the applicable lens for html-format."
         (error "Trying to publish ~a but it cannot be found.~%" file))
     (publish-file :path path :file file) path))
 
-(defun publish-relative-directory (&key home relative (prefix (string-append "/" (subseq relative 0 (1- (length relative))))))
+(defun publish-relative-directory
+    (&key home relative
+       (prefix (string-append "/" (subseq relative 0 (1- (length relative))))))
   (let ((relative-namestring (namestring relative)))
     (unless (eql (aref relative-namestring (1- (length relative-namestring))) #\/)
-      (error "Relative name must end with a slash (\"/\"), but ~a does not" relative-namestring)))
+      (error "Relative name must end with a slash (\"/\"), but ~a does not"
+	     relative-namestring)))
   (let ((destination (probe-file (merge-pathnames relative home))))
     (if destination (setq destination (namestring destination)) 
         (error "Trying to publish ~a but it cannot be found.~%" destination))
@@ -651,3 +661,10 @@ in the applicable lens for html-format."
 ;; Export the new symbols
 (export '(base-html-page base-html-div viewport-html-div with-lhtml-string with-form-string
            publish-relative-file publish-relative-directory) :gwl)
+
+(defun gwl-clean-helper/script ()
+  "Stub, full version defined in gwl-graphics/gwl/source/viewport-javascript-support.lisp."
+  "")
+
+
+

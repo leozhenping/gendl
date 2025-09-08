@@ -82,7 +82,7 @@
                              :width (format nil "~apx" (the width))
                              :height (format nil "~apx" (the height)))
                             (:|Scene|
-                              ((:|navigationinfo| :|id| "navi" :|transitionTime| "0.0"))
+                              ((:|NavigationInfo| :|id| "navi" :|transitionTime| "0.0"))
 			      (str (with-output-to-string (ss)
 				     (with-format (x3d ss) 
                                        (write-the view-object cad-output)))))))))))
@@ -94,8 +94,73 @@
                       (null (the display-list-object-roots))))
 
    (svg-id (string-append (the dom-id) "-svg-section"))
+   (svg-ps-object-sym (read-from-string (format nil "pan-zoom-S-V-G~a" (the dom-id))))
    (x3dom-id (string-append (the dom-id) "-x3dom-section"))
 
+   (viewport-js-text
+    (ecase (the image-format)
+      (:x3dom
+       (ps:ps*
+	`(let* ((fname ,(format nil "x3draw~a" (the dom-id)))
+		(elem-id ,(the x3dom-id))
+		;; guard so we only ever bind the DOMContentLoaded listener once per viewport
+		(bound-key ,(format nil "__gwl_x3_bound_~a" (the dom-id))))
+	   ;; window[fname] = function () { ... }  (unchanged body)
+	   (setf (ps:aref window fname)
+		 (lambda ()
+		   (ps:chain console (log ,(format nil "running x3draw for ~a" (the dom-id))))
+		   (when (ps:@ window "x3dom")
+		     (ps:chain x3dom (reload)))
+		   (let ((el (ps:chain document (get-element-by-id elem-id))))
+		     (when (and el (ps:@ el "runtime"))
+                       (ps:chain (ps:@ el "runtime") (reset-view))
+                       (ps:chain (ps:@ el "runtime") (fit-all))
+                       ;; keep your existing registration for cleanup
+                       (when (ps:getprop window "GWL_CLEAN")
+			 (ps:chain (ps:getprop window "GWL_CLEAN") (reg-x3d elem-id)))))
+		   (ps:chain console (log "Done running x3draw"))))
+	   ;; Idempotent binding:
+	   ;; - If still loading: add listener ONCE (per viewport) and mark it bound.
+	   ;; - If already loaded: call immediately.
+	   (if (string= (ps:@ document "readyState") "loading")
+               (when (not (ps:getprop window bound-key))
+		 (ps:chain document
+			   (add-event-listener "DOMContentLoaded"
+                                               (ps:aref window fname)
+                                               (ps:create :once t)))
+		 (setf (ps:getprop window bound-key) t))
+               (let ((f (ps:aref window fname)))
+		 (f))))))
+
+      (:svg
+       (ps:ps*
+	`(let* ((elem-id ,(the svg-id))
+		(varname ,(format nil "panZoomSVG~a" (the dom-id)))
+		(selector ,(format nil "#~a" (the svg-id)))
+		(fn (ps:aref window "svgPanZoom")))
+	   (when (ps:chain document (get-element-by-id elem-id))
+	     ;; If an old instance exists, destroy it first (idempotent init).
+	     (let ((old-inst (ps:aref window varname)))
+               (when (and old-inst (ps:getprop old-inst "destroy"))
+		 ((ps:getprop old-inst "destroy"))))
+	     ;; Recreate and store on window to preserve current behavior.
+	     (setf (ps:aref window varname)
+		   (fn selector
+                       (ps:create
+			"zoomEnabled" t
+			"controlIconsEnabled" t
+			"preventMouseEventsDefault" false
+			"fit" t
+			"minZoom" 0.01
+			"maxZoom" 100
+			"center" t)))
+	     (when (ps:getprop window "GWL_CLEAN")
+	       (ps:chain (ps:getprop window "GWL_CLEAN") (reg-svg varname)))))))
+   
+      ((:png :jpeg :a-frame) "")))
+
+   
+   #+nil
    (viewport-js-text
     (ecase (the image-format)
       (:x3dom
