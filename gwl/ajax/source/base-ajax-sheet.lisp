@@ -1,4 +1,3 @@
-;;; -*- lisp-package: "power" -*- 
 ;;
 ;; Copyright 2002-2011 Genworks International 
 ;;
@@ -194,7 +193,10 @@ Default is the standard doctype for HTML5 and later."
 
                  doctype-string "<!DOCTYPE HTML>")
 
-		(use-ajax? t ) ;; of course because this is base-ajax-sheet. But we can override if needed. 
+		(use-ajax? t ) ;; of course because this is base-ajax-sheet. But we can override if needed.
+
+		(use-tailwind? nil)
+		(tailwind-css-ref nil)
 		
                 ("Boolean. Include jquery javascript libraries in the page header? 
 Default nil."  
@@ -544,7 +546,14 @@ in the applicable lens for html-format."
                   ((:head :class (the head-class))
                    (:title (str (the title)))
                    (:meta :charset (the charset))
-                   (:link :rel "icon" :type (the favicon-type) :href (the favicon-path))
+                   (:link :rel "icon" :type (the favicon-type)
+			  :href (the favicon-path))
+		   (cond
+		     ((and (the use-tailwind?) (the tailwind-css-ref))
+		      (htm (:link :rel "stylesheet" :href (the tailwind-css-ref))))
+		     ((the use-tailwind?)
+		      (htm (:script :src "https://cdn.tailwindcss.com"))))
+		   
                    (str (the additional-header-content))
                    (when (the use-x3dom?)
 	               (htm ((:script :src (if (the local-assets?)

@@ -27,8 +27,8 @@
   :input-slots 
   ((display-list-objects nil) 
    (display-list-object-roots nil)
-   (width 400)
-   (height 300)
+   (width "100%")
+   (height "100%")
    (display-controls-hash nil)
    (image-format-default :svg)
    (vector-graphics-onclick? nil)
@@ -39,11 +39,18 @@
 
    ;; FLAG drive this with a UI form-control
    (image-format (the image-format-default))
-   
+   ;; Raster later; when true, we'll also gdlAjax call to server with size. 
+   (sync-size-with-server? nil)
    )
    
   :computed-slots
-  ((div-style (format nil "width: ~apx; height: ~apx;" (the width) (the height)))
+  (
+
+   (div-class (format nil "~a ~a overflow-hidden relative"
+		      (if (equalp (the width) "100%") "w-full" "")
+		      (if (equalp (the height) "100%") "h-full" "")))
+   
+   (div-style (format nil "width: ~a; height: ~a;" (the width) (the height)))
 
    (inner-html (with-lhtml-string ()
                  (str (ecase (the image-format)
@@ -52,7 +59,9 @@
                         (:jpeg (the jpeg-content))
                         (:x3dom (the x3dom-content))
                         (:a-frame (the a-frame-content))))
-                 (:script (str (the viewport-js-text)))))
+                 (:script (str (the viewport-js-text)))
+		 ;;(:script (str (the viewport-resize-script)))
+		 ))
    
    (svg-content (if (the no-graphics?)
                     (with-lhtml-string ()
@@ -63,6 +72,8 @@
                         (str (with-output-to-string (ss)
                                (with-format (svg ss
 						 :id (the svg-id)
+						 ;;:preserve-aspect-ratio
+						 ;;"xMidYMid meet"
                                                  :background-color (the background-color)
                                                  :foreground-color (the foreground-color))
                                  (write-the view-object cad-output))))))))
@@ -80,8 +91,7 @@
                           ((:span :id (string-append (the x3dom-id) "-span"))
                            ((:|X3D| :id (the x3dom-id) 
                              :style "background: #d3d3d3"
-                             :width (format nil "~apx" (the width))
-                             :height (format nil "~apx" (the height)))
+                             :width "100%" :height "100%")
                             (:|Scene|
                               ((:|NavigationInfo| :|id| "navi" :|transitionTime| "0.0"))
 			      (str (with-output-to-string (ss)
@@ -161,55 +171,59 @@
       ((:png :jpeg :a-frame) "")))
 
    
-   #+nil
-   (viewport-js-text
-    (ecase (the image-format)
-      (:x3dom
-       (format nil "
-function x3draw~a() {
-  console.log('running x3draw for ~a');
-  
-  if (typeof x3dom !== 'undefined') {
-    x3dom.reload(); 
-  }
-  
-  var x3domElem = document.getElementById('~a');
-  if (x3domElem && x3domElem.runtime) {
-    x3domElem.runtime.resetView();
-    x3domElem.runtime.fitAll();
-  }
-  
-  console.log('Done running x3draw');
-}
+   (viewport-resize-script
+    (ps:ps*
+     `(let* ((host-id ,(the dom-id))
+	     (host (ps:chain document (get-element-by-id host-id))))
+	(when host
+	  (ps:var debounce
+		  (lambda (fn wait)
+		    (ps:var tmr)
+		    (lambda ()
+		      (ps:var self this)
+		      (ps:var args arguments)
+		      (ps:chain window (clear-timeout tmr))
+		      (setf tmr (ps:chain window
+					  (set-timeout
+					   (lambda()
+					     (ps:chain fn (apply self args)))
+					   wait))))))
 
-// Execute x3draw when DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', x3draw~a);
-} else {
-  x3draw~a();
-}
-" (the dom-id) (the dom-id) (the x3dom-id) (the dom-id) (the dom-id)))
+	  (ps:var ro
+		  (new (ps:aref window "ResizeObserver")
+		       (debounce
+			(lambda (entries)
+			  (declare (ignore entries))
+			  ;; SVG: idempotent pan-zoom resize if present
+			  (let ((inst (ps:aref window ,(format nil "panZoomSVG~a"
+							       (the dom-id)))))
+			    (when (and inst (ps:getprop inst "resize"))
+			      ((ps:getprop inst "resize"))))
+			  ;; X3D: call our draw hook (does reset/fit)
+			  (let ((fx (ps:aref window ,(format nil "x3draw~a"
+							     (the dom-id)))))
+			    (when fx (fx)))))
+		       250))
+	  (ps:chain ro (observe host))
 
-      (:svg
-       (format nil "
-if (document.getElementById('~a')) {
-  panZoomSVG~a = svgPanZoom('#~a', {
-    zoomEnabled: true,
-    controlIconsEnabled: true,
-    preventMouseEventsDefault: false,
-    fit: true,
-    minZoom: 0.01,
-    maxZoom: 100,
-    center: true
-  });
-};" (the svg-id) (the dom-id) (the svg-id)))
+	  (if (string= (ps:@ document "readyState") "loading")
+	      (ps:chain document
+			(add-event-listener
+			 "DOMContentLoaded"
+			 (lambda()
+			   (let ((fx (ps:aref window
+					      ,(format nil "x3draw~a"
+						       (the dom-id)))))
+			     (when fx (fx))))
+			 (ps:create "once" t)))
+	      (let ((fx (ps:aref window ,(format nil "x3draw~a" (the dom-id)))))
+		(when fx (fx)))))))))
 
-      ((:png :jpeg :a-frame) ""))))
 
   :objects 
   ((view-object :type 'web-drawing
-                :page-width (the width)
-                :page-length (the height)
+                ;;:page-width (the width)
+                ;;:page-length (the height)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
                 :pass-down (projection-vector))))
@@ -222,11 +236,32 @@ if (document.getElementById('~a')) {
 (define-object test-viewport-page (base-html-page)
   :input-slots 
   ((title "Test Viewport Page")
-   (objects (list (the box-1))))
+   (objects (list (the box-1)))
+   (use-tailwind? t)
+   ;; (tailwind-css-href "/static/css/tailwind.css") ;; point to our local build
+   )
    
   :computed-slots
   ((use-svgpanzoom? t)
    (use-x3dom? t) ;; Enable x3dom support
+
+   (body
+    (with-lhtml-string ()
+      (str (the development-links))
+      (:div :class "h-[70vh] w-full grid grid-cols-[280px_1fr] grid-rows-[auto_1fr] border"
+	    (:div :class "col-span-2 p-2 border-b bg-gray-50" "Test Page with Viewport")
+	    (:div :class "overflow-auto border-r p-2" "Tree / Inspector placeholder")
+	    (:div :class "overflow-hidden p-0"
+		  ;; SVG viewport fills this grid cell
+		  (str (the view-svg div))))
+      (:div :class "h-[70vh] w-full mt-6 border"
+	    (:div :class "h-full w-full overflow-hidden"
+		  ;; X3D viewport fills this flex item
+		  (str (the view-x3dom div))))
+      (:p :class "mt-4 text-sm text-gray-600" "End of test page.")))
+	    
+
+   #+nil
    (body (with-lhtml-string ()
 	   (str (the development-links))
            (:h1 "Test Page with Viewport")
@@ -244,13 +279,9 @@ if (document.getElementById('~a')) {
   ((box-1 :type 'box :display-controls (list :color :blue :line-thickness 2)
 	  :length 20 :width (* +phi+ (the-child length)) :height (* +phi+ (the-child width)))
    (view-svg :type 'viewport-html-div
-             :width 500
-             :height 400
              :image-format :svg
 	     :display-list-objects (the objects))
    (view-x3dom :type 'viewport-html-div
-               :width 500
-               :height 400
                :image-format :x3dom
                :display-list-objects (the objects))))
 
