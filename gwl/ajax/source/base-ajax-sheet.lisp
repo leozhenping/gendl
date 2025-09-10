@@ -659,12 +659,14 @@ in the applicable lens for html-format."
                 ,@body)))))
 
 ;; Export the new symbols
-(export '(base-html-page base-html-div viewport-html-div with-lhtml-string with-form-string
-           publish-relative-file publish-relative-directory) :gwl)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(base-html-page base-html-div viewport-html-div with-lhtml-string with-form-string
+            publish-relative-file publish-relative-directory) :gwl))
 
-(defun gwl-clean-helper/script ()
-  "Stub, full version defined in gwl-graphics/gwl/source/viewport-javascript-support.lisp."
-  "")
+(unless (fboundp 'gwl-clean-helper/script)
+  (defun gwl-clean-helper/script ()
+    "Stub, full version defined in gwl-graphics/gwl/source/viewport-javascript-support.lisp."
+  ""))
 
 
 

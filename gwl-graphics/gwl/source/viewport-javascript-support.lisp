@@ -20,24 +20,53 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
+(in-package :parenscript)
+
+(defmethod ps-print ((number number))
+  (cond
+    ((integerp number)
+     (format *psw-stream* "~D" number))
+    ((or (typep number 'single-float)
+	 (typep number 'double-float))
+     ;; Match *read-default-float-format* to the actual float type to avoid
+     ;; Allegro’s type suffix (d/s) under WSIS, and disable readable printing.
+     (let* ((*print-readably* nil)
+            (*read-default-float-format*
+              (etypecase number
+                ;;(short-float  'short-float)
+                (single-float 'single-float)
+                (double-float 'double-float)
+                ;;(long-float   'long-float)
+		))
+            (s (format nil "~f" number))
+            )
+       (write-string s *psw-stream*)))
+    (t
+     ;; Ratios and other numbers: coerce to a double and reuse the
+     ;; float path.
+     (ps-print (coerce number 'double-float)))))
+
+
 (in-package :gwl)
 
 (defun gwl-clean-helper/script ()
-  "Defines window.GWL_CLEAN {regSvg, regX3d} once and cleans on pagehide/visibilitychange."
+  "Define window.GWL_CLEAN {regSvg, regX3d} once; clean on pagehide/visibilitychange."
   (ps:ps*
    '((lambda ()
-       (when (not (ps:getprop window "GWL_CLEAN"))
+       (unless (ps:getprop window "GWL_CLEAN")
          (ps:var svg-keys (array))
          (ps:var x3d-ids  (array))
 
-         ;; use hyphenated Lisp names → JS camelCase (regSvg/regX3d)
+         ;; No return: last stmt is a var declaration.
          (defun reg-svg (key)
            (ps:chain svg-keys (push key))
-           (return null))
+	   )
 
+	 
+         ;; No ternary/return; keep internal list tidy.
          (defun reg-x3d (id)
-           (ps:chain x3d-ids (push id))
-           (return null))
+           (when (= (ps:chain x3d-ids (index-of id)) -1)
+             (ps:chain x3d-ids (push id))))
 
          (defun lose-ctx-by-id (id)
            (ps:var el (ps:chain document (get-element-by-id id)))
@@ -55,33 +84,35 @@
                        ((ps:getprop ext "loseContext")))))
                  (:catch (e) nil)))
              (when (ps:getprop el "parentNode")
-               (ps:chain (ps:getprop el "parentNode") (remove-child el))))
-           (return null))
+               (ps:chain (ps:getprop el "parentNode") (remove-child el)))))
 
-         (ps:var cleaner
-           (lambda (e)
-             ;; SVG: destroy instances and clear globals
-             (let ((len (ps:getprop svg-keys "length")))
-               (dotimes (i len)
-                 (let ((key (ps:aref svg-keys i))
-                       (inst (ps:getprop window (ps:aref svg-keys i))))
-                   (when (and inst (ps:getprop inst "destroy"))
-                     (ps:chain inst (destroy)))
-                   (setf (ps:getprop window key) nil))))
-             ;; X3D: lose context and remove nodes
-             (let ((len (ps:getprop x3d-ids "length")))
-               (dotimes (i len)
-                 (lose-ctx-by-id (ps:aref x3d-ids i))))))
 
-         ;; modern, BFCache-friendly signals
-         (ps:chain window   (add-event-listener "pagehide" cleaner))
+         (ps:var
+	  cleaner
+	  (lambda (e)
+	    ;; SVG: destroy instances & clear globals
+	    (let ((len (ps:getprop svg-keys "length")))
+	      (dotimes (i len)
+                (let ((key  (ps:aref svg-keys i))
+		      (inst (ps:getprop window (ps:aref svg-keys i))))
+		  (when (and inst (ps:getprop inst "destroy"))
+		    (ps:chain inst (destroy)))
+		  (setf (ps:getprop window key) nil))))
+	    ;; X3D: lose context & remove nodes
+	    (let ((len2 (ps:getprop x3d-ids "length")))
+	      (dotimes (i len2)
+                (lose-ctx-by-id (ps:aref x3d-ids i))))
+	    ))
+
+         (ps:chain window (add-event-listener "pagehide" cleaner))
          (ps:chain document (add-event-listener "visibilitychange"
            (lambda (e)
              (when (string= (ps:getprop document "visibilityState") "hidden")
-               (cleaner e)))))
+               (cleaner e))
+             ;; Statement tail avoids implicit return
+             (ps:var __ 0))))
 
-         ;; expose with exact camelCase keys
+         ;; Expose exact camelCase keys; end IIFE with a statement (no return)
          (setf (ps:getprop window "GWL_CLEAN")
                (ps:create "regSvg" reg-svg "regX3d" reg-x3d)))))))
-
 

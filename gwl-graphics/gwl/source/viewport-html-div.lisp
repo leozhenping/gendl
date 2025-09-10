@@ -32,7 +32,8 @@
    (display-controls-hash nil)
    (image-format-default :svg)
    (vector-graphics-onclick? nil)
-   (projection-vector (getf *standard-views* :trimetric))
+   (projection-key :trimetric)
+   (projection-vector (getf *standard-views* (the projection-key)))
    (background-color (lookup-color (getf *colors-default* :background) :format :decimal))
    (foreground-color (lookup-color (getf *colors-default* :foreground) :format :decimal))
 
@@ -130,7 +131,7 @@
                                                (ps:create :once t)))
 		 (setf (ps:getprop window bound-key) t))
                (let ((f (ps:aref window fname)))
-		 (f))))))
+		 (when f (f)))))))
 
       (:svg
        (ps:ps*
