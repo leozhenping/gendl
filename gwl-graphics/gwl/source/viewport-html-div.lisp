@@ -25,10 +25,13 @@
 ;; Define viewport-html-div for 3D visualization in a page section
 (define-object viewport-html-div (base-html-div)
   :input-slots 
-  ((display-list-objects nil) 
+  ((containing-page (the parent))
+   (display-list-objects nil) 
    (display-list-object-roots nil)
    (width "100%")
    (height "100%")
+   (page-width-pt (* 8.5 72) :settable)
+   (page-length-pt (* 11 72) :settable)
    (display-controls-hash nil)
    (image-format-default :svg)
    (vector-graphics-onclick? nil)
@@ -40,8 +43,33 @@
    ;; FLAG drive this with a UI form-control
    (image-format (the image-format-default))
    ;; Raster later; when true, we'll also gdlAjax call to server with size. 
-   (sync-size-with-server? nil)
-   )
+   ;;(sync-size-with-server? nil)
+
+   ;; page-size policy: :aspect (send ratio), :pixels (send w/h px), :none (no server)
+   (page-size-policy :aspect)
+   (page-size-base-length (the page-length-pt)) ;; points, default US Letter length
+   (aspect-epsilon 0.02)
+   (px-to-pt 0.75))                  ;; 72/96 if you ever use :pixels
+  
+
+  :functions
+  ((resize-by-aspect!
+    (&key ratio)
+    (let* ((len (the page-size-base-length))
+           (wid (* len (or ratio 1.0))))
+      (the (set-slot! :page-length-pt len))
+      (the (set-slot! :page-width-pt wid))
+      (the view-object (set-slot! :page-length len))
+      (the view-object (set-slot! :page-width wid))))
+
+   (resize-by-pixels!
+    (&key wpx hpx)
+    (let* ((wid (* (the px-to-pt) (or wpx 1)))
+           (len (* (the px-to-pt) (or hpx 1))))
+      (the view-object (set-slot! :page-length len))
+      (the view-object (set-slot! :page-width wid))
+      (the (set-slot! :page-length-pt len))
+      (the (set-slot! :page-width-pt  wid)))))
    
   :computed-slots
   (
@@ -60,7 +88,7 @@
                         (:x3dom (the x3dom-content))
                         (:a-frame (the a-frame-content))))
                  (:script (str (the viewport-js-text)))
-		 ;;(:script (str (the viewport-resize-script)))
+		 (:script (str (the viewport-resize-script)))
 		 ))
    
    (svg-content (if (the no-graphics?)
@@ -170,60 +198,84 @@
    
       ((:png :jpeg :a-frame) "")))
 
-   
+
    (viewport-resize-script
     (ps:ps*
      `(let* ((host-id ,(the dom-id))
-	     (host (ps:chain document (get-element-by-id host-id))))
+             (host (ps:chain document (get-element-by-id host-id)))
+             (policy ,(format nil "~(~a~)" (the page-size-policy)))
+             (fmt    ,(format nil "~(~a~)" (the image-format)))
+             (eps    ,(the aspect-epsilon))
+             ;; respondent IID is already injected by base-ajax-sheet
+             (iid    (ps:or (ps:aref window "gdliid") ""))
+             ;; bashee RP: this viewport-html-div
+             (rp     ,(format nil "~S" (the root-path)))
+             ;; respondent RP: typically the parent sheet-section/page
+             (rprp   ,(format nil "~S" (the containing-page root-path))))
 	(when host
-	  (ps:var debounce
-		  (lambda (fn wait)
-		    (ps:var tmr)
-		    (lambda ()
-		      (ps:var self this)
-		      (ps:var args arguments)
-		      (ps:chain window (clear-timeout tmr))
-		      (setf tmr (ps:chain window
-					  (set-timeout
-					   (lambda()
-					     (ps:chain fn (apply self args)))
-					   wait))))))
+          (ps:var last-ratio nil)
 
-	  (ps:var ro
-		  (new (ps:aref window "ResizeObserver")
-		       (debounce
-			(lambda (entries)
-			  (declare (ignore entries))
-			  ;; SVG: idempotent pan-zoom resize if present
-			  (let ((inst (ps:aref window ,(format nil "panZoomSVG~a"
-							       (the dom-id)))))
-			    (when (and inst (ps:getprop inst "resize"))
-			      ((ps:getprop inst "resize"))))
-			  ;; X3D: call our draw hook (does reset/fit)
-			  (let ((fx (ps:aref window ,(format nil "x3draw~a"
-							     (the dom-id)))))
-			    (when fx (fx)))))
-		       250))
-	  (ps:chain ro (observe host))
+          (ps:var debounce
+                  (lambda (fn wait)
+                    (ps:var tmr)
+                    (lambda ()
+                      (ps:var self this) (ps:var args arguments)
+                      (ps:chain window (clear-timeout tmr))
+                      (setf tmr (ps:chain window (set-timeout
+                                                  (lambda () (ps:chain fn (apply self args)))
+                                                  wait))))))
 
-	  (if (string= (ps:@ document "readyState") "loading")
-	      (ps:chain document
-			(add-event-listener
-			 "DOMContentLoaded"
-			 (lambda()
-			   (let ((fx (ps:aref window
-					      ,(format nil "x3draw~a"
-						       (the dom-id)))))
-			     (when fx (fx))))
-			 (ps:create "once" t)))
-	      (let ((fx (ps:aref window ,(format nil "x3draw~a" (the dom-id)))))
-		(when fx (fx)))))))))
+          (ps:var do-resize
+                  (lambda ()
+                    ;; local refits
+                    (let ((pz (ps:aref window ,(format nil "panZoomSVG~a" (the dom-id)))))
+                      (when (and pz (ps:getprop pz "resize")) ((ps:getprop pz "resize"))))
+                    (let ((fx (ps:aref window ,(format nil "x3draw~a" (the dom-id)))))
+                      (when fx (fx)))
 
+                    ;; server policy
+                    (cond
+                      ((and (string= policy "aspect") (string= fmt "svg"))
+                       (ps:var bb (ps:chain host (get-bounding-client-rect)))
+                       (when (ps:> (ps:@ bb "height") 0)
+			 (ps:var r (/ (ps:@ bb "width") (ps:@ bb "height")))
+			 (when (or (not last-ratio) (ps:> (ps:abs (- r last-ratio)) eps))
+                           (setf last-ratio r)
+                           (ps:var call (ps:aref window "GWL_CALL_KV"))
+                           (when call
+                             ;; NOTE: pass rprp as the 5th argument
+                             (call iid rp ":resize-by-aspect!" (array (array ":ratio" r)) rprp)))))
+                      ((and (string= policy "pixels")
+                            (or (string= fmt "png") (string= fmt "jpeg")))
+                       (ps:var bb (ps:chain host (get-bounding-client-rect)))
+                       (ps:var call (ps:aref window "GWL_CALL_KV"))
+                       (when (and call (ps:> (ps:@ bb "width") 0) (ps:> (ps:@ bb "height") 0))
+			 ;; NOTE: pass rprp as the 5th argument
+			 (call iid rp ":resize-by-pixels!"
+                               (array (array ":wpx" (ps:@ bb "width"))
+                                      (array ":hpx" (ps:@ bb "height")))
+                               rprp))))))
+
+          (ps:var ro-ctor (ps:aref window "ResizeObserver"))
+          (ps:var rc-construct
+                  (ps:and (ps:aref window "Reflect") (ps:@ (ps:aref window "Reflect") "construct")))
+          (if (and ro-ctor rc-construct)
+              (let ((observer
+                      (ps:chain (ps:aref window "Reflect")
+				(construct ro-ctor (array (debounce do-resize 200))))))
+		(ps:chain observer (observe host)))
+              (ps:chain window (add-event-listener "resize" (debounce do-resize 200))))))))
+
+
+   
+   )
+
+  
 
   :objects 
   ((view-object :type 'web-drawing
-                ;;:page-width (the width)
-                ;;:page-length (the height)
+                :page-width (the page-width-pt)
+                :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
                 :pass-down (projection-vector))))

@@ -116,3 +116,63 @@
          (setf (ps:getprop window "GWL_CLEAN")
                (ps:create "regSvg" reg-svg "regX3d" reg-x3d)))))))
 
+
+
+(defun gwl-ajax-helper/script ()
+  (ps:ps*
+   '((lambda ()
+       ;; Only define once
+       (when (not (ps:aref window "GWL_CALL_KV"))
+
+         ;; Serialize [ [":k1", v1], [":k2", v2], ... ] -> "(:k1 v1 :k2 v2)"
+         (defun __gwl_kw_pairs_to_lisp (pairs)
+           (ps:var s "(")
+           (ps:var n (if (ps:getprop pairs "length") (ps:getprop pairs "length") 0))
+           (dotimes (i n)
+             (ps:var kv (ps:aref pairs i))
+             (when (and kv (>= (ps:getprop kv "length") 2))
+               (ps:var k (ps:aref kv 0))
+               (ps:var v (ps:aref kv 1))
+               (setf s (+ s " " k " "
+                          (if (eql (typeof v) "number")
+                              ((ps:getprop v "toString"))
+                              (if (eql (typeof v) "boolean")
+                                  (if v "t" "nil")
+                                  (+ "\"" ((ps:getprop v "toString")) "\"")))))))
+           (setf s (+ s ")"))
+           (return s))
+
+         ;; window.GWL_CALL_KV(iid, basheeRpString, fnKeyword, kvPairs[, respondentRpString])
+         (defun GWL_CALL_KV (iid bashee-rp fn kw-pairs respondent-rp)
+           (ps:var pairs (if kw-pairs kw-pairs (array)))
+           (ps:var args  (__gwl_kw_pairs_to_lisp pairs))
+           (ps:var resp  (if respondent-rp
+                             (+ " :|respondent| (:%rp% " respondent-rp ")")
+                             ""))
+           (ps:var lisp (+ "(:|iid| \"" iid "\""
+                           " :|bashee| (:%rp% " bashee-rp ")"
+                           resp
+                           " :|function| " fn
+                           " :|arguments| " args ")"))
+
+           ;; Prefer encode64 (Gendl), else btoa; then post via gdlAjax
+           (ps:var enc  (or (ps:aref window "encode64") (ps:aref window "btoa")))
+           (ps:var ajax (ps:aref window "gdlAjax"))
+
+           (if (and enc ajax)
+               (ps:chain window
+                         (gdlAjax null (+ "args=" (enc lisp)) true))
+               (ps:chain console (warn "[gwl] gdlAjax/encode64 missing — not posting"))))
+
+         (setf (ps:aref window "GWL_CALL_KV") GWL_CALL_KV)
+         (ps:chain console (log "[gwl] GWL_CALL_KV installed")))))))
+
+
+
+
+
+
+
+
+
+

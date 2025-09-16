@@ -585,7 +585,11 @@ in the applicable lens for html-format."
 	                ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
 	                ((:script :src (if (the local-assets?)
 			                   "/static/gwl/js/gdlajax1595.js"
-			                   "https://genworks.com/static/gwl/js/gdlajax1595.js")))))
+			                   "https://genworks.com/static/gwl/js/gdlajax1595.js")))
+			(:script (str (gwl-ajax-helper/script)))
+			
+
+			))
 
 		   (when (or (the use-x3dom?) (the use-svgpanzoom?))
 		     (htm
