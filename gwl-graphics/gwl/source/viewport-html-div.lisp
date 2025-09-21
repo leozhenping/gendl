@@ -87,8 +87,8 @@
                         (:jpeg (the jpeg-content))
                         (:x3dom (the x3dom-content))
                         (:a-frame (the a-frame-content))))
-                 (:script (str (the viewport-js-text)))
-		 (:script (str (the viewport-resize-script)))
+                 (:script (str (the js-text)))
+		 (:script (str (the resize-script)))
 		 ))
    
    (svg-content (if (the no-graphics?)
@@ -136,7 +136,7 @@
    (svg-ps-object-sym (read-from-string (format nil "pan-zoom-S-V-G~a" (the dom-id))))
    (x3dom-id (string-append (the dom-id) "-x3dom-section"))
 
-   (viewport-js-text
+   (js-text
     (ecase (the image-format)
       (:x3dom
        (ps:ps*
@@ -199,7 +199,7 @@
       ((:png :jpeg :a-frame) "")))
 
 
-   (viewport-resize-script
+   (resize-script
     (ps:ps*
      `(let* ((host-id ,(the dom-id))
              (host (ps:chain document (get-element-by-id host-id)))

@@ -84,12 +84,12 @@ makes sense for viewing it."
 
    ("Number in PDF Points. Left-to-right width of the paper being represented by this drawing. 
 The default is (* 8.5 72) points, or 8.5 inches, corresponding to US standard letter-size paper."
-    page-width (* 8.5 72))
+    page-width (* 8.5 72) :settable)
    
    ("Number in PDF Points. Front-to-back (or top-to-bottom) length of the paper being represented 
 by this drawing. The default is (* 11 72) points, or 11 inches, corresponding to US standard 
 letter-size paper."
-    page-length (* 11 72))
+    page-length (* 11 72) :settable)
    
    (%corners% (list (the (vertex :top :left :rear))
                     (the (vertex :top :right :rear))
