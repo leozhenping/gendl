@@ -49,8 +49,12 @@
    (page-size-policy :aspect)
    (page-size-base-length (the page-length-pt)) ;; points, default US Letter length
    (aspect-epsilon 0.02)
-   (px-to-pt 0.75))                  ;; 72/96 if you ever use :pixels
-  
+   (px-to-pt 0.75)                  ;; 72/96 if you ever use :pixels
+   ;;(js-to-eval :parse)
+
+   (js-to-eval (the js-text))
+
+   )
 
   :functions
   ((resize-by-aspect!
@@ -92,24 +96,24 @@
                         (:jpeg (the jpeg-content))
                         (:x3dom (the x3dom-content))
                         (:a-frame (the a-frame-content))))
-                 (:script (str (the js-text)))
 		 (:script (str (the resize-script)))
+                 (:script (str (the js-text)))
+		 
 		 ))
    
    (svg-content (if (the no-graphics?)
                     (with-lhtml-string ()
                       ((:div :id "empty-viewport" :class "empty-viewport")
                        (:p "No graphics objects specified")))
-                    (with-error-handling ()
-                      (with-lhtml-string ()
-                        (str (with-output-to-string (ss)
-                               (with-format (svg ss
-						 :id (the svg-id)
-						 ;;:preserve-aspect-ratio
-						 ;;"xMidYMid meet"
-                                                 :background-color (the background-color)
-                                                 :foreground-color (the foreground-color))
-                                 (write-the view-object cad-output))))))))
+                    (with-lhtml-string ()
+                      (str (with-output-to-string (ss)
+                             (with-format (svg ss
+					       :id (the svg-id)
+					       ;;:preserve-aspect-ratio
+					       ;;"xMidYMid meet"
+                                               :background-color (the background-color)
+                                               :foreground-color (the foreground-color))
+                               (write-the view-object cad-output)))))))
 
    (png-content  "<p>PNG graphics not implemented yet</p>")
    (jpeg-content "<p>JPEG graphics not implemented yet</p>")
@@ -178,28 +182,29 @@
 
       (:svg
        (ps:ps*
-	`(let* ((elem-id ,(the svg-id))
-		(varname ,(format nil "panZoomSVG~a" (the dom-id)))
-		(selector ,(format nil "#~a" (the svg-id)))
-		(fn (ps:aref window "svgPanZoom")))
-	   (when (ps:chain document (get-element-by-id elem-id))
-	     ;; If an old instance exists, destroy it first (idempotent init).
-	     (let ((old-inst (ps:aref window varname)))
-               (when (and old-inst (ps:getprop old-inst "destroy"))
-		 ((ps:getprop old-inst "destroy"))))
-	     ;; Recreate and store on window to preserve current behavior.
-	     (setf (ps:aref window varname)
-		   (fn selector
-                       (ps:create
-			"zoomEnabled" t
-			"controlIconsEnabled" t
-			"preventMouseEventsDefault" false
-			"fit" t
-			"minZoom" 0.01
-			"maxZoom" 100
-			"center" t)))
-	     (when (ps:getprop window "GWL_CLEAN")
-	       (ps:chain (ps:getprop window "GWL_CLEAN") (reg-svg varname)))))))
+	(when (the containing-page use-svgpanzoom?)
+	  `(let* ((elem-id ,(the svg-id))
+		  (varname ,(format nil "panZoomSVG~a" (the dom-id)))
+		  (selector ,(format nil "#~a" (the svg-id)))
+		  (fn (ps:aref window "svgPanZoom")))
+	     (when (ps:chain document (get-element-by-id elem-id))
+	       ;; If an old instance exists, destroy it first (idempotent init).
+	       (let ((old-inst (ps:aref window varname)))
+		 (when (and old-inst (ps:getprop old-inst "destroy"))
+		   ((ps:getprop old-inst "destroy"))))
+	       ;; Recreate and store on window to preserve current behavior.
+	       (setf (ps:aref window varname)
+		     (fn selector
+			 (ps:create
+			  "zoomEnabled" t
+			  "controlIconsEnabled" t
+			  "preventMouseEventsDefault" false
+			  "fit" t
+			  "minZoom" 0.01
+			  "maxZoom" 100
+			  "center" t)))
+	       (when (ps:getprop window "GWL_CLEAN")
+		 (ps:chain (ps:getprop window "GWL_CLEAN") (reg-svg varname))))))))
    
       ((:png :jpeg :a-frame) "")))
 

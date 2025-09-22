@@ -10,8 +10,10 @@
 (dolist (source-file (list "gwl/ajax/source/base-ajax-sheet.lisp"
 			   "gwl-graphics/gwl/source/viewport-html-div.lisp"
 			   "gwl-graphics/gwl/source/viewport-javascript-support.lisp"
+			   "gwl-graphics/gwl/source/web-drawing.lisp"
 			   "gwl-graphics/svg/source/lenses.lisp"
+
 			   ))
-  (load (compile-file (merge-pathnames source-file *gendl-source-dir*))))
+  (print (load (compile-file (merge-pathnames source-file *gendl-source-dir*)))))
 			   
 			   

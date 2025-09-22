@@ -73,6 +73,7 @@ makes sense for viewing it."
   
   :input-slots
   (
+   ;; FLAG should be promoted to web-drawing - probably only used in web-drawing.
    ("String with css classes. These classes will be included in any svg tag outputted from this drawing." svg-class nil)
    
    (empty-display-list-message nil)

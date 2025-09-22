@@ -161,7 +161,7 @@
 
            (if (and enc ajax)
                (ps:chain window
-                         (gdlAjax null (+ "args=" (enc lisp)) true))
+                         ("gdlAjax" null (+ "args=" (enc lisp)) true))
                (ps:chain console (warn "[gwl] gdlAjax/encode64 missing — not posting"))))
 
          (setf (ps:aref window "GWL_CALL_KV") GWL_CALL_KV)
