@@ -2,7 +2,10 @@
 
 ## Overview
 
-This document summarizes the ongoing work to modularize Gendl's viewport functionality for easier reuse in custom web UIs. The goal is to extract the sophisticated viewport capabilities from Geysr into reusable components.
+This document summarizes the ongoing work to modularize Gendl's
+viewport functionality for easier reuse in custom web UIs. The goal is
+to extract the sophisticated viewport capabilities from Geysr into
+reusable components.
 
 ## Project Context
 
@@ -12,7 +15,9 @@ This document summarizes the ongoing work to modularize Gendl's viewport functio
 - Interactive features (zoom, pan, selection)
 - JavaScript integration for client-side behavior
 
-**Goal**: Create modular viewport components that can be easily embedded in any custom web UI using modern naming conventions.
+**Goal**: Create modular viewport components that can be easily
+          embedded in any custom web UI using modern naming
+          conventions.
 
 ## Architecture - New Web UI Components
 
@@ -39,9 +44,9 @@ This document summarizes the ongoing work to modularize Gendl's viewport functio
   :input-slots ((object-roots nil))
   :computed-slots
   ((body (with-lhtml-string ()
-          ;; header content
+          ;; page headings content, static content
           (str (the view-1 div))
-          ;; footer content)))
+          ;; page footer content, static content)))
   :objects 
   ((view-1 :type 'viewport-html-div
            :display-list-object-roots (the object-roots))))
@@ -49,21 +54,59 @@ This document summarizes the ongoing work to modularize Gendl's viewport functio
 
 ## Current Implementation Status
 
-### â Completed
+### o Completed
 - `viewport-html-div` class with basic structure
 - Internal `web-drawing` object creation and configuration
 - Proper HTML div generation with unique IDs
 - Test page demonstrating usage pattern
-- Integration with cl-lite build system
+- re-ran `(cl-lite "/projects/gendl/gwl-graphics/" :create-asd-file? t)` to update gwl-graphics/gwl-graphics.asd with any new source files. 
 
-### ð§ Current State
-- **Placeholder rendering**: `svg-content` returns "Graphics not implemented yet"
-- **Ready for SVG implementation**: All plumbing in place for next development phase
+### o Current State -
 
-### ð¯ Next Steps
-1. Implement `svg-content` computed-slot to render actual SVG from `web-drawing`
-2. Add CSS styling and JavaScript integration for interactivity
-3. Gradually expose more customization options (view controls, formats, etc.)
+**SVG and X3Dom renderings nominally complete**
+
+**Resizing logic in place** for SVG and possibly other vector-based
+  formats (cough pdf cough), this involves a possible server call to
+  update drawings (the `base-drawing` object definition, found in
+  `geom-base/drawing/source/base-view.lisp`), which need to know at
+  least an aspect ratio to work with. The interactive resizing is
+  ostensibly "working" for the test-view endpoint (discussed later),
+  but still feels a bit "rough around the edges")
+
+### o Next Steps
+
+Each of these steps is expected to consume several iterations between human and a Claude agent: 
+
+1. Review all code for all the resizing logic and various width,
+   length, height input-slots, format-slots etc. The nomenclature at
+   least, may benefit from some overall cleanup, but for now let's
+   have this step be a read-only step, such that we best understand
+   how the current resizing is working, such as it is.
+
+2. After both Claude and the human verify that they've reviewed
+   current behavior from (1) above and understand current behavior
+   sufficiently: please suggest improvements (with minimal code
+   changes for now) to make the viewport resizing work more smoothly
+   and intuitively for the two viewports currently in the test-view
+   endpoint which is defined in
+   gwl-graphics/gwl/source/viewport-html-div.lisp. Note that our
+   intention may be to have different media-responsive grid layouts
+   and baseline viewport sizes, but we would like the test-view
+   example to exhibit a _smooth_ resizing of the internal viewports in
+   response to a user changing window size -- even _within_ a
+   particular media size range.
+
+3. After the resizing is working "reasonably" for some definition of
+   that word, we will set up some regression test suites for the UI
+   (e.g. simple server-side UI regression testing, achievable by
+   recording http requests/responses as seed data). This will allow us
+   to make changes and quickly validate their legacy correctnes and performance. 
+
+4. After a regression suite is in place and tested, we can embark on a
+   few rounds of slop & nomenclature cleanup.
+
+5. Start wiring up the interactive form-controls.
+
 
 ## Development Patterns Learned
 
@@ -87,26 +130,27 @@ This document summarizes the ongoing work to modularize Gendl's viewport functio
 
 ```
 /projects/gendl/gwl-graphics/gwl/
-âââ source/
-â   âââ viewport-html-div.lisp     # New modular viewport (â implemented)
-â   âââ base-ajax-graphics-sheet.lisp  # Original graphics base class
-â   âââ web-drawing.lisp           # Core rendering engine
-â   âââ ...
-âââ CLAUDE.md                      # This documentation file
+source/
+viewport-html-div.lisp     # New modular viewport (implemented)
+viewport-javascript-support.lisp     # Parenscript sources (implemented)
+base-ajax-graphics-sheet.lisp  # Original graphics base class
+web-drawing.lisp           # Core rendering engine
+...
+CLAUDE.md                      # This documentation file
 ```
 
 ## Testing
 
 ```lisp
-;; Load the system
-(cl-lite "/projects/gendl/gwl-graphics/" :create-asd-file? t)
+;; Load the system if we've accumulated changes in dev.lisp:
+(when (probe-file "/projects/gendl/dev.lisp") (load "/projects/gendl/dev.lisp"))
 
 ;; Create test instance
 (setq *test-page* (make-object 'gwl-user::test-viewport-page))
 
 ;; Check output
 (the-object *test-page* body)
-(the-object *test-page* main-sheet)
+(theo *test-page* main-sheet) ;; theo is synonym for the-object
 
 ;; Test with geometry
 (setq *box* (make-object 'box :width 10 :height 5 :length 15))
@@ -118,21 +162,19 @@ This document summarizes the ongoing work to modularize Gendl's viewport functio
 
 This project leverages both Gendl and Emacs MCP services:
 
-- **Gendl MCP** (`mcp__gendl__*`) for Lisp evaluation and system management
+- **Gendl MCP** (`mcp__genworks-gdl-non-smp__*` or `mcp__gendl-ccl` or
+    `mcp_gendl-sbcl` etc.) for Lisp evaluation and system management
+
 - **Emacs MCP** (`mcp__skewed-emacs__*`) for file editing and manipulation
 
 **When starting a fresh session**, read the MCP documentation:
+
 - `mcp__gendl__gendl__get_docs` with doc_id "claude-md" and "main-claude-md"
+
 - `mcp__skewed-emacs__skewed-emacs__get_docs` with doc_id "claude-md" and "main-claude-md"
+
+The MCP docs for the genworks-gdl variants should (for now) be
+substantially identical to those for the gendl- variants.
 
 This provides comprehensive context for development workflow and available tools.
 
-## Future Modularization Targets
-
-1. **Display List Management**: Extract hash table operations from Geysr
-2. **Multi-format Rendering**: Modular format selection (SVG, X3DOM, etc.)
-3. **Interactive Controls**: Zoom, pan, view direction controls
-4. **JavaScript Integration**: Client-side viewport behavior
-5. **Theme/Styling System**: CSS customization capabilities
-
-The current `viewport-html-div` provides the foundation for these future enhancements.

@@ -54,6 +54,11 @@
 
   :functions
   ((resize-by-aspect!
+    ;;
+    ;; FLAG -- get rid of possibly redundant bashings below - make
+    ;;   proper deps look at not always "snapping" the :page-length-pt
+    ;;   back to the default necessarily
+    ;;
     (&key ratio)
     (let* ((len (the page-size-base-length))
            (wid (* len (or ratio 1.0))))
