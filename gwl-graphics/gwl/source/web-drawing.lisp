@@ -165,8 +165,10 @@ if you are making a web-drawing on your own. Defaults (in the standalone case) t
 internally-computed object, this should not be overridden in user code."
     main-view :type 'base-view
     ;;:center (make-point 0 0 0)
-    :pass-down (projection-vector object-roots objects view-scale view-center 
-                                  user-scale 
-                                  ;;user-center  -- FLAG -- probably not needed? 
-                                  immune-objects))))
+	      :width (the page-width)
+	      :height (the page-length)
+	      :pass-down (projection-vector object-roots objects view-scale view-center 
+					    user-scale 
+					    ;;user-center  -- FLAG -- probably not needed? 
+					    immune-objects))))
 

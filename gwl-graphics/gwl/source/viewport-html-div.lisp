@@ -278,7 +278,7 @@
                 :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
-                :pass-down (projection-vector))))
+                :pass-down (width height projection-vector))))
 
 
 ;; Switch to gwl-user package for test code
