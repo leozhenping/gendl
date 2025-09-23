@@ -143,7 +143,7 @@
            (return s))
 
          ;; window.GWL_CALL_KV(iid, basheeRpString, fnKeyword, kvPairs[, respondentRpString])
-         (defun GWL_CALL_KV (iid bashee-rp fn kw-pairs respondent-rp)
+         (defun GWL_CALL_KV (iid bashee-rp fn kw-pairs respondent-rp &optional quiet?)
            (ps:var pairs (if kw-pairs kw-pairs (array)))
            (ps:var args  (__gwl_kw_pairs_to_lisp pairs))
            (ps:var resp  (if respondent-rp
@@ -161,7 +161,7 @@
 
            (if (and enc ajax)
                (ps:chain window
-                         ("gdlAjax" null (+ "args=" (enc lisp)) true))
+                         ("gdlAjax" null (+ "args=" (enc lisp)) true quiet?))
                (ps:chain console (warn "[gwl] gdlAjax/encode64 missing — not posting"))))
 
          (setf (ps:aref window "GWL_CALL_KV") GWL_CALL_KV)

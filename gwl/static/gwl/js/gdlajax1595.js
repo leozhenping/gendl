@@ -86,6 +86,7 @@ function gdlAjax1 (params, asynch, quiet=false)
 function gdlAjax (evt, params, asynch, quiet=false)
 {
 
+  console.log ("Quiet is " + quiet);
 
  if (evt)
  {
