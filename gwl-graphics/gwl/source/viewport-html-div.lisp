@@ -26,9 +26,9 @@
 
 
 (define-object viewport-html-div (base-html-div)
-  :input-slots 
+  :input-slots
   ((containing-page (the parent))
-   (display-list-objects nil) 
+   (display-list-objects nil)
    (display-list-object-roots nil)
    (width "100%")
    (height "100%")
@@ -43,28 +43,16 @@
     (lookup-color (getf *colors-default* :background) :format :decimal))
    (foreground-color
     (lookup-color (getf *colors-default* :foreground) :format :decimal))
-
-   ;; FLAG drive this with a UI form-control
    (image-format (the image-format-default) :settable)
 
-   ;; page-size policy: :aspect (send ratio), :pixels (send w/h px),
-   ;; :none (no server)
+   ;; layout/resize policy lives here
    (page-size-policy :aspect)
-   (page-size-base-length (the page-length-pt)) ;; points, default US
-						;; Letter length
+   (page-size-base-length (the page-length-pt))
    (aspect-epsilon 0.02)
-   (px-to-pt 0.75)                  ;; 72/96 if you ever use :pixels
-   
-   ;; SERVER-SIDE SVG STATE STORAGE
-   (svg-pan-x nil :settable)   ; Pan X coordinate (or nil for
-			       ; default/fit)
-   (svg-pan-y nil :settable)   ; Pan Y coordinate (or nil for
-			       ; default/fit)
-   (svg-zoom nil :settable)    ; Zoom level (or nil for default/fit)
-   (svg-state-sync-debounce-ms 500) ; How long to wait before syncing
-				    ; state to server
-   
-   (js-to-eval (the js-text)))
+   (px-to-pt 0.75)
+
+   ;; parent no longer owns SVG pan/zoom — that lives in renderer-svg
+   (js-to-eval (the renderer js-text)))
 
   :functions
   ((resize-by-aspect!
@@ -83,337 +71,43 @@
       (the view-object (set-slot! :page-length len))
       (the view-object (set-slot! :page-width wid))
       (the (set-slot! :page-length-pt len))
-      (the (set-slot! :page-width-pt  wid))))
+      (the (set-slot! :page-width-pt  wid)))))
 
-   ;; NEW: Quiet server-side function to update SVG state - no DOM updates
-   (sync-svg-state-quietly!
-    (&key pan-x pan-y zoom)
-    (when pan-x (the (set-slot! :svg-pan-x pan-x)))
-    (when pan-y (the (set-slot! :svg-pan-y pan-y))) 
-    (when zoom (the (set-slot! :svg-zoom zoom)))
-    ;; Return simple confirmation - gdlAjax will be quiet so no DOM updates
-    "synced")
-
-   ;; Regular function for updating SVG state with DOM updates
-   (update-svg-state!
-    (&key pan-x pan-y zoom)
-    (when pan-x (the (set-slot! :svg-pan-x pan-x)))
-    (when pan-y (the (set-slot! :svg-pan-y pan-y))) 
-    (when zoom (the (set-slot! :svg-zoom zoom)))
-    (list :pan-x (the svg-pan-x) :pan-y (the svg-pan-y) :zoom (the svg-zoom)))
-
-   ;; Reset SVG state to default (fit/center) - WITH DOM update
-   (reset-svg-state!
-    ()
-    (the (set-slot! :svg-pan-x nil))
-    (the (set-slot! :svg-pan-y nil))
-    (the (set-slot! :svg-zoom nil))
-    "reset"))
-   
   :computed-slots
-  (
-   (div-class (format nil "~a ~a overflow-hidden relative"
-		      (if (equalp (the width) "100%") "w-full" "")
-		      (if (equalp (the height) "100%") "h-full" "")))
-
+  ((div-class (format nil "~a ~a overflow-hidden relative"
+                      (if (equalp (the width) "100%") "w-full" "")
+                      (if (equalp (the height) "100%") "h-full" "")))
    (div-style (format nil "width: ~a; height: ~a;" (the width) (the height)))
 
-   (inner-html (with-lhtml-string ()
-                 (str (ecase (the image-format)
-                        (:svg (the svg-content))
-                        (:png (the png-content))
-                        (:jpeg (the jpeg-content))
-                        (:x3dom (the x3dom-content))
-                        (:a-frame (the a-frame-content))))
-		 (:script (str (the resize-script)))
-                 (:script (str (the js-text)))))
-   
-   (svg-content
-    (if (the no-graphics?)
-        (with-lhtml-string ()
-          ((:div :id "empty-viewport" :class "empty-viewport")
-           (:p "No graphics objects specified")))
-        (with-lhtml-string ()
-          (str (with-output-to-string (ss)
-                 (with-format (svg ss
-				   :id (the svg-id)
-                                   :background-color (the background-color)
-                                   :foreground-color (the foreground-color))
-                   (write-the view-object cad-output)))))))
+   (inner-html
+    (with-lhtml-string ()
+      (str (the renderer content))
+      (:script (str (the renderer resize-script)))
+      (:script (str (the js-to-eval)))))
 
-   (png-content  "<p>PNG graphics not implemented yet</p>")
-   (jpeg-content "<p>JPEG graphics not implemented yet</p>")
-   
-   (x3dom-content
-    (if (the no-graphics?)
-        (with-lhtml-string ()
-          ((:div :id "empty-viewport" :class "empty-viewport")
-           (:p "No graphics objects specified")))
-        (with-error-handling ()
-          (with-lhtml-string ()
-            ((:span :id (string-append (the x3dom-id) "-span"))
-             ((:|X3D| :id (the x3dom-id) 
-               :style "background: #d3d3d3"
-               :width "100%" :height "100%")
-              (:|Scene|
-                ((:|NavigationInfo| :|id| "navi" :|transitionTime| "0.0"))
-		(str (with-output-to-string (ss)
-		       (with-format (x3d ss) 
-                         (write-the view-object cad-output)))))))))))
-
-   (a-frame-content "<p>A-Frame graphics not implemented yet</p>")
-
+   ;; purely format-agnostic; renderers consume it
    (no-graphics? (and (null (the display-list-objects))
-                      (null (the display-list-object-roots))))
+                      (null (the display-list-object-roots)))))
 
-   (svg-id (string-append (the dom-id) "-svg-section"))
-   (svg-ps-object-sym (read-from-string
-		       (format nil "pan-zoom-S-V-G~a" (the dom-id))))
-   (x3dom-id (string-append (the dom-id) "-x3dom-section"))
-   (svg-varname (format nil "panZoomSVG~a" (the dom-id)))
-
-   ;; Server-side state as JavaScript object for injection
-   (svg-state-js-object
-    (if (and (the svg-pan-x) (the svg-pan-y) (the svg-zoom))
-        `(ps:create "pan" (ps:create "x" ,(the svg-pan-x) "y" ,(the svg-pan-y)) 
-                    "zoom" ,(the svg-zoom))
-        'null))
-
-   (js-text
-    (ecase (the image-format)
-      (:x3dom
-       (ps:ps*
-	`(let* ((fname ,(format nil "x3draw~a" (the dom-id)))
-		(elem-id ,(the x3dom-id))
-		(bound-key ,(format nil "__gwl_x3_bound_~a" (the dom-id))))
-	   (setf (ps:aref window fname)
-		 (lambda ()
-		   (ps:chain console (log ,(format nil "running x3draw for ~a" (the dom-id))))
-		   (when (ps:@ window "x3dom")
-		     (ps:chain x3dom (reload)))
-		   (let ((el (ps:chain document (get-element-by-id elem-id))))
-		     (when (and el (ps:@ el "runtime"))
-                       (ps:chain (ps:@ el "runtime") (reset-view))
-                       (ps:chain (ps:@ el "runtime") (fit-all))
-                       (when (ps:getprop window "GWL_CLEAN")
-			 (ps:chain (ps:getprop window "GWL_CLEAN") (reg-x3d elem-id)))))
-		   (ps:chain console (log "Done running x3draw"))))
-	   (if (string= (ps:@ document "readyState") "loading")
-               (when (not (ps:getprop window bound-key))
-		 (ps:chain document
-			   (add-event-listener "DOMContentLoaded"
-                                               (ps:aref window fname)
-                                               (ps:create :once t)))
-		 (setf (ps:getprop window bound-key) t))
-               (let ((f (ps:aref window fname)))
-		 (when f (f)))))))
-
-      (:svg
-       (ps:ps*
-	(when (the containing-page use-svgpanzoom?)
-	  `(let* ((elem-id ,(the svg-id))
-		  (varname ,(the svg-varname))
-		  (viewport-id ,(the dom-id))
-		  (selector ,(format nil "#~a" (the svg-id)))
-		  (fn (ps:aref window "svgPanZoom"))
-		  (server-state ,(the svg-state-js-object))
-		  (debounce-ms ,(the svg-state-sync-debounce-ms))
-		  (iid (ps:or (ps:aref window "gdliid") ""))
-		  (rp ,(format nil "~S" (the root-path)))
-		  (rprp ,(format nil "~S" (the containing-page root-path))))
-
-	     (when (ps:chain document (get-element-by-id elem-id))
-               (let ((old-inst (ps:aref window varname)))
-		 (when (and old-inst (ps:getprop old-inst "destroy"))
-		   ((ps:getprop old-inst "destroy")))
-		 (setf (ps:aref window varname) null))
-
-	       (ps:var svg-el (ps:chain document (get-element-by-id elem-id)))
-	       (ps:var has-server-state (not (= server-state null)))
-
-
-	       (when svg-el (setf (ps:@ svg-el "style" "visibility") "hidden"))
-	       
-               (let* ((options (ps:create
-				"zoomEnabled" t
-				"controlIconsEnabled" t
-				"preventMouseEventsDefault" false
-				"minZoom" 0.01
-				"maxZoom" 100
-				"fit" (not has-server-state)
-				"center" (not has-server-state)))
-                      (instance (fn selector options)))
-
-		 (setf (ps:aref window varname) instance)
-
-		 (ps:var is-restoring has-server-state)
-
-		 (when has-server-state
-		   (ps:var zoom-val (ps:getprop server-state "zoom"))
-		   (ps:var pan-val (ps:getprop server-state "pan"))
-		   (when (and zoom-val pan-val)
-		     ((ps:getprop instance "zoom") zoom-val t)
-		     ((ps:getprop instance "pan") pan-val)))
-
-		 (ps:var sync-timer nil)
-
-
-
-		 (ps:var
-		  safe-quiet-sync-to-server
-		  (lambda ()
-		    (when is-restoring (return)) ;; skip during initial restore
-		    (when sync-timer (ps:chain window (clear-timeout sync-timer)))
-		    (setf
-		     sync-timer
-		     (ps:chain
-		      window
-		      (set-timeout
-		       (lambda ()
-			 (ps:try
-			  (let* ((inst (ps:aref window varname))
-				 (gp (and inst (ps:getprop inst "getPan")))
-				 (gz (and inst (ps:getprop inst "getZoom")))
-				 (current-pan  (and gp (ps:chain gp (call inst))))
-				 (current-zoom (and gz (ps:chain gz (call inst))))
-				 (call (ps:aref window "GWL_CALL_KV")))
-			    (when (and current-pan current-zoom
-				       (ps:===
-					(typeof (ps:getprop current-pan "x"))
-					"number")
-				       (ps:===
-					(typeof (ps:getprop current-pan "y"))
-					"number"))
-			      (when call
-				(call iid rp ":sync-svg-state-quietly!"
-				      (array (array ":pan-x"
-						    (ps:getprop current-pan "x"))
-					     (array ":pan-y"
-						    (ps:getprop current-pan "y"))
-					     (array ":zoom" current-zoom))
-				      rprp
-				      t))))
-			  (:catch (e)
-			    (ps:chain
-			     console
-			     (warn "[SVG State] Error in quiet sync:" e)))))
-		       debounce-ms)))))
-
-		 ;; 5) Attach handlers AFTER restore
-		 (let ((onzoom (ps:getprop instance "setOnZoom"))
-		       (onpan  (ps:getprop instance "setOnPan")))
-		   (when onzoom (onzoom safe-quiet-sync-to-server))
-		   (when onpan  (onpan  safe-quiet-sync-to-server)))
-
-		 ;; 6) Reveal after two RAFs so first paint uses the
-		 ;; restored transform
-		 (setf is-restoring false)
-		 (ps:chain window
-			   (request-animation-frame
-			    (lambda ()
-			      (ps:chain
-			       window
-			       (request-animation-frame
-				(lambda ()
-				  (when svg-el
-				    (setf (ps:@ svg-el
-						"style" "visibility") ""))))))))
-		 
-		 
-		 (when (ps:getprop window "GWL_CLEAN")
-		   (ps:chain (ps:getprop window "GWL_CLEAN")
-			     (reg-svg varname)))))))))
-   
-      ((:png :jpeg :a-frame) "")))
-
-   (resize-script
-    (ps:ps*
-     `(let* ((host-id ,(the dom-id))
-             (host (ps:chain document (get-element-by-id host-id)))
-             (policy ,(format nil "~(~a~)" (the page-size-policy)))
-             (fmt    ,(format nil "~(~a~)" (the image-format)))
-             (eps    ,(the aspect-epsilon))
-             (iid    (ps:or (ps:aref window "gdliid") ""))
-             (rp     ,(format nil "~S" (the root-path)))
-             (rprp   ,(format nil "~S" (the containing-page root-path)))
-	     (svg-varname ,(the svg-varname)))
-	
-	(when host
-          (ps:var last-ratio nil)
-
-          (ps:var debounce
-                  (lambda (fn wait)
-                    (ps:var tmr)
-                    (lambda ()
-                      (ps:var self this) (ps:var args arguments)
-                      (ps:chain window (clear-timeout tmr))
-                      (setf tmr (ps:chain window
-					  (set-timeout
-                                           (lambda ()
-					     (ps:chain fn (apply self args)))
-                                           wait))))))
-
-          (ps:var do-resize
-                  (lambda ()
-                    ;; NOTE: No manual state capture needed - quiet
-                    ;; sync handles it automatically
-                    ;; Local refits
-                    (let ((pz (ps:aref window svg-varname)))
-                      (when (and pz (ps:getprop pz "resize")) 
-			((ps:getprop pz "resize"))))
-                    (let ((fx (ps:aref window
-				       ,(format nil "x3draw~a" (the dom-id)))))
-                      (when fx (fx)))
-
-                    ;; Server policy calls (these WILL trigger normal
-                    ;; gdlAjax with DOM updates) The quiet sync will
-                    ;; have already saved the current state before
-                    ;; this triggers
-                    (cond
-                      ((and (string= policy "aspect") (string= fmt "svg"))
-                       (ps:var bb (ps:chain host (get-bounding-client-rect)))
-                       (when (ps:> (ps:@ bb "height") 0)
-			 (ps:var r (/ (ps:@ bb "width") (ps:@ bb "height")))
-			 (when (or (not last-ratio)
-				   (ps:> (ps:abs (- r last-ratio)) eps))
-                           (setf last-ratio r)
-                           (ps:var call (ps:aref window "GWL_CALL_KV"))
-                           (when call
-                             (call iid rp ":resize-by-aspect!"
-				   (array (array ":ratio" r)) rprp)))))
-                      ((and (string= policy "pixels")
-                            (or (string= fmt "png") (string= fmt "jpeg")))
-                       (ps:var bb (ps:chain host (get-bounding-client-rect)))
-                       (ps:var call (ps:aref window "GWL_CALL_KV"))
-                       (when (and call (ps:> (ps:@ bb "width") 0)
-				  (ps:> (ps:@ bb "height") 0))
-			 (call iid rp ":resize-by-pixels!"
-                               (array (array ":wpx" (ps:@ bb "width"))
-                                      (array ":hpx" (ps:@ bb "height")))
-                               rprp))))))
-
-          (ps:var ro-ctor (ps:aref window "ResizeObserver"))
-          (ps:var rc-construct
-		  (ps:and (ps:aref window "Reflect")
-			  (ps:@ (ps:aref window "Reflect") "construct")))
-          (if (and ro-ctor rc-construct)
-              (let ((observer
-		      (ps:chain (ps:aref window "Reflect")
-				(construct ro-ctor
-					   (array (debounce do-resize 200))))))
-		(ps:chain observer (observe host)))
-              (ps:chain window
-			(add-event-listener "resize"
-					    (debounce do-resize 200)))))))))
-
-  :objects 
-  ((view-object :type 'web-drawing
+  :objects
+  (;; Stays here; renderers will pull from it
+   (view-object :type 'web-drawing
                 :page-width (the page-width-pt)
                 :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
-                :pass-down (width height projection-vector))))
+                :pass-down (width height projection-vector))
 
+   ;; Single child; dynamic :type based on image-format
+   (renderer
+     :type (ecase (the image-format)
+             (:svg   'viewport-renderer-svg)
+             (:x3dom 'viewport-renderer-x3dom)
+             ((:png :jpeg :a-frame) 'viewport-renderer-base)) ;; placeholders
+     :pass-down (containing-page dom-id
+                 page-width-pt page-length-pt projection-vector
+                 background-color foreground-color
+                 view-object display-list-objects display-list-object-roots))))
 
 
 
@@ -448,6 +142,8 @@
 		   "Reset SVG View"))
 	    (:div :class "overflow-hidden p-0"
 		  (str (the view-svg div))))
+
+      #+nil
       (:div :class "h-[70vh] w-full mt-6 border"
 	    (:div :class "h-full w-full overflow-hidden"
 		  (str (the view-x3dom div))))
@@ -457,9 +153,9 @@
       (:div :class "mt-4 p-2 bg-yellow-50 border rounded text-xs"
 	    (:strong "Debug - Current SVG State on Server:")
 	    (:pre (str (format nil "Pan: ~a, ~a | Zoom: ~a" 
-			       (the view-svg svg-pan-x)
-			       (the view-svg svg-pan-y) 
-			       (the view-svg svg-zoom))))))))
+			       (the view-svg renderer svg-pan-x)
+			       (the view-svg renderer svg-pan-y) 
+			       (the view-svg renderer svg-zoom))))))))
           
   :objects 
   ((box-1 :type 'box
@@ -470,6 +166,8 @@
    (view-svg :type 'viewport-html-div
              :image-format :svg
 	     :display-list-objects (the objects))
+
+   #+nil
    (view-x3dom :type 'viewport-html-div
                :image-format :x3dom
                :display-list-objects (the objects))))

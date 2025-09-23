@@ -139,8 +139,7 @@
                               (if (eql (typeof v) "boolean")
                                   (if v "t" "nil")
                                   (+ "\"" ((ps:getprop v "toString")) "\"")))))))
-           (setf s (+ s ")"))
-           (return s))
+           (setf s (+ s ")"))  s)
 
          ;; window.GWL_CALL_KV(iid, basheeRpString, fnKeyword, kvPairs[, respondentRpString])
          (defun GWL_CALL_KV (iid bashee-rp fn kw-pairs respondent-rp &optional quiet?)
