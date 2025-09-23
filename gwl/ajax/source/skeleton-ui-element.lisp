@@ -345,6 +345,7 @@ running the Javascript interpreter to evaluate (the js-to-eval), if any.
 	  js-vals?
           form-controls
           (asynch? t)
+	  (quiet? nil)
 	  (null-event? nil))
     
     (let ((string-1 (the (encode-ajax-args :bashee bashee
@@ -412,7 +413,9 @@ running the Javascript interpreter to evaluate (the js-to-eval), if any.
 ' :name ' + this.data('name') +
 ')'"))
 
-	  (string-3 (if asynch? "true" "false")))
+	  (string-3 (if asynch? "true" "false"))
+	  (string-4 (if quiet? "true" "false"))
+	  )
       
       (when *debug?* (print-variables string-1 string-2 string-3))
 
@@ -422,8 +425,8 @@ running the Javascript interpreter to evaluate (the js-to-eval), if any.
 	    js-vals (glisp:replace-regexp js-vals "\\" "\\\\\\\\"))
 
 
-      (format nil "gdlAjax(~a, 'args=~a~a~a, ~a);" 
-	      (if null-event? "null" "event") string-1 string-2 (or js-vals "") string-3)))
+      (format nil "gdlAjax(~a, 'args=~a~a~a, ~a, ~a);" 
+	      (if null-event? "null" "event") string-1 string-2 (or js-vals "") string-3 string-4)))
 
    
    (encode-ajax-args

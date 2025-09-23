@@ -78,12 +78,12 @@ return y;
 }
 
 
-function gdlAjax1 (params, asynch)
+function gdlAjax1 (params, asynch, quiet=false)
 {
-    gdlAjax(null, params, async);
+    gdlAjax(null, params, async, quiet);
 }
 
-function gdlAjax (evt, params, asynch)
+function gdlAjax (evt, params, asynch, quiet=false)
 {
 
 
@@ -105,6 +105,8 @@ function gdlAjax (evt, params, asynch)
 
   params = params + '&x=' + x + '&y=' + y;
 
+  request.quiet = quiet;
+  
   request.onreadystatechange = function () {gdlUpdate(request)};
 
   request.open('POST', url, asynch);
@@ -116,74 +118,78 @@ function gdlAjax (evt, params, asynch)
 
 
 function gdlUpdate (request) {
+  
+  if (request.readyState == 1)
+    if (document.getElementById('gdlStatus'))
+      document.getElementById('gdlStatus').innerHTML = 'Working...';
+  
+  if (request.readyState == 2)
+    if (document.getElementById('gdlStatus'))
+      document.getElementById('gdlStatus').innerHTML = 'Got Error!';
+  
+  if (request.readyState == 3)
+    if (document.getElementById('gdlStatus'))
+      document.getElementById('gdlStatus').innerHTML = 'Almost There...';
 
- if (request.readyState == 1)
-   if (document.getElementById('gdlStatus'))
-    document.getElementById('gdlStatus').innerHTML = 'Working...';
-
- if (request.readyState == 2)
-   if (document.getElementById('gdlStatus'))
-    document.getElementById('gdlStatus').innerHTML = 'Got Error!';
-
- if (request.readyState == 3)
-   if (document.getElementById('gdlStatus'))
-     document.getElementById('gdlStatus').innerHTML = 'Almost There...';
-
- if ((request.readyState == 4) && (request.status == 200))
+  if ((request.readyState == 4) && (request.status == 200))
+  {
+    if (!request.quiet)
     {
+      var root = request.responseXML.documentElement;
+      var children = root.childNodes;
+      var myelem;
+      var codes;
 
-	var root = request.responseXML.documentElement;
-	var children = root.childNodes;
-	var myelem;
-	var codes;
-
-	for (i=0; i< children.length; i++)
+      for (i=0; i< children.length; i++)
+      {
+	var child=children[i];
+	var myid = null;
+	if (child.getElementsByTagName('replaceId')[0].firstChild != null)
 	{
-	    var child=children[i];
-	    var myid = null;
-	    if (child.getElementsByTagName('replaceId')[0].firstChild != null)
-            {
-		myid = child.getElementsByTagName('replaceId')[0].firstChild.data
-            }
-
-	    var newHTML = null;
-	    
-	    if (child.getElementsByTagName('newHTML')[0].firstChild != null)
-            {newHTML = child.getElementsByTagName('newHTML')[0].firstChild.nodeValue}
-
-	    var jsToEval = null;
-
-	    if (child.getElementsByTagName('jsToEval')[0].firstChild != null)
-	    {jsToEval = child.getElementsByTagName('jsToEval')[0].firstChild.nodeValue}
-
-	    if (myid && (newHTML != null))
-            {
-		var myelem = document.getElementById(myid);
-
-		myelem.innerHTML = newHTML;
-
-		if (jsToEval && (jsToEval == 'parseme'))
-		{
-		    codes = myelem.getElementsByTagName("script");
-		    
-		    for (var j=0;j<codes.length;j++)
-		    {
-			var text = codes[j].text;
-			if (text) eval(text);
-		    }}
-		
-            }
-	    
-	    if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
-	    eval(jsToEval);
+	  myid = child.getElementsByTagName('replaceId')[0].firstChild.data
 	}
 
+	var newHTML = null;
+	
+	if (child.getElementsByTagName('newHTML')[0].firstChild != null)
+	{newHTML = child.getElementsByTagName('newHTML')[0].firstChild.nodeValue}
 
-	if (document.getElementById('gdlStatus'))
+	var jsToEval = null;
+
+	if (child.getElementsByTagName('jsToEval')[0].firstChild != null)
+	{jsToEval = child.getElementsByTagName('jsToEval')[0].firstChild.nodeValue}
+
+	if (myid && (newHTML != null))
 	{
-	    document.getElementById('gdlStatus').innerHTML = 'Done.';
+	  var myelem = document.getElementById(myid);
+
+	  myelem.innerHTML = newHTML;
+
+	  if (jsToEval && (jsToEval == 'parseme'))
+	  {
+	    codes = myelem.getElementsByTagName("script");
+	    
+	    for (var j=0;j<codes.length;j++)
+	    {
+	      var text = codes[j].text;
+	      if (text) eval(text);
+	    }}
+	  
 	}
-    }}
+	
+	if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
+	  eval(jsToEval);
+      }
+
+
+      if (document.getElementById('gdlStatus'))
+      {
+	document.getElementById('gdlStatus').innerHTML = 'Done.';
+      }
+    }
+    else  console.log("Quiet gdlAjax call - skipping innerHTML replacement and jsToEval evaluation.");
+  }
+}
 
 
 function b64EncodeUnicode(str) {
