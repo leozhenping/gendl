@@ -79,13 +79,6 @@
       (the (set-slot! :page-length-pt len))
       (the (set-slot! :page-width-pt  wid)))))
    
-   (sync-x3dom-viewpoint-quietly!
-    (&key position orientation field-of-view center-of-rotation)
-    (when position (the (set-slot! :x3dom-position position)))
-    (when orientation (the (set-slot! :x3dom-orientation orientation)))
-    (when field-of-view (the (set-slot! :x3dom-field-of-view field-of-view)))
-    (when center-of-rotation (the (set-slot! :x3dom-center-of-rotation center-of-rotation)))
-    "synced")
 
   :computed-slots
   ((div-class (format nil "~a ~a overflow-hidden relative"
