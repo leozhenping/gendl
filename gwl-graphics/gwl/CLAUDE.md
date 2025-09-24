@@ -55,6 +55,7 @@ reusable components.
 ## Current Implementation Status
 
 ### o Completed
+
 - `viewport-html-div` class with basic structure
 - Internal `web-drawing` object creation and configuration
 - Proper HTML div generation with unique IDs
@@ -70,42 +71,50 @@ reusable components.
   update drawings (the `base-drawing` object definition, found in
   `geom-base/drawing/source/base-view.lisp`), which need to know at
   least an aspect ratio to work with. The interactive resizing is
-  ostensibly "working" for the test-view endpoint (discussed later),
-  but still feels a bit "rough around the edges")
+  ostensibly "working" for the test-view endpoint (discussed
+  later).
+
+**Began work on persistent user-imposed client-side viewport changes**
+
+For SVG, we now send a "quiet" call to the server to set the pan/zoom
+state when the user pans or zooms using the svgpanzoom controls. And
+upon reinstantiation of the svg element (which can happen on a page
+reload, resize, or other gdlAjax call), we re-apply the pan/zoom state
+(hiding the svg element until said state is re-applied, so the user
+doesn't see things jumping around). This SVG implementation of
+"remembering client-side viewport view state" seems to be working
+acceptably.
+
 
 ### o Next Steps
 
-Each of these steps is expected to consume several iterations between human and a Claude agent: 
+**Mimic the persistent user-imposed client-side viewport changes for x3dom**
 
-1. Review all code for all the resizing logic and various width,
-   length, height input-slots, format-slots etc. The nomenclature at
-   least, may benefit from some overall cleanup, but for now let's
-   have this step be a read-only step, such that we best understand
-   how the current resizing is working, such as it is.
+For x3dom, we have started the "remembering client-side viewport
+view state" implemented. As things currently stand, if the user
+reloads the page, does something to invoke a gdlAjax refresh of the
+x3dom viewport, or resizes the window, it causes the x3d viewpoint to
+snap back to the default one defined in the scene. So we need to
+update the viewport-renderer-x3dom to provide a similar effect to what
+we have for SVG. For x3dom, rather than imperatively "setting" the
+viewpoint after instantiation, it may be simpler (for now) just to
+prepend the current retrieved viewpoint to the list of viewpoints in
+the emitted <scene ...>, which is going to be re-rendered anyway under
+the events I described above (until and unless we arrive at a more
+fine-grained way of updating these x3dom scenes -- in which case we
+would move toward fine-grained updating of the viewpoints as well).
 
-2. After both Claude and the human verify that they've reviewed
-   current behavior from (1) above and understand current behavior
-   sufficiently: please suggest improvements (with minimal code
-   changes for now) to make the viewport resizing work more smoothly
-   and intuitively for the two viewports currently in the test-view
-   endpoint which is defined in
-   gwl-graphics/gwl/source/viewport-html-div.lisp. Note that our
-   intention may be to have different media-responsive grid layouts
-   and baseline viewport sizes, but we would like the test-view
-   example to exhibit a _smooth_ resizing of the internal viewports in
-   response to a user changing window size -- even _within_ a
-   particular media size range.
+We have started this work in 
 
-3. After the resizing is working "reasonably" for some definition of
-   that word, we will set up some regression test suites for the UI
-   (e.g. simple server-side UI regression testing, achievable by
-   recording http requests/responses as seed data). This will allow us
-   to make changes and quickly validate their legacy correctnes and performance. 
+    /projects/gendl/gwl-graphics/gwl/source/renderers.lisp
 
-4. After a regression suite is in place and tested, we can embark on a
-   few rounds of slop & nomenclature cleanup.
-
-5. Start wiring up the interactive form-controls.
+which currently just contains a double-click test that we can pick up
+the current effective viewpoint info, log to the console, and quielty
+pass it to the server. We're not yet re-applying the saved viewpoint
+as the first viewpoint in the x3 output. And, for some reason, on
+double-click it seems the gdlAjax call is happening twice (maybe it
+got bound to the event twice, if x3draw ran twice for whatever
+reason).
 
 
 ## Development Patterns Learned
@@ -122,9 +131,8 @@ Each of these steps is expected to consume several iterations between human and 
 - Can switch packages mid-file with `(in-package :different-package)`
 
 ### 3. Incremental Development
-- Start with minimal working implementation
-- Use placeholder content ("Graphics not implemented yet")
-- Build on solid foundation rather than attempting everything at once
+- Start with minimal incremental changes to current implementation to verify flow
+- Build incrementally on solid foundation rather than attempting everything at once
 
 ## File Organization
 
@@ -132,6 +140,7 @@ Each of these steps is expected to consume several iterations between human and 
 /projects/gendl/gwl-graphics/gwl/
 source/
 viewport-html-div.lisp     # New modular viewport (implemented)
+renderers.lisp  # format-specific code for the viewport-html-div (e.g. for svg, x3dom, ... )
 viewport-javascript-support.lisp     # Parenscript sources (implemented)
 base-ajax-graphics-sheet.lisp  # Original graphics base class
 web-drawing.lisp           # Core rendering engine

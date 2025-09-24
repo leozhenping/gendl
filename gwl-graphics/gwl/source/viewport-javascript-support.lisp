@@ -166,12 +166,3 @@
          (setf (ps:aref window "GWL_CALL_KV") GWL_CALL_KV)
          (ps:chain console (log "[gwl] GWL_CALL_KV installed")))))))
 
-
-
-
-
-
-
-
-
-

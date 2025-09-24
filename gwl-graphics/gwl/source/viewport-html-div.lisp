@@ -52,7 +52,13 @@
    (px-to-pt 0.75)
 
    ;; parent no longer owns SVG pan/zoom — that lives in renderer-svg
-   (js-to-eval (the renderer js-text)))
+   ;; X3DOM viewpoint persistence
+   (x3dom-position nil :settable)
+   (x3dom-orientation nil :settable)
+   (x3dom-field-of-view nil :settable)
+   (x3dom-center-of-rotation nil :settable)
+   
+      (js-to-eval (the renderer js-text)))
 
   :functions
   ((resize-by-aspect!
@@ -72,6 +78,14 @@
       (the view-object (set-slot! :page-width wid))
       (the (set-slot! :page-length-pt len))
       (the (set-slot! :page-width-pt  wid)))))
+   
+   (sync-x3dom-viewpoint-quietly!
+    (&key position orientation field-of-view center-of-rotation)
+    (when position (the (set-slot! :x3dom-position position)))
+    (when orientation (the (set-slot! :x3dom-orientation orientation)))
+    (when field-of-view (the (set-slot! :x3dom-field-of-view field-of-view)))
+    (when center-of-rotation (the (set-slot! :x3dom-center-of-rotation center-of-rotation)))
+    "synced")
 
   :computed-slots
   ((div-class (format nil "~a ~a overflow-hidden relative"
@@ -107,7 +121,9 @@
      :pass-down (containing-page dom-id
                  page-width-pt page-length-pt projection-vector
                  background-color foreground-color
-                 view-object display-list-objects display-list-object-roots))))
+                 view-object display-list-objects display-list-object-roots
+                 x3dom-position x3dom-orientation 
+                 x3dom-field-of-view x3dom-center-of-rotation))))
 
 
 
@@ -128,8 +144,11 @@
    (body
     (with-lhtml-string ()
       (str (the development-links))
+      #+nil
       (:div :class "h-[70vh] w-full grid grid-cols-[280px_1fr] grid-rows-[auto_1fr] border"
 	    (:div :class "col-span-2 p-2 border-b bg-gray-50" "Test Page with Viewport")
+
+
 	    (:div :class "overflow-auto border-r p-2" 
 		  "Tree / Inspector placeholder"
 		  (:br) (:br)
@@ -140,16 +159,17 @@
 					   :arguments nil))
 		   :class "px-3 py-1 bg-blue-500 text-white rounded text-sm"
 		   "Reset SVG View"))
+
 	    (:div :class "overflow-hidden p-0"
 		  (str (the view-svg div))))
 
-      #+nil
       (:div :class "h-[70vh] w-full mt-6 border"
 	    (:div :class "h-full w-full overflow-hidden"
 		  (str (the view-x3dom div))))
       (:p :class "mt-4 text-sm text-gray-600" "End of test page.")
       
       ;; DEBUG: Show current server-side SVG state
+      #+nil
       (:div :class "mt-4 p-2 bg-yellow-50 border rounded text-xs"
 	    (:strong "Debug - Current SVG State on Server:")
 	    (:pre (str (format nil "Pan: ~a, ~a | Zoom: ~a" 
@@ -163,11 +183,12 @@
 	  :length 20
 	  :width (* +phi+ (the-child length))
 	  :height (* +phi+ (the-child width)))
+
+   #+nil
    (view-svg :type 'viewport-html-div
              :image-format :svg
 	     :display-list-objects (the objects))
 
-   #+nil
    (view-x3dom :type 'viewport-html-div
                :image-format :x3dom
                :display-list-objects (the objects))))
