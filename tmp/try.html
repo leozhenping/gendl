@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>X3DOM — Log current viewpoint + set centerOfRotation on double-click</title>
+  <script src="https://www.x3dom.org/download/1.8.3/x3dom.js"></script>
+  <link rel="stylesheet" href="https://www.x3dom.org/download/1.8.3/x3dom.css">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    #log { white-space: pre-wrap; background: #f6f8fa; padding: 8px; border-radius: 6px; margin-top: 12px; }
+    button { margin-right: 8px; }
+  </style>
+</head>
+<body>
+  <x3d id="myScene" width="640px" height="420px">
+    <scene>
+      <!-- Ensure EXAMINE navigation is available -->
+      <navigationinfo type='"EXAMINE" "ANY"'></navigationinfo>
+
+      <!-- Initial viewpoint -->
+      <viewpoint id="vp0" position="0 0 10" fieldOfView="0.78539816339" centerOfRotation="0 0 0"></viewpoint>
+
+      <!-- Double-click on the box to set centerOfRotation to the pick point -->
+      <group onclick="handlePick(event)">
+        <shape>
+          <appearance>
+            <material diffuseColor="0.8 0.8 0.85" specularColor="0.2 0.2 0.25" shininess="0.2"></material>
+          </appearance>
+          <box size="5 5 5"></box>
+        </shape>
+      </group>
+    </scene>
+  </x3d>
+
+  <div style="margin-top:12px;">
+    <button id="btnLog">Log Current View</button>
+  </div>
+  <div id="log"></div>
+
+<script>
+  // Wait until x3dom attaches the runtime to the <x3d> element
+  function waitForRuntime(x3dEl, cb) {
+    if (x3dEl.runtime) cb(x3dEl);
+    else setTimeout(() => waitForRuntime(x3dEl, cb), 40);
+  }
+
+  // Handle picking; on double-click, set centerOfRotation on the active viewpoint
+  function handlePick(evt) {
+    // Only on true double-clicks (click count >= 2)
+    if (!evt || evt.detail < 2 || !evt.hitPnt) return;
+
+    const x3dEl = document.getElementById('myScene');
+    const vp = x3dEl.runtime && x3dEl.runtime.getActiveBindable
+             ? x3dEl.runtime.getActiveBindable('viewpoint')
+             : null;
+    if (!vp) return;
+
+    // evt.hitPnt is [x, y, z] in world coordinates
+    const cor = evt.hitPnt.join(' ');
+    vp.setAttribute('centerOfRotation', cor);
+
+    appendLog(`centerOfRotation set to: ${cor}`);
+  }
+
+  // Read effective camera pose + active viewpoint attributes and log as an X3D <Viewpoint/>
+  function logCurrentView(x3dEl) {
+    const rt = x3dEl.runtime;
+    const v = rt.getWorldToCameraCoordinatesMatrix();  // Includes navigator fit/scaling
+
+    // Extract translation t from view matrix (last column: _03, _13, _23)
+    const tx = v._03, ty = v._13, tz = v._23;
+
+    // Extract upper 3x3 rotation R_view from view matrix
+    const r00 = v._00, r01 = v._01, r02 = v._02;
+    const r10 = v._10, r11 = v._11, r12 = v._12;
+    const r20 = v._20, r21 = v._21, r22 = v._22;
+
+    // Transpose R_view to get camera rotation R (since R_view = R^{-1}, and orthogonal: R = R_view^T)
+    const rt00 = r00, rt01 = r10, rt02 = r20;
+    const rt10 = r01, rt11 = r11, rt12 = r21;
+    const rt20 = r02, rt21 = r12, rt22 = r22;
+
+    // Position: p = -R * t
+    const pos_x = -(rt00 * tx + rt01 * ty + rt02 * tz);
+    const pos_y = -(rt10 * tx + rt11 * ty + rt12 * tz);
+    const pos_z = -(rt20 * tx + rt21 * ty + rt22 * tz);
+    const pos = new x3dom.fields.SFVec3f(pos_x, pos_y, pos_z);
+
+    // Orientation: Build clean rotation matrix (R + identity translation) for quaternion
+    const rotMat = new x3dom.fields.SFMatrix4f(
+      rt00, rt01, rt02, 0,
+      rt10, rt11, rt12, 0,
+      rt20, rt21, rt22, 0,
+      0,   0,   0,   1
+    );
+    const q = new x3dom.fields.Quaternion();
+    q.setValue(rotMat);
+    const aa = q.toAxisAngle();  // [axis(SFVec3f), angle(rad)]
+    const axis = aa[0], angle = aa[1];
+
+    // 2) fieldOfView + centerOfRotation from the active viewpoint DOM node
+    const vp = rt.getActiveBindable('viewpoint');
+    const fov = vp ? vp.getAttribute('fieldOfView') : null;
+    const cor = vp ? (vp.getAttribute('centerOfRotation') || '0 0 0') : null;
+
+    const tag =
+      `<Viewpoint position="${pos.x} ${pos.y} ${pos.z}" ` +
+      `orientation="${axis.x} ${axis.y} ${axis.z} ${angle}"` +
+      (fov ? ` fieldOfView="${fov}"` : '') +
+      (cor ? ` centerOfRotation="${cor}"` : '') +
+      ` />`;
+
+    appendLog(tag);
+    console.log(tag);
+
+    // Optional: Dump full view matrix for debugging (remove after verifying)
+    const matFlat = [
+      v._00, v._01, v._02, v._03,
+      v._10, v._11, v._12, v._13,
+      v._20, v._21, v._22, v._23,
+      v._30, v._31, v._32, v._33
+    ];
+    appendLog(`Full view matrix (row-major flat): ${matFlat.join(' ')}`);
+    appendLog(`Extracted t: ${tx} ${ty} ${tz}`);
+  }
+
+  function appendLog(s) {
+    const el = document.getElementById('log');
+    el.textContent = (el.textContent ? el.textContent + '\n' : '') + s;
+  }
+
+  // Wire up
+  document.addEventListener('DOMContentLoaded', () => {
+    const x3dEl = document.getElementById('myScene');
+    waitForRuntime(x3dEl, () => {
+      document.getElementById('btnLog').onclick = () => logCurrentView(x3dEl);
+    });
+  });
+</script>
+
+  
+</body>
+</html>

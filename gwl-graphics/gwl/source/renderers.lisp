@@ -100,9 +100,13 @@ Provides a consistent API the parent can call.")
                  (debounce-ms ,(the svg-state-sync-debounce-ms))
                  (iid (ps:or (ps:aref window "gdliid") ""))
                  (rp  ,(format nil "~S" (the root-path)))
-                 (rprp ,(format nil "~S" (the containing-viewport containing-page root-path))))
+                 (rprp ,(format nil "~S" (the containing-viewport containing-page root-path)))
 
-
+		 (cleanup-func (lambda()
+				(let ((inst (ps:aref window varname)))
+				  (when (and inst (ps:getprop inst "destroy"))
+				    (ps:chain inst (destroy))))
+				(setf (ps:aref window varname) null))))
 	    
             (when (ps:chain document (get-element-by-id elem-id))
               (let ((old-inst (ps:aref window varname)))
@@ -125,7 +129,7 @@ Provides a consistent API the parent can call.")
                      (instance (fn selector options)))
                 (setf (ps:aref window varname) instance)
                 (ps:var is-restoring has-server-state)
-
+		
                 (when has-server-state
                   (ps:var zoom-val (ps:getprop server-state "zoom"))
                   (ps:var pan-val (ps:getprop server-state "pan"))
@@ -181,7 +185,8 @@ Provides a consistent API the parent can call.")
                                             (setf (ps:@ svg-el "style" "visibility") ""))))))))
 
                 (when (ps:getprop window "GWL_CLEAN")
-                  (ps:chain (ps:getprop window "GWL_CLEAN") (reg-svg varname)))))))))
+                  ((ps:getprop (ps:getprop window "GWL_CLEAN") "regCleanup")
+		   elem-id cleanup-func))))))))
 
    ;; Resize hook for SVG flavor; containing-viewport still decides *when* to call policy.
    (resize-script
@@ -276,7 +281,7 @@ Provides a consistent API the parent can call.")
         (with-error-handling ()
           (with-lhtml-string ()
             ((:span :id (string-append (the x3dom-id) "-span"))
-             ((:|X3D| :id (the x3dom-id)
+             ((:|X3D| :id (the x3dom-id) :|showDebug| "true"
                       :style "background: #d3d3d3" :width "100%" :height "100%")
               (:|Scene|
                ((:|NavigationInfo| :|id| "navi" :|transitionTime| "0.0"))
@@ -288,42 +293,115 @@ Provides a consistent API the parent can call.")
     (ps:ps*
      `(let* ((fname ,(format nil "x3draw~a" (the dom-id)))
              (elem-id ,(the x3dom-id))
+	     (span-id ,(string-append (the x3dom-id) "-span"))
              (handler-key ,(format nil "__gwl_x3d_dblclick_~a" (the dom-id)))
              (iid (ps:or (ps:aref window "gdliid") ""))
              (rp  ,(format nil "~S" (the root-path)))
              (rprp ,(format nil "~S" (the containing-viewport containing-page root-path))))
 
-        ;; Capture current camera pose -> viewpoint attrs (no restore on reload)
+
+	        ;; Capture current camera pose -> viewpoint attrs (no restore on reload)
         (ps:var capture-view
                 (lambda (x3d-el)
                   (ps:var rt (and x3d-el (ps:@ x3d-el "runtime")))
                   (when rt
                     (ps:try
                      (progn
-                       (ps:var m (ps:chain rt (get-camera-to-world-coordinates-matrix)))
-                       ;; translation is _30,_31,_32 (column-major)
-                       (ps:var pos (ps:create
-                                    "x" (ps:@ m "_30")
-                                    "y" (ps:@ m "_31")
-                                    "z" (ps:@ m "_32")))
-                       ;; quaternion -> axis-angle, then negate angle (camera->viewpoint)
-                       (ps:var q (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion")))
-                       (ps:chain q (set-value m))
-                       (ps:var aa (ps:chain q (to-axis-angle)))
-                       (ps:var axis (ps:aref aa 0))
-                       (ps:var angle (ps:aref aa 1))
-                       (setf angle (- angle))
-                       ;; read active Viewpoint fov/cor (string)
+                       (ps:var cam-to-world (ps:chain rt (get-camera-to-world-coordinates-matrix)))
+
+                       ;; TEMP DEBUG: Log matrix
+                       (ps:chain console (log "[x3dom] Raw cam-to-world matrix:" cam-to-world))
+
+                       ;; Relative offset from matrix translation (row-major last column) - navigation delta in VP local space
+                       (ps:var offset (ps:create
+                                       "x" (ps:@ cam-to-world "_03")
+                                       "y" (ps:@ cam-to-world "_13")
+                                       "z" (ps:@ cam-to-world "_23")))
+
+                       ;; TEMP DEBUG: Log offset
+                       (ps:chain console (log "[x3dom] Relative offset from matrix:" offset))
+
+                       ;; Base from active Viewpoint (world base pos and ori)
                        (ps:var vp (ps:chain rt (get-active-bindable "viewpoint")))
-                       (ps:var fov (ps:or (and vp (ps:chain vp (get-attribute "fieldOfView")))
-                                          "0.78539816339"))
+                       (ps:var vp-pos-str (ps:or (and vp (ps:chain vp (get-attribute "position"))) "0 0 0"))
+                       (ps:var vp-pos-parts (ps:chain vp-pos-str (split " ")))
+                       (ps:var vp-pos (ps:create
+                                       "x" (parse-float (ps:aref vp-pos-parts 0))
+                                       "y" (parse-float (ps:aref vp-pos-parts 1))
+                                       "z" (parse-float (ps:aref vp-pos-parts 2))))
+                       (ps:var vp-ori-str (ps:or (and vp (ps:chain vp (get-attribute "orientation"))) "0 0 1 0"))
+                       (ps:var vp-ori-parts (ps:chain vp-ori-str (split " ")))
+                       (ps:var vp-axis (ps:create
+                                        "x" (parse-float (ps:aref vp-ori-parts 0))
+                                        "y" (parse-float (ps:aref vp-ori-parts 1))
+                                        "z" (parse-float (ps:aref vp-ori-parts 2))))
+                       (ps:var vp-angle (parse-float (ps:aref vp-ori-parts 3)))
+
+                       ;; TEMP DEBUG: Log base
+                       (ps:chain console (log "[x3dom] Base Viewpoint position:" vp-pos " ori:" vp-ori-str))
+
+                       ;; Compose: rotate offset by VP ori quaternion, then add to VP pos for full world pos
+                       (ps:var q-vp (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion") vp-axis vp-angle))
+                       (ps:chain q-vp (normalize))
+                       (ps:var qv (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion")
+                                          (ps:@ offset "x") (ps:@ offset "y") (ps:@ offset "z") 0))
+                       (ps:var qinv (ps:chain q-vp (copy) (conjugate)))
+                       (ps:var qv-rot (ps:chain q-vp (mult qv) (mult qinv)))
+                       (ps:var rotated-offset (ps:create
+                                               "x" (ps:@ qv-rot "x")
+                                               "y" (ps:@ qv-rot "y")
+                                               "z" (ps:@ qv-rot "z")))
+
+                       ;; Full absolute pos = base + rotated offset
+                       (ps:var pos (ps:create
+                                    "x" (+ (ps:@ vp-pos "x") (ps:@ rotated-offset "x"))
+                                    "y" (+ (ps:@ vp-pos "y") (ps:@ rotated-offset "y"))
+                                    "z" (+ (ps:@ vp-pos "z") (ps:@ rotated-offset "z"))))
+
+                       ;; TEMP DEBUG: Log full pos
+                       (ps:chain console (log "[x3dom] Full absolute position:" pos))
+
+                       ;; Full orientation: VP q * relative q
+                       (ps:var q-rel (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion")))
+                       (ps:chain q-rel (set-value cam-to-world))
+                       (ps:var full-q (ps:chain q-vp (mult q-rel)))
+                       (ps:var full-aa (ps:chain full-q (to-axis-angle)))
+                       (ps:var full-axis (ps:aref full-aa 0))
+                       (ps:var full-angle (ps:aref full-aa 1))
+                       (setf full-angle (- full-angle))	;; Negate if needed for inverse (test restore)
+
+                       ;; FOV from projection, fallback to VP
+                       (ps:var proj (ps:chain rt projectionMatrix))
+                       (ps:var p11 (ps:@ proj "_11"))
+                       (ps:var half-fov-y (when p11 (ps:chain Math (atan (/ 1 p11)))))
+                       (ps:var fov-rad (when half-fov-y (ps:* 2 half-fov-y)))
+                       (ps:var fov-deg (when fov-rad (* (/ fov-rad Math.PI) 180)))
+                       (ps:var fov-str (ps:chain fov-deg (to-fixed 6)))
+                       (when (or (isnan fov-deg) (not p11))
+                         (setf fov-str (ps:or (and vp (ps:chain vp (get-attribute "fieldOfView")))
+                                              "0.7853981633974483")))
+                       (ps:var fov fov-str)
+
+                       ;; TEMP DEBUG: Log proj
+                       (ps:chain console (log "[x3dom] Projection _11:" p11 " -> FOV:" fov))
+
+                       ;; CoR from VP
                        (ps:var cor (ps:or (and vp (ps:chain vp (get-attribute "centerOfRotation")))
                                           "0 0 0"))
-                       ;; commas -> spaces for CoR
                        (setf cor (ps:chain cor (split ",") (join " ")))
-                       ;; stringify
-                       (ps:var pos-str (+ (ps:@ pos "x") " " (ps:@ pos "y") " " (ps:@ pos "z")))
-                       (ps:var ori-str (+ (ps:@ axis "x") " " (ps:@ axis "y") " " (ps:@ axis "z") " " angle))
+
+                       ;; Strings
+                       (ps:var pos-str (+ (ps:chain (ps:@ pos "x") (to-fixed 6)) " "
+                                          (ps:chain (ps:@ pos "y") (to-fixed 6)) " "
+                                          (ps:chain (ps:@ pos "z") (to-fixed 6))))
+                       (ps:var ori-str (+ (ps:chain (ps:@ full-axis "x") (to-fixed 6)) " "
+                                          (ps:chain (ps:@ full-axis "y") (to-fixed 6)) " "
+                                          (ps:chain (ps:@ full-axis "z") (to-fixed 6)) " "
+                                          (ps:chain full-angle (to-fixed 6))))
+
+                       ;; TEMP DEBUG: Log full data
+                       (ps:chain console (log "[x3dom] Captured viewpoint:" (ps:create "position" pos-str "orientation" ori-str "fieldOfView" fov "centerOfRotation" cor)))
+
                        (ps:return (ps:create "position" pos-str
                                              "orientation" ori-str
                                              "fieldOfView" fov
@@ -331,38 +409,93 @@ Provides a consistent API the parent can call.")
                      (:catch (e)
                        (ps:chain console (warn "[X3DOM] capture error:" e))
                        (ps:return null))))))
+	
 
+	
+	(defun lose-ctx-by-id (id)
+          (ps:var el (ps:chain document (get-element-by-id id)))
+          (when el
+            (ps:var canvas (ps:chain el (query-selector "canvas")))
+            (when canvas
+              (ps:try
+               (progn
+                 (ps:var gl ((ps:getprop canvas "getContext") "webgl"))
+                 (when (not gl)
+                   (setf gl ((ps:getprop canvas "getContext") "experimental-webgl")))
+                 (when gl
+                   (ps:var ext ((ps:getprop gl "getExtension") "WEBGL_lose_context"))
+                   (when (and ext (ps:getprop ext "loseContext"))
+                     ((ps:getprop ext "loseContext")))))
+               (:catch (e) nil)))
+            ;; No removal, as per softened approach
+            ))
+	
+	
+	(ps:var cleanup-func (lambda() (lose-ctx-by-id elem-id)))
+	
         (setf (ps:aref window fname)
               (lambda ()
-                (let ((el (ps:chain document (get-element-by-id elem-id))))
+                (let ((el (ps:chain document (get-element-by-id elem-id)))
+		      (debounce-ms 500))
                   (when (and el (ps:@ el "runtime"))
                     ;; Always start from model defaults (no restore attempt here)
                     (ps:chain (ps:@ el "runtime") (reset-view))
                     (ps:chain (ps:@ el "runtime") (fit-all))
 
-                    ;; de-dupe dblclick
-                    (let ((old (ps:aref window handler-key)))
-                      (when old (ps:chain el (remove-event-listener "dblclick" old))))
-                    (let ((handler
-                           (lambda (e)
-                             (ps:var data (capture-view el))
-                             (when data
-                               (ps:chain console (log "[x3dom] captured:" data))
-                               (ps:var call (ps:aref window "GWL_CALL_KV"))
-                               (when call
-                                 (call iid rp ":sync-x3dom-viewpoint-quietly!"
-                                       (array (array ":position" (ps:@ data "position"))
-                                              (array ":orientation" (ps:@ data "orientation"))
-                                              (array ":field-of-view" (ps:@ data "fieldOfView"))
-                                              (array ":center-of-rotation" (ps:@ data "centerOfRotation")))
-                                       rprp
-                                       t)))))))
+		    (ps:var canvas (ps:chain el (query-selector "canvas")))
+		    (when canvas
+		      (ps:var target-el canvas)
+		      (ps:chain console (log "[x3dom] Using canvas for events")))
+		    (when (not canvas) (ps:var target-el el))
+		    
+		    (ps:chain console (log (+ fname  " just ran and did reset-view and fit-all")))
 
-                      (setf (ps:aref window handler-key) handler)
-                      (ps:chain el (add-event-listener "dblclick" handler)))
 
-                    (when (ps:getprop window "GWL_CLEAN")
-                      (ps:chain (ps:getprop window "GWL_CLEAN") (reg-x3d elem-id))))))
+		    (ps:var capture-debounce null)
+                    (ps:var capture-handler
+                            (lambda (e)
+                              (when capture-debounce (ps:chain window (clear-timeout capture-debounce)))
+                              (setf capture-debounce
+                                    (ps:chain window
+                                              (set-timeout
+                                               (lambda ()
+                                                 (ps:var data (capture-view el))
+                                                 (when data
+                                                   (ps:chain console (log "[x3dom] Debounced capture after interaction:" data))))
+                                               debounce-ms)))))
+
+                    ;; De-dupe and add mouseup listener (end of drag/orbit/dblclick)
+                    (let ((old-up-handler (ps:aref window ,(format nil "__gwl_x3d_mouseup_~a" (the dom-id)))))
+                      (when old-up-handler (ps:chain target-el (remove-event-listener "mouseup" old-up-handler))))
+                    (setf (ps:aref window ,(format nil "__gwl_x3d_mouseup_~a" (the dom-id))) capture-handler)
+                    (ps:chain target-el (add-event-listener "mouseup" capture-handler))
+
+                    ;; De-dupe and add wheel listener (zoom)
+                    (let ((old-wheel-handler (ps:aref window ,(format nil "__gwl_x3d_wheel_~a" (the dom-id)))))
+                      (when old-wheel-handler (ps:chain target-el (remove-event-listener "wheel" old-wheel-handler))))
+                    (setf (ps:aref window ,(format nil "__gwl_x3d_wheel_~a" (the dom-id))) capture-handler)
+                    (ps:chain target-el (add-event-listener "wheel" capture-handler))
+
+                    ))))
+
+
+        (when (ps:getprop window "GWL_CLEAN")
+          ((ps:getprop (ps:getprop window "GWL_CLEAN") "regCleanup") elem-id cleanup-func))
+
+
+	(ps:chain document
+                  (add-event-listener "visibilitychange"
+                                      (lambda ()
+                                        (when (string= (ps:@ document "visibilityState") "visible")
+					  (ps:chain console
+						    (log "[x3dom] Visibility changed to visible - re-initing if possible"))
+                                          (ps:var el (ps:chain document (get-element-by-id elem-id)))
+					  (let ((init-fun (ps:aref window fname)))
+					    (when (and init-fun el)
+					      (ps:chain console (log "[x3dom] Element exists - calling init-fun"))
+					      (init-fun)))))
+                                      (ps:create :once false)))
+	
 
         ;; run now or on DOM ready
         (if (string= (ps:@ document "readyState") "loading")

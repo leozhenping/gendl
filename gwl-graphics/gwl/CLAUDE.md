@@ -90,19 +90,20 @@ acceptably.
 
 **Mimic the persistent user-imposed client-side viewport changes for x3dom**
 
-For x3dom, we have started the "remembering client-side viewport
-view state" implemented. As things currently stand, if the user
-reloads the page, does something to invoke a gdlAjax refresh of the
-x3dom viewport, or resizes the window, it causes the x3d viewpoint to
-snap back to the default one defined in the scene. So we need to
-update the viewport-renderer-x3dom to provide a similar effect to what
-we have for SVG. For x3dom, rather than imperatively "setting" the
-viewpoint after instantiation, it may be simpler (for now) just to
-prepend the current retrieved viewpoint to the list of viewpoints in
-the emitted <scene ...>, which is going to be re-rendered anyway under
-the events I described above (until and unless we arrive at a more
-fine-grained way of updating these x3dom scenes -- in which case we
-would move toward fine-grained updating of the viewpoints as well).
+For x3dom, we have started the "remembering client-side viewport view
+state" implemented. As things currently stand, if the user
+double-clicks in the x3dom viewport, reloads the page, does something
+to invoke a gdlAjax refresh of the x3dom viewport, or resizes the
+window, it causes the x3d viewpoint to snap back to the default one
+defined in the scene. So we need to update the viewport-renderer-x3dom
+to provide a similar effect to what we have for SVG. For x3dom, rather
+than imperatively "setting" the viewpoint after instantiation, it may
+be simpler (for now) just to prepend the current retrieved viewpoint
+to the list of viewpoints in the emitted <scene ...>, which is going
+to be re-rendered anyway under the events I described above (until and
+unless we arrive at a more fine-grained way of updating these x3dom
+scenes -- in which case we would move toward fine-grained updating of
+the viewpoints as well).
 
 We have started this work in 
 

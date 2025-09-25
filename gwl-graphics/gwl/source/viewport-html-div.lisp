@@ -137,7 +137,7 @@
    (body
     (with-lhtml-string ()
       (str (the development-links))
-      #+nil
+      ;;#+nil
       (:div :class "h-[70vh] w-full grid grid-cols-[280px_1fr] grid-rows-[auto_1fr] border"
 	    (:div :class "col-span-2 p-2 border-b bg-gray-50" "Test Page with Viewport")
 
@@ -162,7 +162,7 @@
       (:p :class "mt-4 text-sm text-gray-600" "End of test page.")
       
       ;; DEBUG: Show current server-side SVG state
-      #+nil
+      ;;#+nil
       (:div :class "mt-4 p-2 bg-yellow-50 border rounded text-xs"
 	    (:strong "Debug - Current SVG State on Server:")
 	    (:pre (str (format nil "Pan: ~a, ~a | Zoom: ~a" 
@@ -177,7 +177,7 @@
 	  :width (* +phi+ (the-child length))
 	  :height (* +phi+ (the-child width)))
 
-   #+nil
+   ;;#+nil
    (view-svg :type 'viewport-html-div
              :image-format :svg
 	     :display-list-objects (the objects))

@@ -49,6 +49,91 @@
 
 (in-package :gwl)
 
+
+;;;; -*- coding: utf-8 -*-
+;;
+;; Copyright 2020 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :parenscript)
+
+(defmethod ps-print ((number number))
+  (cond
+    ((integerp number)
+     (format *psw-stream* "~D" number))
+    ((or (typep number 'single-float)
+         (typep number 'double-float))
+     ;; Match *read-default-float-format* to the actual float type to avoid
+     ;; Allegro’s type suffix (d/s) under WSIS, and disable readable printing.
+     (let* ((*print-readably* nil)
+            (*read-default-float-format*
+              (etypecase number
+                ;;(short-float  'short-float)
+                (single-float 'single-float)
+                (double-float 'double-float)
+                ;;(long-float   'long-float)
+                ))
+            (s (format nil "~f" number))
+            )
+       (write-string s *psw-stream*)))
+    (t
+     ;; Ratios and other numbers: coerce to a double and reuse the
+     ;; float path.
+     (ps-print (coerce number 'double-float)))))
+
+
+(in-package :gwl)
+
+(defun gwl-clean-helper/script ()
+  "Define window.GWL_CLEAN with regCleanup for registering keyed cleanup functions; clean on pagehide/visibilitychange hidden."
+  (ps:ps*
+   '((lambda ()
+       (unless (ps:getprop window "GWL_CLEAN")
+         (ps:var cleanups (ps:create))  ;; Use plain object for key => fn
+
+         (defun reg-cleanup (key fn)
+           (setf (ps:getprop cleanups key) fn))
+
+         (ps:var
+          cleaner
+          (lambda (e)
+            (ps:for-in (key cleanups)
+              (let ((fn (ps:getprop cleanups key)))
+                (when fn  ;; Guard against undefined
+                  (ps:try (fn)
+                          (:catch (err)
+                            (ps:chain console (warn (+ "[GWL_CLEAN] Error in cleanup for " key ": " err))))))))))
+
+         (ps:chain window (add-event-listener "pagehide" cleaner))
+
+         (ps:chain document (add-event-listener "visibilitychange"
+                                                (lambda (e)
+                                                  (when (string= (ps:getprop document "visibilityState") "hidden")
+                                                    (cleaner e))
+                                                  (ps:var __ 0))))  ;; Avoid implicit return
+
+         (setf (ps:getprop window "GWL_CLEAN")
+               (ps:create "regCleanup" reg-cleanup)))))))
+
+
+#+nil
 (defun gwl-clean-helper/script ()
   "Define window.GWL_CLEAN {regSvg, regX3d} once; clean on pagehide/visibilitychange."
   (ps:ps*
@@ -57,13 +142,9 @@
          (ps:var svg-keys (array))
          (ps:var x3d-ids  (array))
 
-         ;; No return: last stmt is a var declaration.
          (defun reg-svg (key)
-           (ps:chain svg-keys (push key))
-	   )
+           (ps:chain svg-keys (push key)))
 
-	 
-         ;; No ternary/return; keep internal list tidy.
          (defun reg-x3d (id)
            (when (= (ps:chain x3d-ids (index-of id)) -1)
              (ps:chain x3d-ids (push id))))
@@ -83,9 +164,9 @@
                      (when (and ext (ps:getprop ext "loseContext"))
                        ((ps:getprop ext "loseContext")))))
                  (:catch (e) nil)))
+	     #+nil ;; no need to destroy this, keep around to facilitate re-initializing
              (when (ps:getprop el "parentNode")
                (ps:chain (ps:getprop el "parentNode") (remove-child el)))))
-
 
          (ps:var
 	  cleaner
@@ -105,6 +186,7 @@
 	    ))
 
          (ps:chain window (add-event-listener "pagehide" cleaner))
+	 
          (ps:chain document (add-event-listener "visibilitychange"
            (lambda (e)
              (when (string= (ps:getprop document "visibilityState") "hidden")
