@@ -5,7 +5,7 @@
 (define-object ui (base-ajax-sheet)
 
   :computed-slots
-  ((use-raphael? t)
+  (
    (use-x3dom? t)
 
    (function-specs (list (list :function-body
@@ -87,7 +87,7 @@
    (viewport :type 'base-ajax-graphics-sheet
 	     ;;:respondent self
 	     :view-direction-default :top
-	     :image-format-default :raphael
+	     :image-format-default :svg
 	     :display-list-object-roots (list-elements (the graphs))
 	     :display-list-objects (unless (eql (the-child image-format) :x3dom)
 				     (list (the box)))

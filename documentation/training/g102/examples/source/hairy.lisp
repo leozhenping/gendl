@@ -607,8 +607,7 @@
 (define-object wing-with-graphics 
     (wing-surface-and-volume-ajax)
   :computed-slots 
-  ((use-raphael? t)
-   
+  (  
    (main-sheet-body 
     (with-cl-who-string ()
       (when *developing?* (str (the development-links)))

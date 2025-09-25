@@ -36,7 +36,6 @@
     (:pdf `(pdf:with-saved-state (pdf:translate (get-x ,center) (get-y ,center)) ,@body))
     (:dxf `(let ((*dxf-translation* (add-vectors (subseq ,center 0 2)  *dxf-translation*)))
 	     ,@body))
-    (:raphael `(let ((*raphael-translation* (add-vectors (subseq ,center 0 2)  *raphael-translation*))) ,@body))
     (:svg `(let ((*svg-translation* (add-vectors (subseq ,center 0 2)  *svg-translation*))) ,@body))
 
     ))
@@ -44,43 +43,7 @@
 
 (define-lens (pdf base-drawing)()
   :output-functions
-  (#+nil
-   (cad-output
-    ()
-    (with-format-slots (view)
-      (let ((view-center (if (the user-center) 
-                             (scalar*vector (the user-scale) (the user-center)) 
-                             (make-point 0 0 0))))
-
-        (pdf:with-saved-state
-          (when view (unless *fixed-scale?* (pdf:scale (the-object view view-scale-total) 
-                                                       (the-object view view-scale-total))))
-
-          (mapc #'(lambda(child-view) 
-                    (let ((width (the-object child-view width))
-                          (length (the-object child-view length))
-                          (center (the-object child-view center)))
-                      
-                      (pdf:with-saved-state
-			(with-translated-state (:pdf  (make-point (- (get-x view-center)) (- (get-y view-center))))
-		       
-                          (let ((rotation (angle-between-vectors-d 
-                                           +rear-vector+ 
-                                           (the-object child-view (face-normal-vector :rear)) 
-                                           +top-vector+)))
-                            ;;(pdf:rotate rotation)
-                          
-                            (pdf:basic-rect (+ (get-x center) (- (half width)))
-                                            (+ (get-y center) (- (half length)))
-                                            width length)
-                            (pdf:clip-path) 
-
-			    (if (the-object child-view border-box?) (pdf:stroke) 
-				(pdf:end-path-no-op))
-                           
-                            (write-the-object child-view (cad-output rotation))))))) (the views))))))
-
-   (cad-output
+  ((cad-output
     ()
     (with-format-slots (view)
       (let ((view-center (if (the user-center) 
@@ -184,7 +147,7 @@
 	    (write-the-object cache lines-and-curves))))))))
 
 ;;
-;; FLAG - update this lens to be like Raphael so the fill will work for closed shapes.
+;; FLAG - update this lens to be like SVG (should be), so the fill will work for closed shapes.
 ;;
 
 (define-lens (pdf view-object-cache)()
@@ -256,9 +219,8 @@
 				    (pdf:stroke)))))))))
 
 
-
 ;;
-;; FLAG - update this lens to be like Raphael so the fill will work for closed shapes.
+;; FLAG - update this lens to be like SVG (should be), so the fill will work for closed shapes.
 ;;
 
 (define-lens (dxf view-object-cache)()
@@ -327,45 +289,7 @@
 		          (write-the object rgb-stroke-setting)
                           )))
             
-                  curve-index-quadruples))
-            
-
-          #+nil
-          (mapc #'(lambda(arc 2d-arc-center)
-                
-                    (let ((angle-correction 
-                            (angle-between-vectors-d +rear-vector+
-                                                     (the object (face-normal-vector :rear))
-                                                     +top-vector+)))
-                      (let ((start-angle (+ (radians-to-degrees 
-                                             (the-object arc start-angle-normalized)) angle-correction))
-                            (end-angle (+ (radians-to-degrees 
-                                           (the-object arc end-angle-normalized)) angle-correction))
-                            (radius (* (the-object arc radius) (the view-scale)))
-
-                            (center (add-vectors *dxf-translation* 2d-arc-center))
-
-
-                            (top-vector
-                              (make-vector 0 0 1)))
-
-                      
-                        (if (>= (- end-angle start-angle) 360)
-                            (format *stream* "  0~%CIRCLE~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f
-210~%~3,15f~% 220~%~3,15f~% 230~%~3,15f~%"
-                                    (incf *dxf-entity-id*)
-                                    (get-x center) (get-y center) 0 radius
-                                    (get-x top-vector) (get-y top-vector) (get-z top-vector))
-                            (format *stream* "  0~%ARC~% 100~%AcDbEntity~%100~%AcDbCircle~%5~%~a~% 10~%~3,16f~% 20~%~3,16f~% 30~%~3,16f~% 40~%~3,15f~%100~%AcDbArc
- 50~%~3,15f~% 51~%~3,15f~%"
-                                    (incf *dxf-entity-id*)
-                                    (get-x center) (get-y center) 0
-                                    radius start-angle end-angle))))
-                    (write-the object line-thickness-setting)
-                    (write-the object dash-pattern-setting)
-                    (write-the object rgb-stroke-setting))
-            
-                (the object %arcs%) (the arcs-array-2d-scaled))))))))
+                  curve-index-quadruples))))))))
 
 
 
@@ -393,13 +317,6 @@
           (with-format (pdf temp-pdf :page-width page-width :page-length page-length 
                             :background-color background-color :foreground-color foreground-color) (write-the cad-output)))
         
-	
-	;;
-	;; FLAG -- try this list form of the command on all
-	;; implementations, get it working that way, and remove this
-	;; compiler conditional.
-	;;
-	;;#+nil
 	(let ((command 
 	       (if (or (null *gs-path*)
 		       (and (or (stringp *gs-path*)
@@ -425,12 +342,6 @@
 	    (unless (zerop result)
 	      (error "Ghostscript threw result code ~s with error: ~a~%" result error))))
 
-	#+nil
-        (let ((command 
-               (format nil "\"~a\" -q -sDEVICE=~a \"-sOutputFile=~a\" -dTextAlphaBits=~a -dGraphicsAlphaBits=~a -dSAFER -dBATCH -dNOPAUSE  \"~a\""
-                               *gs-path* "png16m"  temp-png *gs-text-alpha-bits* 
-                               *gs-graphics-alpha-bits* temp-pdf)))
-          (glisp:run-gs command))
         
         (when *stream*
           (with-open-file  (image-stream temp-png :element-type 'unsigned-byte)
@@ -509,50 +420,4 @@ AcDbSpline
                                   control-points)))
 
 
-#+nil
-(defun dxf-spline (degree knots control-points top-vector)
 
-  (print-variables degree knots control-points)
-  
-  (format *stream*
-
-			  " 0
-SPLINE
- 5
-~a
- 100
-AcDbEntity
- 100
-AcDbSpline
- 210
-~a
- 220
-~a
- 230
-~a
- 70
-8
- 71
-~a
- 72
-~a
- 73
-~a
- 74
-0
- 42
-0.0000001
- 43
-0.0000001
-~{ 40~%~,7f~^~%~}
-~{~a~%~}"
-                          (incf *dxf-entity-id*)
-                          (get-x top-vector) (get-y top-vector)(get-z top-vector)
-			  degree
-			  (length knots)
-			  (length control-points)
-			  knots
-			  (mapcar #'(lambda(point)
-				      (format nil " 10~%~,7f~% 20~%~,7f~% 30~%0.0"
-					      (get-x point) (get-y point)))
-				  control-points)))

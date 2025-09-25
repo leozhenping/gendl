@@ -38,9 +38,6 @@ a rendered perspective view, as in VRML.")
   
   :input-slots
   (
-   ;;(camera-distance-discount 0.8)
-
-   
    "List of GDL Objects. Roots of the leaf objects to be displayed in this renderer view."
    object-roots
    
@@ -68,66 +65,39 @@ Defaults to 0.1 (which results in a near parallel projection with virtually no p
      the <tt>bounding-sphere</tt></li>
 <li><tt>:orientation</tt> (3d matrix indicating camera orientation)</li>
 <li><tt>field-of-view</tt> Angle in degrees of the view frustrum (i.e. lens angle of the virtual camera)."
-    viewpoints (mapcan #'(lambda(key vector)
-                           ;;
-                           ;; FLAG -- compute this distance to do a fit
-                           ;;
-                           (let ((transform 
-                                  (alignment :top vector
-                                             :rear (if (or (same-direction-vectors? vector *nominal-z-vector*)
-                                                           (same-direction-vectors? vector *nominal-z-vector-r*))
-                                                       *nominal-y-vector* *nominal-z-vector*))))
-                             (let* ((2d-box (project-3d-box (the 3d-box) vector 
-                                                            (matrix:transpose-matrix transform)))
-                                    (max-extent (max (- (get-x (second 2d-box)) (get-x (first 2d-box)))
-                                                     (- (get-y (second 2d-box)) (get-y (first 2d-box)))))
-                                    (camera-distance
-				     (* (the camera-distance-discount)
-					(* (+ (/ max-extent (tan (degree (the field-of-view-default))))
-					      (getf (the bounding-sphere) :radius)) (/ (the zoom-factor-renderer)))))
-				    )
+    viewpoints
+    (mapcan
+     #'(lambda(key vector)
+         ;;
+         ;; roughly compute fit distance - client will normally fit view on init though
+	 ;; orientations and field-of-views are important though. Maybe could get away
+	 ;; with unit distance for initial viewpoints and rely on client for fitting? 
+         ;;
+         (let ((transform 
+                 (alignment :top vector
+                            :rear (if (or (same-direction-vectors? vector *nominal-z-vector*)
+                                          (same-direction-vectors? vector *nominal-z-vector-r*))
+                                      *nominal-y-vector* *nominal-z-vector*))))
+           (let* ((2d-box (project-3d-box (the 3d-box) vector 
+                                          (matrix:transpose-matrix transform)))
+                  (max-extent (max (- (get-x (second 2d-box)) (get-x (first 2d-box)))
+                                   (- (get-y (second 2d-box)) (get-y (first 2d-box)))))
+                  (camera-distance
+		    (* (the camera-distance-discount)
+		       (* (+ (/ max-extent (tan (degree (the field-of-view-default))))
+			     (getf (the bounding-sphere) :radius)) (/ (the zoom-factor-renderer)))))
+		  )
                                
-                               (list key (list :point (translate-along-vector 
-                                                       (the 3d-box-center) vector camera-distance)
-                                               :orientation transform
-                                               :speed (div camera-distance 5)
-                                               :field-of-view (the field-of-view-default))))))
-                       (plist-keys (the view-vectors))
-                       (plist-values (the view-vectors))))
+             (list key (list :point (translate-along-vector 
+                                     (the 3d-box-center) vector camera-distance)
+                             :orientation transform
+                             :speed (div camera-distance 5)
+                             :field-of-view (the field-of-view-default))))))
+     (plist-keys (the view-vectors))
+     (plist-values (the view-vectors))))
    
-   
-   (flight-paths (list (list :points (list (make-point 0 -100 10)
-                                           (make-point 0 -90 10)
-                                           (make-point 0 -80 10)
-                                           (make-point 0 -70 10)
-                                           (make-point 0 -60 10)
-                                           (make-point 0 -50 10)
-                                           (make-point 0 -40 10)
-                                           (make-point 0 -30 10)
-                                           (make-point 0 -20 10)
-                                           (make-point 0  -10 10)
-                                           (make-point 0    0 10))
-                             
-                             :vectors (mapcar 
-                                       #'(lambda(vector)
-                                           (alignment 
-                                            :top vector
-                                            :rear (if (or (same-direction-vectors? vector *nominal-z-vector*)
-                                                          (same-direction-vectors? vector *nominal-z-vector-r*))
-                                                      *nominal-y-vector* *nominal-z-vector*)))
-                                              (list (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)
-                                                    (make-vector 0 -1 0)))
-                             
-                             :fields-of-view (make-list 11 :initial-element 0.5))))
+
+
 
    
    
@@ -156,29 +126,67 @@ around all the objects listed in the <tt>object-roots</tt> and the <tt>objects</
       (let ((x1 (get-x ll)) (y1 (get-y ll)) (z1 (get-z ll))
             (x2 (get-x ur)) (y2 (get-y ur)) (z2 (get-z ur)))
         (let ((center (make-point (+ x1 (half (- x2 x1))) (+ y1 (half (- y2 y1))) (+ z1 (half (- z2 z1))))))
-          (list :center center :radius (3d-distance center ll))))))))
+          (list :center center :radius (3d-distance center ll))))))
 
+   ;;
+   ;; For possible future use:
+   ;;
+   #+nil
+   (flight-paths
+    (list
+     (list :points (list (make-point 0 -100 10)
+                         (make-point 0 -90 10)
+                         (make-point 0 -80 10)
+                         (make-point 0 -70 10)
+                         (make-point 0 -60 10)
+                         (make-point 0 -50 10)
+                         (make-point 0 -40 10)
+                         (make-point 0 -30 10)
+                         (make-point 0 -20 10)
+                         (make-point 0  -10 10)
+                         (make-point 0    0 10))
+                             
+           :vectors (mapcar 
+                     #'(lambda(vector)
+                         (alignment 
+                          :top vector
+                          :rear (if (or (same-direction-vectors? vector *nominal-z-vector*)
+                                        (same-direction-vectors? vector *nominal-z-vector-r*))
+                                    *nominal-y-vector* *nominal-z-vector*)))
+                     (list (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)
+                           (make-vector 0 -1 0)))
+                             
+           :fields-of-view (make-list 11 :initial-element 0.5)))))
 
-
-;;
-;; FLAG -- to utilities 
-;; FLAG -- see if this is used anywhere but in
-;; renderer-mixin, if so, make into member function.
-;;
-
-(defun project-3d-box (bbox vector transform)
-  (let ((p1 (first bbox)) (p2 (second bbox)))
-    (let ((2d-points (mapcar #'(lambda(point)
-                                 (transform-3d-vector (inter-line-plane point vector p1 vector) transform))
-                             (list p1 
-                                   (make-point (get-x p1) (get-y p1) (get-z p2))
-                                   (make-point (get-x p1) (get-y p2) (get-z p2))
-                                   (make-point (get-x p2) (get-y p1) (get-z p1))
-                                   (make-point (get-x p2) (get-y p2) (get-z p2))
-                                   (make-point (get-x p1) (get-y p2) (get-z p1))
-                                   (make-point (get-x p2) (get-y p1) (get-z p2))
-                                   p2))))
+  :functions
+  ((project-3d-box
+    (vector transform)
+    (let* ((bbox (the 3d-box))
+	   (p1 (first bbox)) (p2 (second bbox))
+	   (2d-points (mapcar #'(lambda(point)
+                                  (transform-3d-vector (inter-line-plane point vector p1 vector) transform))
+                              (list p1 
+                                    (make-point (get-x p1) (get-y p1) (get-z p2))
+                                    (make-point (get-x p1) (get-y p2) (get-z p2))
+                                    (make-point (get-x p2) (get-y p1) (get-z p1))
+                                    (make-point (get-x p2) (get-y p2) (get-z p2))
+                                    (make-point (get-x p1) (get-y p2) (get-z p1))
+                                    (make-point (get-x p2) (get-y p1) (get-z p2))
+                                    p2))))
       (list (make-point (apply #'min (mapcar #'get-x 2d-points))
                         (apply #'min (mapcar #'get-y 2d-points)))
             (make-point (apply #'max (mapcar #'get-x 2d-points))
-                        (apply #'max (mapcar #'get-y 2d-points)))))))
+                        (apply #'max (mapcar #'get-y 2d-points))))))))
+		   
+
+
+

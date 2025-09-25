@@ -470,9 +470,7 @@ If you are interested in this effort we would love to hear from you at open-sour
   (:documentation #.(gendl-boot:system-description :geom-base))
   (:export #:keyed-transform*vector
 	   #:with-translated-state
-	   #:raphael
 	   #:svg
-	   #:*raphael-translation*
 	   #:*sample-drawing-format*
 	   #:*svg-translation*
 	   #:make-vector

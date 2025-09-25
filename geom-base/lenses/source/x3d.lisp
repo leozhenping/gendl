@@ -32,70 +32,55 @@
   :output-functions
   ((cad-output
     ()
-
-    (let (
-          ;;(req (when (find-package :gwl) (symbol-value (read-from-string "gwl:*req*"))))
-          )
-      (let (;;(keep-alive? (and req (slot-value req (read-from-string "net.aserve::request-header-connection"))))
-            ;;(protocol (and req (slot-value req (read-from-string "net.aserve::protocol"))))
-            )
-          
-        ;;(when *debug?* (describe req) (print-variables self keep-alive? protocol))
-          
-        (write-the header)
-        
-        ;;
-        ;; FLAG -- each view should really be in a separate X3D area or scene, but using references if possible. 
-        ;;
-        (cl-who:with-html-output (*stream* nil)
-	   (mapc #'(lambda(key viewpoint)
-		     (let ((position (getf viewpoint :point))
+    (write-the header)
+    ;;
+    ;; FLAG -- each view should really be in a separate X3D area or scene, but using references if possible. 
+    ;;
+    (cl-who:with-html-output (*stream* nil)
+      (mapc #'(lambda(key viewpoint)
+		(let ((position (getf viewpoint :point))
                           
-			   (orientation (matrix-to-rotation (getf viewpoint :orientation)))
+		      (orientation (matrix-to-rotation (getf viewpoint :orientation)))
                           
-			   (field-of-view (degree (getf viewpoint :field-of-view))))
+		      (field-of-view (degree (getf viewpoint :field-of-view))))
                       
-		       (cl-who:htm 
-			((:|Viewpoint|
-			   :|id| (format nil "view-~(~a~)" key)
-			   :|position| (format nil "~a ~a ~a" (get-x position) (get-y position) (get-z position))
-			   :|orientation| (format nil "~a ~a ~a ~a"
-						(get-x orientation)
-						(get-y orientation)
-						(get-z orientation)
-						(get-w orientation))
-			   :|fieldOfView| field-of-view
-			   :|description| (string-capitalize key)))
+		  (cl-who:htm 
+		   ((:|Viewpoint|
+		     :|id| (format nil "view-~(~a~)" key)
+		     :|position| (format nil "~a ~a ~a" (get-x position) (get-y position) (get-z position))
+		     :|orientation| (format nil "~a ~a ~a ~a"
+					    (get-x orientation)
+					    (get-y orientation)
+					    (get-z orientation)
+					    (get-w orientation))
+		     :|fieldOfView| field-of-view
+		     :|description| (string-capitalize key)))
 
-			((:|navigationinfo| :type "Examine"
-			   :|headlight| "TRUE"
-			   :|speed| (format nil "~a" (getf viewpoint :speed)))))))
+		   ((:|navigationinfo| :type "Examine"
+		     :|headlight| "TRUE"
+		     :|speed| (format nil "~a" (getf viewpoint :speed)))))))
 		 		 
-		 (plist-keys (the viewpoints))
-		 (plist-values (the viewpoints)))
+	    (plist-keys (the viewpoints))
+	    (plist-values (the viewpoints)))
 	   
-	   (let ((background (lookup-color (the background-color))))
-	     (cl-who:htm (:|background| :|skycolor| (format nil "~a ~a ~a" 
-							    (to-double-float (get-x background))
-							    (to-double-float (get-y background))
-							    (to-double-float (get-z background))))))
+      (let ((background (lookup-color (the background-color))))
+	(cl-who:htm (:|background| :|skycolor| (format nil "~a ~a ~a" 
+						       (to-double-float (get-x background))
+						       (to-double-float (get-y background))
+						       (to-double-float (get-z background))))))
 						     
         
-	   (mapc #'(lambda(view)
-		     (let ((object-roots (ensure-list (the-object view object-roots)))
-			   (objects (ensure-list (the-object view  objects))))
+      (mapc #'(lambda(view)
+		(let ((object-roots (ensure-list (the-object view object-roots)))
+		      (objects (ensure-list (the-object view  objects))))
                       
-		       (when *debug?* (print-variables object-roots objects))
+		  (when *debug?* (print-variables object-roots objects))
                     
-		       (mapc #'(lambda(root) (write-the-object root (cad-output-tree :header? nil))) object-roots)
+		  (mapc #'(lambda(root) (write-the-object root (cad-output-tree :header? nil))) object-roots)
                     
-		       (mapc #'(lambda(leaf) (write-the-object leaf (cad-output :header? nil))) objects)))
+		  (mapc #'(lambda(leaf) (write-the-object leaf (cad-output :header? nil))) objects)))
 
-		 (the views))
-	  )
-
-        )))))
-
+	    (the views))))))
 
 ;;
 ;; FLAG -- add output functions for point and simple-vector.
@@ -119,15 +104,8 @@
 
 (define-lens (x3d base-object)()
   :output-functions
-  (
-   (header
-    ()
+  ((header  ())
     
-    #+nil
-    (format *stream* "~a~%~a~%"
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-            "<!DOCTYPE X3D PUBLIC \"ISO//Web3D//DTD X3D 3.1//EN\" \"http://www.web3d.org/specifications/x3d-3.1.dtd\">"))
-   
    (rgb-color
     (color)
     (when color
@@ -168,7 +146,6 @@
    (transform
     ()
     (let* ((rotation (quaternion-to-rotation (matrix-to-quaternion (the orientation*))))
-           ;;(rotation (matrix-to-rotation (the orientation*)))
            (x (get-x (the center))) 
            (y (get-y (the center))) 
            (z (get-z (the center))))
@@ -189,11 +166,9 @@
             :xmlns\:xsd "http://www.w3.org/2001/XMLSchema-instance"
             :xsd\:noNamespaceSchemaLocation "http://www.web3d.org/specifications/x3d-3.1.xsd"
             (:|Scene| (:|Transform| (:|MetadataString| :name "fieldID" 
-                                                 ;;:value (the x3d-node-id)
                                                  :value (the root-path-string)
                                                  :containerField "metadata")
                                 (:|Group| (write-the cad-output-tree)))))))
-
 
    (cad-output
     (&key (header? t))
@@ -203,7 +178,6 @@
     (let ((orientation (the orientation*)))
       
       (let ((rotation (quaternion-to-rotation (matrix-to-quaternion orientation)))
-            ;;(rotation (matrix-to-rotation orientation))
             (x (get-x (the center)))
             (y (get-y (the center))) 
             (z (get-z (the center)))
@@ -218,26 +192,6 @@
 	    
 
 	    (cond 
-	      #+nil
-	      ((and *onclick-function* (or (getf (the display-controls) :billboard)
-					   (getf (the display-controls) :billboard-vector)))
-	       (cl-who:htm 
-		((:|Anchor| :|url| (format nil "javascript:~a" 
-					 (funcall *onclick-function* self)))
-		 ((:|Billboard| :|axisOfRotation| (if (getf (the display-controls) :billboard-vector)
-						      (let ((vector (getf (the display-controls) :billboard-vector)))
-							(format nil "~a ~a ~a" (get-x vector) (get-y vector) (get-z vector)))
-					      (format nil "0 0 0")))
-
-		  (write-the shape)))))
-	      
-	      #+nil
-	      (*onclick-function*
-	       (cl-who:htm 
-		((:|Anchor| :|url| (format nil "javascript:~a" 
-					 (funcall *onclick-function* self)))
-		 (write-the shape))))
-
 	      ((or (getf (the display-controls) :billboard)
 		   (getf (the display-controls) :billboard-vector))
 	       (cl-who:htm
@@ -259,10 +213,7 @@
 		    (x (get-x center)) (y (get-y center)) (z (get-z center))
 		    (inverse (when (the orientation*)
 			       (matrix-to-rotation (matrix:transpose-matrix 
-						    (the orientation*)))
-			       #+nil
-			       (quaternion-to-rotation (matrix-to-quaternion (matrix:transpose-matrix 
-									      (the orientation*)))))))
+						    (the orientation*))))))
 	       (cl-who:htm
 
 		
@@ -274,43 +225,8 @@
 		  
 		  (mapc #'(lambda(outline-object)
 			    (write-the-object outline-object (cad-output :header? nil)))
-			(the outline-leaves))
+			(the outline-leaves))))))))))))
 
-		  ))
-
-		)))
-
-
-	   #+nil
-	   (when (and (typep self 'outline-specialization-mixin)
-		      (not (ignore-errors (typep self (read-from-string "surf:surface"))))
-		      (not (ignore-errors (typep self (read-from-string "surf:curve")))))
-	     (let* ((center (reverse-vector (the center)))
-		    (x (get-x center)) (y (get-y center)) (z (get-z center))
-		    (inverse (when (the orientation*)
-			       (matrix-to-rotation (matrix:transpose-matrix 
-						    (the orientation*)))
-			       #+nil
-			       (quaternion-to-rotation (matrix-to-quaternion (matrix:transpose-matrix 
-									      (the orientation*)))))))
-	       (cl-who:htm
-
-		((:|Transform| :|translation| (when (not (every #'zerop (list x y z)))
-						(format nil "~3,7f, ~3,7f, ~3,7f" x y z)))
-		 ((:|Transform| :|rotation| (when inverse
-					      (format nil "~3,7f ~3,7f ~3,7f ~3,7f" 
-						      (get-x inverse) (get-y inverse) (get-z inverse) (get-w inverse))))
-
-		  
-		  (mapc #'(lambda(outline-object)
-			    (write-the-object outline-object (cad-output :header? nil)))
-			(the outline-leaves))
-
-		  ))
-
-		))))))))
-
-   
    (cad-output-tree
     (&key (header? t) (from-root? t))
     
@@ -319,11 +235,7 @@
     (let ((center (if from-root? (the center) (the local-center*)))
 	  (orientation (if from-root? (the orientation*) (the local-orientation*))))
       (let ((rotation (quaternion-to-rotation (matrix-to-quaternion orientation)))
-            ;;(rotation (matrix-to-rotation orientation))
             (x (get-x center)) (y (get-y center)) (z (get-z center)))
-        
-	
-
 	;;
 	;; FLAG -- factor out the redundant calls and call directly to
 	;; cad-output, which will itself call to the shape.
@@ -333,35 +245,9 @@
 				      (format nil "~3,7f ~3,7f ~3,7f" x y z)))
 	   ((:|Transform| :|rotation| (when rotation
 					(format nil "~3,7f ~3,7f ~3,7f ~3,7f" 
-						(get-x rotation) (get-y rotation) (get-z rotation) (get-w rotation)))
-
-	      
-	      )
-           
-
+						(get-x rotation) (get-y rotation) (get-z rotation) (get-w rotation))))
 	    (if (null (the children))
-		
 		(cond 
-		  #+nil
-		  ((and *onclick-function* (or (getf (the display-controls) :billboard)
-					       (getf (the display-controls) :billboard-vector)))
-		   (cl-who:htm 
-		    ((:|Anchor| :|url| (format nil "javascript:~a" 
-					     (funcall *onclick-function* self)))
-		     ((:|Billboard| :|axisOfRotation| (if (getf (the display-controls) :billboard-vector)
-							  (let ((vector (getf (the display-controls) :billboard-vector)))
-							    (format nil "~a ~a ~a" (get-x vector) (get-y vector) (get-z vector)))
-							  (format nil "0 0 0")))
-
-		      (write-the shape)))))
-		  
-		  #+nil
-		  (*onclick-function*
-		   (cl-who:htm 
-		    ((:|Anchor| :|url| (format nil "javascript:~a" 
-					     (funcall *onclick-function* self)))
-		     (write-the shape))))
-
 		  ((or (getf (the display-controls) :billboard)
 		       (getf (the display-controls) :billboard-vector))
 		   (cl-who:htm
@@ -377,8 +263,6 @@
 		(mapc #'(lambda(child) 
 			  (write-the-object child (cad-output-tree :header? nil :from-root? nil))) (the children)))
 	    
-
-
 	    (when (and (typep self 'outline-specialization-mixin)
 		       (not (ignore-errors (typep self (read-from-string "surf:surface"))))
 		       (not (ignore-errors (typep self (read-from-string "surf:curve")))))
@@ -386,9 +270,7 @@
 	      (let* ((center (reverse-vector (the center)))
 		     (x (get-x center)) (y (get-y center)) (z (get-z center))
 		     (inverse (when (the orientation*)
-				(quaternion-to-rotation (matrix-to-quaternion (matrix:transpose-matrix (the orientation*))))
-				#+nil
-				(matrix-to-rotation (matrix:transpose-matrix (the orientation*))))))
+				(quaternion-to-rotation (matrix-to-quaternion (matrix:transpose-matrix (the orientation*)))))))
 		(cl-who:htm
 		 
 		 ((:|Transform| :|rotation| (when inverse
@@ -401,51 +283,7 @@
 
 		   (mapc #'(lambda(outline-object)
 			     (write-the-object outline-object (cad-output :header? nil)))
-			 (the outline-leaves))
-		   ))
-		 )))
-
-	    #+nil
-	    (when (and (typep self 'outline-specialization-mixin)
-		       (not (ignore-errors (typep self (read-from-string "surf:surface"))))
-		       (not (ignore-errors (typep self (read-from-string "surf:curve")))))
-	      
-	      (let* ((center (reverse-vector (the center)))
-		     (x (get-x center)) (y (get-y center)) (z (get-z center))
-		     (inverse (when (the orientation*)
-				(quaternion-to-rotation (matrix-to-quaternion (matrix:transpose-matrix (the orientation*))))
-				#+nil
-				(matrix-to-rotation (matrix:transpose-matrix (the orientation*))))))
-		(cl-who:htm
-		 
-		 ((:|Transform| :|translation| (when (not (every #'zerop (list x y z)))
-						 (format nil "~3,7f, ~3,7f, ~3,7f" x y z)))
-		  ((:|Transform| :|rotation| (when inverse
-					       (format nil "~3,7f ~3,7f ~3,7f ~3,7f" 
-						       (get-x inverse) (get-y inverse) (get-z inverse) (get-w inverse))))
-
-		   (mapc #'(lambda(outline-object)
-			     (write-the-object outline-object (cad-output :header? nil)))
-			 (the outline-leaves))
-		   ))
-		 )))))))))))
-
-
-   
-(defmacro with-corrected-orientation (&body body)
-  `(let* ((orientation (when (the orientation*)
-			 (alignment :rear (the (face-normal-vector :rear))
-				    :top (the (face-normal-vector :bottom))
-				    :right (the (face-normal-vector :right)))))
-
-	   (local (when orientation
-		    (matrix:multiply-matrix orientation (matrix:transpose-matrix (the orientation*)))))
-
-	   (rotation (when local (matrix-to-rotation local))))
-    
-    (cl-who:with-html-output (*stream* nil :indent t)
-      (:|Transform| :|rotation| (when rotation (format nil "~3,7f ~3,7f ~3,7f ~3,7f" (get-x rotation) (get-y rotation) (get-z rotation) (get-w rotation)))
-	,@body))))
+			 (the outline-leaves)))))))))))))))
 
 
 (define-lens (x3d line)()
@@ -466,7 +304,6 @@
                                                                         (get-z point))) points)))))))))))
 
 
-
 (define-lens (x3d point) ()
   :output-functions 
   ((shape ()
@@ -479,7 +316,6 @@
 						(get-x center) 
 						(get-y center) 
 						(get-z center)))))))))))
-
 
 
 (define-lens (x3d arc)()
@@ -498,8 +334,6 @@
 									  (get-x point) 
 									  (get-y point) 
 									  (get-z point))) points))))))))))))
-
-
 
 ;;
 ;; FLAG -- identical to curve
@@ -521,14 +355,13 @@
 									  (get-y point) 
 									  (get-z point))) points))))))))))))
 
-
 (define-lens (x3d cone)()
   :output-functions
   (
    (shape
     ()
     (if (the simple?)
-	(cl-who:with-html-output (*stream* nil :indent nil) ;;with-corrected-orientation
+	(cl-who:with-html-output (*stream* nil :indent nil) 
 	    (:|Shape|
 	      (:|Appearance| (write-the material-properties))
 	      (:|Cone| :|bottomRadius| (to-double-float (the radius-1))
@@ -537,7 +370,6 @@
 		:|bottom| (when (the bottom-cap?) "TRUE"))))
 	(call-next-method)))))
 	
-
 
 (define-lens (x3d sphere)()
   :output-functions
@@ -553,11 +385,6 @@
 	   (:|Sphere| :|radius| (the radius))))
 	(call-next-method)))))
 
-
-
-;;
-;; FLAG -- why doesn't this need the corrected-orientation?
-;;
 (define-lens (x3d cylinder)()
   :output-functions
   (
@@ -576,7 +403,7 @@
   :output-functions
   ((shape
     ()
-    (cl-who:with-html-output (*stream* nil :indent nil) ;;with-corrected-orientation 
+    (cl-who:with-html-output (*stream* nil :indent nil)
 	(:|Shape|
 	  (:|Appearance| (write-the material-properties))
 	  ((:|Box| 
@@ -584,7 +411,6 @@
 			     (to-double-float (the width))
 			     (to-double-float (the length))
 			     (to-double-float (the height))))))))))
-
 
 
 (define-lens (x3d global-filleted-polyline)()
@@ -601,7 +427,9 @@
 	   :|point| (format nil "~{~a~^ ~}" 
 			  (mapcar #'(lambda(point) 
 				      (let ((point (the (global-to-local* point))))
-					(format nil "~a ~a ~a" (get-x point) (get-y point) (get-z point)))) points))))))))))
+					(format nil "~a ~a ~a"
+						(get-x point) (get-y point) (get-z point))))
+				  points))))))))))
 
 
 (define-lens (x3d global-polyline)()
@@ -643,9 +471,6 @@
 
 
 
-
-
-
 (define-lens (x3d text-line)()
   :output-functions
   ((shape
@@ -657,33 +482,4 @@
 	  (:|Appearance| (write-the material-properties))
 	  
 	  ((:|Text| :|string| (the %text-to-draw%) :|solid| "FALSE")
-	   ((:|FontStyle| :|size| font-size :|justify| "CENTER")))
-
-	  #+nil
-	  (format *stream* "<Text  string='~a' solid='false'>
-                            <FontStyle size='10' justify='RIGHT'></FontStyle>
-
-                            </Text>" (the %text-to-draw%))))
-
-
-
-      #+nil
-      (cl-who:with-html-output (*stream* nil :indent t)
-	(let ((center (the center)))
-	  (setq center (the (global-to-local center)))
-	  (cl-who:htm ((:|Transform| #+nil :|translation| 
-			 #+nil 
-			 (format nil "~3,7f, ~3,7f, ~3,7f"
-				 (- (get-x center))
-				 (- (get-y center))
-				 (- (get-z center)))
-			 
-			 (:|Shape|
-			   (:|Appearance| (write-the material-properties))
-		    
-			   (format *stream* "<Text string='~a' solid='false'>
-                            </Text>" (the %text-to-draw%))
-			   #+nil
-			   ((:|Text| :|string| (the %text-to-draw%))
-		     
-			    )))))))))))
+	   ((:|FontStyle| :|size| font-size :|justify| "CENTER")))))))))

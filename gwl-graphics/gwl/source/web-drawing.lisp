@@ -21,7 +21,7 @@
 
 (in-package :gwl)
 
-(define-object web-drawing (geom-base::renderer-mixin base-drawing )
+(define-object web-drawing (base-drawing )
   
   :documentation (:description "Container object for displaying a view of geometric 
 or text-based entities in a web application. This is supposed to be the type of the
@@ -123,16 +123,11 @@ application-mixin, you can include one object of this type in the ui-display-lis
             :display-controls (list :color :green))))
 </pre>
 "
-                  )
+			       )
   
   
   :input-slots
-  (("String. Unique ID on the page for the raphael canvas div. By default this is passed in 
-from the base-ajax-graphics-sheet and based on its root-path, but can be specified manually
-if you are making a web-drawing on your own. Defaults (in the standalone case) to \"RaphaelCanvas\"" 
-    raphael-canvas-id "RaphaelCanvas")
-
-   ("3D vector. This is the normal vector of the view plane onto which to project the 3D objects. Defaults to (getf *standard-views* :top)."
+  (("3D vector. This is the normal vector of the view plane onto which to project the 3D objects. Defaults to (getf *standard-views* :top)."
     projection-vector (getf *standard-views* :top)) 
    
    ("List of GDL objects. The leaves of each of these objects will be included in the geometry display. Defaults to nil." 
@@ -164,11 +159,10 @@ if you are making a web-drawing on your own. Defaults (in the standalone case) t
   (("GDL object of type geom-base:base-view. This is the actual drawing view which is used to present the geometry. Defaults to an 
 internally-computed object, this should not be overridden in user code."
     main-view :type 'base-view
-    ;;:center (make-point 0 0 0)
-	      :width (the page-width)
-	      :height (the page-length)
-	      :pass-down (projection-vector object-roots objects view-scale view-center 
-					    user-scale 
-					    ;;user-center  -- FLAG -- probably not needed? 
-					    immune-objects))))
+    :width (the page-width)
+    :height (the page-length)
+    :pass-down (projection-vector object-roots objects view-scale view-center 
+				  user-scale 
+				  ;;user-center  -- FLAG -- probably not needed? 
+				  immune-objects))))
 

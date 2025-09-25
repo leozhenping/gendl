@@ -544,9 +544,7 @@
 (define-object wing-with-graphics 
     (wing-surface-and-volume-ajax)
   :computed-slots 
-  ((use-raphael? t)
-   
-   (main-sheet-body 
+  ((main-sheet-body 
     (with-htm
       (when *developing?* (str (the development-links)))
       (when (and (the parent)

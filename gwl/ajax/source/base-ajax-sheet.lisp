@@ -202,7 +202,6 @@ Default is the standard doctype for HTML5 and later."
 Default nil."  
                  use-jquery? nil :settable)
                 
-                (use-raphael? nil)
 		(use-svgpanzoom? nil)
 		(use-x3dom? nil)
 		(use-fontawesome? nil)
@@ -288,15 +287,6 @@ interface. Defaults to nil."
 				       (the proxy-prepend))
 			       "https://www.x3dom.org/download/1.7.2/x3dom.css")
 		     :rel "stylesheet"))))
-
-
-      (when (the use-raphael?)
-	(htm ((:script
-	       :id "raphael-script"
-	       :src (if (the local-assets?)
-			(format nil "~a/static/3rdpty/raphael/js/raphael-min.js"
-				(the proxy-prepend))
-			"https://cdnjs.cloudflare.com/ajax/libs/raphael/2.2.7/raphael.min.js")))))
 
 
       (when (the use-svgpanzoom?)

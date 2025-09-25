@@ -156,7 +156,7 @@
    
    (box-width nil :settable)
    
-   (use-raphael? t)
+   
    
    (main-sheet-body 
     (with-cl-who-string ()
@@ -207,7 +207,6 @@
    
    (top-viewport-section :type 'base-ajax-graphics-sheet
                          :view-direction-default :top
-                         :image-format-default :raphael
                          :display-list-objects (list (the box))
                          :length 300
                          :width 300)
@@ -215,7 +214,6 @@
    
    (tri-viewport-section :type 'base-ajax-graphics-sheet
                          :view-direction-default :trimetric
-                         :image-format-default :raphael
                          :display-list-objects (list (the box))
                          :length 300
                          :width 300)))

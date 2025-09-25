@@ -5,43 +5,39 @@
 		  "Mixin + contract for renderer children.
 Provides a consistent API the parent can call.")
   :input-slots
-  (;; Parent context
-   (containing-viewport (the parent))
-   (dom-id (the containing-viewport dom-id))
+  (containing-viewport
+   (containing-page (the containing-viewport containing-page))
+   (debounce-ms 500) )
 
-   ;; Dimensions/colors/projection coming from containing-viewport
+  :computed-slots
+  (
+   ;; Unmarshall data from containing viewport FLAG -- would be nice
+   ;; to have a macro or define-object-macro for this pattern
+   (dom-id (the containing-viewport dom-id))
    (page-width-pt (the containing-viewport page-width-pt))
    (page-length-pt (the containing-viewport page-length-pt))
    (projection-vector (the containing-viewport projection-vector))
    (background-color (the containing-viewport background-color))
    (foreground-color (the containing-viewport foreground-color))
-
-   ;; Drawing payload from containing-viewport
    (view-object (the containing-viewport view-object))
    (display-list-objects (the containing-viewport display-list-objects))
-   (display-list-object-roots (the containing-viewport display-list-object-roots)))
+   (display-list-object-roots (the containing-viewport display-list-object-roots))
 
-  ;; Standard interface the containing-viewport will consume
-  :computed-slots
-  ((content "<!-- default empty renderer content -->")
+   ;; Standard interface the containing-viewport will consume
+   ;; to be overridden by format-specific subclasses
+   (content "<!-- default empty renderer content -->")
    (js-text "")
-   (resize-script "")
-
-   (force-validation-for nil)
-   ))
-
+   (resize-script "")))
 
 
 
 (define-object viewport-renderer-svg (viewport-renderer-base)
-  :input-slots
-  (;; server-side state + behavior knobs (were in containing-viewport before)
-   (svg-pan-x nil :settable)
+  :computed-slots
+  ((svg-pan-x nil :settable)
    (svg-pan-y nil :settable)
    (svg-zoom nil :settable)
-   (svg-state-sync-debounce-ms 500)
    (use-svgpanzoom?
-    (defaulting (the containing-viewport containing-page use-svgpanzoom?))))
+    (the containing-page use-svgpanzoom?)))
 
   :functions
   ((sync-svg-state-quietly!
@@ -97,10 +93,10 @@ Provides a consistent API the parent can call.")
                  (selector ,(format nil "#~a" (the svg-id)))
                  (fn (ps:aref window "svgPanZoom"))
                  (server-state ,(the svg-state-js-object))
-                 (debounce-ms ,(the svg-state-sync-debounce-ms))
+                 (debounce-ms ,(the debounce-ms))
                  (iid (ps:or (ps:aref window "gdliid") ""))
                  (rp  ,(format nil "~S" (the root-path)))
-                 (rprp ,(format nil "~S" (the containing-viewport containing-page root-path)))
+                 (rprp ,(format nil "~S" (the containing-page root-path)))
 
 		 (cleanup-func (lambda()
 				(let ((inst (ps:aref window varname)))
@@ -197,7 +193,7 @@ Provides a consistent API the parent can call.")
              (eps ,(the containing-viewport aspect-epsilon))
              (iid (ps:or (ps:aref window "gdliid") ""))
              (rp  ,(format nil "~S" (the containing-viewport root-path)))
-             (rprp ,(format nil "~S" (the containing-viewport containing-page root-path)))
+             (rprp ,(format nil "~S" (the containing-page root-path)))
              (svg-varname ,(the svg-varname)))
         (when host
           (ps:var last-ratio nil)
@@ -244,7 +240,7 @@ Provides a consistent API the parent can call.")
 
 
 (define-object viewport-renderer-x3dom (viewport-renderer-base)
-  :input-slots
+  :computed-slots
   ((x3dom-position nil :settable)
    (x3dom-orientation nil :settable)
    (x3dom-field-of-view nil :settable)
@@ -273,21 +269,34 @@ Provides a consistent API the parent can call.")
   ((x3dom-id (string-append (the dom-id) "-x3dom-section"))
 
    (content
-    (if (and (null (the display-list-objects))
-             (null (the display-list-object-roots)))
-        (with-lhtml-string ()
-          ((:div :id "empty-viewport" :class "empty-viewport")
-           (:p "No graphics objects specified")))
-        (with-error-handling ()
-          (with-lhtml-string ()
-            ((:span :id (string-append (the x3dom-id) "-span"))
-             ((:|X3D| :id (the x3dom-id) :|showDebug| "true"
-                      :style "background: #d3d3d3" :width "100%" :height "100%")
-              (:|Scene|
+    (with-lhtml-string ()    
+      (if (and (null (the display-list-objects))
+               (null (the display-list-object-roots)))
+	  (htm
+           ((:div :id "empty-viewport" :class "empty-viewport")
+            (:p "No graphics objects specified")))
+          (htm
+           ((:span :id (string-append (the x3dom-id) "-span"))
+            ((:|X3D| :id (the x3dom-id) :|showDebug| "true" ;; enable debug for the time being.. 
+               :style "background: #d3d3d3" :width "100%" :height "100%")
+             (:|Scene|
                ((:|NavigationInfo| :|id| "navi" :|transitionTime| "0.0"))
-               ;; NOTE: no saved Viewpoint injected here (we're just studying posts)
-               (str (with-output-to-string (ss)
-                      (with-format (x3d ss) (write-the view-object cad-output)))))))))))
+               ;; Let's inject any user-imposed viewpoint here. Later,
+               ;; we need to tidy this up and roll everything starting
+               ;; with the :|X3D| and :|Scene| tags into the x3d
+               ;; base-drawing lens (or specialize that to a
+               ;; web-drawing lens, since presumably it will only ever
+               ;; be used with the web-drawing subclass of
+               ;; base-drawing).  For today, let us inject the
+               ;; captured Viewpoint (if any) right here which ought
+               ;; to work for proof-of-concept:
+	       ;;
+	       #+nil
+	       ((:|Viewpoint| ...))
+	       (str (the x3d-lens-output)))))))))
+
+   (x3d-lens-output  (with-output-to-string (ss)
+		       (with-format (x3d ss) (write-the view-object cad-output))))
 
    (js-text
     (ps:ps*
@@ -297,119 +306,107 @@ Provides a consistent API the parent can call.")
              (handler-key ,(format nil "__gwl_x3d_dblclick_~a" (the dom-id)))
              (iid (ps:or (ps:aref window "gdliid") ""))
              (rp  ,(format nil "~S" (the root-path)))
-             (rprp ,(format nil "~S" (the containing-viewport containing-page root-path))))
+             (rprp ,(format nil "~S" (the containing-page root-path))))
 
 
-	        ;; Capture current camera pose -> viewpoint attrs (no restore on reload)
-        (ps:var capture-view
-                (lambda (x3d-el)
-                  (ps:var rt (and x3d-el (ps:@ x3d-el "runtime")))
-                  (when rt
-                    (ps:try
-                     (progn
-                       (ps:var cam-to-world (ps:chain rt (get-camera-to-world-coordinates-matrix)))
 
-                       ;; TEMP DEBUG: Log matrix
-                       (ps:chain console (log "[x3dom] Raw cam-to-world matrix:" cam-to-world))
+	(ps:var capture-view
+        (lambda (x3d-el)
+          (ps:var rt (ps:@ x3d-el runtime))
+          (when rt
+            (ps:try
+             (progn
+               (ps:var v (ps:chain rt (get-world-to-camera-coordinates-matrix)))
 
-                       ;; Relative offset from matrix translation (row-major last column) - navigation delta in VP local space
-                       (ps:var offset (ps:create
-                                       "x" (ps:@ cam-to-world "_03")
-                                       "y" (ps:@ cam-to-world "_13")
-                                       "z" (ps:@ cam-to-world "_23")))
+               ;; TEMP DEBUG: Log matrix
+               (ps:chain console (log "[x3dom] Raw world-to-cam matrix:" v))
 
-                       ;; TEMP DEBUG: Log offset
-                       (ps:chain console (log "[x3dom] Relative offset from matrix:" offset))
+               ;; Extract translation t from view matrix (last column: _03, _13, _23)
+               (ps:var tx (ps:@ v _03))
+               (ps:var ty (ps:@ v _13))
+               (ps:var tz (ps:@ v _23))
 
-                       ;; Base from active Viewpoint (world base pos and ori)
-                       (ps:var vp (ps:chain rt (get-active-bindable "viewpoint")))
-                       (ps:var vp-pos-str (ps:or (and vp (ps:chain vp (get-attribute "position"))) "0 0 0"))
-                       (ps:var vp-pos-parts (ps:chain vp-pos-str (split " ")))
-                       (ps:var vp-pos (ps:create
-                                       "x" (parse-float (ps:aref vp-pos-parts 0))
-                                       "y" (parse-float (ps:aref vp-pos-parts 1))
-                                       "z" (parse-float (ps:aref vp-pos-parts 2))))
-                       (ps:var vp-ori-str (ps:or (and vp (ps:chain vp (get-attribute "orientation"))) "0 0 1 0"))
-                       (ps:var vp-ori-parts (ps:chain vp-ori-str (split " ")))
-                       (ps:var vp-axis (ps:create
-                                        "x" (parse-float (ps:aref vp-ori-parts 0))
-                                        "y" (parse-float (ps:aref vp-ori-parts 1))
-                                        "z" (parse-float (ps:aref vp-ori-parts 2))))
-                       (ps:var vp-angle (parse-float (ps:aref vp-ori-parts 3)))
+               ;; Extract upper 3x3 rotation R_view from view matrix
+               (ps:var r00 (ps:@ v _00))
+               (ps:var r01 (ps:@ v _01))
+               (ps:var r02 (ps:@ v _02))
+               (ps:var r10 (ps:@ v _10))
+               (ps:var r11 (ps:@ v _11))
+               (ps:var r12 (ps:@ v _12))
+               (ps:var r20 (ps:@ v _20))
+               (ps:var r21 (ps:@ v _21))
+               (ps:var r22 (ps:@ v _22))
 
-                       ;; TEMP DEBUG: Log base
-                       (ps:chain console (log "[x3dom] Base Viewpoint position:" vp-pos " ori:" vp-ori-str))
+               ;; Transpose R_view to get camera rotation R (since R_view = R^{-1}, and orthogonal: R = R_view^T)
+               (ps:var rt00 r00)
+               (ps:var rt01 r10)
+               (ps:var rt02 r20)
+               (ps:var rt10 r01)
+               (ps:var rt11 r11)
+               (ps:var rt12 r21)
+               (ps:var rt20 r02)
+               (ps:var rt21 r12)
+               (ps:var rt22 r22)
 
-                       ;; Compose: rotate offset by VP ori quaternion, then add to VP pos for full world pos
-                       (ps:var q-vp (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion") vp-axis vp-angle))
-                       (ps:chain q-vp (normalize))
-                       (ps:var qv (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion")
-                                          (ps:@ offset "x") (ps:@ offset "y") (ps:@ offset "z") 0))
-                       (ps:var qinv (ps:chain q-vp (copy) (conjugate)))
-                       (ps:var qv-rot (ps:chain q-vp (mult qv) (mult qinv)))
-                       (ps:var rotated-offset (ps:create
-                                               "x" (ps:@ qv-rot "x")
-                                               "y" (ps:@ qv-rot "y")
-                                               "z" (ps:@ qv-rot "z")))
+               ;; Position: p = -R * t
+               (ps:var pos-x (- (+ (* rt00 tx) (* rt01 ty) (* rt02 tz))))
+               (ps:var pos-y (- (+ (* rt10 tx) (* rt11 ty) (* rt12 tz))))
+               (ps:var pos-z (- (+ (* rt20 tx) (* rt21 ty) (* rt22 tz))))
 
-                       ;; Full absolute pos = base + rotated offset
-                       (ps:var pos (ps:create
-                                    "x" (+ (ps:@ vp-pos "x") (ps:@ rotated-offset "x"))
-                                    "y" (+ (ps:@ vp-pos "y") (ps:@ rotated-offset "y"))
-                                    "z" (+ (ps:@ vp-pos "z") (ps:@ rotated-offset "z"))))
+               ;; TEMP DEBUG: Log position
+               (ps:chain console (log "[x3dom] Computed position:" pos-x pos-y pos-z))
 
-                       ;; TEMP DEBUG: Log full pos
-                       (ps:chain console (log "[x3dom] Full absolute position:" pos))
+               ;; Orientation: Build clean rotation matrix (R + identity translation) for quaternion
+               (ps:var rot-mat (ps:new ((ps:@ x3dom fields "SFMatrix4f")
+                                        rt00 rt01 rt02 0
+                                        rt10 rt11 rt12 0
+                                        rt20 rt21 rt22 0
+                                        0 0 0 1)))
+               (ps:var q (ps:new ((ps:@ x3dom fields "Quaternion"))))
+               (ps:chain q (set-value rot-mat))
+               (ps:var aa (ps:chain q (to-axis-angle)))
+               (ps:var axis (ps:aref aa 0))
+               (ps:var angle (ps:aref aa 1))
 
-                       ;; Full orientation: VP q * relative q
-                       (ps:var q-rel (ps:new (ps:@ (ps:aref window "x3dom") "fields" "Quaternion")))
-                       (ps:chain q-rel (set-value cam-to-world))
-                       (ps:var full-q (ps:chain q-vp (mult q-rel)))
-                       (ps:var full-aa (ps:chain full-q (to-axis-angle)))
-                       (ps:var full-axis (ps:aref full-aa 0))
-                       (ps:var full-angle (ps:aref full-aa 1))
-                       (setf full-angle (- full-angle))	;; Negate if needed for inverse (test restore)
+               ;; fieldOfView + centerOfRotation from the active viewpoint DOM node
+               (ps:var vp (ps:chain rt (get-active-bindable "viewpoint")))
+               (ps:var fov (and vp (ps:chain vp (get-attribute "fieldOfView"))))
+               (ps:var cor (ps:or (and vp (ps:chain vp (get-attribute "centerOfRotation")))
+                                  "0 0 0"))
 
-                       ;; FOV from projection, fallback to VP
-                       (ps:var proj (ps:chain rt projectionMatrix))
-                       (ps:var p11 (ps:@ proj "_11"))
-                       (ps:var half-fov-y (when p11 (ps:chain Math (atan (/ 1 p11)))))
-                       (ps:var fov-rad (when half-fov-y (ps:* 2 half-fov-y)))
-                       (ps:var fov-deg (when fov-rad (* (/ fov-rad Math.PI) 180)))
-                       (ps:var fov-str (ps:chain fov-deg (to-fixed 6)))
-                       (when (or (isnan fov-deg) (not p11))
-                         (setf fov-str (ps:or (and vp (ps:chain vp (get-attribute "fieldOfView")))
-                                              "0.7853981633974483")))
-                       (ps:var fov fov-str)
+               ;; TEMP DEBUG: Log active VP for comparison
+               (when vp
+                 (ps:chain console (log "[x3dom] Active VP attrs:" (ps:create
+                                                                    "position" (ps:chain vp (get-attribute "position"))
+                                                                    "orientation" (ps:chain vp (get-attribute "orientation"))
+                                                                    "fieldOfView" fov
+                                                                    "centerOfRotation" cor))))
 
-                       ;; TEMP DEBUG: Log proj
-                       (ps:chain console (log "[x3dom] Projection _11:" p11 " -> FOV:" fov))
+               ;; Strings for VP attrs (6-decimal precision)
+               (ps:var pos-str (+ (ps:chain pos-x (to-fixed 6)) " "
+                                  (ps:chain pos-y (to-fixed 6)) " "
+                                  (ps:chain pos-z (to-fixed 6))))
+               (ps:var ori-str (+ (ps:chain (ps:@ axis x) (to-fixed 6)) " "
+                                  (ps:chain (ps:@ axis y) (to-fixed 6)) " "
+                                  (ps:chain (ps:@ axis z) (to-fixed 6)) " "
+                                  (ps:chain angle (to-fixed 6))))
 
-                       ;; CoR from VP
-                       (ps:var cor (ps:or (and vp (ps:chain vp (get-attribute "centerOfRotation")))
-                                          "0 0 0"))
-                       (setf cor (ps:chain cor (split ",") (join " ")))
+               ;; TEMP DEBUG: Log full data
+               (ps:chain console (log "[x3dom] Captured viewpoint:" (ps:create "position" pos-str
+                                                                               "orientation" ori-str
+                                                                               "fieldOfView" fov
+                                                                               "centerOfRotation" cor)))
 
-                       ;; Strings
-                       (ps:var pos-str (+ (ps:chain (ps:@ pos "x") (to-fixed 6)) " "
-                                          (ps:chain (ps:@ pos "y") (to-fixed 6)) " "
-                                          (ps:chain (ps:@ pos "z") (to-fixed 6))))
-                       (ps:var ori-str (+ (ps:chain (ps:@ full-axis "x") (to-fixed 6)) " "
-                                          (ps:chain (ps:@ full-axis "y") (to-fixed 6)) " "
-                                          (ps:chain (ps:@ full-axis "z") (to-fixed 6)) " "
-                                          (ps:chain full-angle (to-fixed 6))))
-
-                       ;; TEMP DEBUG: Log full data
-                       (ps:chain console (log "[x3dom] Captured viewpoint:" (ps:create "position" pos-str "orientation" ori-str "fieldOfView" fov "centerOfRotation" cor)))
-
-                       (ps:return (ps:create "position" pos-str
-                                             "orientation" ori-str
-                                             "fieldOfView" fov
-                                             "centerOfRotation" cor)))
-                     (:catch (e)
-                       (ps:chain console (warn "[X3DOM] capture error:" e))
-                       (ps:return null))))))
+               (ps:return (ps:create "position" pos-str
+                                     "orientation" ori-str
+                                     "fieldOfView" fov
+                                     "centerOfRotation" cor)))
+             (:catch (e)
+               (ps:chain console (warn "[X3DOM] capture error:" e))
+               (ps:return null))))))
 	
+
+
 
 	
 	(defun lose-ctx-by-id (id)

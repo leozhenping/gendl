@@ -22,9 +22,6 @@
 
 (in-package :gwl)
 
-;; Define viewport-html-div for 3D visualization in a page section
-
-
 (define-object viewport-html-div (base-html-div)
   :input-slots
   ((containing-page (the parent))
@@ -51,14 +48,10 @@
    (aspect-epsilon 0.02)
    (px-to-pt 0.75)
 
-   ;; parent no longer owns SVG pan/zoom — that lives in renderer-svg
-   ;; X3DOM viewpoint persistence
-   (x3dom-position nil :settable)
-   (x3dom-orientation nil :settable)
-   (x3dom-field-of-view nil :settable)
-   (x3dom-center-of-rotation nil :settable)
+   (debounce-ms 500) ;; maybe tune this per-viewport based on some
+		     ;; criteria
    
-      (js-to-eval (the renderer js-text)))
+   (js-to-eval (the renderer js-text)))
 
   :functions
   ((resize-by-aspect!
@@ -89,35 +82,30 @@
    (inner-html
     (with-lhtml-string ()
       (str (the renderer content))
+      ;; FLAG -- maybe roll the resize-script into the js-to-eval i.e. (the renderer js-text).
+      ;; FLAG -- maybe figure out how not to have to re-load the script as part of gdlAjax response?
+      ;;         (would need refinements to gdlAjax response handling). 
       (:script (str (the renderer resize-script)))
       (:script (str (the js-to-eval)))))
 
-   ;; purely format-agnostic; renderers consume it
    (no-graphics? (and (null (the display-list-objects))
                       (null (the display-list-object-roots)))))
 
   :objects
-  (;; Stays here; renderers will pull from it
-   (view-object :type 'web-drawing
+  ((view-object :type 'web-drawing
                 :page-width (the page-width-pt)
                 :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
                 :pass-down (width height projection-vector))
 
-   ;; Single child; dynamic :type based on image-format
    (renderer
-     :type (ecase (the image-format)
-             (:svg   'viewport-renderer-svg)
-             (:x3dom 'viewport-renderer-x3dom)
-             ((:png :jpeg :a-frame) 'viewport-renderer-base)) ;; placeholders
-     :pass-down (containing-page dom-id
-                 page-width-pt page-length-pt projection-vector
-                 background-color foreground-color
-                 view-object display-list-objects display-list-object-roots
-                 x3dom-position x3dom-orientation 
-                 x3dom-field-of-view x3dom-center-of-rotation))))
-
+    :type (ecase (the image-format)
+            (:svg   'viewport-renderer-svg)
+            (:x3dom 'viewport-renderer-x3dom)
+            ((:png :jpeg :a-frame) 'viewport-renderer-base)) ;; placeholders
+    :containing-viewport self
+    :pass-down (containing-page debounce-ms))))
 
 
 ;; Switch to gwl-user package for test code

@@ -94,7 +94,7 @@ a list of <span class=gdl-message-name>objects</span> (their selves are included
          "You can call the 
 <span class=gdl-message-name>cad-output</span> 
 <span class=gdl-section-keyword>:output-function</span>  to output the 
-drawing in PDF, PNG, JPEG, DXF, or Raphael format"
+drawing in PDF, PNG, JPEG, DXF, or SVG format"
          :examples
          ((:define-object wing-drawing-with-output)))))
       

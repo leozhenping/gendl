@@ -25,13 +25,10 @@
 (define-object base-ajax-graphics-sheet (base-ajax-sheet base-html-graphics-sheet)
   
   
-  :documentation (:description "This mixes together base-ajax-sheet 
-with base-html-graphics-sheet, and adds html-format output-functions 
-for several of the new formats such as ajax-enabled png/jpeg and 
-Raphael vector graphics."
-                  
-                               :examples "FLAG -- Fill in!!!")
-  
+  :documentation (:description "**Note** This is deprecated for use in user code.
+
+It is superseded by base-html-page.")
+			       
   :input-slots 
   ((popup-menu-text nil)
 
@@ -60,13 +57,13 @@ Default is 1." viewport-border-default 1)
  <pre>
  (list :png \"PNG image\"
        :jpeg \"jpeg image\"
-       :raphael \"SVG/VML\")
+       :x3dom \"Shaded\"
+       :svg \"Wireframe\")
 </pre>"
     image-format-plist (list :png "PNG image"
-				   :jpeg "jpeg image"
-				   :x3dom "Shaded"
-				   ;;:web3d "VRML/X3D"
-				   :svg "Wireframe"))
+			     :jpeg "jpeg image"
+			     :x3dom "Shaded"
+			     :svg "Wireframe"))
 
    
    ("Keyword symbol, one of the keys from (the image-format-plist). 
@@ -80,13 +77,6 @@ automatically included in the view-controls."
    
    (zoom-factor-renderer 1)
    
-   ("Boolean. Include raphael javascript library in the page header? 
-Default nil. " 
-    use-raphael? nil)
-   
-   ("Boolean. Include raphael graphing library in the page header? 
-Default nil. " 
-    use-raphael-graf? nil)
    
    ("List of GDL objects containing geometry. These are the 
 actual objects themselves, not nodes which have children or 
@@ -128,7 +118,8 @@ for perspective views. Defaults to 45 which is natural human eye field of view. 
    
    
    ("Keyword symbol. Determines the default image format. Defaults to the currently selected
-value of the image-format-selector, which itself defaults to :raphael."
+value of the image-format-selector, which itself defaults to the
+image-format-selector's current value."
     image-format (the image-format-selector value))
    
    
@@ -189,17 +180,7 @@ x3draw();
    (js-always-to-eval nil)
                      
    
-   (raphael-canvas-id (format nil "raphael-~a" (the base64-encoded-root-path)))
    
-   (raphael-string  (unless (the no-graphics?)
-                      (with-error-handling ()
-                        (with-output-to-string (ss)
-                          (with-format (raphael ss 
-                                                :page-width (the view-object page-width)
-                                                :page-length (the view-object page-length)
-                                                :background-color (the background-color)
-                                                :foreground-color (the foreground-color))
-                            (write-the view-object cad-output))))))
 
 
    (svg-string (if (the no-graphics?)
@@ -220,11 +201,6 @@ include the PNG or JPG raster-graphics of the geometry."
     raster-graphics 
     (with-cl-who-string () (write-the raster-graphics)))
    
-   
-   ("String of valid HTML. This can be used to 
-include the SVG or VML vector-graphics of the geometry."
-    vector-graphics 
-    (with-cl-who-string () (write-the vector-graphics)))
    
    ("String of valid HTML. This can be used to 
 include the x3dom tag content for the geometry."
@@ -253,16 +229,13 @@ bottom of the graphics inside a table."
                     (str (ecase (the image-format-selector value)
                            (:x3dom (the x3dom-graphics))
                            ((:png :jpeg :jpg) (the raster-graphics))
-                           (:raphael (the vector-graphics))))))
-              (when (and (member (the image-format) (list :jpeg :jpg :png :raphael ))
-			 (the include-view-controls?))
-		(htm (:tr (:td (str (the view-controls))))))
-              (when (and (member (the image-format) (list :x3dom))
-			 (the include-view-controls?))
-		(htm (:tr (:td (str (the image-format-selector html-string))))))
-
-
-              )))
+			   (:svg (the svg-string))))))
+	(when (and (member (the image-format) (list :jpeg :jpg :png :svg ))
+		   (the include-view-controls?))
+	  (htm (:tr (:td (str (the view-controls))))))
+        (when (and (member (the image-format) (list :x3dom))
+		   (the include-view-controls?))
+	  (htm (:tr (:td (str (the image-format-selector html-string)))))))))
 
    ("3D point. This is the upper-right corner of the bounding box of the dragged and/or dropped element."
     dropped-x-y nil :settable)
@@ -285,7 +258,7 @@ This is not tested to see if it is part of the same object tree as current self.
   :hidden-objects
   ((view-object :type 'web-drawing
                 :pass-down (projection-vector immune-objects background-color 
-                                              field-of-view-default raphael-canvas-id
+                                              field-of-view-default 
                                               zoom-factor-renderer svg-class)
                 :page-length (the length)
                 :page-width (the width)
@@ -395,51 +368,10 @@ The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.
     (with-cl-who ()
       (when (typep (the :view-object) 'null-part)
         (error "A valid :view-object of type web-drawing is 
-required in the sheet to call the :raphael-canvas method."))
+required in the sheet to call the :svg-vector-graphics method."))
      
       (str (the svg-string))))
 
-   
-   (vector-graphics
-    ()
-    (with-cl-who ()
-      (when (typep (the :view-object) 'null-part)
-        (error "A valid :view-object of type web-drawing is 
-required in the sheet to call the :raphael-canvas method."))
-     
-      (let ((no-graphics? (the no-graphics?)))
-        
-        (htm ((:div :id (the raphael-canvas-id)
-                    :style 
-                    (format nil "cursor: ~a; 
-/* height: ~apx;
-width: ~apx; */
-overflow:hidden; 
-clip: rect(0px ~apx ~apx 0px); 
-z-index: 1;
-/* position: relative; */
-"
-                            (if (the vector-graphics-onclick?)
-                                "crosshair" "arrow")
-			    
-                            (the view-object length)
-                            (the view-object width)
-                            (the view-object width)
-                            (the view-object length))
-
-                    :onclick (unless (or no-graphics?
-                                         (not (the vector-graphics-onclick?)))
-                               (the (gdl-ajax-call :function-key :dig-point))))
-              (if no-graphics?
-                  (htm ((:table :border 1 :cellspacing 0 :cellpadding 0 :bgcolor :white)
-                        (:tr
-                         ((:td :width (the :view-object :width) :height (the :view-object :length) 
-                               :align :center :valign :center)
-                          (:big (:b "No Graphics Object Specified"))))))
-
-                  (let ((raphael-string (the raphael-string)))
-                    (htm ((:script  :type "text/javascript")
-                          (str raphael-string))))))))))
    
    
    ("Void. Writes an embedded X3D tag and included content for the <tt>view-object</tt> child of this object. 
