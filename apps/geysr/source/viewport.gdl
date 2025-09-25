@@ -717,7 +717,6 @@ to call the :write-embedded-x3d-world function."))
             (:a-frame (write-the embedded-a-frame-world))
             (:links (the (write-geometry-links)))
 	    (:svg (write-the svg-vector-graphics))
-            (:raphael (write-the vector-graphics))
             ((:png :jpeg) (write-the raster-graphics))
             (:x3dom (the (write-embedded-x3dom-world :include-view-controls? nil))))))))))
 

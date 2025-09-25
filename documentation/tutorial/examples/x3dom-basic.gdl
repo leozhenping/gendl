@@ -3,8 +3,7 @@
 (define-object x3dom-basic (base-ajax-sheet)
   
   :computed-slots
-  ((use-raphael? t)
-   (use-x3dom? t)
+  ((use-x3dom? t)
    
    (main-sheet-body 
     (with-cl-who-string ()
@@ -29,7 +28,7 @@
     :sequence (:size 2)
     :view-direction-default (ecase (the-child index)
                               (0 :top) (1 :trimetric))
-    :image-format-default :raphael
+    :image-format-default :x3dom
     :display-list-objects (list (the box))
     :length 500 :width 500)))
   

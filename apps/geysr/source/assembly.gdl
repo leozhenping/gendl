@@ -82,7 +82,6 @@ ToDO:
    ;;         viewport image-format.  Seems impossible to evaluate
    ;;         newly injected <script src=...> with Ajax, though.
    ;;
-   ;;(use-raphael? (not (the design-mode?)))
    (use-svgpanzoom? t) ;;(not (the design-mode?))
    ;;(use-x3dom? (not (the design-mode?)))
    (use-x3dom? t)
