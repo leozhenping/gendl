@@ -38,3 +38,4 @@ system-index.txt
 documentation/tutorial/images/example*
 documentation/tutorial/pdf
 gwl/mcp/gendl_kb
+dev.lisp
