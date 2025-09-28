@@ -51,7 +51,7 @@
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
    
-   (js-to-eval (the renderer js-text)))
+   (js-to-eval (the renderer js-to-eval)))
 
   :functions
   ((resize-by-aspect!
@@ -74,7 +74,7 @@
    
 
   :computed-slots
-  ((div-class (format nil "~a ~a overflow-hidden relative"
+  ((div-class (format nil "~a ~a overflow-auto relative resize"
                       (if (equalp (the width) "100%") "w-full" "")
                       (if (equalp (the height) "100%") "h-full" "")))
    (div-style (format nil "width: ~a; height: ~a;" (the width) (the height)))
@@ -82,11 +82,11 @@
    (inner-html
     (with-lhtml-string ()
       (str (the renderer content))
-      ;; FLAG -- maybe roll the resize-script into the js-to-eval i.e. (the renderer js-text).
+      ;; FLAG -- maybe roll the resize-script into the js-text i.e. (the renderer js-text).
       ;; FLAG -- maybe figure out how not to have to re-load the script as part of gdlAjax response?
       ;;         (would need refinements to gdlAjax response handling). 
-      (:script (str (the renderer resize-script)))
-      (:script (str (the js-to-eval)))))
+      ;;(:script (str (the renderer resize-script)))
+      (:script (str (the renderer js-text)))))
 
    (no-graphics? (and (null (the display-list-objects))
                       (null (the display-list-object-roots)))))
@@ -134,6 +134,7 @@
 		  "Tree / Inspector placeholder"
 		  (:br) (:br)
 		  ;; Add a Reset button for testing (this WILL trigger DOM update)
+		  #+nil
 		  (:button 
 		   :onclick (the view-svg (gdl-ajax-call 
 					   :function-key :reset-svg-state!
@@ -144,19 +145,15 @@
 	    (:div :class "overflow-hidden p-0"
 		  (str (the view-svg div))))
 
+      #+nil
       (:div :class "h-[70vh] w-full mt-6 border"
 	    (:div :class "h-full w-full overflow-hidden"
 		  (str (the view-x3dom div))))
+      
       (:p :class "mt-4 text-sm text-gray-600" "End of test page.")
       
-      ;; DEBUG: Show current server-side SVG state
-      ;;#+nil
-      (:div :class "mt-4 p-2 bg-yellow-50 border rounded text-xs"
-	    (:strong "Debug - Current SVG State on Server:")
-	    (:pre (str (format nil "Pan: ~a, ~a | Zoom: ~a" 
-			       (the view-svg renderer svg-pan-x)
-			       (the view-svg renderer svg-pan-y) 
-			       (the view-svg renderer svg-zoom))))))))
+
+      )))
           
   :objects 
   ((box-1 :type 'box

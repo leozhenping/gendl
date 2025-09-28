@@ -86,37 +86,25 @@ doesn't see things jumping around). This SVG implementation of
 acceptably.
 
 
-### o Next Steps
+### Next Steps
 
-**Mimic the persistent user-imposed client-side viewport changes for x3dom**
+1. An issue with the svg viewport renderer: the saved pan/zoom state
+   gets re-applied when the page reloads or resizes, but not when its
+   visibility changes to "visible" from "hidden." Something is
+   apparently broken in whatever listeners are attached to the
+   visibilityState.
 
-For x3dom, we have started the "remembering client-side viewport view
-state" implemented. As things currently stand, if the user
-double-clicks in the x3dom viewport, reloads the page, does something
-to invoke a gdlAjax refresh of the x3dom viewport, or resizes the
-window, it causes the x3d viewpoint to snap back to the default one
-defined in the scene. So we need to update the viewport-renderer-x3dom
-to provide a similar effect to what we have for SVG. For x3dom, rather
-than imperatively "setting" the viewpoint after instantiation, it may
-be simpler (for now) just to prepend the current retrieved viewpoint
-to the list of viewpoints in the emitted <scene ...>, which is going
-to be re-rendered anyway under the events I described above (until and
-unless we arrive at a more fine-grained way of updating these x3dom
-scenes -- in which case we would move toward fine-grained updating of
-the viewpoints as well).
+2. The "Reset SVG View" button is currently not effective - it doesn't
+   look like it's effectively restoring defaults on those svg-pan-x,
+   svg-pan-y, and svg-zoom slots.
 
-We have started this work in 
+3. The built-in SVGPanZoom's "RESET" icon button is not effective -
+   likely for the same reason, it's not causing slot defaults to be
+   restored on the svg renderer's svg-pan-x, svg-pan-y, and svg-zoom.
 
-    /projects/gendl/gwl-graphics/gwl/source/renderers.lisp
 
-which currently just contains a double-click test that we can pick up
-the current effective viewpoint info, log to the console, and quielty
-pass it to the server. We're not yet re-applying the saved viewpoint
-as the first viewpoint in the x3 output. And, for some reason, on
-double-click it seems the gdlAjax call is happening twice (maybe it
-got bound to the event twice, if x3draw ran twice for whatever
-reason).
-
+Both these issues are likely addressed in
+    /projects/gendl/gwl-graphics/gwl/source/renderers.lisp. 
 
 ## Development Patterns Learned
 

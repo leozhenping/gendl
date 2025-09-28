@@ -33,6 +33,7 @@
 	      (width (the width)) (height (the height)))
 	  (cl-who:with-html-output (*stream*)
 	    ((:svg :id (format-slot id)
+		   :style (format-slot style)
 		   :onmousedown (when (the parent vector-graphics-onclick?)
 				  (the parent (gdl-ajax-call :function-key :dig-point :bashee (the parent)
 							     :respondent (the parent :respondent))))

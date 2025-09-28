@@ -223,17 +223,17 @@
                                   (+ "\"" ((ps:getprop v "toString")) "\"")))))))
            (setf s (+ s ")"))  s)
 
-         ;; window.GWL_CALL_KV(iid, basheeRpString, fnKeyword, kvPairs[, respondentRpString])
-         (defun GWL_CALL_KV (iid bashee-rp fn kw-pairs respondent-rp &optional quiet?)
-           (ps:var pairs (if kw-pairs kw-pairs (array)))
+         (defun GWL_CALL_KV (iid bashee-rp respondent-rp &optional fn arguments quiet?)
+           (ps:var pairs (if arguments arguments (array)))
            (ps:var args  (__gwl_kw_pairs_to_lisp pairs))
+	   (ps:var func (or fn "()"))
            (ps:var resp  (if respondent-rp
                              (+ " :|respondent| (:%rp% " respondent-rp ")")
                              ""))
            (ps:var lisp (+ "(:|iid| \"" iid "\""
                            " :|bashee| (:%rp% " bashee-rp ")"
                            resp
-                           " :|function| " fn
+                           " :|function| " func 
                            " :|arguments| " args ")"))
 
            ;; Prefer encode64 (Gendl), else btoa; then post via gdlAjax
