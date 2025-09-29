@@ -231,16 +231,18 @@ Converting to a string to avoid error."
                           :sequence (:size (length (the safe-children)))
 			  :remember-children? t
 			  :pseudo-inputs (remember-children?) ;; FLAG -- need internal Gendl update to remove need for this. 
-                          :pass-down (%tree-root% respondent onclick-function expand-mode display-controls-hash
+                          :pass-down (%tree-root% respondent onclick-function
+						  expand-mode display-controls-hash
                                                   show-onmouseover-buttons? click-mode)
-                          :target-object (let ((node (nth (the-child index) (the safe-children))))
-                                           (if (listp node)
-                                               (make-object 'tasty-child-error
-                                                            :error (getf node :error)
-                                                            :object-key (getf node :object-key))
-                                               node)))))
+                          :target-object
+			  (let ((node (nth (the-child index) (the safe-children))))
+                            (if (listp node)
+                                (make-object 'geysr-child-error
+                                             :error (getf node :error)
+                                             :object-key (getf node :object-key))
+                                node)))))
 
-(define-object tasty-child-error ()
+(define-object geysr-child-error ()
   :input-slots (error object-key)
   
   :computed-slots ((strings-for-display (format nil "~a threw error: ~a" (the object-key) (the error)))))

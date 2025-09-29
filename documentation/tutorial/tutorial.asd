@@ -15,7 +15,7 @@
   (:gdl "source/understanding-common-lisp")
   (:gdl "source/understanding-gendl")
   (:gdl "source/advanced-common-lisp") (:gdl "source/advanced-gendl")
-  (:file "source/tasty-environment") (:file "source/gendl-geometry")
+  (:file "source/gendl-geometry")
   (:file "source/custom-user-interfaces")
   (:file "source/bibliography") (:file "source/assembly")
   (:file "source/styles")))

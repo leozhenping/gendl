@@ -1230,23 +1230,7 @@ object as a toplevel input at the time of object instantiation.</li></ol>"
     (declare (ignore slot))
     (warn "this is only defined for remote-object.~%"))
    
-   ;;
-   ;; FLAG -- put this back in and get rid of defaulting's below, have
-   ;; to fix ta2 and tasty's handling of root-paths to account for
-   ;; root-object-object returning nil.
-   ;;
-   #+nil
-   (root-object-object 
-    ()
-    nil)
-   
-   
    (primary? 
-    ()
-    nil)
-   
-   #+nil
-   (fetch-input 
     ()
     nil)
    

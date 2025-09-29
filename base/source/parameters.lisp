@@ -217,7 +217,8 @@ values are a color indicator for the default foreground and background of graphi
 
 (defparameter *already-loaded-systems* nil)
 (defparameter *packages-to-lock* (list :gendl :geom-base :cl-lite :gwl :gwl-graphics 
-				       :tasty :robot :tree :yadd :surf :smlib :genworks-gdl))
+					      :geysr :robot :tree :yadd :surf :smlib
+					      :genworks-gdl))
 
 (defvar *quicklisp-home* nil)
 

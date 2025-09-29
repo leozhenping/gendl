@@ -22,5 +22,4 @@
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq") (:file "issues/source/issue-68")
-  (:file "tasty/source/center-loss")
   (:file "threads/source/box-solid")))

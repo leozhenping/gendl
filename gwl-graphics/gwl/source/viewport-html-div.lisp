@@ -27,8 +27,8 @@
   ((containing-page (the parent))
    (display-list-objects nil)
    (display-list-object-roots nil)
-   (width "100%")
-   (height "100%")
+   (width "100%" :settable)
+   (height "100%" :settable)
    (page-width-pt (* 8.5 72) :settable)
    (page-length-pt (* 11 72) :settable)
    (display-controls-hash nil)
@@ -82,10 +82,6 @@
    (inner-html
     (with-lhtml-string ()
       (str (the renderer content))
-      ;; FLAG -- maybe roll the resize-script into the js-text i.e. (the renderer js-text).
-      ;; FLAG -- maybe figure out how not to have to re-load the script as part of gdlAjax response?
-      ;;         (would need refinements to gdlAjax response handling). 
-      ;;(:script (str (the renderer resize-script)))
       (:script (str (the renderer js-text)))))
 
    (no-graphics? (and (null (the display-list-objects))

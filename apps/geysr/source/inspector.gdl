@@ -421,8 +421,6 @@
                                       (the node (set-slot-if-needed! 
                                                  (the-child keyword) value :infer-types? nil))
 
-				      ;;(the geysr refresh-tasty-panes!)
-				      
                                       t))
 
                                 ;;

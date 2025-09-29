@@ -41,7 +41,7 @@
         :url-encoded-root-path :use-local-box? :viewable-slots 
         :viewpoints :visible-children :vrml-center))
 
-(defparameter *suppress-%%-messages?* t "Boolean. Set to nil if you want to see messages starting and ending with %% in tasty inspector. Defaults to t.")
+(defparameter *suppress-%%-messages?* t "Boolean. Set to nil if you want to see messages starting and ending with %% in inspector. Defaults to t.")
 
-(defparameter *suppress-$$-messages?* t "Boolean. Set to nil if you want to see messages starting with $$ in tasty inspector. Defaults to t.")
+(defparameter *suppress-$$-messages?* t "Boolean. Set to nil if you want to see messages starting with $$ in inspector. Defaults to t.")
 

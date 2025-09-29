@@ -197,7 +197,7 @@ This list defaults to standard internal and test packages"
       ((:script :type "text/javascript")
        "$(document).ready(function () {$('ul li').quicksearch({ attached: 'ul:first',position: 'before', 
 labelText: 'Search GDL Documentation:',inputText: 'Enter term...',
-loaderImg: '/static/gwl/tasty-unpix/loader.gif',loaderText: 'Narrowing Down...'});});")))
+loaderText: 'Narrowing Down...'});});")))
    
    
    (main-sheet-body 

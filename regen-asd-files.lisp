@@ -2,6 +2,10 @@
 
 (defparameter *gendl-dir* (asdf:system-source-directory :gendl))
 
+;;
+;; dir list needs regenerated if we are going to use this. 
+;;
+#+nil
 (defun regen-asd-files (&key (gendl-dir *gendl-dir*))
   (dolist (dir (list "gwl-graphics/"
 		     "glisp/"
@@ -20,7 +24,6 @@
 		     "setup-cffi/"
 		     "geom-base/"
 		     "apps/tree/"
-		     "apps/tasty/"
 		     "apps/ta2/"
 		     "apps/graphs/"
 		     "apps/geysr/"

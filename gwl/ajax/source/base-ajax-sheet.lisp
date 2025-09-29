@@ -196,7 +196,7 @@ Default is the standard doctype for HTML5 and later."
 		(use-ajax? t ) ;; of course because this is base-ajax-sheet. But we can override if needed.
 
 		(use-tailwind? nil)
-		(tailwind-css-ref nil)
+		(tailwind-css-ref "/static/gwl/style/gwl-graphics-style.css")
 		
                 ("Boolean. Include jquery javascript libraries in the page header? 
 Default nil."  
