@@ -8,7 +8,6 @@
  ((:file "gwl/source/viewport-renderer-mixin")
   (:file "gwl/source/viewport-renderer-svg")
   (:file "gwl/source/viewport-renderer-x3dom")
-  (:file "gwl/source/.#renderers")
   (:file "gwl/source/application-mixin")
   (:file "gwl/source/base-ajax-graphics-sheet")
   (:file "gwl/source/base-html-graphics-sheet")
