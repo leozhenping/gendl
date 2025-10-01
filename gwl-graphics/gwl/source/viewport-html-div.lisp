@@ -44,36 +44,10 @@
     (lookup-color (getf *colors-default* :foreground) :format :decimal))
    (image-format (the image-format-default) :settable)
 
-   ;; layout/resize policy lives here
-   (page-size-policy :aspect)
-   (page-size-base-length (the page-length-pt))
-   (aspect-epsilon 0.02)
-   (px-to-pt 0.75)
-
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
-   
+
    (js-to-eval (the renderer js-to-eval)))
-
-  :functions
-  ((resize-by-aspect!
-    (&key ratio)
-    (let* ((len (the page-size-base-length))
-           (wid (* len (or ratio 1.0))))
-      (the (set-slot! :page-length-pt len))
-      (the (set-slot! :page-width-pt wid))
-      (the view-object (set-slot! :page-length len))
-      (the view-object (set-slot! :page-width wid))))
-
-   (resize-by-pixels!
-    (&key wpx hpx)
-    (let* ((wid (* (the px-to-pt) (or wpx 1)))
-           (len (* (the px-to-pt) (or hpx 1))))
-      (the view-object (set-slot! :page-length len))
-      (the view-object (set-slot! :page-width wid))
-      (the (set-slot! :page-length-pt len))
-      (the (set-slot! :page-width-pt  wid)))))
-   
 
   :computed-slots
   ((div-class (format nil "~a ~a overflow-auto relative resize"
@@ -84,6 +58,17 @@
    (inner-html
     (with-lhtml-string ()
       (str (the renderer content))
+
+      (:button
+       :id (format nil "~a-reset-size" (the dom-id))
+       :type "button"
+       :aria-label "Reset container size"
+       :title "Reset container size"
+       :class "absolute bottom-2 right-2 z-10 rounded-md border border-gray-300 bg-white/80
+            px-2 py-1 text-xs leading-none shadow hover:bg-white backdrop-blur
+            pointer-events-auto select-none"
+       "↺ size")
+      
       (:script (str (the renderer js-text)))))
 
    (no-graphics? (and (null (the display-list-objects))
@@ -132,17 +117,22 @@
 		  "Tree / Inspector placeholder"
 		  (:br) (:br))
 
-	    (:div :class "overflow-hidden p-0"
-		  (str (the view-svg div))))
+	    (:div :class "overflow-hidden p-0 relative"
+		  (str (the view-svg div))
 
-      #+nil
+		  #+nil
+		  (:button :class "absolute bottom-2 right-2 bg-blue-500 text-white px-2 py-1 rounded text-sm hover:bg-blue-600"
+			   :onclick (the view-svg (gdl-ajax-call
+						   :function-key :reset-container-size!))
+			   "Reset Size")))
+      
+      #+nil ;; Add back when ready for x3dom
       (:div :class "h-[70vh] w-full mt-6 border"
 	    (:div :class "h-full w-full overflow-hidden"
 		  (str (the view-x3dom div))))
       
       (:p :class "mt-4 text-sm text-gray-600" "End of test page.")
       
-
       )))
           
   :objects 

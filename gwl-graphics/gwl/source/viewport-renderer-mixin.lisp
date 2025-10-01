@@ -57,8 +57,17 @@ Provides a consistent API the parent can call.")
    (js-text ""))
 
   :functions
-  ((sync-container-size-quietly!
+  ((nil-if-empty (item) (etypecase item
+			  (string (when (plusp (length item)) item))
+			  (number item)))
+
+   (sync-container-size-quietly!
     (&key width height)
-    (when width (the containing-viewport (set-slot! :html-width width)))
-    (when height (the containing-viewport (set-slot! :html-height height)))
-    "synced")))
+    ;; Nil means clear it i.e. restore to default. 
+    (let ((w (the (nil-if-empty width)))
+	  (h (the (nil-if-empty height))))
+      (if w (the containing-viewport (set-slot! :html-width w))
+	  (the containing-viewport (restore-slot-default! :html-width)))
+      (if h (the containing-viewport (set-slot! :html-height h))
+	  (the containing-viewport (restore-slot-default! :html-height))))
+    "synced.")))
