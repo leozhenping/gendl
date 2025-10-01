@@ -27,13 +27,14 @@
 		  "Mixin + contract for renderer children.
 Provides a consistent API the parent can call.")
   :input-slots
-  (containing-viewport
+  (;; Required to be passed in or overridden
+   containing-viewport
    (containing-page (the containing-viewport containing-page))
    (debounce-ms 200)
-
+   (debounce-resize-ms 8) ;; smoother resizes maybe?
    ;; to be suitable as a bashee for gdlAjax
-   (force-validation-for nil)
-   )
+   (force-validation-for nil))
+
 
   :computed-slots
   (
@@ -53,4 +54,11 @@ Provides a consistent API the parent can call.")
    ;; to be overridden by format-specific subclasses
    (content "<!-- default empty renderer content -->")
    (js-to-eval "") 
-   (js-text "")))
+   (js-text ""))
+
+  :functions
+  ((sync-container-size-quietly!
+    (&key width height)
+    (when width (the containing-viewport (set-slot! :html-width width)))
+    (when height (the containing-viewport (set-slot! :html-height height)))
+    "synced")))

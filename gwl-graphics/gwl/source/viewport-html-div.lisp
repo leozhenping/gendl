@@ -27,8 +27,10 @@
   ((containing-page (the parent))
    (display-list-objects nil)
    (display-list-object-roots nil)
-   (width "100%" :settable)
-   (height "100%" :settable)
+   (width "100%")
+   (height "100%")
+   (html-width (the width) :settable)
+   (html-height (the height) :settable)
    (page-width-pt (* 8.5 72) :settable)
    (page-length-pt (* 11 72) :settable)
    (display-controls-hash nil)
@@ -77,7 +79,7 @@
   ((div-class (format nil "~a ~a overflow-auto relative resize"
                       (if (equalp (the width) "100%") "w-full" "")
                       (if (equalp (the height) "100%") "h-full" "")))
-   (div-style (format nil "width: ~a; height: ~a;" (the width) (the height)))
+   (div-style (format nil "width: ~a; height: ~a;" (the html-width) (the html-height)))
 
    (inner-html
     (with-lhtml-string ()
@@ -128,15 +130,7 @@
 
 	    (:div :class "overflow-auto border-r p-2" 
 		  "Tree / Inspector placeholder"
-		  (:br) (:br)
-		  ;; Add a Reset button for testing (this WILL trigger DOM update)
-		  #+nil
-		  (:button 
-		   :onclick (the view-svg (gdl-ajax-call 
-					   :function-key :reset-svg-state!
-					   :arguments nil))
-		   :class "px-3 py-1 bg-blue-500 text-white rounded text-sm"
-		   "Reset SVG View"))
+		  (:br) (:br))
 
 	    (:div :class "overflow-hidden p-0"
 		  (str (the view-svg div))))
@@ -158,7 +152,6 @@
 	  :width (* +phi+ (the-child length))
 	  :height (* +phi+ (the-child width)))
 
-   ;;#+nil
    (view-svg :type 'viewport-html-div
              :image-format :svg
 	     :display-list-objects (the objects))

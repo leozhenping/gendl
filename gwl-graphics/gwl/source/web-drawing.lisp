@@ -141,7 +141,9 @@ application-mixin, you can include one object of this type in the ui-display-lis
    (view-center (getf (the main-view view-contents-data) :view-center))
    
    ("List of GDL objects. These objects are not used in computing the scale or centering for the display list. Defaults to nil."
-    immune-objects nil))
+    immune-objects nil)
+
+   )
 
   :computed-slots
   ((user-center (make-vector 0 0) :settable)

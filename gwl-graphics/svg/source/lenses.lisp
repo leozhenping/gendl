@@ -21,7 +21,8 @@
 
 (in-package :svg)
 
-(define-lens (svg base-drawing)()
+(define-lens (svg web-drawing ;; base-drawing
+		  )()
   :output-functions
   ((cad-output
     ()
@@ -30,7 +31,8 @@
                            (make-point 0 0 0))))
       (with-format-slots (view)
         (let ((parent-scale (when view (the-object view view-scale-total)))
-	      (width (the width)) (height (the height)))
+	      (width (the width)) (height (the height))
+	      )
 	  (cl-who:with-html-output (*stream*)
 	    ((:svg :id (format-slot id)
 		   :style (format-slot style)
@@ -53,42 +55,8 @@
 							     (- (get-y view-center))))
 		      (write-the-object child-view cad-output))
 		    (when parent-scale (the-object child-view (set-slot! :user-scale old-scale)))))
-	      (the views))))))))
+	      (the views))))))))))
 	     
-
-   #+nil
-   (cad-output
-    ()
-    (let ((view-center (if (the user-center) 
-                           (scalar*vector (the user-scale) (the user-center)) 
-                           (make-point 0 0 0))))
-      (with-format-slots (view)
-        (let ((parent-scale (when view (the-object view view-scale-total))))
-          (mapc #'(lambda(child-view)
-                    (let ((old-scale (the-object child-view user-scale)))
-                      (when parent-scale (the-object child-view (set-slot! :user-scale parent-scale)))
-                      (let ((width (the-object child-view width))
-                            (length (the-object child-view length)))
-                        (with-html-output (*stream*)
-                          ((:div
-                            :width "100%" :height "100%"
-                            :onmousedown (when (the parent vector-graphics-onclick?)
-                                           (the parent (gdl-ajax-call :function-key :dig-point :bashee (the parent)
-                                                                      :respondent (the parent :respondent)))))
-                           
-                           ((:svg :id (format-slot id) :viewBox (format nil "0 0 ~a ~a" width length)
-                                  :width width
-                                  :class (the svg-class)
-                                  :height length
-                                  :style (format nil "background-color: ~a" (lookup-color (format-slot background-color)
-                                                                                          :format :hex)))
-                                 
-                            (with-translated-state (:svg (make-point (- (get-x view-center)) 
-                                                                     (- (get-y view-center))))
-                              (write-the-object child-view cad-output))))))
-                      
-                      (when parent-scale (the-object child-view (set-slot! :user-scale old-scale)))))
-                (the views))))))))
 
 
 (define-lens (svg base-view)()
