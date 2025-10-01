@@ -26,30 +26,11 @@
 (define-object viewport-renderer-svg (viewport-renderer-mixin)
 
   :input-slots
-  ((svg-debug? nil :settable))
+  ((svg-debug? t :settable))
 
-  
   :computed-slots
-  (
+  ((use-svgpanzoom? (the containing-page use-svgpanzoom?)))
 
-   ;; For future use:
-   ;;(svg-center-x nil :settable)
-   ;;(svg-center-y nil :settable)
-   ;;(svg-zoom nil :settable)
-
-   
-   (use-svgpanzoom? (the containing-page use-svgpanzoom?)))
-
-  :functions
-  (
-   ;; For future use
-   #+nil
-   (sync-svg-state-quietly!
-    (&key center-x center-y zoom)
-    (when center-x (the (set-slot! :svg-center-x center-x)))
-    (when center-y (the (set-slot! :svg-center-y center-y)))
-    (when zoom (the (set-slot! :svg-zoom zoom)))
-    "synced"))
 
   :computed-slots
   ((svg-id (string-append (the dom-id) "-svg-section"))
@@ -70,201 +51,179 @@
                        :id (the svg-id)
                        :style (format nil "visibility: visible; background-color: ~a; foreground-color: ~a"
                                       (the background-color) (the foreground-color)))
-                    (write-the view-object cad-output))))))))
+                (write-the view-object cad-output))))))))
 
    (js-text
     (if (not (the use-svgpanzoom?))
         ""
         (ps:ps*
          `(let* ((varname ,(the svg-varname))
+		 (dom-id ,(the dom-id))
 		 (svg-id ,(the svg-id))
                  (debounce-default-ms ,(the debounce-ms))
                  (debounce-init-ms debounce-default-ms)
-                 (debounce-resize-ms 8)
-                 (last-centered-pan null)
-                 (during-programmatic-pan false)
-                 (init-pan null)
-                 (init-zoom null))
+                 (debounce-resize-ms 27)
+                 (during-programmatic-pan nil)
+		 (init-pan nil)
+		 (base-pan nil)
+		 (base-pan-at-last-pan nil)
+		 (user-pan nil)
+		 (init-real-zoom nil)
+		 (user-zoom-real-zoom nil)
+		 (user-zoom-relative nil)
+		 (programmatic-zoom-real-zoom nil)
+		 (user-pan-real-zoom nil)
+		 (programmatic-pan-real-zoom nil)
+		 (programmatic-pan-pan nil))
 
-            ;; svgPanZoom options
-            (ps:var svg-options
+	    
+	    (ps:var svg-options
                     (ps:create
                      zoom-enabled t
                      control-icons-enabled t
-                     prevent-mouse-events-default false
+                     prevent-mouse-events-default nil
                      min-zoom 0.01 max-zoom 100
-                     fit t contain t center t
-                     on-pan
-                     (lambda ()
-                       (ps:var inst (ps:aref window varname))
-                       (when inst
-                         (when (not during-programmatic-pan)
-                           (let* ((location (ps:chain inst (get-pan)))
-                                  (sizes (ps:chain inst (get-sizes)))
-                                  (real-zoom (ps:getprop sizes "realZoom")))
+                     fit null
+		     contain null
+		     center null
+		     on-zoom
+		     (lambda ()
+		       (let* ((instance (ps:aref window varname))
+			      (sizes (ps:chain instance (get-sizes)))
+			      (real-zoom (ps:getprop sizes "realZoom")))
+			 (if during-programmatic-pan
+			     (setq programmatic-zoom-real-zoom real-zoom)
+			     (progn
+			       (setq user-zoom-real-zoom real-zoom
+				     user-zoom-relative (/ real-zoom
+							   programmatic-zoom-real-zoom))
+			       ,(when (the svg-debug?)
+				  `(ps:chain console (log "user-zoom-real-zoom: " user-zoom-real-zoom
+							  " user-zoom-relative: " user-zoom-relative)))))))
 
-                             ,(when (the svg-debug?)
-                                `(ps:chain console
-                                           (log "user panned to location: " location)))
+		     on-pan
+		     (lambda ()
+		       (let* ((instance (ps:aref window varname))
+			      (sizes-at-pan (ps:chain instance (get-sizes)))
+			      (real-zoom-at-pan (ps:getprop sizes-at-pan "realZoom")))
+			 (if during-programmatic-pan
+			     (setq programmatic-pan-real-zoom real-zoom-at-pan
+				   programmatic-pan-pan (ps:chain instance (get-pan)))
+			     (setq user-pan (ps:chain instance (get-pan))
+				   user-pan-real-zoom real-zoom-at-pan
+				   ))))))
 
-                             ;; Persist to server
-                             #+nil
-                             (ps:chain window
-                                       (GWL_CALL_KV
-                                        ,gdliid
-                                        ,(format nil "(:%rp% ~a)" (the %bashee-rp%))
-                                        null
-                                        ":sync-svg-state-quietly!"
-                                        (ps:array
-                                         (ps:array ":center-x" (ps:getprop location "x"))
-                                         (ps:array ":center-y" (ps:getprop location "y"))
-                                         (ps:array ":zoom" real-zoom))
-                                        t))))))))
 
-            (ps:var
+	    (ps:var
              core-resize
-             (lambda (entries)
-               (let ((instance (ps:aref window varname)))
-                 ,(when (the svg-debug?)
-                    `(ps:chain
-                      console
-                      (log "[svg] Resizing existing instance with entries:" entries)))
-                 (when instance
-                   (let ((sizes (ps:chain instance (get-sizes)))
-                         (old-pan (ps:chain instance (get-pan)))
-                         (zoom (ps:chain instance (get-zoom))))
-                     (ps:var old-real-zoom (ps:getprop sizes "realZoom"))
+	     (lambda (entries)
+	       (declare (ignore entries))
+	       
+	       (ps:var instance (ps:aref window varname))
+	       (unless instance (ps:return))
+	       
 
-                     ,(when (the svg-debug?)
-                        `(ps:chain console
-                                   (log "[svg] Before resize/fit/center: "
-                                        "sizes: " sizes
-                                        "pan: " old-pan
-                                        "last-centered-pan: " last-centered-pan
-                                        "init-pan: " init-pan
-                                        "zoom: " zoom
-                                        "real-zoom: " old-real-zoom
-                                        "init-zoom: " init-zoom)))
+	       ;; Snapshot BEFORE we touch anything
+	       
+	       (ps:var pre-sizes (ps:chain instance (get-sizes)))
+	       (ps:var pre-real-zoom (ps:getprop pre-sizes "realZoom")) 
+	       (ps:var pre-pan (ps:chain instance (get-pan)))
 
+	       (setq during-programmatic-pan t)
+	       
+	       (setf (ps:chain
+		      document
+		      (get-element-by-id svg-id) style visibility) "hidden")
 
-		     (setf (ps:chain document (get-element-by-id svg-id) style visibility) "visible")
-		     
-                     (setq during-programmatic-pan t)
-
-                     ;; Perform resize, fit, and center
-                     (ps:chain instance (resize))
-                     (ps:chain instance (fit))
-                     (ps:chain instance (center))
-
-                     (setq during-programmatic-pan nil)
-
-                     (let ((new-sizes (ps:chain instance (get-sizes)))
-                           (new-pan (ps:chain instance (get-pan)))
-                           (new-zoom (ps:chain instance (get-zoom))))
-                       (ps:var new-real-zoom (ps:getprop new-sizes "realZoom"))
-
-                       ;; Compute normalized pan offset
-                       (let ((offset-x (- (ps:getprop old-pan "x")
-                                          (ps:getprop last-centered-pan "x")))
-                             (offset-y (- (ps:getprop old-pan "y")
-                                          (ps:getprop last-centered-pan "y")))
-                             (zoom-ratio (/ new-real-zoom old-real-zoom)))
-
-                         ;; Adjust offset for new zoom level
-                         (ps:var adjusted-offset-x (* offset-x zoom-ratio))
-                         (ps:var adjusted-offset-y (* offset-y zoom-ratio))
-
-                         ;; Apply normalized pan
-                         (when (or (> (ps:chain Math (abs adjusted-offset-x)) 0.001)
-                                   (> (ps:chain Math (abs adjusted-offset-y)) 0.001))
-                           (setq during-programmatic-pan t)
-                           (ps:chain instance
-                                     (pan
-                                      (ps:create
-                                       x (+ (ps:getprop new-pan "x")
-                                            adjusted-offset-x)
-                                       y (+ (ps:getprop new-pan "y")
-                                            adjusted-offset-y))))
-                           (setq during-programmatic-pan nil)
-
-                           ;; Persist to server
-                           #+nil
-                           (ps:chain window
-                                     (GWL_CALL_KV
-                                      ,gdliid
-                                      ,(format nil "(:%rp% ~a)" (the %bashee-rp%))
-                                      null
-                                      ":sync-svg-state-quietly!"
-                                      (ps:array
-                                       (ps:array ":center-x" (ps:getprop (ps:chain instance (get-pan)) "x"))
-                                       (ps:array ":center-y" (ps:getprop (ps:chain instance (get-pan)) "y"))
-                                       (ps:array ":zoom" new-real-zoom))
-                                      t))))
-
-                       (setf last-centered-pan (ps:create x (ps:getprop new-pan "x")
-                                                          y (ps:getprop new-pan "y")))
+	       (ps:chain instance (resize))
+	       (ps:chain instance (fit))
+	       (ps:chain instance (center))
 
 
-                       ;; FLAG set svg-id visibility to visible
-                       (setf (ps:chain document (get-element-by-id svg-id) style visibility) "visible")
+	       (when user-zoom-relative
+		 (ps:chain instance (zoom-by user-zoom-relative))
+		 ,(when (the svg-debug?)
+		    `(ps:chain console
+			       (log "[svg] Zoomed by user-zoom-relative: "
+				    user-zoom-relative))))
+	       
+	       (when user-pan
+		 (let* ((pre-w (ps:getprop pre-sizes "width"))
+			(pre-h (ps:getprop pre-sizes "height"))
+			(pre-cx (/ pre-w 2))
+			(pre-cy (/ pre-h 2))
+			;; convert screen center -> svg coords at pre state
+			(fx (/ (- pre-cx (ps:@ pre-pan x)) pre-real-zoom))
+			(fy (/ (- pre-cy (ps:@ pre-pan y)) pre-real-zoom)))
 
-                       ,(when (the svg-debug?)
-                          `(ps:chain
-                            console
-                            (log "[svg] After resize/fit/center: "
-                                 "sizes: " new-sizes
-                                 "pan: " new-pan
-                                 "last-centered-pan: " last-centered-pan
-                                 "init-pan: " init-pan
-                                 "zoom: " new-zoom
-                                 "real-zoom: " new-real-zoom
-                                 "init-zoom: " init-zoom
-                                 "offset-x: " offset-x
-                                 "offset-y: " offset-y
-                                 "adjusted-offset-x: " adjusted-offset-x
-                                 "adjusted-offset-y: " adjusted-offset-y)))))))))
+		   (let* ((post-sizes (ps:chain instance (get-sizes)))
+			  (post-w (ps:getprop post-sizes "width"))
+			  (post-h (ps:getprop post-sizes "height"))
+			  (post-cx (/ post-w 2))
+			  (post-cy (/ post-h 2))
+			  (post-real-zoom (ps:getprop post-sizes "realZoom"))
+			  (target-pan-x (- post-cx (* fx post-real-zoom)))
+			  (target-pan-y (- post-cy (* fy post-real-zoom))))
+		     (ps:chain instance
+			       (pan (ps:create x target-pan-x y target-pan-y)))
+
+		     ;;(setq user-pan nil user-zoom-relative nil)
+
+		     ,(when (the svg-debug?)
+			`(ps:chain console
+				   (log "[svg] Restored focal point at center."
+					" fx:" fx " fy:" fy
+					" postRealZoom:" post-real-zoom
+					" pan=(" target-pan-x "," target-pan-y ")"))))))
+
+	       (setq during-programmatic-pan nil)
+	       
+	       (setf (ps:chain
+		      document
+		      (get-element-by-id svg-id) style visibility) "visible")))
 
             (ps:var core-initialize
                     (lambda (params)
-                      (ps:var instance (ps:aref window varname))
-                      (ps:var elem-id (ps:or (when params (ps:@ params elem-id)) svg-id))
-                      (ps:var fn (ps:aref window "svgPanZoom"))
-                      (ps:var selector ,(format nil "#~a" (the svg-id)))
-                      ,(when (the svg-debug?)
-			 `(when instance
-                            (ps:chain console
-                                      (log "[svg] Reinitializing existing instance."))))
-                      (unless instance
+		      (let ((instance (ps:aref window varname))
+			    (elem-id (ps:or (when params (ps:@ params elem-id)) svg-id))
+			    (fn (ps:aref window "svgPanZoom"))
+			    (selector ,(format nil "#~a" (the svg-id))))
 			,(when (the svg-debug?)
-                           `(ps:chain console
-                                      (log "[svg] Initializing new instance")))
-			(setq instance
-                              (setf (ps:aref window varname)
-                                    (fn selector svg-options)))
-			(setq init-pan (ps:chain instance (get-pan))
-                              init-zoom (ps:getprop (ps:chain instance (get-sizes))
-                                                    "realZoom"))
+			   `(when instance
+                              (ps:chain console
+					(log "[svg] Reinitializing existing instance."))))
+			(unless instance
+			  ,(when (the svg-debug?)
+                             `(ps:chain console
+					(log "[svg] Initializing new instance")))
+			  (setq instance
+				(setf (ps:aref window varname)
+                                      (fn selector svg-options)))
+			  (ps:chain instance (fit))
+			  (ps:chain instance (center))
+			   
+			  (setq init-pan (ps:chain instance (get-pan))
+				programmatic-pan-pan init-pan
+				init-real-zoom (ps:getprop (ps:chain instance (get-sizes))
+							   "realZoom")
+				programmatic-pan-real-zoom init-real-zoom
+				programmatic-zoom-real-zoom init-real-zoom
+				base-pan init-pan)
 
-			(setf last-centered-pan (ps:create x (ps:getprop init-pan "x")
-                                                           y (ps:getprop init-pan "y")))
+			   
+			  (setq has-user-interacted nil)
 
-			;; Apply stored state if available
-			#+nil
-			(when (and ,(the svg-center-x) ,(the svg-center-y) ,(the svg-zoom))
-			  (let ((zoom-ratio (/ ,(the svg-zoom) init-zoom)))
-                            (ps:chain instance
-                                      (zoom ,(the svg-zoom)))
-                            (let ((adjusted-offset-x (* (- ,(the svg-center-x) (ps:getprop init-pan "x")) zoom-ratio))
-				  (adjusted-offset-y (* (- ,(the svg-center-y) (ps:getprop init-pan "y")) zoom-ratio)))
-                              (setq during-programmatic-pan t)
-                              (ps:chain instance
-					(pan
-					 (ps:create
-					  x (+ (ps:getprop init-pan "x") adjusted-offset-x)
-					  y (+ (ps:getprop init-pan "y") adjusted-offset-y))))
-                              (setq during-programmatic-pan nil))))
+			  (let ((original-reset (ps:@ instance reset)))
+			    (setf (ps:@ instance reset)
+				  (lambda ()
+				    ,(when (the svg-debug?)
+				       `(ps:chain console
+						  (log "[svg] Reset called, clearning has-user-interacted")))
+				    (setq has-user-interacted nil)
+				    (ps:chain original-reset (apply instance)))))
 
-			(setup-pan-zoom-handlers instance))))
+			   
+			  (setup-pan-zoom-handlers instance)))))
 
             (ps:var debounce
                     (lambda (fn wait)
@@ -277,13 +236,13 @@
                                              (lambda () (ps:chain fn (apply self args)))
                                              wait))))))
 
-            (ps:var do-resize (debounce core-resize debounce-resize-ms))
+	    (ps:var do-resize (debounce  core-resize debounce-resize-ms))
             (ps:var initialize (debounce core-initialize debounce-init-ms))
 
             (ps:var setup-pan-zoom-handlers
                     (lambda (instance)
                       (ps:var container-el
-                              (ps:chain document (get-element-by-id ,(the dom-id))))
+                              (ps:chain document (get-element-by-id dom-id)))
                       (when (and container-el
 				 (ps:aref window "ResizeObserver")
 				 (not (ps:@ instance __gwl-resize-observer-set)))
@@ -293,6 +252,5 @@
 			(ps:chain observer (observe container-el))
 			(setf (ps:@ instance __gwl-resize-observer-set) t))))
 
-            ;; Run on DOM ready
             (ps:chain window (add-event-listener
                               "DOMContentLoaded" initialize))))))))
