@@ -58,16 +58,19 @@
    (inner-html
     (with-lhtml-string ()
       (str (the renderer content))
-
+      ;;
+      ;; Each renderer needs ot attach its click handlers to this if
+      ;; desired (svg does it now):
+      ;;
       (:button
        :id (format nil "~a-reset-size" (the dom-id))
        :type "button"
        :aria-label "Reset container size"
        :title "Reset container size"
-       :class "absolute bottom-2 right-2 z-10 rounded-md border border-gray-300 bg-white/80
+       :class "absolute bottom-2 right-1 z-10 rounded-md border border-gray-300 bg-white/80
             px-2 py-1 text-xs leading-none shadow hover:bg-white backdrop-blur
             pointer-events-auto select-none"
-       "↺ size")
+       "↺")
       
       (:script (str (the renderer js-text)))))
 
@@ -108,7 +111,7 @@
    (body
     (with-lhtml-string ()
       (str (the development-links))
-      ;;#+nil
+      #+nil
       (:div :class "h-[70vh] w-full grid grid-cols-[280px_1fr] grid-rows-[auto_1fr] border"
 	    (:div :class "col-span-2 p-2 border-b bg-gray-50" "Test Page with Viewport")
 
@@ -118,15 +121,9 @@
 		  (:br) (:br))
 
 	    (:div :class "overflow-hidden p-0 relative"
-		  (str (the view-svg div))
-
-		  #+nil
-		  (:button :class "absolute bottom-2 right-2 bg-blue-500 text-white px-2 py-1 rounded text-sm hover:bg-blue-600"
-			   :onclick (the view-svg (gdl-ajax-call
-						   :function-key :reset-container-size!))
-			   "Reset Size")))
+		  (str (the view-svg div))))
       
-      #+nil ;; Add back when ready for x3dom
+      ;;#+nil ;; Add back when ready for x3dom
       (:div :class "h-[70vh] w-full mt-6 border"
 	    (:div :class "h-full w-full overflow-hidden"
 		  (str (the view-x3dom div))))

@@ -20,14 +20,14 @@
 ;; 
 
 
-(in-package :geom-base)
+(in-package :gwl)
 
 ;;
 ;; FLAG -- vet the use of each slot in this object.
 ;;
 
 
-(define-object renderer-mixin ()
+(define-object 3d-renderer-mixin ()
 
   :documentation (:description "Object mixed into the base-view to compute required values to provide
 a rendered perspective view, as in VRML.")
@@ -78,8 +78,8 @@ Defaults to 0.1 (which results in a near parallel projection with virtually no p
                             :rear (if (or (same-direction-vectors? vector *nominal-z-vector*)
                                           (same-direction-vectors? vector *nominal-z-vector-r*))
                                       *nominal-y-vector* *nominal-z-vector*))))
-           (let* ((2d-box (project-3d-box (the 3d-box) vector 
-                                          (matrix:transpose-matrix transform)))
+           (let* ((2d-box (the (project-3d-box vector 
+                                               (matrix:transpose-matrix transform))))
                   (max-extent (max (- (get-x (second 2d-box)) (get-x (first 2d-box)))
                                    (- (get-y (second 2d-box)) (get-y (first 2d-box)))))
                   (camera-distance
@@ -96,8 +96,6 @@ Defaults to 0.1 (which results in a near parallel projection with virtually no p
      (plist-keys (the view-vectors))
      (plist-values (the view-vectors))))
    
-
-
 
    
    
@@ -116,7 +114,7 @@ first in the plist. This list of view-vectors is used to construct the default <
    
    ("List of two 3D points. The left-front-lower and right-rear-upper corners of the axis-aligned bounding 
 box of the <tt>object-roots</tt> and <tt>objects</tt>."
-   3d-box (bounding-box-from-list (the object-roots) :local-objects (the objects)))
+   3d-box (geom-base::bounding-box-from-list (the object-roots) :local-objects (the objects)))
    
    
    ("Plist containing keys: <tt>:center</tt> and <tt>:radius</tt>. This plist represents the tightest-fitting sphere
@@ -173,7 +171,7 @@ around all the objects listed in the <tt>object-roots</tt> and the <tt>objects</
     (let* ((bbox (the 3d-box))
 	   (p1 (first bbox)) (p2 (second bbox))
 	   (2d-points (mapcar #'(lambda(point)
-                                  (transform-3d-vector (inter-line-plane point vector p1 vector) transform))
+                                  (geom-base::transform-3d-vector (inter-line-plane point vector p1 vector) transform))
                               (list p1 
                                     (make-point (get-x p1) (get-y p1) (get-z p2))
                                     (make-point (get-x p1) (get-y p2) (get-z p2))

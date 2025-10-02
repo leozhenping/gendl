@@ -33,7 +33,8 @@ Provides a consistent API the parent can call.")
    (debounce-ms 200)
    (debounce-resize-ms 8) ;; smoother resizes maybe?
    ;; to be suitable as a bashee for gdlAjax
-   (force-validation-for nil))
+   (force-validation-for nil)
+   (debug? nil))
 
 
   :computed-slots

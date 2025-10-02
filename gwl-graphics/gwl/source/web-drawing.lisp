@@ -21,7 +21,7 @@
 
 (in-package :gwl)
 
-(define-object web-drawing (base-drawing )
+(define-object web-drawing (3d-renderer-mixin base-drawing)
   
   :documentation (:description "Container object for displaying a view of geometric 
 or text-based entities in a web application. This is supposed to be the type of the

@@ -56,7 +56,7 @@
 		     :|fieldOfView| field-of-view
 		     :|description| (string-capitalize key)))
 
-		   ((:|navigationinfo| :type "Examine"
+		   ((:|NavigationInfo| :type "Examine"
 		     :|headlight| "TRUE"
 		     :|speed| (format nil "~a" (getf viewpoint :speed)))))))
 		 		 
@@ -64,7 +64,7 @@
 	    (plist-values (the viewpoints)))
 	   
       (let ((background (lookup-color (the background-color))))
-	(cl-who:htm (:|background| :|skycolor| (format nil "~a ~a ~a" 
+	(cl-who:htm (:|Background| :|skyColor| (format nil "~a ~a ~a" 
 						       (to-double-float (get-x background))
 						       (to-double-float (get-y background))
 						       (to-double-float (get-z background))))))
