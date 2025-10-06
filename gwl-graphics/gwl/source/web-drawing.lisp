@@ -127,7 +127,12 @@ application-mixin, you can include one object of this type in the ui-display-lis
   
   
   :input-slots
-  (("3D vector. This is the normal vector of the view plane onto which to project the 3D objects. Defaults to (getf *standard-views* :top)."
+  (
+   ;; FLAG should be promoted to web-drawing - probably only used in web-drawing.
+   ("String with css classes. These classes will be included in any svg tag outputted from this drawing." svg-class nil)
+
+
+   ("3D vector. This is the normal vector of the view plane onto which to project the 3D objects. Defaults to (getf *standard-views* :top)."
     projection-vector (getf *standard-views* :top)) 
    
    ("List of GDL objects. The leaves of each of these objects will be included in the geometry display. Defaults to nil." 

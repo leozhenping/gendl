@@ -16,3 +16,36 @@
 /* If you build classes dynamically in Lisp, safelist them:
 @source inline("col-span-7 grid-cols-24 sm:grid-cols-12");
 */
+
+@layer utilities {
+    .aspect-4\\/3::before {
+	content: '';
+	display: block;
+	padding-top: calc(100% / (4 / 3));
+    }
+
+    .aspect-3\\/2::before {
+	content: '';
+	display: block;
+	padding-top: calc(100% / (3 / 2));
+    }
+
+    .aspect-10\\/6::before {
+	content: '';
+	display: block;
+	padding-top: calc(100% / (10 / 6));
+    }
+
+    .aspect-golden::before {
+	content: '';
+	display: block;
+	padding-top: calc(100% / (1.68 / 1));
+    }
+
+    
+    .aspect-21\\/9::before {
+	content: '';
+	display: block;
+	padding-top: calc(100% / (21 / 9));
+    }
+}

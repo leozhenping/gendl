@@ -43,7 +43,7 @@ The html-format lens for base-ajax-sheet also defines a user hook function,
 main-sheet-body, which produces a \"No Body has been defined\" message by default, 
 but which you can fill in your own specific lens to do something useful for the body."
 
-                  
+			       
 		  :examples "<pre>
  (in-package :gdl-user)
 
@@ -296,7 +296,7 @@ interface. Defaults to nil."
 			(format nil "~a/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
 				(the proxy-prepend))
 			"https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.5.0/dist/svg-pan-zoom.min.js")))))
-			   
+      
 
       (when (the use-fontawesome?)
 	(htm ((:link :id "fontawesome-css"
@@ -462,7 +462,7 @@ from a saved snapshot file."
            :id id)
        (if display-color
            (htm ((:font :color display-color) (str display-string)))
-         (htm (str display-string))))))
+           (htm (str display-string))))))
    
    
    (break-link
@@ -478,11 +478,11 @@ from a saved snapshot file."
       ((:span :style "color: blue; cursor: pointer;"
               :onclick (string-append
 			(the (gdl-sjax-call :function-key :update-root!))
-				      ;;
-				      ;; FLAG -- is below really not needed? 
-				      ;;
-                                      " location.reload(true);"
-                                      ))
+			;;
+			;; FLAG -- is below really not needed? 
+			;;
+                        " location.reload(true);"
+                        ))
        "Update!")))
 
 
@@ -500,10 +500,15 @@ from a saved snapshot file."
   ((doctype-string (call-next-method))
    (head-class (call-next-method))
    (title (call-next-method))
-   (additional-header-content nil)
+   ("String of HTML. If you override, consider string-appending yours to (call-next-method)."
+    additional-header-content
+    (with-lhtml-string ()
+      (:meta :name "viewport" :content "width=device-width, initial-scale=1, shrink-to-fit=no")))
+
    (local-assets? t)
-   (use-x3dom? nil)
-   (use-svgpanzoom? nil)
+   (use-x3dom? t)
+   (use-svgpanzoom? t)
+   (use-tailwind? t)
    (use-fontawesome? nil)
    (use-anyresize? nil)
    (use-ajax? t)
@@ -519,7 +524,11 @@ in the applicable lens for html-format."
                           :onload (the body-onload)
                           :onresize (the body-onresize)))
    
-   (body-class (call-next-method))
+   (body-class (string-append
+		;;"h-dvh overflow-hidden "
+		"min-h-dvh overflow-hidden"
+		(call-next-method)))
+   
    (body-onpageshow (call-next-method))
    (body-onload (call-next-method))
    (body-onresize (call-next-method))
@@ -546,40 +555,40 @@ in the applicable lens for html-format."
 		   
                    (str (the additional-header-content))
                    (when (the use-x3dom?)
-	               (htm ((:script :src (if (the local-assets?)
-				               "/static/3rdpty/x3dom/x3dom.js"
-				               "https://www.x3dom.org/download/1.8.1/x3dom.js")
-		                      :id "x3dom_script"))))
+	             (htm ((:script :src (if (the local-assets?)
+				             "/static/3rdpty/x3dom/x3dom.js"
+				             "https://www.x3dom.org/download/1.8.1/x3dom.js")
+		                    :id "x3dom_script"))))
                    (when (the use-svgpanzoom?)
-	               (htm ((:script
-	                      :id "svg-panzoom"
-	                      :src (if (the local-assets?)
-			               "/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
-			               "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js")))))
+	             (htm ((:script
+	                    :id "svg-panzoom"
+	                    :src (if (the local-assets?)
+			             "/static/3rdpty/svgpanzoom/svg-pan-zoom.min.js"
+			             "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js")))))
                    (when (the use-fontawesome?)
-	               (htm ((:link :id "fontawesome-css"
-		                    :rel "stylesheet"
-		                    :href (if (the local-assets?)
-			                      "/static/3rdpty/fa/css/all.min.css"
-			                      "https://use.fontawesome.com/releases/v5.3.1/css/all.css")
-		                    :integrity (unless (the local-assets?)
-				                 "sha384-mzrmE5qonljUremFsqc01SB46JvROS7bZs3IO2EmfFsd15uHvIt+Y8vEf7N7fWAU")
-		                    :crossorigin "anonymous"))))
+	             (htm ((:link :id "fontawesome-css"
+		                  :rel "stylesheet"
+		                  :href (if (the local-assets?)
+			                    "/static/3rdpty/fa/css/all.min.css"
+			                    "https://use.fontawesome.com/releases/v5.3.1/css/all.css")
+		                  :integrity (unless (the local-assets?)
+				               "sha384-mzrmE5qonljUremFsqc01SB46JvROS7bZs3IO2EmfFsd15uHvIt+Y8vEf7N7fWAU")
+		                  :crossorigin "anonymous"))))
                    (when (the use-anyresize?)
-	               (htm ((:script :id "anyresize-script"
-		                      :src (if (the local-assets?)
-				               "/static/3rdpty/resize/any-resize-event.js"
-				               "https://is.gd/sAeEPt")))))
+	             (htm ((:script :id "anyresize-script"
+		                    :src (if (the local-assets?)
+				             "/static/3rdpty/resize/any-resize-event.js"
+				             "https://is.gd/sAeEPt")))))
                    (when (the use-ajax?)
-	               (htm
-	                ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
-	                ((:script :src (if (the local-assets?)
-			                   "/static/gwl/js/gdlajax1595.js"
-			                   "https://genworks.com/static/gwl/js/gdlajax1595.js")))
-			(:script (str (gwl-ajax-helper/script)))
-			
+	             (htm
+	              ((:script) (fmt "~%var gdliid = '~a';" (the instance-id)))
+	              ((:script :src (if (the local-assets?)
+			                 "/static/gwl/js/gdlajax1595.js"
+			                 "https://genworks.com/static/gwl/js/gdlajax1595.js")))
+		      (:script (str (gwl-ajax-helper/script)))
+		      
 
-			))
+		      ))
 
 		   (when (or (the use-x3dom?) (the use-svgpanzoom?))
 		     (htm
@@ -594,7 +603,11 @@ in the applicable lens for html-format."
 	                  :onresize (the body-onresize))
                    (the reset-html-sections!)
                    
-                   (str (the body)))))))
+                   (str (the body))))))
+
+   (viewport-renderers-js-baseline *viewport-renderers-js-baseline*)
+
+   )
 
   :functions
   ((write-html-sheet
@@ -611,11 +624,11 @@ in the applicable lens for html-format."
 
 #+nil
 ;; Create viewport-html-div for 3D visualization in a page section
-  (define-object viewport-html-div (base-html-div)
-    :input-slots ((display-list-objects nil) (display-list-object-roots nil))
-    :objects ((view-object :type 'web-drawing
-                           :objects (the display-list-objects)
-                           :object-roots (the display-list-object-roots))))
+(define-object viewport-html-div (base-html-div)
+  :input-slots ((display-list-objects nil) (display-list-object-roots nil))
+  :objects ((view-object :type 'web-drawing
+                         :objects (the display-list-objects)
+                         :object-roots (the display-list-object-roots))))
 
 ;; Utility functions for file/directory publishing
 (defun publish-relative-file (&key home relative (path (string-append "/" relative)))
@@ -669,7 +682,7 @@ in the applicable lens for html-format."
 (unless (fboundp 'gwl-clean-helper/script)
   (defun gwl-clean-helper/script ()
     "Stub, full version defined in gwl-graphics/gwl/source/viewport-javascript-support.lisp."
-  ""))
+    ""))
 
 
 

@@ -31,7 +31,7 @@
                            (make-point 0 0 0))))
       (with-format-slots (view)
         (let ((parent-scale (when view (the-object view view-scale-total)))
-	      (width (the width)) (height (the height))
+	      ;;(width (the width)) (height (the height))
 	      )
 	  (cl-who:with-html-output (*stream*)
 	    ((:svg :id (format-slot id)
@@ -39,14 +39,14 @@
 		   :onmousedown (when (the parent vector-graphics-onclick?)
 				  (the parent (gdl-ajax-call :function-key :dig-point :bashee (the parent)
 							     :respondent (the parent :respondent))))
-		   :|viewBox| (format nil "0 0 ~a ~a"
-				      (the page-width)
-				      (the page-length))
-	      :width width
-	      :height height
-	      :class (the svg-class)
-	      :style (format nil "background-color: ~a" (lookup-color (format-slot background-color)
-								      :format :hex)))
+		   :viewBox (format nil "0 0 ~a ~a"
+				    (the page-width)
+				    (the page-length))
+		   
+		   :preserveAspectRatio "xMidYMid meet"
+		   :class "block h-full w-full"
+
+		   )
 	     (mapc
 	      #'(lambda(child-view)
 		  (let ((old-scale (the-object child-view user-scale)))

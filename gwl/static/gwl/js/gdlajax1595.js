@@ -164,17 +164,35 @@ function gdlUpdate (request) {
 	{
 	  var myelem = document.getElementById(myid);
 
-	  myelem.innerHTML = newHTML;
+	    if (window.gdlCleanupFunctions &&
+		window.gdlCleanupFunctions[myid])
+	    {
+		try
+		{
+		    window.gdlCleanupFunctions[myid]();
+		    delete window.gdlCleanupFunctions[myid];
+
+		} catch (e) {
+		    console.warn("Error during cleanup for " + myid + ": " , e);
+
+		}
+	    }
+
+	    myelem.innerHTML = newHTML;
+
 
 	  if (jsToEval && (jsToEval == 'parseme'))
 	  {
-	    codes = myelem.getElementsByTagName("script");
-	    
+	      codes = myelem.getElementsByTagName("script");
+
+
+	      
 	    for (var j=0;j<codes.length;j++)
 	    {
-	      var text = codes[j].text;
-	      if (text) eval(text);
-	    }}
+		var text = codes[j].text;
+		if (text) eval(text);
+	    }
+	  }
 	  
 	}
 	
@@ -188,7 +206,7 @@ function gdlUpdate (request) {
 	document.getElementById('gdlStatus').innerHTML = 'Done.';
       }
     }
-    else  console.log("Quiet gdlAjax call - skipping innerHTML replacement and jsToEval evaluation.");
+    else  console.log("Quiet gdlAjax call returned.");
   }
 }
 

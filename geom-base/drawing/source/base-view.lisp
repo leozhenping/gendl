@@ -29,9 +29,14 @@
 ;; FLAG -- this will move back to internal codebase on the next build.
 ;;
 
-(define-object surf:arc-curve ())
-(define-object surf:curve () :computed-slots ((knot-vector nil)))
-(define-object surf:linear-curve ())
+(unless (gdl::gdl-object-symbol? 'surf:arc-curve)
+  (define-object surf:arc-curve ()))
+
+(unless (gdl::gdl-object-symbol? 'surf:curve)
+  (define-object surf:curve () :computed-slots ((knot-vector nil))))
+
+(unless (gdl::gdl-object-symbol? 'surf:linear-curve)  
+  (define-object surf:linear-curve ()))
 
 
 
@@ -73,8 +78,6 @@ makes sense for viewing it."
   
   :input-slots
   (
-   ;; FLAG should be promoted to web-drawing - probably only used in web-drawing.
-   ("String with css classes. These classes will be included in any svg tag outputted from this drawing." svg-class nil)
    
    (empty-display-list-message nil)
    ;;(touched-geometry nil)

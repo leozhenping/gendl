@@ -47,13 +47,29 @@
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
 
-   (js-to-eval (the renderer js-to-eval)))
+   ;;(js-to-eval (the renderer js-to-eval))
+
+
+   (js-to-eval :parse)
+   
+   )
 
   :computed-slots
-  ((div-class (format nil "~a ~a overflow-auto relative resize"
+  (
+
+   (div-class "absolute inset-0 overflow-hidden z-0")
+   
+   #+nil
+   (div-class (format nil "~a ~a overflow-hidden relative resize"
+                      (if (equalp (the width) "100%") "w-full" "")
+		      (if (equalp (the height) "100%") "h-full" "")))
+   
+   #+nil
+   (div-class (format nil "~a ~a overflow-auto relative resize"
                       (if (equalp (the width) "100%") "w-full" "")
                       (if (equalp (the height) "100%") "h-full" "")))
-   (div-style (format nil "width: ~a; height: ~a;" (the html-width) (the html-height)))
+   
+   ;;(div-style (format nil "width: ~a; height: ~a;" (the html-width) (the html-height)))
 
    (inner-html
     (with-lhtml-string ()
@@ -72,7 +88,9 @@
             pointer-events-auto select-none"
        "↺")
       
-      (:script (str (the renderer js-text)))))
+      (:script (str (the renderer js-text)))
+
+      ))
 
    (no-graphics? (and (null (the display-list-objects))
                       (null (the display-list-object-roots)))))
@@ -83,7 +101,8 @@
                 :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
-                :pass-down (width height projection-vector))
+		:svg-class "w-full h-full"
+                :pass-down (projection-vector))
 
    (renderer
     :type (ecase (the image-format)
@@ -101,44 +120,46 @@
 (define-object test-viewport-page (base-html-page)
   :input-slots 
   ((title "Test Viewport Page")
-   (objects (list (the box-1)))
-   (use-tailwind? t))
-   
+   (objects (list (the box-1))))
+
   :computed-slots
-  ((use-svgpanzoom? t)
-   (use-x3dom? t)
+  (
+
+   (additional-header-content
+    (string-append
+     (with-lhtml-string () (:script (str (the viewport-renderers-js-baseline))))
+     (call-next-method)))
 
    (body
     (with-lhtml-string ()
-      (str (the development-links))
-      #+nil
-      (:div :class "h-[70vh] w-full grid grid-cols-[280px_1fr] grid-rows-[auto_1fr] border"
-	    (:div :class "col-span-2 p-2 border-b bg-gray-50" "Test Page with Viewport")
 
-
-	    (:div :class "overflow-auto border-r p-2" 
-		  "Tree / Inspector placeholder"
-		  (:br) (:br))
-
-	    (:div :class "overflow-hidden p-0 relative"
-		  (str (the view-svg div))))
-      
-      ;;#+nil ;; Add back when ready for x3dom
-      (:div :class "h-[70vh] w-full mt-6 border"
-	    (:div :class "h-full w-full overflow-hidden"
-		  (str (the view-x3dom div))))
-      
-      (:p :class "mt-4 text-sm text-gray-600" "End of test page.")
-      
-      )))
-          
+      (:div :class "flex min-h-dvh flex-col"
+	    (:header :class "fixed top-2 left-2 z-10 bg-white/80 backdrop-blur px-2 py-1 rounded"
+		     (str (the development-links))
+		     (str (the selected-graphics-format form-control)))
+	    (:main :class "relative grow"
+		   (str (the viewport-area div)))))))
   :objects 
-  ((box-1 :type 'box
+  ((selected-graphics-format :type 'menu-form-control
+			     :default :svg
+			     :ajax-submit-on-change? t
+			     :choice-plist '(:svg "Wireframe"
+					     :x3dom "Shaded"))
+
+   (box-1 :type 'test-b-spline-surface
 	  :display-controls (list :color :blue :line-thickness 2)
 	  :length 20
 	  :width (* +phi+ (the-child length))
 	  :height (* +phi+ (the-child width)))
 
+   (viewport-area :type 'base-html-div
+		  :js-to-eval (ecase (the selected-graphics-format value)
+				(:svg (the view-svg js-to-eval))
+				(:x3dom (the view-x3dom js-to-eval)))
+		  :inner-html (ecase (the selected-graphics-format value)
+				(:svg (the view-svg div))
+				(:x3dom (the view-x3dom div))))
+   
    (view-svg :type 'viewport-html-div
              :image-format :svg
 	     :display-list-objects (the objects))

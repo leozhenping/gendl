@@ -150,9 +150,7 @@
           (*clicked-y* (let ((string (getf query-plist :|y|)))
                          (when string (ignore-errors (parse-integer string)))))
 
-	  (js-to-eval-previi (mapcar #'(lambda(section)
-					 (the-object section js-to-eval))
-				     (the-object respondent html-sections))))
+	  )
       
       (let ((f-e-p (make-object 'form-element-processor 
                                 :bashee bashee 
@@ -183,7 +181,7 @@
       (quick-save self)
 
       (respond-with-new-html-sections req ent respondent
-				      :js-to-eval-previi js-to-eval-previi))))
+				      ))))
 
 
 
@@ -217,10 +215,15 @@
       (with-html-output(*html-stream* nil)
         ))))
 
+(defparameter *ajax-response* nil)
+(defun respond-with-new-html-sections (req ent respondent )
 
-(defun respond-with-new-html-sections (req ent respondent &key js-to-eval-previi)
-  (the-object (make-object 'ajax-response :req req :ent ent :respondent respondent :js-to-eval-previi js-to-eval-previi)
-	      respond!))
+  (let ((ajax-response
+	  (make-object 'ajax-response :req req :ent ent
+				      :respondent respondent
+				      )))
+    (setq *ajax-response* ajax-response)
+    (the-object ajax-response respond!)))
 
 (defparameter *current-status* nil)
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -229,7 +232,7 @@
 
 (define-object ajax-response ()
 
-  :input-slots (req ent respondent (js-to-eval-previi nil))
+  :input-slots (req ent respondent )
 
   :computed-slots 
   ((security-ok? (the respondent root do-security-check))
@@ -241,23 +244,18 @@
    
    (html-section-objects (the respondent html-sections-valid))
    
-   (mismatch? (< (length (the js-to-eval-previi)) (length (the replace-lists)))))
+   )
 
   :objects
   ((html-sections :type 'html-replacement-section
 		  :sequence (:size (length (the html-section-objects)))
-		  :js-to-eval-previous (nth (the-child index) (the js-to-eval-previi))
 		  :section (nth (the-child index) (the html-section-objects))))
   
   :functions
   ((respond! 
     ()
 
-    ;;(when *debug?* (print-messages replace-lists))
-
-    (when (the mismatch?)
-      (warn "the js-to-eval-previous is not the same length as html-section-objects in ~s~%" 
-	    (the respondent)))
+    (when *debug?* (print-messages replace-lists))
 
     
     (let* ((replace-lists (the replace-lists))
@@ -287,7 +285,7 @@
                 (htm
 		 (set-layout-refresh-lockout :timeout 1)
                  (:document
-	          (mapc #'(lambda(replace-pair js-to-eval-status)
+	          (mapc #'(lambda(replace-pair )
 
 		            (declare (ignore js-to-eval-status)) ;; this can play into the flag
 
@@ -303,7 +301,7 @@
 										         (:i "Security Error")))) "")))
 					          (:|jsToEval| (str (if (and js-to-eval? (the security-ok?))
 								        (wrap-cdata js-to-eval) "")))))))))
-		        replace-lists (the js-to-eval-previi))))
+		        replace-lists )))
 
                 (htm (:document (:html-section (:|replaceId| nil)
 					       (:|newHTML| nil)
@@ -313,7 +311,7 @@
 
 
 (define-object html-replacement-section ()
-  :input-slots (section js-to-eval-previous)
+  :input-slots (section )
   :computed-slots ((status (the section (slot-status :inner-html)))
 		   (js-status (the section (slot-status :js-to-eval)))
 		   
