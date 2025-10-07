@@ -24,7 +24,8 @@
 (define-object viewport-renderer-svg (viewport-renderer-mixin)
   
   :computed-slots
-  ((svg-debug? t)
+  ((debounce-post-view-ms 300)
+   
    (use-svgpanzoom? (the containing-page use-svgpanzoom?))
    (user-pan-fx nil :settable)
    (user-pan-fy nil :settable)
@@ -50,157 +51,191 @@
 			      (lookup-color (the foreground-color) :format :hex)))
 	       (write-the view-object cad-output)))))))
 
+   (renderer-specific-ps
+    (when (the use-svgpanzoom?)
+      `(let* ((varname ,(the svg-varname))
+              (svg-id ,(the svg-id))
+              (user-zoom-relative ,(the user-zoom-relative))
+              (user-pan-fx ,(the user-pan-fx))
+              (user-pan-fy ,(the user-pan-fy))
+              (programmatic-zoom-real-zoom nil)
+              (during-programmatic-pan nil)
+	      (reset-callback nil)
+	      (resize-callback nil)
+	      (renderer-specific-cleanup
+		(lambda()
+		  (when (ps:aref window varname)
+		    
+		    ,(when (the debug?)
+		       `(ps:chain console (log "At 1 in renderer-specific-cleanup")))
+		    
+		    
+		    (ps:chain (ps:aref window varname) (destroy))
+		    (setf (ps:aref window varname) nil)
 
-   (renderer-specific-cleanup
-    (ps:ps `(lambda()
-	      (when (ps:aref window ,(the svg-varname))
-		(ps:chain (ps:aref window ,(the svg-varname)) (destroy))
-		(setf (ps:aref window ,(the svg-varname)) nil)))))
+		    ,(when (the debug?)
+		       `(ps:chain console (log "At 2 in renderer-specific-cleanup")))
+		    
 
-   (renderer-specific-js
-    (if (not (the use-svgpanzoom?)) ""
-        (ps:ps*
-         `(let ((varname ,(the svg-varname))
-                (svg-id ,(the svg-id))
-                (user-zoom-relative ,(the user-zoom-relative))
-                (user-pan-fx ,(the user-pan-fx))
-                (user-pan-fy ,(the user-pan-fy))
-                (programmatic-zoom-real-zoom nil)
-                (during-programmatic-pan nil)
-		(debounce (ps:@ GDL debounce))
+		    )))
+	      (debounce-post-view-ms ,(the debounce-post-view-ms)))
 
-		(reset-callback core-resize)
-		(resize-callback do-resize))
+	 ((ps:@ GDL register-cleanup) dom-id (lambda()
+					       (cleanup-viewport renderer-specific-cleanup)))
+	 (ps:var svg-options
+                 (ps:create
+                  zoom-enabled t
+                  control-icons-enabled t
+                  prevent-mouse-events-default nil
+                  min-zoom 0.01 max-zoom 100
+                  fit null contain null center null
+                  on-zoom
+                  (lambda ()
+                    (let* ((instance (ps:aref window varname))
+                           (sizes (ps:chain instance (get-sizes)))
+                           (real-zoom (ps:getprop sizes "realZoom")))
+                      (if during-programmatic-pan
+                          (setq programmatic-zoom-real-zoom real-zoom)
+                          (progn
+			    
+			    (setq user-zoom-relative
+                                  (/ real-zoom programmatic-zoom-real-zoom))
+			    
+			    
+			    ,(when (the debug?)
+			       `(ps:chain console (log "setting user-zoom-relative to: " user-zoom-relative
+						       ", real-zoom is: " real-zoom
+						       " and programmatic-zoom-real-zoom is: "
+						       programmatic-zoom-real-zoom)))
+                            (post-view-transform-debounced)))))
+                  on-pan
+                  (lambda ()
+                    (let* ((instance (ps:aref window varname))
+                           (sizes (ps:chain instance (get-sizes)))
+                           (pan (ps:chain instance (get-pan)))
+                           (real-zoom (ps:getprop sizes "realZoom"))
+                           (w (ps:getprop sizes "width"))
+                           (h (ps:getprop sizes "height"))
+                           (cx (/ w 2)) (cy (/ h 2))
+                           (fx (/ (- cx (ps:@ pan x)) real-zoom))
+                           (fy (/ (- cy (ps:@ pan y)) real-zoom)))
+                      (unless during-programmatic-pan
+                        (setq user-pan-fx fx user-pan-fy fy)
+                        (post-view-transform-debounced))))))
+
+         (ps:var mark-resize-begin
+                 (lambda ()
+                   (setq during-programmatic-pan t)
+                   (setf (ps:chain document (get-element-by-id svg-id) style visibility) "hidden")))
+
+         (ps:var mark-resize-end
+                 (lambda ()
+                   (setq during-programmatic-pan nil)
+                   (setf (ps:chain document (get-element-by-id svg-id) style visibility) "visible")))
+
+         (ps:var apply-user-transforms
+                 (lambda ()
+                   (let ((instance (ps:aref window varname)))
+                     (when user-zoom-relative
+                       (ps:chain instance (zoom-by user-zoom-relative)))
+                     (let* ((post-sizes (ps:chain instance (get-sizes)))
+                            (post-w (ps:getprop post-sizes "width"))
+                            (post-h (ps:getprop post-sizes "height"))
+                            (post-cx (/ post-w 2))
+                            (post-cy (/ post-h 2))
+                            (post-real-zoom (ps:getprop post-sizes "realZoom")))
+                       (when (and user-pan-fx user-pan-fy)
+                         (let* ((target-pan-x (- post-cx (* user-pan-fx post-real-zoom)))
+                                (target-pan-y (- post-cy (* user-pan-fy post-real-zoom)))
+                                (target-pan (ps:create x target-pan-x y target-pan-y)))
+                           (ps:chain instance (pan target-pan))))))))
+
+         (ps:var core-resize
+                 (lambda ()
+                   (mark-resize-begin)
+                   (let ((instance (ps:aref window varname)))
+                     (ps:chain instance (resize))
+                     (ps:chain instance (fit))
+                     (ps:chain instance (center))
+                     (let ((sizes (ps:chain instance (get-sizes))))
+                       (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
+                     (apply-user-transforms))
+                   (mark-resize-end)))
+
+         (ps:var reset-view
+                 (lambda ()
+                   (let ((instance (ps:aref window varname)))
+                     (setq user-zoom-relative nil)
+                     (setq user-pan-fx nil)
+                     (setq user-pan-fy nil)
+                     (post-view-transform-debounced)
+                     (core-resize))))
+
+	 (ps:var setup-pan-zoom-handlers
+                 (lambda (instance)
+                   (setf (ps:@ instance reset) reset-view)))
 
 
-            (ps:var svg-options
-                    (ps:create
-                     zoom-enabled t
-                     control-icons-enabled t
-                     prevent-mouse-events-default nil
-                     min-zoom 0.01 max-zoom 100
-                     fit null contain null center null
-                     on-zoom
-                     (lambda ()
-                       (let* ((instance (ps:aref window varname))
-                              (sizes (ps:chain instance (get-sizes)))
-                              (real-zoom (ps:getprop sizes "realZoom")))
-                         (if during-programmatic-pan
-                             (setq programmatic-zoom-real-zoom real-zoom)
-                             (progn
-                               (setq user-zoom-relative
-                                     (/ real-zoom programmatic-zoom-real-zoom))
-                               (post-view-transform-debounced)))))
-                     on-pan
-                     (lambda ()
-                       (let* ((instance (ps:aref window varname))
-                              (sizes (ps:chain instance (get-sizes)))
-                              (pan (ps:chain instance (get-pan)))
-                              (real-zoom (ps:getprop sizes "realZoom"))
-                              (w (ps:getprop sizes "width"))
-                              (h (ps:getprop sizes "height"))
-                              (cx (/ w 2)) (cy (/ h 2))
-                              (fx (/ (- cx (ps:@ pan x)) real-zoom))
-                              (fy (/ (- cy (ps:@ pan y)) real-zoom)))
-                         (unless during-programmatic-pan
-                           (setq user-pan-fx fx user-pan-fy fy)
-                           (post-view-transform-debounced))))))
+	 (ps:var post-view-transform
+                 (lambda ()
+                   (when (and (ps:aref window "GWL_CALL_KV")
+			      iid
+			      rp)
+                     (let ((pairs (array (array ":user-zoom-relative" (ps:or user-zoom-relative ""))
+                                         (array ":user-pan-fx" (ps:or user-pan-fx ""))
+                                         (array ":user-pan-fy" (ps:or user-pan-fy "")))))
+                       ,(when (the debug?)
+                          `(ps:chain console (log "about to POST, pairs is: " pairs)))
+                       ((ps:aref window "GWL_CALL_KV")
+			iid
+                        rp
+                        rprp
+                        ":set-view-transform-quietly!" pairs t)))))
 
-            (ps:var mark-resize-begin
-                    (lambda ()
-                      (setq during-programmatic-pan t)
-                      (setf (ps:chain document (get-element-by-id svg-id) style visibility) "hidden")))
 
-            (ps:var mark-resize-end
-                    (lambda ()
-                      (setq during-programmatic-pan nil)
-                      (setf (ps:chain document (get-element-by-id svg-id) style visibility) "visible")))
+	 (ps:var post-view-transform-debounced
+		 (debounce-func post-view-transform debounce-post-view-ms))
+         (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
+		   (push post-view-transform-debounced))
 
-            (ps:var apply-user-transforms
-                    (lambda ()
-                      (let ((instance (ps:aref window varname)))
-                        (when user-zoom-relative
-                          (ps:chain instance (zoom-by user-zoom-relative)))
-                        (let* ((post-sizes (ps:chain instance (get-sizes)))
-                               (post-w (ps:getprop post-sizes "width"))
-                               (post-h (ps:getprop post-sizes "height"))
-                               (post-cx (/ post-w 2))
-                               (post-cy (/ post-h 2))
-                               (post-real-zoom (ps:getprop post-sizes "realZoom")))
-                          (when (and user-pan-fx user-pan-fy)
-                            (let* ((target-pan-x (- post-cx (* user-pan-fx post-real-zoom)))
-                                   (target-pan-y (- post-cy (* user-pan-fy post-real-zoom)))
-                                   (target-pan (ps:create x target-pan-x y target-pan-y)))
-                              (ps:chain instance (pan target-pan))))))))
+	 (ps:var do-resize (debounce-func core-resize debounce-resize-ms))
+         (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id) (push do-resize))
 
-            (ps:var core-resize
-                    (lambda ()
-                      (mark-resize-begin)
-                      (let ((instance (ps:aref window varname)))
-                        (ps:chain instance (resize))
-                        (ps:chain instance (fit))
-                        (ps:chain instance (center))
-                        (let ((sizes (ps:chain instance (get-sizes))))
-                          (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
-                        (apply-user-transforms))
-                      (mark-resize-end)))
+	 (setq resize-callback do-resize)
+	 (setq reset-callback core-resize)
+	    
+         (ps:var core-initialize
+                 (lambda ()
+                   ,(when (the debug?)
+                      `(ps:chain console (log "At 1 in core-initialize.")))
+                   (let ((instance (ps:aref window varname))
+                         (selector ,(format nil "#~a" (the svg-id))))
+                     (if instance (core-resize)
+			 (progn
+			   
+			   ,(when (the debug?)
+			      `(ps:chain console (log "At 2 in core-initialize.")))
+			   
+			   (setq instance
+				 (setf (ps:aref window varname)
+                                       ((ps:aref window "svgPanZoom") selector svg-options)))
+			   
+			   (core-resize)
+			   
+			   (setup-pan-zoom-handlers instance)
 
-            (ps:var reset-view
-                    (lambda ()
-                      (let ((instance (ps:aref window varname)))
-                        (setq user-zoom-relative nil)
-                        (setq user-pan-fx nil)
-                        (setq user-pan-fy nil)
-                        (post-view-transform-debounced)
-                        (core-resize))))
+			   ,(when (the debug?)
+			      `(ps:chain console (log "At 3 in core-initialize.")))
+			   
+			   (observe-resize)
 
-            (ps:var core-initialize
-                    (lambda ()
-                      ,(when (the debug?)
-                         `(ps:chain console (log "At 1 in core-initialize.")))
-                      (let ((instance (ps:aref window varname))
-                            (selector ,(format nil "#~a" (the svg-id))))
-                        (unless instance
-                          (setq instance
-                                (setf (ps:aref window varname)
-                                      ((ps:aref window "svgPanZoom") selector svg-options)))
-                          (setup-pan-zoom-handlers instance))
-                        (core-resize))))
+			   ,(when (the debug?)
+			      `(ps:chain console (log "At 4 in core-initialize.")))
 
-            (ps:var do-resize (debounce core-resize debounce-resize-ms))
-            (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id) (push do-resize))
+			   )))))
+	 
+         (on-ready core-initialize)))))
 
-            (ps:var initialize (debounce core-initialize debounce-ms))
-            (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id) (push initialize))
-
-            (ps:var setup-pan-zoom-handlers
-                    (lambda (instance)
-                      (setf (ps:@ instance reset) reset-view)))
-
-            (ps:var post-view-transform
-                    (lambda ()
-                      (when (and (ps:aref window "GWL_CALL_KV")
-				 iid
-				 rp)
-                        (let ((pairs (array (array ":user-zoom-relative" (ps:or user-zoom-relative ""))
-                                            (array ":user-pan-fx" (ps:or user-pan-fx ""))
-                                            (array ":user-pan-fy" (ps:or user-pan-fy "")))))
-                          ,(when (the svg-debug?)
-                             `(ps:chain console (log "about to POST, pairs is: " pairs)))
-                          ((ps:aref window "GWL_CALL_KV")
-			   iid
-                           rp
-                           rprp
-                           ":set-view-transform-quietly!" pairs t)))))
-
-            (ps:var debounce-view-ms 300)
-            (ps:var post-view-transform-debounced
-		    (debounce post-view-transform debounce-view-ms))
-            (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
-		      (push post-view-transform-debounced))
-            (ps:chain window (add-event-listener "DOMContentLoaded" core-initialize)))))))
-
-  
   :functions
   ((set-view-transform-quietly!
     (&key user-zoom-relative user-pan-fx user-pan-fy)

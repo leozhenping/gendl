@@ -157,14 +157,16 @@
 				(:svg (the view-svg js-to-eval))
 				(:x3dom (the view-x3dom js-to-eval)))
 		  :inner-html (ecase (the selected-graphics-format value)
-				(:svg (the view-svg div))
-				(:x3dom (the view-x3dom div))))
+				(:svg (the view-svg inner-html))
+				(:x3dom (the view-x3dom inner-html))))
    
    (view-svg :type 'viewport-html-div
+	     :dom-id (the viewport-area dom-id)
              :image-format :svg
 	     :display-list-objects (the objects))
 
    (view-x3dom :type 'viewport-html-div
+	       :dom-id (the viewport-area dom-id)
                :image-format :x3dom
                :display-list-objects (the objects))))
 

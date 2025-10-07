@@ -164,13 +164,20 @@ function gdlUpdate (request) {
 	{
 	  var myelem = document.getElementById(myid);
 
-	    if (window.gdlCleanupFunctions &&
-		window.gdlCleanupFunctions[myid])
+	    console.log ("At 1 in gdlajax1595.js: " + window.gdlCleanupFunction);
+	    if (window.gdlCleanupFunction)
+		console.log ("At 1.5 in gdlajax1595.js: " + myid + "  "  + window.gdlCleanupFunction[myid]);
+	    
+	    if (window.gdlCleanupFunction &&
+		window.gdlCleanupFunction[myid])
 	    {
+
+		console.log("At 2 in gdlajax1595.js")
+		
 		try
 		{
-		    window.gdlCleanupFunctions[myid]();
-		    delete window.gdlCleanupFunctions[myid];
+		    window.gdlCleanupFunction[myid]();
+		    delete window.gdlCleanupFunction[myid];
 
 		} catch (e) {
 		    console.warn("Error during cleanup for " + myid + ": " , e);
