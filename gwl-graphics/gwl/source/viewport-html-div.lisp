@@ -47,10 +47,9 @@
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
 
-   ;;(js-to-eval (the renderer js-to-eval))
+   (js-to-eval (the renderer js-to-eval))
 
-
-   (js-to-eval :parse)
+   ;;(js-to-eval :parse)
    
    )
 
@@ -101,7 +100,7 @@
                 :page-length (the page-length-pt)
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
-		:svg-class "w-full h-full"
+		:svg-class "block w-full h-full"
                 :pass-down (projection-vector))
 
    (renderer
@@ -133,15 +132,16 @@
    (body
     (with-lhtml-string ()
 
-      (:div :class "flex min-h-dvh flex-col"
+      (:div :class "flex h-dvh flex-col"
 	    (:header :class "fixed top-2 left-2 z-10 bg-white/80 backdrop-blur px-2 py-1 rounded"
 		     (str (the development-links))
 		     (str (the selected-graphics-format form-control)))
-	    (:main :class "relative grow"
+	    (:main :class "relative flex-1 min-h-0"
 		   (str (the viewport-area div)))))))
   :objects 
   ((selected-graphics-format :type 'menu-form-control
-			     :default :svg
+			     ;;:default :svg
+			     :default :x3dom
 			     :ajax-submit-on-change? t
 			     :choice-plist '(:svg "Wireframe"
 					     :x3dom "Shaded"))
@@ -153,6 +153,7 @@
 	  :height (* +phi+ (the-child width)))
 
    (viewport-area :type 'base-html-div
+		  :div-class "absolute inset-0"
 		  :js-to-eval (ecase (the selected-graphics-format value)
 				(:svg (the view-svg js-to-eval))
 				(:x3dom (the view-x3dom js-to-eval)))

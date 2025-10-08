@@ -525,8 +525,8 @@ in the applicable lens for html-format."
                           :onresize (the body-onresize)))
    
    (body-class (string-append
-		;;"h-dvh overflow-hidden "
-		"min-h-dvh overflow-hidden"
+		"h-dvh overflow-hidden "
+		;;"min-h-dvh overflow-hidden"
 		(call-next-method)))
    
    (body-onpageshow (call-next-method))
@@ -555,10 +555,13 @@ in the applicable lens for html-format."
 		   
                    (str (the additional-header-content))
                    (when (the use-x3dom?)
-	             (htm ((:script :src (if (the local-assets?)
+	             (htm (:script :src (if (the local-assets?)
 				             "/static/3rdpty/x3dom/x3dom.js"
-				             "https://www.x3dom.org/download/1.8.1/x3dom.js")
-		                    :id "x3dom_script"))))
+				             "https://www.x3dom.org/download/1.8.3/x3dom.js")
+		                    :id "x3dom_script")
+			  (:link :rel "stylesheet" :href (if (the local-assets?)
+							     "/static/3rdpty/x3dom/x3dom.css"
+							     "https://www.x3dom.org/download/1.8.3/x3dom.css"))))
                    (when (the use-svgpanzoom?)
 	             (htm ((:script
 	                    :id "svg-panzoom"

@@ -65,8 +65,10 @@
            ((:div :id "empty-viewport" :class "empty-viewport")
             (:p "No graphics objects specified")))
           (htm
-           ((:|X3D| :id (the x3dom-id) :|showDebug| "true"
-              :class "w-full h-full")
+           ((:|x3d| :id (the x3dom-id) :|showDebug| "true"
+              ;;:class "w-full h-full"
+	      :width "100%" :height "100%"
+	      )
             (:|Scene|
               (let* ((pos (the x3dom-position))
                      (ori (the x3dom-orientation))
@@ -86,9 +88,9 @@
    (x3d-lens-output (with-output-to-string (ss)
                       (with-format (x3d ss) (write-the view-object cad-output))))
 
-   
 
    (renderer-specific-ps
+    
     `(let* ((x3dom-id ,(the x3dom-id))
             (has-persisted? ,(the has-persisted?))
             (vp-position nil)
@@ -98,10 +100,11 @@
 	    (check-tmr nil)
 	    (renderer-specific-cleanup
 	      (lambda ()
-		(let ((el (ps:chain document (get-element-by-id x3dom-id))))
-		  (when el
-		    (let ((vp (ps:chain el runtime (get-active-bindable "viewpoint")))
-			  (handler (ps:@ vp gdl-viewpoint-handler)))
+		(let* ((el (ps:chain document (get-element-by-id x3dom-id)))
+		       (rt (when el (ps:@ el runtime))))
+		  (when rt
+		    (let* ((vp (ps:chain el runtime (get-active-bindable "viewpoint")))
+			   (handler (ps:@ vp gdl-viewpoint-handler)))
 		      (when handler
 			(setf (ps:@ vp onviewpoint-changed) nil)
 			(when (ps:getprop vp "removeEventListener")
@@ -118,7 +121,10 @@
 
        ((ps:@ GDL register-cleanup) dom-id (lambda()
 					     (cleanup-viewport renderer-specific-cleanup)))
-	
+
+       
+       
+
        (ps:var initialize
                (lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
@@ -131,26 +137,39 @@
                              (progn
                                ,(when (the debug?)
                                   `(ps:chain console (log "At 2 in initialize with rt: " rt)))
+
                                (unless has-persisted?
                                  (ps:chain rt (reset-view))
                                  (ps:chain rt (fit-all))
+
+				 #+nil
                                  (let ((canvas (ps:chain el (query-selector "canvas"))))
                                    (when canvas
                                      (setf (ps:@ canvas style width) "100%")
-                                     (setf (ps:@ canvas style height) "100%"))))
+                                     (setf (ps:@ canvas style height) "100%")))
+				 )
+			       
                                ,(when (the debug?)
                                   `(ps:chain console (log "At 3 in initialize")))
-                               (hook-viewpoint-events rt))
+			       
+                               ;;(hook-viewpoint-events el)
+			       
+			       )
+
                              (progn
                                (setq check-tmr
                                      (ps:chain window (setTimeout checkRuntime 100)))
                                (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
                                          (push check-tmr))))))
                      (check-runtime)))
-		 (observe-resize)))
+		 (observe-resize resize-callback)
+		 (observe-reset reset-callback)
+
+		 ))
 
        (on-ready initialize)
 
+       #+nil
        (ps:var post-vp
                (lambda ()
                  (when (and (ps:aref window "GWL_CALL_KV")
@@ -163,10 +182,14 @@
                      ((ps:aref window "GWL_CALL_KV")
                       iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)))))
 
+       #+nil
        (ps:var post-vp-debounced (debounce-func post-vp 300))
+       #+nil
        (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		 (push post-vp-debounced))
 
+
+       #+nil
        (ps:var capture-from-matrix
                (lambda (x3d-el)
                  (ps:var rt (ps:@ x3d-el runtime))
@@ -212,6 +235,9 @@
                     (post-vp-debounced)
                     (:catch (e) nil)))))
 
+
+
+       #+nil
        (ps:var hook-viewpoint-events
                (lambda (x3d-el)
                  ,(when (the debug?)
@@ -233,10 +259,14 @@
                                (setf vp-cor (ps:or (ps:chain vp (get-attribute "centerOfRotation"))
                                                    "0 0 0"))
                                (post-vp-debounced)))
+		     
                      (setf (ps:@ vp gdl-viewpoint-handler) handler)
-                     (setf (ps:@ vp onviewpointChanged) handler)
+                     (setf (ps:@ vp onviewpoint-changed) handler)
+		     
                      (when (ps:getprop vp "addEventListener")
-                       (ps:chain vp (add-event-listener "viewpointChanged" handler)))))
+                       (ps:chain vp (add-event-listener viewpoint-changed handler)))
+		     ))
+		 
                  (let ((target (ps:or (ps:chain x3d-el (query-selector "canvas")) x3d-el))
                        (bump (debounce-func (lambda () (capture-from-matrix x3d-el)) 180)))
                    (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)

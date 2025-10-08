@@ -31,7 +31,7 @@ Provides a consistent API the parent can call.")
    containing-viewport
    (containing-page (the containing-viewport containing-page))
    (debounce-ms 200)
-   (debounce-resize-ms 8) ;; smoother resizes maybe?
+   (debounce-resize-ms 80) ;; smoother resizes maybe?
    ;; to be suitable as a bashee for gdlAjax
    (force-validation-for nil)
    (debug? t))
@@ -54,7 +54,8 @@ Provides a consistent API the parent can call.")
    ;; Standard interface the containing-viewport will consume
    ;; to be overridden by format-specific subclasses
    (content "<!-- default empty renderer content -->")
-   (js-to-eval "")
+   (js-to-eval (ps:ps (progn (ps:chain console (log "At 1 in js-to-eval, about to eval codes: " codes))
+			     (eval-codes))))
 
    (post-container-size-rp (the root-path))
 
@@ -75,13 +76,24 @@ Provides a consistent API the parent can call.")
 	       (resize-callback nil)
 	       
 	       (observe-resize
-		 (lambda()
+		 (lambda(callback)
 		   ((ps:@ GDL attach-resize-observer)
 		    dom-id debounce-resize-ms
 		    (lambda(entries)
-		      (when resize-callback (resize-callback))
+		      (when callback (callback))
 		      (post-container-size-debounced dom-id iid rp rprp)))))
-					      
+
+	       ;; ↺ button wiring
+	       (observe-reset
+		 (lambda(callback)
+		   ((ps:@ GDL install-reset-size-u-i)
+		    dom-id
+		    containing-viewport-width
+		    containing-viewport-height
+		    (lambda (callback)
+		      (post-container-size-debounced dom-id iid rp rprp)
+		      (when callback (callback))))))
+	       
 	       
 	       (on-ready (lambda(fn)
 			   (if (string= (ps:@ document ready-state) "loading")
@@ -133,19 +145,14 @@ Provides a consistent API the parent can call.")
 			      ((ps:aref window "GWL_CALL_KV") iid rp rprp
 			       ":sync-container-size-quietly!" pairs t))))))))
 
+	  
 	  (ps:var post-container-size-debounced
 		  (debounce-func post-container-size (+ debounce-ms 300)))
+	  
 	  (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		    (push post-container-size-debounced))
 
-	  ;; ↺ button wiring
-	  ((ps:@ GDL install-reset-size-u-i)
-	   dom-id
-	   ,(the containing-viewport width)
-	   ,(the containing-viewport height)
-	   (lambda ()
-             (post-container-size-debounced dom-id iid rp rprp)
-	     (when reset-callback (reset-callback))))
+	  
 
 	  (ps:lisp (theo ,renderer renderer-specific-ps))))))
 
@@ -184,10 +191,6 @@ Provides a consistent API the parent can call.")
         (setf (ps:@ window gdl-cleanup-function) (ps:create)))
       (setf (ps:@ GDL register-cleanup)
             (lambda (dom-id fn)
-
-	      ;; debug
-	      (ps:chain console (log "At 1 in js-baseline, dom-id is " dom-id))
-	      
               (setf (ps:getprop (ps:@ window gdl-cleanup-function) dom-id) fn)))
 
       (setf (ps:@ GDL debounce)
@@ -208,8 +211,6 @@ Provides a consistent API the parent can call.")
 			  (setf tmr null)))
 		  debounced)))
 
-      
-      
 
       ;; Wire the ↺ button: restore server defaults and POST once
       (setf (ps:@ GDL install-reset-size-u-i)
@@ -243,9 +244,13 @@ Provides a consistent API the parent can call.")
                   (let ((ro (ps:new
 			     ((ps:aref window "ResizeObserver")
 			      ((ps:@ GDL debounce)
-			       (lambda (entries) (ps:chain on-resize (call null entries)))
+			       (lambda (entries)
+				 (ps:chain console (log "ResizeObserver triggered for: " dom-id
+							" with entries: " entries))
+				 (ps:chain on-resize (call null entries)))
 			       debounce-ms)))))
                     (ps:chain ro (observe host))
+		    (ps:chain console (log "ResizeObserver attached to: " dom-id))
                     (setf (ps:@ host gdl-resize-observer) ro)))))))))
     
 

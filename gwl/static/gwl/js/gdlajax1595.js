@@ -133,88 +133,114 @@ function gdlUpdate (request) {
       document.getElementById('gdlStatus').innerHTML = 'Almost There...';
 
   if ((request.readyState == 4) && (request.status == 200))
-  {
-    if (!request.quiet)
     {
-      var root = request.responseXML.documentElement;
-      var children = root.childNodes;
-      var myelem;
-      var codes;
-
-      for (i=0; i< children.length; i++)
-      {
-	var child=children[i];
-	var myid = null;
-	if (child.getElementsByTagName('replaceId')[0].firstChild != null)
+	if (!request.quiet)
 	{
-	  myid = child.getElementsByTagName('replaceId')[0].firstChild.data
-	}
+	    var root = request.responseXML.documentElement;
+	    var children = root.childNodes;
+	    var child = null;
+	    var myid = null;
+	    var myelem = null;
+	    var newHTML = null;
+	    var jsToEval = null;
+	    var codes = null;
 
-	var newHTML = null;
-	
-	if (child.getElementsByTagName('newHTML')[0].firstChild != null)
-	{newHTML = child.getElementsByTagName('newHTML')[0].firstChild.nodeValue}
 
-	var jsToEval = null;
-
-	if (child.getElementsByTagName('jsToEval')[0].firstChild != null)
-	{jsToEval = child.getElementsByTagName('jsToEval')[0].firstChild.nodeValue}
-
-	if (myid && (newHTML != null))
-	{
-	  var myelem = document.getElementById(myid);
-
-	    console.log ("At 1 in gdlajax1595.js: " + window.gdlCleanupFunction);
-	    if (window.gdlCleanupFunction)
-		console.log ("At 1.5 in gdlajax1595.js: " + myid + "  "  + window.gdlCleanupFunction[myid]);
+	    console.log("At 1 in gdlUpdate, children is: ", children);
 	    
-	    if (window.gdlCleanupFunction &&
-		window.gdlCleanupFunction[myid])
+	    for (i=0; i< children.length; i++)
 	    {
-
-		console.log("At 2 in gdlajax1595.js")
+		child=children[i];
 		
-		try
+		if (child.getElementsByTagName('replaceId')[0].firstChild != null)
 		{
-		    window.gdlCleanupFunction[myid]();
-		    delete window.gdlCleanupFunction[myid];
-
-		} catch (e) {
-		    console.warn("Error during cleanup for " + myid + ": " , e);
-
+		    myid = child.getElementsByTagName('replaceId')[0].firstChild.data
+		    myelem = document.getElementById(myid);
 		}
+
+		
+		if (child.getElementsByTagName('newHTML')[0].firstChild != null)
+		    newHTML = child.getElementsByTagName('newHTML')[0].firstChild.nodeValue
+
+		if (child.getElementsByTagName('jsToEval')[0].firstChild != null)
+		{
+		    jsToEval = child.getElementsByTagName('jsToEval')[0].firstChild.nodeValue
+		    codes = myelem.getElementsByTagName("script");
+		}
+		
+
+		if (myid && (newHTML != null))
+		{
+		    if (window.gdlCleanupFunction && window.gdlCleanupFunction[myid])
+		    {
+
+			try
+			{
+			    window.gdlCleanupFunction[myid]();
+			    delete window.gdlCleanupFunction[myid];
+
+			} catch (e) {
+			    console.warn("Error during cleanup for " + myid + ": " , e);
+
+			}
+		    }
+
+		    myelem.innerHTML = newHTML;
+
+
+		    var codes = myelem.getElementsByTagName("script");
+		    
+
+		    if (jsToEval && (jsToEval == 'parseme'))
+		    {
+			
+			for (var j=0;j<codes.length;j++)
+			{
+			    var text = codes[j].text;
+			    if (text) eval(text);
+			}
+		    }
+		    
+		}
+
+
+		console.log("Maybe gonna eval js-to-eval: ", jsToEval);
+		
+		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
+		{
+		    var codes = myelem.getElementsByTagName("script");
+
+		    console.log("At 2, codes is: ", codes);
+		    
+		    var evalCodes = function () {
+
+			console.log("At 3, codes is: ", codes);
+			
+			for (var j=0; j<codes.length; j++)
+			{
+			    var text = codes[j].text;
+
+			    console.log("About to evaluate: ", text);
+			    
+			    if (text) eval(text);
+			}
+		    };
+			
+		    console.log("At 4, about to eval: ", jsToEval);
+		    
+		    eval(jsToEval);
+		}
+
 	    }
 
-	    myelem.innerHTML = newHTML;
-
-
-	  if (jsToEval && (jsToEval == 'parseme'))
-	  {
-	      codes = myelem.getElementsByTagName("script");
-
-
-	      
-	    for (var j=0;j<codes.length;j++)
+	    
+	    if (document.getElementById('gdlStatus'))
 	    {
-		var text = codes[j].text;
-		if (text) eval(text);
+		document.getElementById('gdlStatus').innerHTML = 'Done.';
 	    }
-	  }
-	  
 	}
-	
-	if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
-	  eval(jsToEval);
-      }
-
-
-      if (document.getElementById('gdlStatus'))
-      {
-	document.getElementById('gdlStatus').innerHTML = 'Done.';
-      }
+	else  console.log("Quiet gdlAjax call returned.");
     }
-    else  console.log("Quiet gdlAjax call returned.");
-  }
 }
 
 

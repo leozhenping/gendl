@@ -46,7 +46,7 @@
 		      :id (the svg-id)
 		      :style (format
 			      nil
-			      "visibility: visible; background-color: ~a; foreground-color: ~a"
+			      "visibility: hidden; background-color: ~a; foreground-color: ~a"
 			      (lookup-color (the background-color) :format :hex)
 			      (lookup-color (the foreground-color) :format :hex)))
 	       (write-the view-object cad-output)))))))
@@ -154,13 +154,19 @@
                  (lambda ()
                    (mark-resize-begin)
                    (let ((instance (ps:aref window varname)))
-                     (ps:chain instance (resize))
-                     (ps:chain instance (fit))
-                     (ps:chain instance (center))
-                     (let ((sizes (ps:chain instance (get-sizes))))
-                       (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
-                     (apply-user-transforms))
-                   (mark-resize-end)))
+
+		     (when instance
+		       ,(when (the debug?)
+                          `(ps:chain console (log "At 1 in core-resize.")))
+		     
+		       (request-animation-frame (lambda()
+						  (ps:chain instance (resize))
+						  (ps:chain instance (fit))
+						  (ps:chain instance (center))
+						  (let ((sizes (ps:chain instance (get-sizes))))
+						    (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
+						  (apply-user-transforms)
+						  (mark-resize-end)))))))
 
          (ps:var reset-view
                  (lambda ()
@@ -219,7 +225,6 @@
 			   (setq instance
 				 (setf (ps:aref window varname)
                                        ((ps:aref window "svgPanZoom") selector svg-options)))
-			   
 			   (core-resize)
 			   
 			   (setup-pan-zoom-handlers instance)
@@ -227,7 +232,8 @@
 			   ,(when (the debug?)
 			      `(ps:chain console (log "At 3 in core-initialize.")))
 			   
-			   (observe-resize)
+			   (observe-resize resize-callback)
+			   (observe-reset reset-callback)
 
 			   ,(when (the debug?)
 			      `(ps:chain console (log "At 4 in core-initialize.")))
