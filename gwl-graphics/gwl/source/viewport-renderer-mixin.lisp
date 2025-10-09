@@ -54,8 +54,9 @@ Provides a consistent API the parent can call.")
    ;; Standard interface the containing-viewport will consume
    ;; to be overridden by format-specific subclasses
    (content "<!-- default empty renderer content -->")
+   
    (js-to-eval (ps:ps (progn (ps:chain console (log "At 1 in js-to-eval, about to eval codes: " codes))
-			     (eval-codes))))
+			     (eval-codes) )))
 
    (post-container-size-rp (the root-path))
 

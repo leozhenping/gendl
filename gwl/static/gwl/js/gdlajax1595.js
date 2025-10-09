@@ -204,30 +204,21 @@ function gdlUpdate (request) {
 		}
 
 
-		console.log("Maybe gonna eval js-to-eval: ", jsToEval);
-		
 		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
 		{
 		    var codes = myelem.getElementsByTagName("script");
 
-		    console.log("At 2, codes is: ", codes);
-		    
 		    var evalCodes = function () {
 
-			console.log("At 3, codes is: ", codes);
 			
 			for (var j=0; j<codes.length; j++)
 			{
 			    var text = codes[j].text;
 
-			    console.log("About to evaluate: ", text);
-			    
 			    if (text) eval(text);
 			}
 		    };
 			
-		    console.log("At 4, about to eval: ", jsToEval);
-		    
 		    eval(jsToEval);
 		}
 

@@ -123,16 +123,22 @@
 					     (cleanup-viewport renderer-specific-cleanup)))
 
        
-       
-
        (ps:var initialize
                (lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
                      ,(when (the debug?)
                         `(ps:chain console (log "At 1 in initialize with el: " el)))
+
+
+		     (ps:chain x3dom (reload))
+		     
                      (ps:defun check-runtime ()
                        (let ((rt (ps:@ el runtime)))
+
+			 ,(when (the debug?)
+                            `(ps:chain console (log "At 1.5 in initialize with rt: " rt)))
+			 
                          (if rt
                              (progn
                                ,(when (the debug?)
