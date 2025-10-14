@@ -86,8 +86,6 @@ function gdlAjax1 (params, asynch, quiet=false)
 function gdlAjax (evt, params, asynch, quiet=false)
 {
 
-  console.log ("Quiet is " + quiet);
-
  if (evt)
  {
   var target;
@@ -146,8 +144,6 @@ function gdlUpdate (request) {
 	    var codes = null;
 
 
-	    console.log("At 1 in gdlUpdate, children is: ", children);
-	    
 	    for (i=0; i< children.length; i++)
 	    {
 		child=children[i];

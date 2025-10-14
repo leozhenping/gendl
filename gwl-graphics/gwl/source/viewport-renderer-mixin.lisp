@@ -55,8 +55,7 @@ Provides a consistent API the parent can call.")
    ;; to be overridden by format-specific subclasses
    (content "<!-- default empty renderer content -->")
    
-   (js-to-eval (ps:ps (progn (ps:chain console (log "At 1 in js-to-eval, about to eval codes: " codes))
-			     (eval-codes) )))
+   (js-to-eval (ps:ps (eval-codes) ))
 
    (post-container-size-rp (the root-path))
 
@@ -114,10 +113,22 @@ Provides a consistent API the parent can call.")
 	   cleanup-viewport
 	   (lambda (renderer-specific-cleanup)
 
-	     ,(when (the debug?)
-		       `(ps:chain console (log "At 1 in cleanup-viewport")))
+	     
 	     
              (let ((cancelables (ps:getprop (ps:@ window gdl-cancelables) dom-id)))
+
+
+	       (when cancelables
+		 (ps:chain cancelables (for-each
+					(lambda (item)
+					  (if (ps:eql (ps:typeof item) "function")
+                                              (when (ps:@ item cancel) (ps:chain item (cancel)))
+                                              (when (ps:eql  (ps:typeof item) "number")
+						(ps:chain window (clear-timeout item)))))))
+		 (ps:delete (ps:getprop (ps:@ window gdl-cancelables) dom-id)))
+	       
+
+	       #+nil
                (when cancelables
 		 (ps:chain cancelables (for-each
 					(lambda (item)
@@ -246,12 +257,9 @@ Provides a consistent API the parent can call.")
 			     ((ps:aref window "ResizeObserver")
 			      ((ps:@ GDL debounce)
 			       (lambda (entries)
-				 (ps:chain console (log "ResizeObserver triggered for: " dom-id
-							" with entries: " entries))
 				 (ps:chain on-resize (call null entries)))
 			       debounce-ms)))))
                     (ps:chain ro (observe host))
-		    (ps:chain console (log "ResizeObserver attached to: " dom-id))
                     (setf (ps:@ host gdl-resize-observer) ro)))))))))
     
 

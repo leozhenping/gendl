@@ -66,16 +66,10 @@
 		(lambda()
 		  (when (ps:aref window varname)
 		    
-		    ,(when (the debug?)
-		       `(ps:chain console (log "At 1 in renderer-specific-cleanup")))
-		    
 		    
 		    (ps:chain (ps:aref window varname) (destroy))
 		    (setf (ps:aref window varname) nil)
 
-		    ,(when (the debug?)
-		       `(ps:chain console (log "At 2 in renderer-specific-cleanup")))
-		    
 
 		    )))
 	      (debounce-post-view-ms ,(the debounce-post-view-ms)))
@@ -101,12 +95,7 @@
 			    (setq user-zoom-relative
                                   (/ real-zoom programmatic-zoom-real-zoom))
 			    
-			    
-			    ,(when (the debug?)
-			       `(ps:chain console (log "setting user-zoom-relative to: " user-zoom-relative
-						       ", real-zoom is: " real-zoom
-						       " and programmatic-zoom-real-zoom is: "
-						       programmatic-zoom-real-zoom)))
+
                             (post-view-transform-debounced)))))
                   on-pan
                   (lambda ()
@@ -156,9 +145,6 @@
                    (let ((instance (ps:aref window varname)))
 
 		     (when instance
-		       ,(when (the debug?)
-                          `(ps:chain console (log "At 1 in core-resize.")))
-		     
 		       (request-animation-frame (lambda()
 						  (ps:chain instance (resize))
 						  (ps:chain instance (fit))
@@ -212,15 +198,13 @@
 	    
          (ps:var core-initialize
                  (lambda ()
-                   ,(when (the debug?)
-                      `(ps:chain console (log "At 1 in core-initialize.")))
+
                    (let ((instance (ps:aref window varname))
                          (selector ,(format nil "#~a" (the svg-id))))
                      (if instance (core-resize)
 			 (progn
 			   
-			   ,(when (the debug?)
-			      `(ps:chain console (log "At 2 in core-initialize.")))
+
 			   
 			   (setq instance
 				 (setf (ps:aref window varname)
@@ -229,14 +213,12 @@
 			   
 			   (setup-pan-zoom-handlers instance)
 
-			   ,(when (the debug?)
-			      `(ps:chain console (log "At 3 in core-initialize.")))
+
 			   
 			   (observe-resize resize-callback)
 			   (observe-reset reset-callback)
 
-			   ,(when (the debug?)
-			      `(ps:chain console (log "At 4 in core-initialize.")))
+
 
 			   )))))
 	 

@@ -37,6 +37,10 @@
   :functions
   ((sync-x3dom-viewpoint-quietly!
     (&key position orientation field-of-view center-of-rotation)
+
+    (print-variables position orientation field-of-view center-of-rotation)
+
+    
     (flet ((spaces (s)
              (and s (cl-ppcre:regex-replace-all "," s " "))))
       (when position           (the (set-slot! :x3dom-position position)))
@@ -95,8 +99,8 @@
    (renderer-specific-ps
     
     `(let* ((x3dom-id ,(the x3dom-id))
-            (vp-position nil)
-            (vp-orientation nil)
+            (vp-position ,(the x3dom-position))
+            (vp-orientation ,(the x3dom-orientation))
             (vp-fov nil)
             (vp-cor nil)
 	    (check-tmr nil)
@@ -128,6 +132,11 @@
 
        (ps:var post-vp
                (lambda ()
+
+
+		 ,(when (the debug?)
+			`(ps:chain console (log "At 1 in post-vp, pairs, vp-pos: " vp-position " vp-orient: " vp-orientation)))
+		 
                  (when (and (ps:aref window "GWL_CALL_KV")
 			    iid
 			    rp)
@@ -136,7 +145,14 @@
                                        (array ":field-of-view" (ps:or vp-fov ""))
                                        (array ":center-of-rotation" (ps:or vp-cor "")))))
                      ((ps:aref window "GWL_CALL_KV")
-                      iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)))))
+                      iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
+
+
+		     ,(when (the debug?)
+			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs)))
+		     
+
+		     ))))
 
 
        (ps:var post-vp-debounced (debounce-func post-vp 300))
@@ -144,8 +160,7 @@
 
        (ps:var hook-viewpoint-events
                (lambda (x3d-el)
-                 ,(when (the debug?)
-                    `(ps:chain console (log "At 1 in hook-viewpoint-events")))
+
 		 (let ((rt (ps:@ x3d-el runtime)))
                    (when rt
                      (let ((vp (ps:chain rt (get-active-bindable "viewpoint")))
@@ -155,8 +170,14 @@
 					(event)
 				      (setq vp-position (ps:@ event position))
 				      (setq vp-orientation (ps:@ event orientation))
+				      
 				      ;; FLAG -- also do FoV and CoR
 				      (post-vp-debounced)
+
+				      ,(when (the debug?)
+					 `(ps:chain console (log "At 1 in viewport handler: " vp-position)))
+				      ,(when (the debug?)
+					 `(ps:chain console (log "At 2 in viewport handler: " vp-orientation)))
 				      )))
 
 		       (let ((existing (ps:@ myscene gdl-viewpoint-handler)))
@@ -167,43 +188,43 @@
 		       
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
-       
        (ps:var initialize
                (lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
-                     ,(when (the debug?)
-                        `(ps:chain console (log "At 1 in initialize with el: " el)))
 
+		     ,(when (the debug?)
+			`(ps:chain console (log "At 1 in x3dom initialize")))
 		     
 		     (ps:chain x3dom (reload))
 		     
                      (ps:defun check-runtime ()
                        (let ((rt (ps:@ el runtime)))
 
-			 ,(when (the debug?)
-                            `(ps:chain console (log "At 1.5 in initialize with rt: " rt)))
-			 
                          (if rt
-                             (progn
-                               ,(when (the debug?)
-                                  `(ps:chain console (log "At 2 in initialize with rt: " rt)))
 
+			     (progn
+			       ,(when (the debug?)
+				  `(ps:chain console (log "At 1.5 in x3dom initialize: "
+							  vp-orientation vp-position)))
+
+                               (unless (ps:or vp-orientation vp-position)
+
+
+				 ,(when (the debug?)
+				    `(ps:chain console (log "At 2 in x3dom initialize: "
+							    vp-orientation vp-position)))
+			       
 				 ;; FLAG -- hide the view upstream from here
-                               (ps:chain rt (reset-view))
-			       (ps:chain rt (fit-all))
-				  ;; FLAG -- reveal view now
-			       
-                               ,(when (the debug?)
-                                  `(ps:chain console (log "At 3 in initialize")))
-			       
-			       (hook-viewpoint-events el)
-			       
-			       )
+				 (ps:chain rt (reset-view))
+				 (ps:chain rt (fit-all))
+				 ;; FLAG -- reveal view now
+				 (hook-viewpoint-events el)
+				 ))
 			     
                              (progn
                                (setq check-tmr
-                                     (ps:chain window (setTimeout checkRuntime 100)))
+                                     (ps:chain window (set-timeout check-runtime 100)))
                                (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
                                          (push check-tmr))))))
                      (check-runtime)))
@@ -214,15 +235,9 @@
 
        (on-ready initialize)
 
-       
-
        (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		 (push post-vp-debounced))
 
-
-
-
-  
        ))))
    
 
