@@ -159,15 +159,10 @@
        ((ps:@ GDL register-cleanup) dom-id (lambda()
 					     (cleanup-viewport renderer-specific-cleanup)))
 
-
-
        (ps:var post-vp
-               (lambda ()
-
-
+               `(lambda ()
 		 ,(when (the debug?)
 			`(ps:chain console (log "At 1 in post-vp, pairs, vp-pos: " vp-position " vp-orient: " vp-orientation)))
-		 
                  (when (and (ps:aref window "GWL_CALL_KV")
 			    iid
 			    rp)
@@ -178,19 +173,15 @@
                      ((ps:aref window "GWL_CALL_KV")
                       iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
 
-
 		     ,(when (the debug?)
-			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs)))
-		     
-
-		     ))))
+			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs))))))))
 
 
        (ps:var post-vp-debounced (debounce-func post-vp 300))
        
 
        (ps:var hook-viewpoint-events
-               (lambda (x3d-el)
+               `(lambda (x3d-el)
 
 		 (let ((rt (ps:@ x3d-el runtime)))
                    (when rt
@@ -222,7 +213,7 @@
 							    angle))
 						(ps:array)))
 				      
-				      ;; FLAG -- also do FoV and CoR
+				      ;; TODO: also capture field-of-view and center-of-rotation
 				      (post-vp-debounced)
 
 				      ,(when (the debug?)
@@ -240,7 +231,7 @@
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
        (ps:var initialize
-               (lambda ()
+               `(lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
 
@@ -265,10 +256,8 @@
 				    `(ps:chain console (log "At 2 in x3dom initialize: "
 							    vp-orientation vp-position)))
 
-				 ;; FLAG -- hide the view upstream from here
 				 (ps:chain rt (reset-view))
 				 (ps:chain rt (fit-all))
-				 ;; FLAG -- reveal view now
 				 )
 
                                ;; Always hook viewpoint events regardless of saved state
@@ -290,7 +279,7 @@
        (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		 (push post-vp-debounced))
 
-       ))))
+       )))
    
 
 
