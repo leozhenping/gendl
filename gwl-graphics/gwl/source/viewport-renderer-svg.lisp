@@ -55,9 +55,9 @@
     (when (the use-svgpanzoom?)
       `(let* ((varname ,(the svg-varname))
               (svg-id ,(the svg-id))
-              (user-zoom-relative ,(the user-zoom-relative))
-              (user-pan-fx ,(the user-pan-fx))
-              (user-pan-fy ,(the user-pan-fy))
+              (user-zoom-relative (__gwl_parse_value ,(the user-zoom-relative)))
+              (user-pan-fx (__gwl_parse_value ,(the user-pan-fx)))
+              (user-pan-fy (__gwl_parse_value ,(the user-pan-fy)))
               (programmatic-zoom-real-zoom nil)
               (during-programmatic-pan nil)
 	      (reset-callback nil)
@@ -173,9 +173,9 @@
                    (when (and (ps:aref window "GWL_CALL_KV")
 			      iid
 			      rp)
-                     (let ((pairs (array (array ":user-zoom-relative" (ps:or user-zoom-relative ""))
-                                         (array ":user-pan-fx" (ps:or user-pan-fx ""))
-                                         (array ":user-pan-fy" (ps:or user-pan-fy "")))))
+                     (let ((pairs (array (array ":user-zoom-relative" (ps:or user-zoom-relative null))
+                                         (array ":user-pan-fx" (ps:or user-pan-fx null))
+                                         (array ":user-pan-fy" (ps:or user-pan-fy null)))))
                        ,(when (the debug?)
                           `(ps:chain console (log "about to POST, pairs is: " pairs)))
                        ((ps:aref window "GWL_CALL_KV")
@@ -228,14 +228,31 @@
   ((set-view-transform-quietly!
     (&key user-zoom-relative user-pan-fx user-pan-fy)
     ;; Nil means clear it i.e. restore to default.
-    (let ((zoom (the (nil-if-empty user-zoom-relative)))
-	  (pan-fx (the (nil-if-empty user-pan-fx)))
-	  (pan-fy (the (nil-if-empty user-pan-fy))))
-      (if zoom (the (set-slot! :user-zoom-relative zoom))
-	  (the (restore-slot-default! :user-zoom-relative)))
-      (if pan-fx (the (set-slot! :user-pan-fx pan-fx))
-	  (the (restore-slot-default! :user-pan-fx)))
-      (if pan-fy (the (set-slot! :user-pan-fy pan-fy))
-	  (the (restore-slot-default! :user-pan-fy))))
+    (flet ((parse-js-value (value)
+             ;; Parse JavaScript values using yason
+             (cond
+               ;; Handle JavaScript arrays
+               ((and (stringp value)
+                     (string= (subseq value 0 (min 12 (length value))) "__JS_ARRAY__"))
+                (let ((json-str (subseq value 12)))
+                  (ignore-errors
+                    (yason:parse json-str))))
+               ;; Handle JavaScript objects
+               ((and (stringp value)
+                     (string= (subseq value 0 (min 13 (length value))) "__JS_OBJECT__"))
+                (let ((json-str (subseq value 13)))
+                  (ignore-errors
+                    (yason:parse json-str))))
+               ;; Return as-is for everything else
+               (t value))))
+      (let ((zoom (parse-js-value (the (nil-if-empty user-zoom-relative))))
+            (pan-fx (parse-js-value (the (nil-if-empty user-pan-fx))))
+            (pan-fy (parse-js-value (the (nil-if-empty user-pan-fy)))))
+        (if zoom (the (set-slot! :user-zoom-relative zoom))
+            (the (restore-slot-default! :user-zoom-relative)))
+        (if pan-fx (the (set-slot! :user-pan-fx pan-fx))
+            (the (restore-slot-default! :user-pan-fx)))
+        (if pan-fy (the (set-slot! :user-pan-fy pan-fy))
+            (the (restore-slot-default! :user-pan-fy)))))
     "synced.")))
 		  

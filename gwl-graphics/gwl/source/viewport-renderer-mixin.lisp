@@ -176,7 +176,8 @@ Provides a consistent API the parent can call.")
   :functions
   ((nil-if-empty (item) (etypecase item
 			  (string (when (plusp (length item)) item))
-			  (number item)))
+			  (number item)
+			  (null nil)))
 
    (sync-container-size-quietly!
     (&key width height)

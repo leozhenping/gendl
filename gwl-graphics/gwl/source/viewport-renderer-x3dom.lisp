@@ -40,14 +40,39 @@
 
     (print-variables position orientation field-of-view center-of-rotation)
 
-    
-    (flet ((spaces (s)
-             (and s (cl-ppcre:regex-replace-all "," s " "))))
-      (when position           (the (set-slot! :x3dom-position position)))
-      (when orientation        (the (set-slot! :x3dom-orientation orientation)))
+    (flet ((parse-js-value (value)
+             ;; Parse JavaScript array/object strings back to usable values using yason
+             (cond
+               ;; Handle JavaScript arrays
+               ((and (stringp value)
+                     (string= (subseq value 0 (min 12 (length value))) "__JS_ARRAY__"))
+                (let ((json-str (subseq value 12)))
+                  (ignore-errors
+                    (yason:parse json-str))))
+               ;; Handle JavaScript objects
+               ((and (stringp value)
+                     (string= (subseq value 0 (min 13 (length value))) "__JS_OBJECT__"))
+                (let ((json-str (subseq value 13)))
+                  (ignore-errors
+                    (yason:parse json-str))))
+               ;; Return as-is for everything else
+               (t value)))
+           (array-to-string (arr)
+             ;; Convert parsed array to space-separated string for X3DOM
+             (if (listp arr)
+                 (format nil "~{~a~^ ~}" arr)
+                 arr)))
+
+      (when position
+        (let ((parsed-pos (parse-js-value position)))
+          (the (set-slot! :x3dom-position (array-to-string parsed-pos)))))
+      (when orientation
+        (let ((parsed-ori (parse-js-value orientation)))
+          (the (set-slot! :x3dom-orientation (array-to-string parsed-ori)))))
       (when field-of-view      (the (set-slot! :x3dom-field-of-view field-of-view)))
-      (when center-of-rotation (the (set-slot! :x3dom-center-of-rotation
-                                               (spaces center-of-rotation)))))
+      (when center-of-rotation
+        (let ((parsed-cor (parse-js-value center-of-rotation)))
+          (the (set-slot! :x3dom-center-of-rotation (array-to-string parsed-cor))))))
     "synced")
 
    (reset-x3dom-viewpoint! ()
@@ -99,8 +124,14 @@
    (renderer-specific-ps
     
     `(let* ((x3dom-id ,(the x3dom-id))
-            (vp-position ,(the x3dom-position))
-            (vp-orientation ,(the x3dom-orientation))
+            (vp-position (let ((pos-str (__gwl_parse_value ,(the x3dom-position))))
+                          (if (and pos-str (ps:!== pos-str ""))
+                              (ps:chain pos-str (split " ") (map (lambda (s) (parse-float s))))
+                              nil)))
+            (vp-orientation (let ((ori-str (__gwl_parse_value ,(the x3dom-orientation))))
+                             (if (and ori-str (ps:!== ori-str ""))
+                                 (ps:chain ori-str (split " ") (map (lambda (s) (parse-float s))))
+                                 nil)))
             (vp-fov nil)
             (vp-cor nil)
 	    (check-tmr nil)
@@ -140,10 +171,10 @@
                  (when (and (ps:aref window "GWL_CALL_KV")
 			    iid
 			    rp)
-                   (let ((pairs (array (array ":position" (ps:or vp-position ""))
-                                       (array ":orientation" (ps:or vp-orientation ""))
+                   (let ((pairs (array (array ":position" (ps:or vp-position (ps:array)))
+                                       (array ":orientation" (ps:or vp-orientation (ps:array)))
                                        (array ":field-of-view" (ps:or vp-fov ""))
-                                       (array ":center-of-rotation" (ps:or vp-cor "")))))
+                                       (array ":center-of-rotation" (ps:or vp-cor (ps:array))))))
                      ((ps:aref window "GWL_CALL_KV")
                       iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
 
@@ -168,8 +199,28 @@
 					  0))
 			   (handler (lambda
 					(event)
-				      (setq vp-position (ps:@ event position))
-				      (setq vp-orientation (ps:@ event orientation))
+				      ,(when (the debug?)
+					 `(ps:chain console (log "X3DOM event object: " event)))
+				      ,(when (the debug?)
+					 `(ps:chain console (log "event.position: " (ps:@ event position))))
+				      ,(when (the debug?)
+					 `(ps:chain console (log "event.orientation: " (ps:@ event orientation))))
+				      ;; Convert X3DOM event data to arrays
+				      (setq vp-position
+					    (if (ps:@ event position)
+						(ps:array (ps:@ event position x)
+							  (ps:@ event position y)
+							  (ps:@ event position z))
+						(ps:array)))
+				      (setq vp-orientation
+					    (if (ps:@ event orientation)
+						(let ((axis (ps:aref (ps:@ event orientation) 0))
+						      (angle (ps:aref (ps:@ event orientation) 1)))
+						  (ps:array (ps:@ axis x)
+							    (ps:@ axis y)
+							    (ps:@ axis z)
+							    angle))
+						(ps:array)))
 				      
 				      ;; FLAG -- also do FoV and CoR
 				      (post-vp-debounced)
@@ -182,10 +233,10 @@
 
 		       (let ((existing (ps:@ myscene gdl-viewpoint-handler)))
 			 (when existing
-			   (ps:chain myscene (remove-event-listener "viewpointChanged" handler))))
-		       
+			   (ps:chain myscene (remove-event-listener "viewpointChanged" existing))))
+
 		       (ps:chain myscene (add-event-listener "viewpointChanged" handler))
-		       
+
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
        (ps:var initialize
@@ -210,17 +261,18 @@
 
                                (unless (ps:or vp-orientation vp-position)
 
-
 				 ,(when (the debug?)
 				    `(ps:chain console (log "At 2 in x3dom initialize: "
 							    vp-orientation vp-position)))
-			       
+
 				 ;; FLAG -- hide the view upstream from here
 				 (ps:chain rt (reset-view))
 				 (ps:chain rt (fit-all))
 				 ;; FLAG -- reveal view now
-				 (hook-viewpoint-events el)
-				 ))
+				 )
+
+                               ;; Always hook viewpoint events regardless of saved state
+                               (hook-viewpoint-events el))
 			     
                              (progn
                                (setq check-tmr

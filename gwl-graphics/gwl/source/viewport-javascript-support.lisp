@@ -207,6 +207,7 @@
        (when (not (ps:aref window "GWL_CALL_KV"))
 
          ;; Serialize [ [":k1", v1], [":k2", v2], ... ] -> "(:k1 v1 :k2 v2)"
+         ;; Enhanced to handle arrays and objects properly
          (defun __gwl_kw_pairs_to_lisp (pairs)
            (ps:var s "(")
            (ps:var n (if (ps:getprop pairs "length") (ps:getprop pairs "length") 0))
@@ -216,12 +217,42 @@
                (ps:var k (ps:aref kv 0))
                (ps:var v (ps:aref kv 1))
                (setf s (+ s " " k " "
-                          (if (eql (typeof v) "number")
-                              ((ps:getprop v "toString"))
-                              (if (eql (typeof v) "boolean")
-                                  (if v "t" "nil")
-                                  (+ "\"" ((ps:getprop v "toString")) "\"")))))))
+                          (cond
+                            ;; Handle null values
+                            ((eql v null)
+                             "nil")
+                            ;; Handle numbers
+                            ((eql (typeof v) "number")
+                             ((ps:getprop v "toString")))
+                            ;; Handle booleans
+                            ((eql (typeof v) "boolean")
+                             (if v "t" "nil"))
+                            ;; Handle arrays - serialize as JSON with type prefix
+                            (((ps:getprop *array "isArray") v)
+                             (+ "\"__JS_ARRAY__" ((ps:getprop *j-s-o-n "stringify") v) "\""))
+                            ;; Handle objects - serialize as JSON with type prefix
+                            ((and (eql (typeof v) "object") v (not (eql v null)))
+                             (+ "\"__JS_OBJECT__" ((ps:getprop *j-s-o-n "stringify") v) "\""))
+                            ;; Handle strings and everything else
+                            (t
+                             (+ "\"" ((ps:getprop v "toString")) "\"")))))))
            (setf s (+ s ")"))  s)
+
+         ;; Deserialize strings back to JavaScript objects/arrays if they have type prefixes
+         (defun __gwl_parse_value (str)
+           (cond
+             ;; Handle JavaScript arrays
+             ((and (eql (typeof str) "string")
+                   (eql ((ps:getprop str "indexOf") "__JS_ARRAY__") 0))
+              (let ((json-str ((ps:getprop str "substring") 12))) ; Remove "__JS_ARRAY__" prefix
+                ((ps:getprop *j-s-o-n "parse") json-str)))
+             ;; Handle JavaScript objects
+             ((and (eql (typeof str) "string")
+                   (eql ((ps:getprop str "indexOf") "__JS_OBJECT__") 0))
+              (let ((json-str ((ps:getprop str "substring") 13))) ; Remove "__JS_OBJECT__" prefix
+                ((ps:getprop *j-s-o-n "parse") json-str)))
+             ;; Return as-is for everything else
+             (t str)))
 
          (defun GWL_CALL_KV (iid bashee-rp respondent-rp &optional fn arguments quiet?)
            (ps:var pairs (if arguments arguments (array)))
@@ -246,5 +277,6 @@
                (ps:chain console (warn "[gwl] gdlAjax/encode64 missing — not posting"))))
 
          (setf (ps:aref window "GWL_CALL_KV") GWL_CALL_KV)
+         (setf (ps:aref window "__gwl_parse_value") __gwl_parse_value)
          )))))
 
