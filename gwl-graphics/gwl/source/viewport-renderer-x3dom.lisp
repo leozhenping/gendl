@@ -122,16 +122,15 @@
 
 
    (renderer-specific-ps
-    
     `(let* ((x3dom-id ,(the x3dom-id))
             (vp-position (let ((pos-str (__gwl_parse_value ,(the x3dom-position))))
-                          (if (and pos-str (ps:!== pos-str ""))
-                              (ps:chain pos-str (split " ") (map (lambda (s) (parse-float s))))
-                              nil)))
+                           (if (and pos-str (ps:!== pos-str ""))
+			       (ps:chain pos-str (split " ") (map (lambda (s) (parse-float s))))
+			       nil)))
             (vp-orientation (let ((ori-str (__gwl_parse_value ,(the x3dom-orientation))))
-                             (if (and ori-str (ps:!== ori-str ""))
-                                 (ps:chain ori-str (split " ") (map (lambda (s) (parse-float s))))
-                                 nil)))
+                              (if (and ori-str (ps:!== ori-str ""))
+                                  (ps:chain ori-str (split " ") (map (lambda (s) (parse-float s))))
+                                  nil)))
             (vp-fov nil)
             (vp-cor nil)
 	    (check-tmr nil)
@@ -160,28 +159,28 @@
 					     (cleanup-viewport renderer-specific-cleanup)))
 
        (ps:var post-vp
-               `(lambda ()
+	       (lambda ()
 		 ,(when (the debug?)
-			`(ps:chain console (log "At 1 in post-vp, pairs, vp-pos: " vp-position " vp-orient: " vp-orientation)))
+		    `(ps:chain console (log "At 1 in post-vp, pairs, vp-pos: " vp-position " vp-orient: " vp-orientation)))
                  (when (and (ps:aref window "GWL_CALL_KV")
 			    iid
 			    rp)
                    (let ((pairs (array (array ":position" (ps:or vp-position (ps:array)))
-                                       (array ":orientation" (ps:or vp-orientation (ps:array)))
-                                       (array ":field-of-view" (ps:or vp-fov ""))
-                                       (array ":center-of-rotation" (ps:or vp-cor (ps:array))))))
+				       (array ":orientation" (ps:or vp-orientation (ps:array)))
+				       (array ":field-of-view" (ps:or vp-fov ""))
+				       (array ":center-of-rotation" (ps:or vp-cor (ps:array))))))
                      ((ps:aref window "GWL_CALL_KV")
-                      iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
+		      iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
 
 		     ,(when (the debug?)
-			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs))))))))
+			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs)))))))
 
 
        (ps:var post-vp-debounced (debounce-func post-vp 300))
        
 
        (ps:var hook-viewpoint-events
-               `(lambda (x3d-el)
+	       (lambda (x3d-el)
 
 		 (let ((rt (ps:@ x3d-el runtime)))
                    (when rt
@@ -231,7 +230,7 @@
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
        (ps:var initialize
-               `(lambda ()
+	       (lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
 
@@ -241,7 +240,7 @@
 		     (ps:chain x3dom (reload))
 		     
                      (ps:defun check-runtime ()
-                       (let ((rt (ps:@ el runtime)))
+		       (let ((rt (ps:@ el runtime)))
 
                          (if rt
 
@@ -250,7 +249,7 @@
 				  `(ps:chain console (log "At 1.5 in x3dom initialize: "
 							  vp-orientation vp-position)))
 
-                               (unless (ps:or vp-orientation vp-position)
+			       (unless (ps:or vp-orientation vp-position)
 
 				 ,(when (the debug?)
 				    `(ps:chain console (log "At 2 in x3dom initialize: "
@@ -260,13 +259,13 @@
 				 (ps:chain rt (fit-all))
 				 )
 
-                               ;; Always hook viewpoint events regardless of saved state
-                               (hook-viewpoint-events el))
+			       ;; Always hook viewpoint events regardless of saved state
+			       (hook-viewpoint-events el))
 			     
                              (progn
-                               (setq check-tmr
+			       (setq check-tmr
                                      (ps:chain window (set-timeout check-runtime 100)))
-                               (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
+			       (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
                                          (push check-tmr))))))
                      (check-runtime)))
 		 (observe-resize resize-callback)
@@ -279,7 +278,7 @@
        (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		 (push post-vp-debounced))
 
-       )))
+       ))))
    
 
 

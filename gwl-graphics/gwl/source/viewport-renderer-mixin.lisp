@@ -105,7 +105,7 @@ Provides a consistent API the parent can call.")
 	  (unless (ps:@ window gdl-cancelables)
 	    (setf (ps:@ window gdl-cancelables) (ps:create)))
 
-	  ;; Initialize keyed array for this dom-id
+	  ;; Initialize keyed array for this dom-id (gdlAjax handles cleanup automatically)
 	  (setf (ps:getprop (ps:@ window gdl-cancelables) dom-id) (array))
 
 	  ;; Cleanup function

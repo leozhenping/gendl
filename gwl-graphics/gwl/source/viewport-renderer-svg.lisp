@@ -21,6 +21,7 @@
 ;; 
 
 (in-package :gwl)
+
 (define-object viewport-renderer-svg (viewport-renderer-mixin)
   
   :computed-slots
@@ -65,14 +66,15 @@
 	      (renderer-specific-cleanup
 		(lambda()
 		  (when (ps:aref window varname)
-		    
-		    
+		    (mark-resize-begin)
 		    (ps:chain (ps:aref window varname) (destroy))
-		    (setf (ps:aref window varname) nil)
-
-
-		    )))
+		    (setf (ps:aref window varname) nil))))
 	      (debounce-post-view-ms ,(the debounce-post-view-ms)))
+
+
+	 ,(when (the debug?)
+	    `(ps:chain console (log "user-pan-fx: " user-pan-fx ", user-pan-fy: " user-pan-fy)))
+	 
 
 	 ((ps:@ GDL register-cleanup) dom-id (lambda()
 					       (cleanup-viewport renderer-specific-cleanup)))
@@ -91,11 +93,8 @@
                       (if during-programmatic-pan
                           (setq programmatic-zoom-real-zoom real-zoom)
                           (progn
-			    
 			    (setq user-zoom-relative
                                   (/ real-zoom programmatic-zoom-real-zoom))
-			    
-
                             (post-view-transform-debounced)))))
                   on-pan
                   (lambda ()
@@ -184,9 +183,13 @@
                         rprp
                         ":set-view-transform-quietly!" pairs t)))))
 
-
+	 #+nil
+	 (ps:var post-view-transform-debounced
+		 post-view-transform)
+	 
 	 (ps:var post-view-transform-debounced
 		 (debounce-func post-view-transform debounce-post-view-ms))
+	 
          (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		   (push post-view-transform-debounced))
 
@@ -204,23 +207,15 @@
                      (if instance (core-resize)
 			 (progn
 			   
-
-			   
 			   (setq instance
 				 (setf (ps:aref window varname)
                                        ((ps:aref window "svgPanZoom") selector svg-options)))
 			   (core-resize)
 			   
 			   (setup-pan-zoom-handlers instance)
-
-
 			   
 			   (observe-resize resize-callback)
-			   (observe-reset reset-callback)
-
-
-
-			   )))))
+			   (observe-reset reset-callback))))))
 	 
          (on-ready core-initialize)))))
 
