@@ -72,6 +72,37 @@
 
    (inner-html
     (with-lhtml-string ()
+      ;; MacOS-style dropdown menu system
+      (:nav :id (format nil "~a-menu" (the dom-id))
+            :class "absolute top-2 left-2 z-20 select-none"
+            (:ul :class "flex bg-white/90 backdrop-blur rounded shadow-sm border border-gray-200"
+                 (:li :class "relative group"
+                      (:a :href "#"
+                          :class "block px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-l"
+                          "File")
+                      (:ul :class "absolute top-full left-0 mt-0 w-48 bg-white border border-gray-200 rounded-md shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30"
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "New"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Open"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Save"))))
+                 (:li :class "relative group"
+                      (:a :href "#"
+                          :class "block px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                          "View")
+                      (:ul :class "absolute top-full left-0 mt-0 w-48 bg-white border border-gray-200 rounded-md shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30"
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Graphics Format"))
+                           (:li (:hr :class "my-1 border-gray-200"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Trimetric"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Top"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Front"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Left"))))
+                 (:li :class "relative group"
+                      (:a :href "#"
+                          :class "block px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-r"
+                          "Mode")
+                      (:ul :class "absolute top-full left-0 mt-0 w-48 bg-white border border-gray-200 rounded-md shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-30"
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Inspect"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Add Leaves"))
+                           (:li (:a :href "#" :class "block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" "Set Self"))))))
       (str (the renderer content))
       ;;
       ;; Each renderer needs ot attach its click handlers to this if
@@ -86,7 +117,7 @@
             px-2 py-1 text-xs leading-none shadow hover:bg-white backdrop-blur
             pointer-events-auto select-none"
        "↺")
-      
+
       (:script (str (the renderer js-text)))
 
       ))

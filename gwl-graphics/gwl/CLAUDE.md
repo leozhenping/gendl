@@ -57,80 +57,82 @@ reusable components.
 ### o Completed
 
 - `viewport-html-div` class with basic structure
+- viewport-html-div.lisp contains a /test-view endpoint with a shared viewport switchable between x3dom and svg (note the trick with using a base-html-div for actual rendering, passing its dom-id into view-svg and view-x3dom which are used just as content generators here)
 - Internal `web-drawing` object creation and configuration
-- Proper HTML div generation with unique IDs
-- Test page demonstrating usage pattern
-- re-ran `(cl-lite "/projects/gendl/gwl-graphics/" :create-asd-file? t)` to update gwl-graphics/gwl-graphics.asd with any new source files. 
+
 
 ### o Current State -
 
 **SVG and X3Dom renderings nominally complete**
 
-**Resizing logic in place** for SVG and possibly other vector-based
-  formats (cough pdf cough), this involves a possible server call to
-  update drawings (the `base-drawing` object definition, found in
-  `geom-base/drawing/source/base-view.lisp`), which need to know at
-  least an aspect ratio to work with. The interactive resizing is
-  ostensibly "working" for the test-view endpoint (discussed
-  later).
+**Server-persistent user positioning/resizing logic in place** sends
+"quiet" calls to the server to POST the pan/zoom or viewpoint state on
+user changes.
 
-**Began work on persistent user-imposed client-side viewport changes**
+**Menu placeholder proof of concept added** - Simple "Test Menu" div successfully implemented and appears in both SVG and X3DOM rendering modes
 
-For SVG, we now send a "quiet" call to the server to set the pan/zoom
-state when the user pans or zooms using the svgpanzoom controls. And
-upon reinstantiation of the svg element (which can happen on a page
-reload, resize, or other gdlAjax call), we re-apply the pan/zoom state
-(hiding the svg element until said state is re-applied, so the user
-doesn't see things jumping around). This SVG implementation of
-"remembering client-side viewport view state" seems to be working
-acceptably.
+### Next Steps - Menu System Development
 
+**Immediate Priority**: Transform the current simple "Test Menu" into a functional MacOS-style dropdown menu system
 
-### Next Steps
+#### 1. Dropdown Menu Structure
+- Replace current simple div with proper dropdown HTML structure
+- Add CSS for hover-triggered visibility (using group-hover in Tailwind)
+- Reference `/projects/gendl/apps/geysr/source/menu.gdl` and `menu-node.gdl` for MacOS-style architecture
 
-1. An issue with the svg viewport renderer: the saved pan/zoom state
-   gets re-applied when the page reloads or resizes, but not when its
-   visibility changes to "visible" from "hidden." Something is
-   apparently broken in whatever listeners are attached to the
-   visibilityState.
+#### 2. View Menu Implementation
+**Graphics Format Section:**
+- Replace explicit `menu-form-control` in test page with menu-driven format switching
+- Options: "Wireframe (SVG)" and "Shaded (X3DOM)"
+- Show current selection with checkmark (✓)
+- Implement server callbacks to update `(the image-format)` slot
 
-2. The "Reset SVG View" button is currently not effective - it doesn't
-   look like it's effectively restoring defaults on those svg-pan-x,
-   svg-pan-y, and svg-zoom slots.
+**Perspective Section:**
+- Add perspective/viewpoint options: Trimetric, Top, Front, Left, Right, Bottom
+- Connect to `(the projection-key)` and `(the projection-vector)` slots
+- Reference `*standard-views*` hash table for projection vectors
 
-3. The built-in SVGPanZoom's "RESET" icon button is not effective -
-   likely for the same reason, it's not causing slot defaults to be
-   restored on the svg renderer's svg-pan-x, svg-pan-y, and svg-zoom.
+#### 3. Server Integration
+- Implement gdl-ajax-call handlers for menu selections
+- Update viewport state server-side (image-format, projection-key)
+- Ensure smooth transitions between formats and viewpoints
+- Maintain pan/zoom state during format/perspective changes
 
+#### 4. Menu Modularity
+- Extract menu logic into reusable computed-slots or functions
+- Allow easy addition of new menu items and sections
+- Consider menu configuration via input-slots for customization
 
-Both these issues are likely addressed in
-    /projects/gendl/gwl-graphics/gwl/source/renderers.lisp. 
+#### 5. Advanced Features (Future)
+- File menu (Export, Save View, etc.)
+- Tools menu (Measurements, Annotations)
+- Help menu (Shortcuts, About)
+- Context-sensitive menu items based on viewport state
 
 ## Development Patterns Learned
 
-### 1. Build System Management
-- **Never edit .asd files manually**
-- Use `(cl-lite "/path/to/directory/" :create-asd-file? t)` to regenerate
-- Control via .isc files: `depends-on.isc`, `file-ordering.isc`, `ignore-list.isc`, etc.
+### MCP Emacs File Editing Workflow
+**Critical for Lisp file editing:** Always use proper MCP Emacs workflow to avoid syntax errors:
 
-### 2. Package Usage for Testing
-- Use `:gwl-user` package for test/scratch code
-- Reference with double-colon: `'gwl-user::test-class`
-- No need to export test symbols
-- Can switch packages mid-file with `(in-package :different-package)`
+1. **Read MCP Documentation First:** `mcp__skewed-emacs__skewed-emacs__get_docs` with doc_id "claude-md"
+2. **Use find-file correctly:** `(find-file "/path/to/file.lisp")` works perfectly via MCP
+3. **Enable paredit-mode:** `(paredit-mode 1)` before any structural editing
+4. **Verify buffer state:** Check `(buffer-size)` to ensure file loaded properly
+5. **Test compilation:** Always verify Lisp syntax after editing
 
-### 3. Incremental Development
+### Incremental Development
 - Start with minimal incremental changes to current implementation to verify flow
 - Build incrementally on solid foundation rather than attempting everything at once
+- Test each small change before proceeding to next feature
 
 ## File Organization
 
 ```
 /projects/gendl/gwl-graphics/gwl/
 source/
-viewport-html-div.lisp     # New modular viewport (implemented)
-renderers.lisp  # format-specific code for the viewport-html-div (e.g. for svg, x3dom, ... )
-viewport-javascript-support.lisp     # Parenscript sources (implemented)
+viewport-html-div.lisp     # New modular viewport 
+viewport-renderer-*.lisp  # format-specific code for the viewport-html-div (e.g. for svg, x3dom, ... )
+viewport-javascript-support.lisp     # Parenscript sources 
 base-ajax-graphics-sheet.lisp  # Original graphics base class
 web-drawing.lisp           # Core rendering engine
 ...
@@ -140,7 +142,7 @@ CLAUDE.md                      # This documentation file
 ## Testing
 
 ```lisp
-;; Load the system if we've accumulated changes in dev.lisp:
+;; Load the system (assuming we've accumulated changes in dev.lisp using generate-dev-lisp defined at bottom of skewed-emacs:.emacs.d/init.el):
 (when (probe-file "/projects/gendl/dev.lisp") (load "/projects/gendl/dev.lisp"))
 
 ;; Create test instance
@@ -154,25 +156,98 @@ CLAUDE.md                      # This documentation file
 (setq *box* (make-object 'box :width 10 :height 5 :length 15))
 (setq *test-with-geom* (make-object 'gwl-user::test-viewport-page 
                                     :object-roots (list *box*)))
+
+;; Test thru http call
+
+Use the http_request tool of genworks-gdl-non-smp to request the
+"/test-view" endpoint and inspect the returned HTML/JS.
+
 ```
 
-## MCP Integration Notes
+## Fresh Session Startup Guide
 
-This project leverages both Gendl and Emacs MCP services:
+**When starting a new Claude Code session for this project**, follow this workflow:
 
-- **Gendl MCP** (`mcp__genworks-gdl-non-smp__*` or `mcp__gendl-ccl` or
-    `mcp_gendl-sbcl` etc.) for Lisp evaluation and system management
+### 1. Read MCP Documentation
+```python
+# Get comprehensive Emacs MCP workflow documentation (essential for file editing)
+mcp__skewed_emacs__skewed_emacs__get_docs(id="claude-md")
 
-- **Emacs MCP** (`mcp__skewed-emacs__*`) for file editing and manipulation
+# Get Gendl MCP documentation (for Lisp evaluation and testing)
+mcp__genworks_gdl_non_smp__genworks_gdl_non_smp__get_docs(id="claude-md")
+```
 
-**When starting a fresh session**, read the MCP documentation:
+### 2. Test Current Implementation
+```python
+# Test the /test-view endpoint to see current state
+mcp__genworks_gdl_non_smp__genworks_gdl_non_smp__http_request(
+    path="/test-view",
+    method="GET"
+)
+```
 
-- `mcp__gendl__gendl__get_docs` with doc_id "claude-md" and "main-claude-md"
+### 3. File Editing Setup
+When editing Lisp files, **always use this MCP Emacs pattern**:
+```python
+# 1. Open file
+mcp__skewed_emacs__skewed_emacs__lisp_eval(
+    code='(find-file "/projects/gendl/gwl-graphics/gwl/source/viewport-html-div.lisp")'
+)
 
-- `mcp__skewed-emacs__skewed-emacs__get_docs` with doc_id "claude-md" and "main-claude-md"
+# 2. Enable paredit for safe structural editing
+mcp__skewed_emacs__skewed_emacs__lisp_eval(code='(paredit-mode 1)')
 
-The MCP docs for the genworks-gdl variants should (for now) be
-substantially identical to those for the gendl- variants.
+# 3. Verify buffer loaded correctly
+mcp__skewed_emacs__skewed_emacs__lisp_eval(code='(buffer-size)')  # Should be ~5800+ bytes
 
-This provides comprehensive context for development workflow and available tools.
+# 4. Make changes using paredit commands, then save
+mcp__skewed_emacs__skewed_emacs__lisp_eval(code='(save-buffer)')
+```
+
+### 4. Testing Changes
+```python
+# Load changes into Gendl
+mcp__genworks_gdl_non_smp__genworks_gdl_non_smp__lisp_eval(
+    code='(when (probe-file "/projects/gendl/dev.lisp") (load "/projects/gendl/dev.lisp"))'
+)
+
+# Test viewport instance
+mcp__genworks_gdl_non_smp__genworks_gdl_non_smp__lisp_eval(
+    code='(setq *test-page* (make-object \'gwl-user::test-viewport-page))'
+)
+
+# Verify test endpoint works
+mcp__genworks_gdl_non_smp__genworks_gdl_non_smp__http_request(
+    path="/test-view",
+    method="GET"
+)
+```
+
+## Current Architecture Details
+
+### Test Page Structure
+The test page uses a clever architecture:
+- `viewport-area` is a `base-html-div` that gets its content from either SVG or X3DOM viewports
+- `view-svg` and `view-x3dom` are `viewport-html-div` instances used only for content generation
+- Both viewports share the same `dom-id` from `viewport-area` for seamless switching
+- The menu appears in both modes because it's part of each viewport's `inner-html`
+
+### Current Menu Implementation
+Location: `/projects/gendl/gwl-graphics/gwl/source/viewport-html-div.lisp` lines 75-77
+```lisp
+;; Simple test menu
+(:div :class "absolute top-2 left-2 z-20 bg-white/90 backdrop-blur rounded shadow-sm p-2"
+      "Test Menu")
+```
+
+This simple proof-of-concept successfully demonstrates:
+- Menu appears in both SVG and X3DOM modes
+- Proper positioning and styling
+- Ready for expansion into dropdown functionality
+
+## MCP Services Available
+
+- **Gendl MCP**: `mcp__genworks_gdl_non_smp__*` for Lisp evaluation and HTTP testing
+- **Emacs MCP**: `mcp__skewed_emacs__*` for file editing with paredit-mode support
+- **Alternative Gendl services**: `mcp__gendl_ccl__*` or `mcp__gendl_sbcl__*` depending on environment
 
