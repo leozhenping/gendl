@@ -128,15 +128,7 @@ Provides a consistent API the parent can call.")
 		 (ps:delete (ps:getprop (ps:@ window gdl-cancelables) dom-id)))
 	       
 
-	       #+nil
-               (when cancelables
-		 (ps:chain cancelables (for-each
-					(lambda (item)
-					  (if (ps:=== (ps:typeof item) "function")
-                                              (when (ps:@ item cancel) (ps:chain item (cancel)))
-                                              (when (ps:=== (ps:typeof item) "number")
-						(ps:chain window (clear-timeout item)))))))
-		 (ps:delete (ps:getprop (ps:@ window gdl-cancelables) dom-id))))
+	       )
              ;; Renderer-specific cleanup hook
              (when renderer-specific-cleanup (renderer-specific-cleanup))))
 

@@ -19,9 +19,7 @@
 ;; License along with this source file.  If not, see
 ;; <http://www.gnu.org/licenses/>.
 ;; 
-
 (in-package :gwl)
-
 
 (define-object viewport-renderer-x3dom (viewport-renderer-mixin)
   :computed-slots
@@ -30,50 +28,36 @@
    (x3dom-field-of-view nil :settable)
    (x3dom-center-of-rotation nil :settable)
 
-
    (x3dom-id (string-append (the dom-id) "-x3dom-section")))
-
 
   :functions
   ((sync-x3dom-viewpoint-quietly!
     (&key position orientation field-of-view center-of-rotation)
+    "Decode JSON payload for X3DOM viewpoint sync."
 
     (print-variables position orientation field-of-view center-of-rotation)
 
-    (flet ((parse-js-value (value)
-             ;; Parse JavaScript array/object strings back to usable values using yason
-             (cond
-               ;; Handle JavaScript arrays
-               ((and (stringp value)
-                     (string= (subseq value 0 (min 12 (length value))) "__JS_ARRAY__"))
-                (let ((json-str (subseq value 12)))
-                  (ignore-errors
-                    (yason:parse json-str))))
-               ;; Handle JavaScript objects
-               ((and (stringp value)
-                     (string= (subseq value 0 (min 13 (length value))) "__JS_OBJECT__"))
-                (let ((json-str (subseq value 13)))
-                  (ignore-errors
-                    (yason:parse json-str))))
-               ;; Return as-is for everything else
-               (t value)))
-           (array-to-string (arr)
-             ;; Convert parsed array to space-separated string for X3DOM
-             (if (listp arr)
-                 (format nil "~{~a~^ ~}" arr)
-                 arr)))
+    (if position
+	(the (set-slot! :x3dom-position  position))
+	(the (restore-slot-default! :x3dom-position)))
 
-      (when position
-        (let ((parsed-pos (parse-js-value position)))
-          (the (set-slot! :x3dom-position (array-to-string parsed-pos)))))
-      (when orientation
-        (let ((parsed-ori (parse-js-value orientation)))
-          (the (set-slot! :x3dom-orientation (array-to-string parsed-ori)))))
-      (when field-of-view      (the (set-slot! :x3dom-field-of-view field-of-view)))
-      (when center-of-rotation
-        (let ((parsed-cor (parse-js-value center-of-rotation)))
-          (the (set-slot! :x3dom-center-of-rotation (array-to-string parsed-cor))))))
-    "synced")
+    (if orientation
+	(the (set-slot! :x3dom-orientation orientation))
+	(the (restore-slot-default! :x3dom-orientation)))
+
+    (if field-of-view
+	(the (set-slot! :x3dom-field-of-view field-of-view))
+	(the (restore-slot-default! :x3dom-field-of-view)))
+
+    (if center-of-rotation
+	(the (set-slot! :x3dom-center-of-rotation center-of-rotation))
+	(the (restore-slot-default! :x3dom-center-of-rotation)))
+
+    
+    ;;
+    ;; FLAG - also do FoV and CoR
+    ;;
+    "synced.")
 
    (reset-x3dom-viewpoint! ()
     (the (set-slot! :x3dom-position nil))
@@ -97,10 +81,21 @@
 	      :width "100%" :height "100%"
 	      )
             (:|Scene|
-              (let* ((pos (the x3dom-position))
-                     (ori (the x3dom-orientation))
+              (let* ((pos (let ((pos (the x3dom-position)))
+			    (when pos
+			      (destructuring-bind (&key x y z) pos
+				(format nil "~a ~a ~a" x y z)))))
+
+		     (ori (let ((ori (the x3dom-orientation)))
+			    (when ori
+			      (destructuring-bind (&key axis angle) ori
+				  (destructuring-bind (&key x y z) axis
+				    (format nil "~a ~a ~a ~a"
+					    x y z angle))))))
                      (fov (the x3dom-field-of-view))
                      (cor (the x3dom-center-of-rotation)))
+
+	
                 (when (or pos ori fov cor)
 
 		  (print-variables pos ori)
@@ -109,11 +104,10 @@
                    ((:|Viewpoint|
                      :|id| "persistedVP"
                      :|bind| "true"
-                     :|position| (or pos "0 0 10")
-                     :|orientation| (or ori "0 0 1 0")
+                     :|position| pos
+                     :|orientation| ori
                      ;;:|fieldOfView| (or fov "0.785398")
                      ;;:|centerOfRotation| (or cor "0 0 0")
-
 		     )))))
               (str (the x3d-lens-output))))))))
 
@@ -123,14 +117,9 @@
 
    (renderer-specific-ps
     `(let* ((x3dom-id ,(the x3dom-id))
-            (vp-position (let ((pos-str (__gwl_parse_value ,(the x3dom-position))))
-                           (if (and pos-str (ps:!== pos-str ""))
-			       (ps:chain pos-str (split " ") (map (lambda (s) (parse-float s))))
-			       nil)))
-            (vp-orientation (let ((ori-str (__gwl_parse_value ,(the x3dom-orientation))))
-                              (if (and ori-str (ps:!== ori-str ""))
-                                  (ps:chain ori-str (split " ") (map (lambda (s) (parse-float s))))
-                                  nil)))
+	    
+            (vp-position nil)
+	    (vp-orientation nil)
             (vp-fov nil)
             (vp-cor nil)
 	    (check-tmr nil)
@@ -158,22 +147,17 @@
        ((ps:@ GDL register-cleanup) dom-id (lambda()
 					     (cleanup-viewport renderer-specific-cleanup)))
 
-       (ps:var post-vp
-	       (lambda ()
-		 ,(when (the debug?)
-		    `(ps:chain console (log "At 1 in post-vp, pairs, vp-pos: " vp-position " vp-orient: " vp-orientation)))
-                 (when (and (ps:aref window "GWL_CALL_KV")
-			    iid
-			    rp)
-                   (let ((pairs (array (array ":position" (ps:or vp-position (ps:array)))
-				       (array ":orientation" (ps:or vp-orientation (ps:array)))
-				       (array ":field-of-view" (ps:or vp-fov ""))
-				       (array ":center-of-rotation" (ps:or vp-cor (ps:array))))))
-                     ((ps:aref window "GWL_CALL_KV")
-		      iid rp rprp ":sync-x3dom-viewpoint-quietly!" pairs t)
-
-		     ,(when (the debug?)
-			`(ps:chain console (log "At 2 in post-vp, pairs: " pairs)))))))
+       (ps:var
+	post-vp
+        (lambda ()
+	  (let ((args (ps:create
+		       "position"           vp-position
+		       "orientation"        vp-orientation
+		       "field-of-view"      vp-fov
+		       "center-of-rotation" vp-cor)))
+	    (ps:chain console (log "[X3DOM] posting Lisp plist args:" args))
+	    ((ps:aref window "GWL_CALL_KV")
+	     iid rp rprp ":sync-x3dom-viewpoint-quietly!" args t))))
 
 
        (ps:var post-vp-debounced (debounce-func post-vp 300))
@@ -184,49 +168,36 @@
 
 		 (let ((rt (ps:@ x3d-el runtime)))
                    (when rt
-                     (let ((vp (ps:chain rt (get-active-bindable "viewpoint")))
-			   (myscene (aref (ps:chain  x3d-el  (get-elements-by-tag-name "Scene"))
+                     (let ((myscene (aref (ps:chain
+					   x3d-el (get-elements-by-tag-name "Scene"))
 					  0))
-			   (handler (lambda
-					(event)
-				      ,(when (the debug?)
-					 `(ps:chain console (log "X3DOM event object: " event)))
-				      ,(when (the debug?)
-					 `(ps:chain console (log "event.position: " (ps:@ event position))))
-				      ,(when (the debug?)
-					 `(ps:chain console (log "event.orientation: " (ps:@ event orientation))))
-				      ;; Convert X3DOM event data to arrays
-				      (setq vp-position
-					    (if (ps:@ event position)
-						(ps:array (ps:@ event position x)
-							  (ps:@ event position y)
-							  (ps:@ event position z))
-						(ps:array)))
-				      (setq vp-orientation
-					    (if (ps:@ event orientation)
-						(let ((axis (ps:aref (ps:@ event orientation) 0))
-						      (angle (ps:aref (ps:@ event orientation) 1)))
-						  (ps:array (ps:@ axis x)
-							    (ps:@ axis y)
-							    (ps:@ axis z)
-							    angle))
-						(ps:array)))
-				      
-				      ;; TODO: also capture field-of-view and center-of-rotation
-				      (post-vp-debounced)
-
-				      ,(when (the debug?)
-					 `(ps:chain console (log "At 1 in viewport handler: " vp-position)))
-				      ,(when (the debug?)
-					 `(ps:chain console (log "At 2 in viewport handler: " vp-orientation)))
-				      )))
-
+			   (handler (lambda (event)
+				      (let ((position (ps:@ event position)))
+					(when position
+					  (setq vp-position
+						(ps:create x (ps:@ position x)
+							   y (ps:@ position y)
+							   z (ps:@ position z)))))
+				      (let ((orientation (ps:@ event orientation)))
+					
+					(when orientation
+					  (setq vp-orientation
+						(let ((axis (ps:aref orientation 0))
+						      (angle (ps:aref orientation 1)))
+						  (ps:create
+						   axis
+						   (ps:create x (ps:@ axis x)
+							      y (ps:@ axis y)
+							      z (ps:@ axis z))
+						   angle angle)))))
+				      ;; TODO: also capture field-of-view and
+				      ;; center-of-rotation
+				      (post-vp-debounced))))
 		       (let ((existing (ps:@ myscene gdl-viewpoint-handler)))
 			 (when existing
-			   (ps:chain myscene (remove-event-listener "viewpointChanged" existing))))
-
+			   (ps:chain myscene (remove-event-listener
+					      "viewpointChanged" existing))))
 		       (ps:chain myscene (add-event-listener "viewpointChanged" handler))
-
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
        (ps:var initialize
@@ -234,9 +205,6 @@
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
 
-		     ,(when (the debug?)
-			`(ps:chain console (log "At 1 in x3dom initialize")))
-		     
 		     (ps:chain x3dom (reload))
 		     
                      (ps:defun check-runtime ()
@@ -245,16 +213,9 @@
                          (if rt
 
 			     (progn
-			       ,(when (the debug?)
-				  `(ps:chain console (log "At 1.5 in x3dom initialize: "
-							  vp-orientation vp-position)))
 
-			       (unless (ps:or vp-orientation vp-position)
-
-				 ,(when (the debug?)
-				    `(ps:chain console (log "At 2 in x3dom initialize: "
-							    vp-orientation vp-position)))
-
+			       (unless (ps:or ,(not (null (the x3dom-orientation)))
+					      ,(not (null (the x3dom-position))))
 				 (ps:chain rt (reset-view))
 				 (ps:chain rt (fit-all))
 				 )
