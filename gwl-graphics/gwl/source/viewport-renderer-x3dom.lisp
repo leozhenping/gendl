@@ -35,8 +35,6 @@
     (&key position orientation field-of-view center-of-rotation)
     "Decode JSON payload for X3DOM viewpoint sync."
 
-    (print-variables position orientation field-of-view center-of-rotation)
-
     (if position
 	(the (set-slot! :x3dom-position  position))
 	(the (restore-slot-default! :x3dom-position)))
@@ -97,8 +95,6 @@
 
 	
                 (when (or pos ori fov cor)
-
-		  (print-variables pos ori)
 		  
                   (htm
                    ((:|Viewpoint|
@@ -155,7 +151,6 @@
 		       "orientation"        vp-orientation
 		       "field-of-view"      vp-fov
 		       "center-of-rotation" vp-cor)))
-	    (ps:chain console (log "[X3DOM] posting Lisp plist args:" args))
 	    ((ps:aref window "GWL_CALL_KV")
 	     iid rp rprp ":sync-x3dom-viewpoint-quietly!" args t))))
 

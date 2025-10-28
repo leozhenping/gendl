@@ -56,9 +56,9 @@
     (when (the use-svgpanzoom?)
       `(let* ((varname ,(the svg-varname))
               (svg-id ,(the svg-id))
-              (user-zoom-relative nil) ;;,(the user-zoom-relative)
-              (user-pan-fx nil) ;;,(the user-pan-fx)
-              (user-pan-fy nil) ;;,(the user-pan-fy)
+              (user-zoom-relative ,(the user-zoom-relative))
+              (user-pan-fx ,(the user-pan-fx))
+              (user-pan-fy ,(the user-pan-fy))
               (programmatic-zoom-real-zoom nil)
               (during-programmatic-pan nil)
 	      (reset-callback nil)
@@ -111,12 +111,14 @@
          (ps:var mark-resize-begin
                  (lambda ()
                    (setq during-programmatic-pan t)
-                   (setf (ps:chain document (get-element-by-id svg-id) style visibility) "hidden")))
+                   (setf (ps:chain document (get-element-by-id svg-id)
+				   style visibility) "hidden")))
 
          (ps:var mark-resize-end
                  (lambda ()
                    (setq during-programmatic-pan nil)
-                   (setf (ps:chain document (get-element-by-id svg-id) style visibility) "visible")))
+                   (setf (ps:chain document (get-element-by-id svg-id)
+				   style visibility) "visible")))
 
          (ps:var apply-user-transforms
                  (lambda ()
@@ -141,14 +143,15 @@
                    (let ((instance (ps:aref window varname)))
 
 		     (when instance
-		       (request-animation-frame (lambda()
-						  (ps:chain instance (resize))
-						  (ps:chain instance (fit))
-						  (ps:chain instance (center))
-						  (let ((sizes (ps:chain instance (get-sizes))))
-						    (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
-						  (apply-user-transforms)
-						  (mark-resize-end)))))))
+		       (request-animation-frame
+			(lambda()
+			  (ps:chain instance (resize))
+			  (ps:chain instance (fit))
+			  (ps:chain instance (center))
+			  (let ((sizes (ps:chain instance (get-sizes))))
+			    (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
+			  (apply-user-transforms)
+			  (mark-resize-end)))))))
 
          (ps:var reset-view
                  (lambda ()
@@ -168,9 +171,9 @@
 	  post-view-transform
 	  (lambda ()
 	    (let ((args (ps:create
-			 user-zoom-relative user-zoom-relative
-			 user-pan-fx        user-pan-fx
-			 user-pan-fy        user-pan-fy)))
+			 "user-zoom-relative" user-zoom-relative
+			 "user-pan-fx"        user-pan-fx
+			 "user-pan-fy"        user-pan-fy)))
 	      (ps:chain console (log "[SVG] posting Lisp plist args:" args))
 	      ((ps:aref window "GWL_CALL_KV")
 	       iid rp rprp ":set-view-transform-quietly!" args t))))
@@ -200,9 +203,7 @@
 				 (setf (ps:aref window varname)
                                        ((ps:aref window "svgPanZoom") selector svg-options)))
 			   (core-resize)
-			   
 			   (setup-pan-zoom-handlers instance)
-			   
 			   (observe-resize resize-callback)
 			   (observe-reset reset-callback))))))
 	 
@@ -212,27 +213,13 @@
   (
 
    (set-view-transform-quietly!
-    (&key arguments)
-    "Decode pure JSON payload for view transform sync."
-    (let* ((decoded-json (base64:base64-string-to-string arguments))
-	   (args (yason:parse decoded-json)))
-      (flet ((num (k)
-	       (let ((v (getf args k)))
-		 (if (stringp v)
-		     (ignore-errors (parse-number:parse-number v))
-		     v))))
-	(let ((zoom (num :|user-zoom-relative|))
-	      (fx (num :|user-pan-fx|))
-	      (fy (num :|user-pan-fy|)))
-	  (if zoom (the (set-slot! :user-zoom-relative zoom))
-	      (the (restore-slot-default! :user-zoom-relative)))
-	  (if fx (the (set-slot! :user-pan-fx fx))
-	      (the (restore-slot-default! :user-pan-fx)))
-	  (if fy (the (set-slot! :user-pan-fy fy))
-	      (the (restore-slot-default! :user-pan-fy))))))
+    (&key user-zoom-relative user-pan-fx user-pan-fy)
+    (when user-zoom-relative
+      (the (set-slot! :user-zoom-relative user-zoom-relative)))
+    (when user-pan-fx
+      (the (set-slot! :user-pan-fx user-pan-fx)))
+    (when user-pan-fy
+      (the (set-slot! :user-pan-fy user-pan-fy)))
     "synced.")))
-   
-
-
    
 		  
