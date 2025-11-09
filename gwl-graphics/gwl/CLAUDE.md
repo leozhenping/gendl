@@ -17,7 +17,8 @@ reusable components.
 
 **Goal**: Create modular viewport components that can be easily
           embedded in any custom web UI using modern naming
-          conventions.
+          conventions (eventually retro-porting this new modular one
+          into geysr itself).
 
 ## Architecture - New Web UI Components
 
@@ -71,43 +72,11 @@ user changes.
 
 **Menu placeholder proof of concept added** - Simple "Test Menu" div successfully implemented and appears in both SVG and X3DOM rendering modes
 
-### Next Steps - Menu System Development
+### Next Steps
 
-**Immediate Priority**: Transform the current simple "Test Menu" into a functional MacOS-style dropdown menu system
+#### Application to naca-nurbs UI
+- Instantiate new viewport(s) as :objects or :hidden-objects in /projects/naca-nurbs/source/ui.lisp.
 
-#### 1. Dropdown Menu Structure
-- Replace current simple div with proper dropdown HTML structure
-- Add CSS for hover-triggered visibility (using group-hover in Tailwind)
-- Reference `/projects/gendl/apps/geysr/source/menu.gdl` and `menu-node.gdl` for MacOS-style architecture
-
-#### 2. View Menu Implementation
-**Graphics Format Section:**
-- Replace explicit `menu-form-control` in test page with menu-driven format switching
-- Options: "Wireframe (SVG)" and "Shaded (X3DOM)"
-- Show current selection with checkmark (✓)
-- Implement server callbacks to update `(the image-format)` slot
-
-**Perspective Section:**
-- Add perspective/viewpoint options: Trimetric, Top, Front, Left, Right, Bottom
-- Connect to `(the projection-key)` and `(the projection-vector)` slots
-- Reference `*standard-views*` hash table for projection vectors
-
-#### 3. Server Integration
-- Implement gdl-ajax-call handlers for menu selections
-- Update viewport state server-side (image-format, projection-key)
-- Ensure smooth transitions between formats and viewpoints
-- Maintain pan/zoom state during format/perspective changes
-
-#### 4. Menu Modularity
-- Extract menu logic into reusable computed-slots or functions
-- Allow easy addition of new menu items and sections
-- Consider menu configuration via input-slots for customization
-
-#### 5. Advanced Features (Future)
-- File menu (Export, Save View, etc.)
-- Tools menu (Measurements, Annotations)
-- Help menu (Shortcuts, About)
-- Context-sensitive menu items based on viewport state
 
 ## Development Patterns Learned
 
@@ -145,8 +114,12 @@ CLAUDE.md                      # This documentation file
 ;; Load the system (assuming we've accumulated changes in dev.lisp using generate-dev-lisp defined at bottom of skewed-emacs:.emacs.d/init.el):
 (when (probe-file "/projects/gendl/dev.lisp") (load "/projects/gendl/dev.lisp"))
 
+
+
 ;; Create test instance
 (setq *test-page* (make-object 'gwl-user::test-viewport-page))
+
+
 
 ;; Check output
 (the-object *test-page* body)
@@ -161,6 +134,8 @@ CLAUDE.md                      # This documentation file
 
 Use the http_request tool of genworks-gdl-non-smp to request the
 "/test-view" endpoint and inspect the returned HTML/JS.
+
+;; Similar for naca-nurbs ui. 
 
 ```
 
