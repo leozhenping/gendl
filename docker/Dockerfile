@@ -44,7 +44,8 @@ USER $CONT_USER
 WORKDIR /home/$CONT_USER
 ENV HOME=/home/$CONT_USER
 
-RUN /opt/gendl/run-pipeline-tests.sh
+# can't run CCL in build context for pipeline-tests (likely ASLR issues)
+# RUN /opt/gendl/run-pipeline-tests.sh 
 
 ENTRYPOINT [] 
 CMD ["/etc/rc.local"]
