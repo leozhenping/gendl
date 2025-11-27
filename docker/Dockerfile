@@ -1,8 +1,8 @@
 FROM debian:latest
 
 ARG DEBIAN_FRONTEND=noninteractive
-
 ARG CONT_USER=gendl-user
+ARG DOCKER_CLI_VERSION=29.0.2
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript \
@@ -14,7 +14,7 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     mkdir -p /opt/ && chown -R $CONT_USER:$CONT_USER /opt && \
     mkdir -p /src/ && chown -R $CONT_USER:$CONT_USER /src && \
     ln -s /projects /home/${CONT_USER}/projects && \
-    curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-24.0.7.tgz | \
+    curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz | \
     tar xz --strip-components=1 -C /usr/local/bin docker/docker && \
     chmod +x /usr/local/bin/docker	  
 
