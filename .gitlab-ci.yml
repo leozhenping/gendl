@@ -8,8 +8,8 @@ stages:
 
 # Define a variable to control whether Windows stages should run
 variables:
-#  WINDOWS_ENABLED: "false"  # Set to "true" to enable Windows stages
-  WINDOWS_ENABLED: "true"  # Set to "true" to enable Windows stages
+  WINDOWS_ENABLED: "false"  # Set to "true" to enable Windows stages
+#  WINDOWS_ENABLED: "true"  # Set to "true" to enable Windows stages
 
 update:
   tags:
