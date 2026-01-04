@@ -33,9 +33,14 @@ This documentation covers access to the Gendl lisply-backend service across diff
 ### Load Demo Systems
 
 ```lisp
-;; Load example systems (adjust names as needed)
-(ql:quickload :wire-world)
-(ql:quickload :bus)
+;; Load example systems
+
+;; Modern demo (NURBS airfoil geometry):
+(ql:quickload :naca-nurbs)
+
+;; Legacy demos (still functional):
+(ql:quickload :naca-nurbs)  # Modern NURBS airfoil demo  ; Classic cellular automaton
+(ql:quickload :bus)         # Legacy school bus demo         ; 2002 school bus assembly
 ```
 
 ### Working with Gendl Applications
@@ -56,22 +61,105 @@ This documentation covers access to the Gendl lisply-backend service across diff
 
 ### Development Workflow with Update! Links
 
-When `gwl:*developing?*` is enabled, Gendl web applications include **Update!** and **SetSelf** development links:
+When `gwl:*developing?*` is enabled, Gendl web applications include **Update!** and **SetSelf** development links for rapid iterative development.
+
+#### Setting Up Development Mode
 
 ```lisp
-;; Enable development mode
+;; Enable development mode (adds Update!/SetSelf links to pages)
 (setq gwl:*developing?* t)
-
-;; After making source changes, use Update! link on web page
-;; OR if self is set, use:
-(the update!)
 ```
 
-**Iterative Development Process:**
-1. Make changes to source files (`.lisp`, `.gendl`) 
-2. Click **Update!** link on web page OR use `(the update!)` in REPL
-3. Refresh page to see changes immediately
-4. Use **SetSelf** to enable REPL commands like `(the update!)` for faster iteration
+#### Setting `gdl:self` for REPL Development
+
+Before you can use `(the update!)` in the REPL, you need to set `gdl:self` to point to the current page instance. There are two approaches:
+
+**Method 1: Simulate SetSelf! AJAX Call (Authentic)**
+
+This approach uses the same server-side logic as clicking the SetSelf! link in the browser:
+
+```lisp
+;; The SetSelf! link POSTs to /gdlAjax with encoded args
+;; You can simulate this programmatically:
+
+(net.aserve.client:do-http-request 
+    "http://localhost:9080/gdlAjax"
+  :method :post
+  :content-type "application/x-www-form-urlencoded"
+  :content "args=<base64-encoded-args-from-page>&x=0&y=0")
+
+;; gdl:self is now properly set via server-side SetSelf logic
+```
+
+Note: The `args` parameter contains a base64-encoded Lisp form that can be extracted from the SetSelf! link's `onclick` attribute in the rendered HTML.
+
+**Method 2: Manual `setq` (Direct)**
+
+For quicker iteration during development, you can directly set `gdl:self` from the instance hash table:
+
+```lisp
+;; Find your instance in the hash table
+;; Keys vary by published host - common patterns include:
+;; :|localhost//|, :|genworks.com//|, :/
+
+;; List all available keys:
+(maphash (lambda (k v) (print k)) gwl:*instance-hash-table*)
+
+;; Set self to the instance (value is a list, take first element):
+(setq gdl:self (first (gethash :|localhost//| gwl:*instance-hash-table*)))
+
+;; Verify it worked:
+(list :self-type (type-of gdl:self)
+      :can-use-the? (not (null gdl:self)))
+```
+
+**Understanding `gwl:*instance-hash-table*`:**
+
+This hash table tracks published GDL web application instances:
+- **Shared instances** (published with `:shared?` t): Multiple host/path keys may point to the same instance
+- **Session instances** (default): Each user session gets a unique instance
+- **Keys**: Typically formatted as `:|hostname/path|` (e.g., `:|localhost//|` for root on localhost)
+
+When using `gwl:publish-shared` with multiple `:host` specifications, you may see several keys pointing to the same instance. This is expected behavior, though the key generation could be cleaner (noted for future improvement).
+
+#### Complete Development Cycle
+
+```lisp
+;; ONE-TIME SETUP (per session or when switching pages)
+(setq gdl:self (first (gethash :|localhost//| gwl:*instance-hash-table*)))
+
+;; ITERATIVE DEVELOPMENT LOOP:
+
+;; 1. Edit source file in your editor or via MCP tools
+;;    Example: /projects/apps/modern-site/source/assembly.lisp
+
+;; 2. Compile and load the modified file
+(load (compile-file "/projects/apps/modern-site/source/assembly.lisp"))
+
+;; 3. Update the running instance (rebuilds the page from new definition)
+(the update!)
+
+;; 4. Verify changes by fetching page or viewing in browser
+(net.aserve.client:do-http-request "http://localhost:9080")
+;; Or just refresh your browser
+
+;; 5. Repeat steps 1-4 as needed!
+```
+
+**Development Workflow Summary:**
+1. **Enable development mode**: `(setq gwl:*developing?* t)`
+2. **Set self once**: `(setq gdl:self (first (gethash :|localhost//| ...)))`
+3. **Edit → Compile → Update → View** cycle:
+   - Edit source files (`.lisp`, `.gendl`)
+   - Compile and load: `(load (compile-file "..."))`
+   - Update instance: `(the update!)`
+   - Refresh browser to see changes
+4. **Iterate rapidly** without restarting the server!
+
+**Base Classes for Web Applications:**
+- **Modern**: `gwl:base-html-page` - Current HTML5 base class
+- **Legacy**: `gwl:base-ajax-sheet` - Older AJAX-enabled base class  
+- **Custom**: Applications often define their own base classes (e.g., `base-site-sheet` in modern-site)
 
 ## Environment-Specific Usage
 
@@ -134,8 +222,15 @@ curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2
 
 3. **Load demo systems:**
    ```bash
-   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :wire-world)"}' 2>&1 | cat
+   # Modern demo
+   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :naca-nurbs)"}' 2>&1 | cat
+   
+   # Legacy demos (optional)
    curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :bus)"}' 2>&1 | cat
+   ```
+
+   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :naca-nurbs)  # Modern NURBS airfoil demo"}' 2>&1 | cat
+   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :bus)         # Legacy school bus demo"}' 2>&1 | cat
    ```
 
 4. **Enable development mode:**
@@ -280,23 +375,16 @@ Check the source code or documentation of your specific system to determine the 
 
 ## Service Information
 
-The Gendl backend typically runs with these default endpoints:
-- **HTTP**: `http://localhost:9081/`
-- **Lisp Evaluation**: `http://localhost:9081/lisply/lisp-eval`
-- **Ping**: `http://localhost:9081/lisply/ping-lisp`
+The Gendl lisply backend runs with these default endpoints:
+- **Lisp Evaluation**: `http://localhost:9081/lisply/lisp-eval` (POST with JSON `{"code": "lisp-expression"}`)
+- **Ping**: `http://localhost:9081/lisply/ping-lisp` (GET)
+- **Main HTTP**: `http://localhost:9081/` (for published web applications)
 
-### Tested Working Examples (Claude Code)
+**Quick Test:**
 ```bash
-# Test connection
 curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2>&1 | cat
-
-# Setup development environment
-curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(load-quicklisp)"}' 2>&1 | cat
-curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d "{\"code\": \"(pushnew \\\"/path/to/your/projects/\\\" ql:*local-project-directories* :test #'equalp)\"}" 2>&1 | cat
-curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(setq gwl:*developing?* t)"}' 2>&1 | cat
-
-# Load systems
-curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(ql:quickload :modern-site)"}' 2>&1 | cat
 ```
 
-For MCP environments, these details are handled automatically by the lisply-mcp middleware.
+For detailed HTTP usage examples, see the "Bootstrap Workflow via HTTP" section above.
+
+For MCP environments, these endpoints are accessed automatically through the MCP tools.
