@@ -385,7 +385,11 @@ package-qualified object name\")
         
         (with-http-response (req ent :response *response-found*)
           (setf (reply-header-slot-value req :location)
-            (format nil "~a" (the-object (first root-part-and-version) url)))
+            (let ((url (format nil "~a" (the-object (first root-part-and-version) url)))
+                    (cyclops-backend (ignore-errors (header-slot-value req :x-cyclops-backend))))
+                (if cyclops-backend
+                    (format nil "~a~abackend=~a" url (if (find #\? url) "&" "?") cyclops-backend)
+                    url)))
           (setf (reply-header-slot-value req :cache-control) "no-cache")
           (setf (reply-header-slot-value req :pragma) "no-cache")
           (with-http-body (req ent)))))))
