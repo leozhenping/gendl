@@ -152,6 +152,9 @@ function gdlAjax (evt, params, asynch)
 
   request.open('POST', url, asynch);
   request.setRequestHeader('content-type', 'application/x-www-form-urlencoded');
+  if (typeof gdliid !== 'undefined' && gdliid) {
+    request.setRequestHeader('X-Gdl-Iid', gdliid);
+  }
 
   request.send(params);
 
