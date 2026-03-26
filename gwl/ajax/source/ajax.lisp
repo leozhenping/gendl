@@ -92,12 +92,8 @@
 (defparameter *new-debug?* nil)
 
 (defun gdlAjax (req ent)
-
-  (when *debug?*
-    (let ((query (request-query req)))
-      (print-variables query)))
-  
-  (let* ((query-plist (gwl::assoc-list-to-plist (request-query req)))
+  (let* ((query (request-query req))
+         (query-plist (gwl::assoc-list-to-plist query))
          (plist (progn (when *debug?* (print-variables query-plist))
 		       (read-safe-string 
 			(base64-decode-safe (coerce (getf query-plist :|args|) 'string)))))
@@ -133,7 +129,7 @@
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
 		    (when jsvals (read-from-string jsvals))))
          (arguments (getf plist :|arguments|)))
-    
+    (when *debug?* (print-variables query))
 
 
     (setq *self* self)
