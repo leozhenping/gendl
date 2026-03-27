@@ -796,7 +796,7 @@ and the return-code was:
 
   
 (defun send-letter (host from to subject body &key cc bcc reply-to headers attachments
-						(port 25) ssl authentication)
+						(port 25) ssl authentication ssl-client-keywords)
   #+(or sbcl ccl)
   (if (find-package :cl-smtp)
       (funcall (read-from-string "cl-smtp:send-email")
@@ -820,13 +820,13 @@ cl-smtp to your dependencies.~%"))
   #+allegro
   (progn
 
-    (let* ((starttls? (case ssl (:starttls t)
-			   (nil nil)
-			   (otherwise (error "Only ssl of nil or :starttls are currently supported."))))
+    (let* ((starttls? (eq ssl :starttls))
+	   (ssl? (and ssl (not starttls?)))
 
 	    (host (if (consp host)
-		    (error "host must be a string. Use :port and :ssl as separate key arguments")
-		    (list host :port port :starttls starttls?))))
+		      (error "host must be a string. Use :port and :ssl as separate key arguments")
+		      (append (list host :port port :starttls starttls? :ssl ssl?)
+			      ssl-client-keywords))))
 	  
       (destructuring-bind (login password) (or authentication (list nil nil))
 
