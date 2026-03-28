@@ -21,6 +21,9 @@
 
 (in-package :gwl)
 
+(defvar *session-local-published-directories* (make-hash-table :test #'equal))
+(defvar *session-local-published-files* (make-hash-table :test #'equal))
+
 (eval-when (compile load eval) (export 'clear-old-timers))
 
 (define-object old-timers ()
@@ -54,6 +57,20 @@ in a web application.
 
 
 
+(defun clear-session-local-published-assets (id)
+  (let ((needle (format nil "/sessions/~(~a~)/" id)))
+    (maphash (lambda (key value)
+               (declare (ignore value))
+               (when (and (second key)
+                          (search needle (second key) :test #'char-equal))
+                 (remhash key *session-local-published-directories*)))
+             *session-local-published-directories*)
+    (maphash (lambda (key value)
+               (declare (ignore value))
+               (when (and (second key)
+                          (search needle (second key) :test #'char-equal))
+                 (remhash key *session-local-published-files*)))
+             *session-local-published-files*)))
 
 (defun clear-all-instances ()
   "Void. Clears all instances from GWL's master table of root-level instances.
@@ -72,7 +89,7 @@ the object hierarchies rooted at the instances, as well as all associated publis
                  (clear-instance key))) *instance-hash-table*))
 
 
-(defparameter *instance-finalizers* nil 
+(defparameter *instance-finalizers* (list 'clear-session-local-published-assets)
   "CL Function of one argument. The argument is a keyword representing
 a GWL Instance ID. This is an application-specific function (either a
 symbol naming a function, or a lambda expression) which will be run

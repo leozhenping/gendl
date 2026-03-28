@@ -25,6 +25,8 @@
 (defun prepend-url-depth (string depth)
   (string-append (format nil "~v@{~A~:*~}" depth "../") string))
 
+
+
 (define-object base-ajax-sheet (base-html-sheet)
   :documentation (:description "(Note: this documentation will be moved
 to the specific docs for the html-format/base-ajax-sheet lens, when 
@@ -493,6 +495,11 @@ from a saved snapshot file."
       "No Body has been defined."))))
 
 
+
+
+
+
+
 ;;; Define the new base-html-page class that extends base-ajax-sheet with modern naming
 ;; and additional functionality
 (define-object base-html-page (base-ajax-sheet)
@@ -616,7 +623,55 @@ in the applicable lens for html-format."
   ((write-html-sheet
     ()
     (with-format (html-format *html-stream*)
-      (write-string (the main-sheet) *html-stream*)))))
+      (write-string (the main-sheet) *html-stream*)))
+
+
+
+   (register-session-local-published-url!
+     (url)
+     (pushnew url
+              (gethash (make-keyword (the instance-id)) *url-hash-table*)
+              :test #'string-equal)
+     url)
+
+    (session-local-directory-url
+     (mount-name destination)
+     (unless (and destination (probe-file destination))
+       (error "Session-local asset directory for ~a is not available: ~s"
+              mount-name destination))
+     (let* ((segment (string-right-trim "/" (string-left-trim "/" mount-name)))
+            (prefix (format nil "/sessions/~a/~a/" (the instance-id) segment))
+            (destination-name (namestring (probe-file destination))))
+       (gwl:with-all-servers (server)
+         (let ((key (list server prefix destination-name)))
+           (unless (gethash key *session-local-published-directories*)
+             (publish-directory :prefix prefix
+                                :server server
+                                :destination destination-name)
+             (setf (gethash key *session-local-published-directories*) t))))
+       (the (register-session-local-published-url! prefix))))
+
+    (session-local-file-url
+     (mount-name file)
+     (unless (and file (probe-file file))
+       (error "Session-local asset file for ~a is not available: ~s"
+              mount-name file))
+     (let* ((segment (string-left-trim "/" mount-name))
+            (url (format nil "/sessions/~a/~a"
+                         (the instance-id)
+                         segment))
+            (file-name (namestring (probe-file file))))
+       (gwl:with-all-servers (server)
+         (let ((key (list server url file-name)))
+           (unless (gethash key *session-local-published-files*)
+             (publish-file :path url
+                           :server server
+                           :file file-name)
+             (setf (gethash key *session-local-published-files*) t))))
+       (the (register-session-local-published-url! url))))
+
+
+   ))
 
 
 ;;; Modern naming and additional utility classes for Gendl 1595
