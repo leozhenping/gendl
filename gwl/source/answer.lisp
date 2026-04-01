@@ -336,8 +336,21 @@ instance at what time should the recovery instance expire?"
     (when (or (not share?) (not current))
       (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version))
     (first root-part-and-version)))
-  
 
+(defun %request-header-keyword-candidates (header-name)
+  (remove-duplicates
+   (list (intern (string header-name) :keyword)
+         (intern (string-downcase (string header-name)) :keyword)
+         (intern (string-upcase (string header-name)) :keyword))
+   :test #'eq))
+
+(defun %request-header-value-ci (req header-name)
+  "Return a request header value while tolerating modern-mode keyword
+case differences for non-standard headers."
+  (when req
+    (some (lambda (header-key)
+            (ignore-errors (header-slot-value req header-key)))
+          (%request-header-keyword-candidates header-name))))
 
 (defun gwl-make-object (req ent part &key make-object-args share? skin (instance-id (when share? "share")))
   "Void. Used within the context of the body of a :function argument to Allegroserve's 
@@ -386,9 +399,15 @@ package-qualified object name\")
         (with-http-response (req ent :response *response-found*)
           (setf (reply-header-slot-value req :location)
             (let ((url (format nil "~a" (the-object (first root-part-and-version) url)))
-                    (cyclops-backend (ignore-errors (header-slot-value req :x-cyclops-backend))))
+                    (cyclops-backend (let ((hdr (%request-header-value-ci req "X-Cyclops-Backend"))
+                                          (qry (rest (assoc "backend" (request-query req) :test #'string-equal))))
+                                       (or (and qry (plusp (length qry)) qry)
+                                           (and hdr (plusp (length hdr)) hdr)))))
                 (if cyclops-backend
-                    (format nil "~a~abackend=~a" url (if (find #\? url) "&" "?") cyclops-backend)
+                    (format nil "~a~abackend=~a"
+                            url
+                            (if (find #\? url) "&" "?")
+                            (net.aserve:uriencode-string cyclops-backend))
                     url)))
           (setf (reply-header-slot-value req :cache-control) "no-cache")
           (setf (reply-header-slot-value req :pragma) "no-cache")

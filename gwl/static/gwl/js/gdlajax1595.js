@@ -101,6 +101,19 @@ function gdlAjax (evt, params, asynch, quiet=false)
 
   var request = createRequest();
   var url = "/gdlAjax";
+  try {
+    var ajaxQuery = [];
+    if (typeof gdliid !== 'undefined' && gdliid) {
+      ajaxQuery.push('iid=' + encodeURIComponent(gdliid));
+    }
+    var cyclopsBackend = new URLSearchParams(window.location.search).get('backend');
+    if (cyclopsBackend) {
+      ajaxQuery.push('backend=' + encodeURIComponent(cyclopsBackend));
+    }
+    if (ajaxQuery.length) {
+      url = url + '?' + ajaxQuery.join('&');
+    }
+  } catch (err) {}
 
   params = params + '&x=' + x + '&y=' + y;
 
@@ -113,6 +126,12 @@ function gdlAjax (evt, params, asynch, quiet=false)
   if (typeof gdliid !== 'undefined' && gdliid) {
     request.setRequestHeader('X-Gdl-Iid', gdliid);
   }
+  try {
+    var cyclopsBackend = new URLSearchParams(window.location.search).get('backend');
+    if (cyclopsBackend) {
+      request.setRequestHeader('X-Cyclops-Backend', cyclopsBackend);
+    }
+  } catch (err) {}
 
   request.send(params);
 
