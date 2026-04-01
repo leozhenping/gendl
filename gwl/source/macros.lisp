@@ -99,7 +99,9 @@ FLAG -- fill in.
 	  :accept-charset ,accept-charset
           :id ,id
           :action (string-append (or ,fixed-prefix "")
-                                 (format nil (if ,local-anchor (format nil "/answer#~a" ,local-anchor) "/answer")))
+                                 (format nil "/answer?iid=~a~a"
+                                         (the instance-id)
+                                         (if ,local-anchor (format nil "#~a" ,local-anchor) "")))
                   
           :name ,(or name `(the root-path-string))
           ,@(if cl-who? `(:enctype ,%enctype%) `(:if* ,%enctype% :enctype ,%enctype%))

@@ -720,15 +720,14 @@ in the applicable lens for html-format."
          (:form :method :post
                 :id ,(or id `(format nil "~a-form" (the root-path-string)))
                 :name ,(or name `(format nil "~a-form" (the root-path-string)))
-                :action (string-append
-                         (or ,fixed-prefix "")
-                         ,(if local-anchor `(format nil "/answer#~a" local-anchor) "/answer"))
-                :enctype ,enctype
-                :target ,target
-		:class ,class
-                :on-submit ,on-submit
-                (:input :type :hidden :name :|requestor| :value ,(if (null requestor) `(the url-encoded-root-path)
-                                                                     `(the-object ,requestor url-encoded-root-path)))
+                :action (string-append (or ,fixed-prefix "")
+                                 (format nil "/answer?iid=~a~a"
+                                         (the instance-id)
+                                         (if ,local-anchor (format nil "#~a" ,local-anchor) "")))
+                :enctype ,enctype :target ,target :class ,class :on-submit ,on-submit
+                (:input :type :hidden :name :|requestor|
+		 :value ,(if (null requestor) `(the url-encoded-root-path)
+                             `(the-object ,requestor url-encoded-root-path)))
                 (:input :type :hidden :name :|iid| :value (the instance-id))
                 ,@body)))))
 
