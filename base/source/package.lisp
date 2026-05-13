@@ -896,6 +896,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*http-port*
      #:*https-port*
      #:*http-server*
+     #:*http-host*
+     #:*https-host*
      #:*https-server*
      #:*https?*
      #:*start-http?*
@@ -1068,6 +1070,15 @@ If you are interested in this effort we would love to hear from you at open-sour
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *http-port* (let ((value (uiop:getenv "HTTP_PORT"))) (if value (parse-integer value)  9080)))
   (defvar *https-port* (let ((value (uiop:getenv "HTTPS_PORT"))) (if value (parse-integer value)  9443)))
+(defvar *http-host* nil
+  "Host/address for the HTTP server to bind on.
+   nil    = 0.0.0.0 (IPv4 wildcard, safe on all systems)
+   \"::\"  = dual-stack IPv4+IPv6 wildcard (Linux with bindv6only=0)
+   Set to \"::\" in Docker/modern Linux environments for full IPv6 support.")
+
+(defvar *https-host* nil
+  "Host/address for the HTTPS server to bind on. Same semantics as *http-host*.")
+
   (defvar *aserve-listeners* 25)
   (defvar *aserve-start-args* nil)
   (defvar *publishers* nil)

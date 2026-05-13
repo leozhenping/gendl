@@ -125,10 +125,11 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 (defun start-gwl (&key (https? *https?*)
                     (port (if https? *https-port* *http-port*))
+                    (host (if https? *https-host* *http-host*))
                     (https-port *https-port*)
                     (listeners *aserve-listeners*)
                     (external-format *http-server-external-format*)
-                    aserve-start-args
+                    (aserve-start-args *aserve-start-args*)
                     ;;
                     ;; FLAG give proper continuations here to allow
                     ;; user to set the paths.
@@ -189,7 +190,7 @@ other servers. Bailing.~&"))
                                      (setq *https-port* https-port
                                            *https-server*
                                            (apply #'net.aserve:start
-                                                  #+clasp :host #+clasp "localhost"
+                                                  :host host
                                                   :port *https-port* :listeners listeners
                                                   :external-format external-format
                                                   :server (or *https-server* :new)
@@ -197,20 +198,20 @@ other servers. Bailing.~&"))
                                                   :ssl-key privkey-pem
                                                   :ssl-args (list :key privkey-pem
                                                                   :certificate fullchain-pem)
-                                                  ;;#+ccl :chunking #+ccl nil
+
                                                   aserve-start-args)))
 
                                    (progn
                                      (setq *http-port* port
                                            *http-server*
                                            (apply #'net.aserve:start 
-                                                  #+clasp :host #+clasp "localhost"
+                                                  :host host
                                                   ;; :server defaults to *http-server*
                                                   ;;:server (or *http-server* *wserver* :new)
                                                   :server (or *http-server* :new)
                                                   :port *http-port* :listeners listeners
                                                   :external-format external-format
-                                                  ;;#+ccl :chunking #+ccl nil
+
                                                   aserve-start-args)
                                            ;;*wserver* *http-server*
                                            ))))
@@ -275,6 +276,8 @@ other servers. Bailing.~&"))
 
   (and (uiop:getenv "HTTP_PORT") (setq *http-port* (parse-integer (uiop:getenv "HTTP_PORT"))))
   (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (parse-integer (uiop:getenv "HTTPS_PORT"))))
+  (and (uiop:getenv "HTTP_HOST") (setq *http-host* (uiop:getenv "HTTP_HOST")))
+  (and (uiop:getenv "HTTPS_HOST") (setq *https-host* (uiop:getenv "HTTPS_HOST")))
 
 
   (glisp:initialize-multiprocessing)
