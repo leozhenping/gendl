@@ -530,7 +530,7 @@ in the applicable lens for html-format."
                           :onpageshow (the body-onpageshow)
                           :onload (the body-onload)
                           :onresize (the body-onresize)))
-   
+   #+nil
    (body-class (string-append
 		"h-dvh overflow-hidden "
 		;;"min-h-dvh overflow-hidden"
@@ -723,7 +723,9 @@ in the applicable lens for html-format."
                 :action (string-append (or ,fixed-prefix "")
                                  (format nil "/answer?iid=~a~a"
                                          (the instance-id)
-                                         (if ,local-anchor (format nil "#~a" ,local-anchor) "")))
+                                         ,(if local-anchor
+                                                 `(if ,local-anchor (format nil "#~a" ,local-anchor) "")
+                                                 "")))
                 :enctype ,enctype :target ,target :class ,class :on-submit ,on-submit
                 (:input :type :hidden :name :|requestor|
 		 :value ,(if (null requestor) `(the url-encoded-root-path)

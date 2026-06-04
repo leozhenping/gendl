@@ -44,7 +44,9 @@
 				    (the page-length))
 		   
 		   :preserveAspectRatio "xMidYMid meet"
-		   :class "block h-full w-full"
+		   :class (the svg-class)
+		   :width "100%"
+		   :height "100%"
 
 		   )
 	     (mapc

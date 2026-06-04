@@ -138,6 +138,9 @@
 
   :computed-slots
   (
+   (body-class (string-append
+		"h-dvh overflow-hidden "
+		(call-next-method)))
 
    (additional-header-content
     (string-append
