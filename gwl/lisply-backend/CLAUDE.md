@@ -146,6 +146,25 @@ When using `gwl:publish-shared` with multiple `:host` specifications, you may se
 ;; 5. Repeat steps 1-4 as needed!
 ```
 
+### Reloading `publish-shared` Sites
+
+For ordinary compiled/loaded code changes, do not tear down the published site. Set `gdl:self` to the live page instance, then run:
+
+```lisp
+(the update!)
+```
+
+That is normally sufficient after loading the changed definitions, and it preserves the current published instance.
+
+If you specifically need to re-run an application's initialization function that uses `gwl:publish-shared`, clear the shared instances first with the public helper:
+
+```lisp
+(gwl:clear-all-instances)
+(load "/path/to/app/dev.lisp") ; or call the app's initialize! after loading it
+```
+
+Use `gwl:clear-all-instances` instead of operating on `gwl:*instance-hash-table*` directly. Direct hash-table manipulation can leave stale published objects or miss server-specific bookkeeping.
+
 **Development Workflow Summary:**
 1. **Enable development mode**: `(setq gwl:*developing?* t)`
 2. **Set self once**: `(setq gdl:self (first (gethash :|localhost//| ...)))`
@@ -269,6 +288,90 @@ curl -s http://localhost:9081/your-app-endpoint | head -20
 (asdf:find-system :your-system-name nil)
 ```
 
+
+### Non-ASCII Strings and Symbols (UTF-8 Transport Footgun)
+
+**The MCP `lisp_eval` transport delivers string literals to the Common Lisp
+lisply backends (gendl-ccl, gendl-sbcl, genworks-gdl-enterprise-smp) as raw
+UTF-8 _bytes_ treated as a sequence of 8-bit chars — NOT as decoded Unicode
+codepoints.** Anything compiled or loaded from a source file
+(`compile-file`, `ql:quickload`) decodes correctly with proper Unicode chars.
+The two representations don't compare equal.
+
+This affects every CL lisply backend identically. It does NOT affect the
+Emacs Lisp lisply backend (skewed-emacs), which decodes UTF-8 correctly.
+
+#### Symptoms
+
+The string `"kṛṣṇa"` (5 chars in proper Unicode) arrives in the CL backend
+as 11 chars — the UTF-8 byte sequence treated as 8-bit chars:
+
+```lisp
+(map 'list #'char-code "kṛṣṇa")
+;; Via MCP transport: (107 225 185 155 225 185 163 225 185 135 97)  ← 11 bytes
+;; From source file:  (107 7771 7779 7751 97)                       ← 5 Unicode chars
+
+(length "kṛṣṇa")        ; via MCP → 11; from compile-file → 5
+(string-upcase "kṛṣṇa") ; via MCP → 11 chars of mangled bytes; from compile-file → "KṚṢṆA"
+```
+
+Concrete failure modes you will hit:
+
+```lisp
+(find-package "KṚṢṆA")     ; ⇒ NIL — the package exists, but name bytes don't match
+(find-package :|/kṛṣṇa|)     ; ⇒ NIL — same reason
+(gethash :|/kṛṣṇa| gwl:*instance-hash-table*) ; ⇒ NIL
+```
+
+Even though `(list-all-packages)` shows `KṚṢṆA` and the hash table contains
+`:|/kṛṣṇa|`, you cannot look them up via a string or keyword literal you
+typed in MCP-submitted code.
+
+#### Workaround: enumerate, then bind
+
+Find the target by an ASCII-only discriminator (length, ASCII prefix, type
+check), then bind the actual object/symbol and use it:
+
+```lisp
+;; Find a package by enumeration on ASCII-only properties
+(let* ((pkg (find-if (lambda (p) (and (= 5 (length (package-name p)))
+                                      (char= (char (package-name p) 0) #\K)))
+                     (list-all-packages)))
+       (sym   (and pkg (find-symbol "ASSEMBLY" pkg)))
+       (class (and sym (find-class sym nil))))
+  (list :pkg-name (and pkg (package-name pkg))
+        :class class))
+
+;; Look up hash-table entries by maphash + ASCII discriminator
+(let (key)
+  (maphash (lambda (k v) (declare (ignore v))
+             (when (search "k" (symbol-name k) :test #'char-equal)
+               (setq key k)))
+           gwl:*instance-hash-table*)
+  (gethash key gwl:*instance-hash-table*))
+```
+
+The principle: never compare non-ASCII chars character-by-character or via
+`equal` / `string=` between a literal you typed in your MCP eval and a value
+loaded from source. Use length, ASCII prefix/suffix, type, package
+membership, or other proxies.
+
+#### Things that DO work normally
+
+- HTTP requests via Punycode hosts: `Host: xn--ka-pxszdub.com` works fine.
+- Reading or writing source files via skewed-emacs (Emacs Lisp): full Unicode.
+- `compile-file` and `ql:quickload` of source files containing non-ASCII
+  symbols: the file reader decodes UTF-8 correctly.
+- Referring to a non-ASCII-named package/symbol _if you have already bound
+  it_ to a regular Lisp variable in an earlier eval and reuse the binding.
+
+#### Where this matters in practice
+
+Several projects in this codebase use Sanskrit-named packages and symbols
+(e.g., the kṛṣṇa.com site → package `KṚṢṆA`, child objects like `saṅkīrtana`).
+Any time you want to interact with such a package or symbol via MCP
+`lisp_eval`, plan on the enumerate-then-bind pattern above.
+
 ### Common Gendl Operations
 
 ```lisp
@@ -347,6 +450,115 @@ curl -s http://localhost:9081/your-app-endpoint | head -20
                                    :rear (* (sin (* (the-child index) 
                                                     (/ (* 2 pi) 6))) 5)))))
 ```
+
+### Refactoring `define-object` Forms
+
+When extracting duplicated slots into a parent mixin, swapping a parent
+class, or adding a new input to many child object specs, use the elisp
+helper module `lisply-edit-helpers` available through the skewed-emacs
+MCP. Each helper runs `check-parens` on entry and exit, so an
+unbalanced file is detected before any damage is done.
+
+```python
+mcp__skewed_emacs__skewed_emacs__lisp_eval(
+    code='''(progn
+               (require 'lisply-edit-helpers)
+               (let ((buf (find-file-noselect "/projects/apps/foo/source/cows.lisp")))
+                 (lisply-replace-parent-class buf "cows" "base-site-page")
+                 (lisply-kill-named-slot buf "body-class")
+                 (lisply-kill-named-slot buf "additional-header-content")
+                 (with-current-buffer buf (save-buffer))))'''
+)
+```
+
+Adding a new keyword (e.g. `:landing-page self`, see below) to many
+child object specs at once:
+
+```python
+mcp__skewed_emacs__skewed_emacs__lisp_eval(
+    code='''(progn
+               (require 'lisply-edit-helpers)
+               (let ((buf (find-file-noselect "/projects/apps/foo/source/assembly.lisp")))
+                 (dolist (child '("resources" "cows" "pronunciation"))
+                   (lisply-add-keyword-to-object-spec buf child ":landing-page" "self"))
+                 (with-current-buffer buf (save-buffer))))'''
+)
+```
+
+#### Pseudo-Input Style-Warnings
+
+When you add a new input-slot to a parent mixin in one file and pass
+that input to child object specs in another file, GDL issues a
+compile-time style-warning shaped like:
+
+```
+The following is not recognized as any category of defined input-slot
+for the object type 'COWS'. This will be assumed to be a pseudo-input.
+
+  :LANDING-PAGE
+
+You can suppress this warning by including this name in the
+:pseudo-inputs special input keyword for the child object, i.e:
+
+  ...
+  :pseudo-inputs (LANDING-PAGE)
+  ...
+```
+
+**This warning is benign during incremental development.** It appears
+because, at the moment the parent file is being compiled, the child
+object types have not yet been defined (later in the load order), so
+GDL cannot verify that the new keyword is a real input-slot on those
+children. The warning clears itself in two situations:
+
+1. After the next full recompile: the child object types have by then
+   been defined and they inherit the new slot from the parent mixin.
+2. If the child object types are compiled and loaded BEFORE the parent
+   that passes the new input — during incremental development, compile
+   the child file first, then the parent.
+
+`:pseudo-inputs (LANDING-PAGE)` on the child object spec is only
+necessary when the child genuinely does NOT have the input as a
+defined slot. If the children inherit the slot from a common mixin,
+the warning is informational only.
+
+#### Prefer `(the landing-page ...)` over `(the root ...)` and `(the parent ...)`
+
+Walking the object tree at runtime via `(the root ...)` or
+`(the parent ...)` is considered bad form: it couples the child object
+to its position in the tree, and references break if the same child is
+ever reused under a different parent.
+
+The idiomatic pattern is:
+
+1. The landing-page (or other context-providing) object passes itself
+   explicitly to each child:
+
+   ```lisp
+   :objects ((resources :type 'resources :landing-page self)
+             (cows      :type 'cows      :landing-page self)
+             ...)
+   ```
+
+2. The shared mixin defines a `landing-page` input-slot with a sensible
+   fallback for cases where no value is passed:
+
+   ```lisp
+   :input-slots ((landing-page (or (the parent) self)))
+   ```
+
+3. All cross-references inside child bodies use `(the landing-page ...)`:
+
+   ```lisp
+   (:a :href (the landing-page faq url) :class "..." "Honest Questions")
+   ```
+
+The fallback `(or (the parent) self)` covers two edge cases:
+instantiation of the mixin as a root (e.g. the landing page itself,
+where `self` IS the landing page), and stray instantiations where
+someone forgot to pass `:landing-page`. In normal operation the
+fallback never fires — the slot value is always supplied explicitly
+by the landing-page when it constructs its children.
 
 ### Error Handling and Debugging
 
