@@ -57,7 +57,7 @@
 				:page-length (the view-object page-length))
 		(write-the view-object cad-output))
               
-              (publish :path url :content-type "application/pdf"
+              (publish :path url :host (the host) :content-type "application/pdf"
                        :format :binary 
                        :function 
                        #'(lambda (req ent)
@@ -89,7 +89,7 @@
 	      ;; FLAG - find a leighter-weight way to pre-demand the output.
 	      ;;
                
-	      (publish :path url :content-type "model/x3d+xml"
+	      (publish :path url :host (the host) :content-type "model/x3d+xml"
 		       :function 
 		       (lambda (req ent)
 			 (let ((*display-controls* (the display-controls-hash)))
@@ -123,7 +123,7 @@
 	       ;; FLAG - find a more lightweight method to pre-demand the output. 
 	       ;;
                
-               (publish :path url :content-type "x-world/x-vrml"
+               (publish :path url :host (the host) :content-type "x-world/x-vrml"
                         :function 
                         (lambda (req ent)
                           (let ((*display-controls* (the display-controls-hash)))
@@ -193,9 +193,9 @@
                       (declare (ignore result))
                   
                       (if (the view-object image-file)
-                          (publish-file :path url :file (the view-object image-file))
+                          (publish-file :path url :host (the host) :file (the view-object image-file))
                         (unless (typep error 'error)
-                          (publish :path url :content-type "image/png"
+                          (publish :path url :host (the host) :content-type "image/png"
                                    :format :binary 
                                    :function 
                                    #'(lambda (req ent)
