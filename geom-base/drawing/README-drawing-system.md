@@ -22,7 +22,7 @@ One view of the given objects, from any projection.
 ```lisp
 (generate-single-view-drawing
   :object-roots (list my-aircraft)
-  :format :png                      ; :pdf, :png, or :jpeg
+  :format :png                      ; :pdf, :png, :jpeg, or :svg
   :projection-vector :trimetric     ; keyword from *standard-views* or a vector
   :output-file "/tmp/aircraft.png")
 ```
@@ -68,7 +68,7 @@ like `((:projection-vector :front :title "Front") ...)`. Presets
 
 ## Status (verified 2026-07-17, CCL/SBCL/Allegro)
 
-- Single-view: working end-to-end in PDF, PNG, and JPEG.
+- Single-view: working end-to-end in PDF, PNG, JPEG, and SVG.
 - Two-view: loads; same machinery as multi-view.
 - Multi-view: working. Grid layout, per-view geometry, `:title`
   captions (rendered below each view via `general-note` annotation
@@ -81,8 +81,14 @@ like `((:projection-vector :front :title "Front") ...)`. Presets
 
 ## Notes
 
-- SVG is mentioned in some docstrings but is NOT currently supported
-  by these functions (the `ecase` accepts only :pdf/:png/:jpeg).
+- SVG output (:svg) produces a complete standalone <svg> document
+  via the (svg base-drawing) lens in gwl-graphics/svg/source/lenses.lisp
+  (no web-application dependencies; requires gwl-graphics to be
+  loaded, which is standard in gendl images). Text renders via the
+  (svg text-line) lens (implemented 2026-07-17; was previously a
+  stub, which is why dimension labels and notes were missing from
+  SVG output). Dimensions verified: leaders, arrowheads, witness
+  lines, and labels render correctly and match PDF output.
 - Raster output works by rendering PDF then shelling out to
   ghostscript. The `raster` format (geom-base/formats/source/raster.lisp)
   opens its output stream with `:element-type '(unsigned-byte 8)` --

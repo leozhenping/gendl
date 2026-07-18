@@ -60,6 +60,12 @@ parameters")
 	 (length (theo drawing length)))
 
     (ecase format
+      (:svg
+       (with-format (svg output-file :page-width width
+				     :page-length length
+				     :background-color background-color)
+         (write-the-object drawing cad-output)))
+
       (:pdf
        (with-format (pdf output-file :page-width width
 				     :page-length length
@@ -123,6 +129,12 @@ parameters")
 	 (length (theo drawing length)))
     
     (ecase format
+      (:svg
+       (with-format (svg output-file :page-width width
+				     :page-length length
+				     :background-color background-color)
+         (write-the-object drawing cad-output)))
+
       (:pdf
        (with-format (pdf output-file :page-width width
 				     :page-length length
@@ -382,6 +394,12 @@ unaffected."
 	 (length (theo drawing length)))
     
     (ecase format
+
+      (:svg
+       (with-format (svg output-file :page-width width
+				     :page-length length
+				     :background-color background-color)
+         (write-the-object drawing cad-output)))
 
       (:pdf
        (with-format (pdf output-file :page-width width :page-length length

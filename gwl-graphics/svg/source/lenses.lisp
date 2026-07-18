@@ -21,6 +21,41 @@
 
 (in-package :svg)
 
+;;
+;; Standalone (non-web) SVG output for base-drawing: a complete,
+;; self-contained <svg> document with no DOM ids, ajax hooks, or other
+;; web-application dependencies. The web-drawing lens below remains the
+;; specialized web-embedded variant.
+;;
+;; Coordinate note: the (svg base-view) lens accumulates each view's
+;; center plus (width/2, length/2) into *svg-translation* and the
+;; view-object-cache lens y-flips against the view length -- a frame
+;; designed for a single full-page view. For views positioned on a
+;; larger page, each view's output is off by a constant
+;; ((page-width - view-width)/2, (page-length - view-length)/2),
+;; corrected here with a <g transform=translate(...)> wrapper.
+;;
+(define-lens (svg base-drawing)()
+  :output-functions
+  ((cad-output
+    ()
+    (with-format-slots (page-width page-length background-color)
+      (let ((background (lookup-color (or background-color :white) :format :hex)))
+        (with-html-output (*stream*)
+          ((:svg :xmlns "http://www.w3.org/2000/svg"
+                 :|viewBox| (format nil "0 0 ~a ~a" page-width page-length)
+                 :width page-width
+                 :height page-length)
+           ((:rect :x 0 :y 0 :width page-width :height page-length
+                   :fill background :stroke "none"))
+           (dolist (view (the views))
+             (htm ((:g :transform
+                       (format nil "translate(~a, ~a)"
+                               (number-round (half (- page-width (the-object view width))) 4)
+                               (number-round (half (- page-length (the-object view length))) 4)))
+                   (write-the-object view cad-output)))))))))))
+
+
 (define-lens (svg web-drawing ;; base-drawing
 		  )()
   :output-functions
@@ -69,7 +104,8 @@
     
     (set-format-slot view self)
     
-    (let ((center (the center)) 
+    (let ((geom-base::*svg-view-length* (the length))
+          (center (the center)) 
 
           (view-center (scalar*vector (the view-scale-total)
                                       (keyed-transform*vector (the view-transform)
@@ -240,7 +276,7 @@
 							     :arguments (list object))))
 			       (t nil))))
 
-	    (when (or line-path-string curve-path-string other-path-string)
+	    (when (plusp (length (string-trim " " (string-append line-path-string curve-path-string other-path-string))))
 	      (with-html-output (*stream*)
 		((:path :d (string-append line-path-string curve-path-string other-path-string)
 			:vector-effect "non-scaling-stroke"
@@ -256,13 +292,49 @@
 	
 
 
+(defun svg-font-family (font-name)
+  "Map a PDF built-in font name to an SVG font-family/weight/style.
+Returns (values family weight style)."
+  (let* ((name (string-downcase (string font-name)))
+         (family (cond ((search "courier" name) "monospace")
+                       ((search "times" name) "serif")
+                       ((search "symbol" name) "serif")
+                       (t "sans-serif")))
+         (weight (if (search "bold" name) "bold" "normal"))
+         (style (if (or (search "italic" name) (search "oblique" name))
+                    "italic" "normal")))
+    (values family weight style)))
+
 (define-lens (svg text-line)()
   :output-functions
-  
   ((cad-output
     ()
-    (format t "~&Fill in svg text-line!!~%")
-    )))
+    (with-format-slots (view)
+      (let ((view-scale (if view (the-object view view-scale-total) 1))
+            (corner (if view (the-object view (view-point (the corner))) (the corner)))
+            (flip-height (or geom-base::*svg-view-length* (the length))))
+        (let* ((font-size (* (the character-size) view-scale))
+               (rotation (angle-between-vectors-d 
+                          (if view 
+                              (matrix*vector (the-object view view-transform-inverse) geom-base::+rear-vector+)
+                              geom-base::+rear-vector+)
+                          (the (face-normal-vector :rear)) geom-base::+top-vector+))
+               (point (add-vectors (subseq corner 0 2) geom-base:*svg-translation*))
+               (x (number-round (get-x point) 4))
+               (y (number-round (- flip-height (get-y point)) 4)))
+          (multiple-value-bind (family weight style)
+              (svg-font-family (the font))
+            (with-html-output (*stream*)
+              ((:text :x x :y y
+                      :font-family family
+                      :font-weight weight
+                      :font-style style
+                      :font-size (number-round font-size 4)
+                      :fill (or (the color-hex) "#000000")
+                      :transform (unless (zerop rotation)
+                                   (format nil "rotate(~a, ~a, ~a)"
+                                           (number-round (- rotation) 4) x y)))
+               (esc (the %text-to-draw%)))))))))))
 
 
 (define-lens (svg point)()
