@@ -21,7 +21,14 @@
 
 (in-package :geom-base)
 
-(define-format raster (2d-output))
+(define-format raster (2d-output)
+  ;; The raster pipeline renders to a temp PDF, shells out to
+  ;; ghostscript, then copies the resulting image bytes to *stream*
+  ;; with write-byte -- so the output file must be opened as a binary
+  ;; stream. Override the text element-type inherited from 2d-output,
+  ;; and suppress external-format (meaningless with a binary stream).
+  :slots ((element-type '(unsigned-byte 8))
+          (external-format nil)))
 
 (define-format png (raster)
   :documentation (:author "David J Cooper Jr [Genworks]"

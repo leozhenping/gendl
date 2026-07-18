@@ -115,6 +115,31 @@ What we got was:
              (with-http-body (req ent)
 	       (write-string (generate-lisply-tool-description) *html-stream*)))))
 
+      ;; Optional extra-tools dispatch endpoint. The MCP wrapper
+      ;; forwards calls to tools beyond its native set here as
+      ;; POST {"name": <tool-name>, "arguments": {...}}. Response is
+      ;; an MCP-style result: {"content": [...], ("isError": true)}.
+      (publish
+       :path (concatenate 'string *lisply-endpoint-prefix* "/tools/call")
+       :server server
+       :content-type "application/json"
+       :function
+       #'(lambda (req ent)
+	   (let* ((body-string (get-request-body req))
+		  (json-input (when (plusp (length body-string))
+				(with-input-from-string (ss body-string)
+				  (json:decode-json ss))))
+		  (name (rest (assoc :NAME json-input)))
+		  (arguments (rest (assoc :ARGUMENTS json-input))))
+	     (multiple-value-bind (content error-p)
+		 (call-extra-tool name arguments)
+	       (with-http-response (req ent)
+		 (with-http-body (req ent)
+		   (json:encode-json-alist
+		    `(("content" . ,(coerce content 'vector))
+		      ,@(when error-p `(("isError" . t))))
+		    *html-stream*)))))))
+
       ;; Documentation list endpoint
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/docs/list")

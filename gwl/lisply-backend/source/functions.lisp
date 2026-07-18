@@ -12,7 +12,9 @@
     (json:encode-json
      `((:tools
 	.
-        ,(vector
+        ,(coerce
+	  (append
+	   (list
           (make-tool-def
            :name "ping_lisp"
            :description "Check if the Gendl server is available"
@@ -30,8 +32,9 @@
 		 ("description" .
 		  "The package to use for the evaluation (optional)."))))
 
-           :required '("code"))
-          ))) ss)))
+           :required '("code")))
+	   (extra-tool-defs))
+	  'vector))) ss)))
 
 
 (defun make-tool-def (&key name description properties required)

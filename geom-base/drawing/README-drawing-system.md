@@ -1,183 +1,90 @@
 # Standalone 2D Drawing Generation System for Gendl
 
-This system provides a clean, programmatic API for generating 2D technical drawings from 3D Gendl objects **without requiring a full Geysr instance**.
+Programmatic API for generating 2D technical drawings (PDF, PNG, JPEG)
+from 3D Gendl objects without requiring a full Geysr instance.
+
+Loaded as part of `geom-base` (see `geom-base.asd`); available in
+`gdl-user` in any running Gendl or Genworks GDL image. Raster output
+(PNG/JPEG) additionally requires Gnu Ghostscript (`gdl:*gs-path*`,
+auto-detected at startup; see `glisp:set-gs-path`).
 
 ## Files
 
-- `standalone-drawing-system.lisp` - Complete source code with all functions and objects
-- `README-drawing-system.md` - This documentation file
+- `source/standalone-drawing-system.lisp` - source (package `gdl-user`)
+- `README-drawing-system.md` - this file
 
-## Key Components
+## API
 
-### 1. `flexible-drawing` Object
-A configurable `base-drawing` subclass with:
-- Flexible view dimensions and positioning  
-- Multiple projection vector support
-- Border box options
-- Web compatibility for future SVG work
+### `generate-single-view-drawing`
 
-### 2. `generate-drawing` Function
-Main API function with full format support:
+One view of the given objects, from any projection.
 
 ```lisp
-(generate-drawing :object-roots (list my-aircraft) 
-                  :format :pdf
-                  :projection-vector :trimetric
-                  :output-file "/path/to/aircraft.pdf")
+(generate-single-view-drawing
+  :object-roots (list my-aircraft)
+  :format :png                      ; :pdf, :png, or :jpeg
+  :projection-vector :trimetric     ; keyword from *standard-views* or a vector
+  :output-file "/tmp/aircraft.png")
 ```
 
-**Parameters:**
-- `:objects` - Direct objects to draw
-- `:object-roots` - Objects whose leaves will be drawn  
-- `:format` - `:pdf`, `:png`, `:jpeg` (SVG has web dependencies)
-- `:projection-vector` - `:top`, `:front`, `:trimetric`, etc. or custom vector
-- `:page-width/:page-length` - Canvas size in points
-- `:view-width/:view-length` - View dimensions (auto-computed if nil)
-- `:border-box?` - Draw border around view
-- `:background-color` - Background color
+Keyword arguments:
 
-### 3. `generate-technical-drawing` Function  
-Simplified interface using existing `sample-drawing` pattern:
+- `:objects` - objects to draw directly
+- `:object-roots` - objects whose leaves will be drawn
+- `:format` - `:pdf`, `:png`, `:jpeg` (default `:pdf`)
+- `:output-file` - path; auto-generated in temp folder if nil
+- `:projection-vector` - `:top`, `:front`, `:trimetric`, etc., or a custom vector (default `:trimetric`)
+- `:width` / `:length` - page size in points (default 612 x 792)
+- `:border-box?` - draw border around the view
+- `:background-color` - default `:white`
+
+Returns the output-file pathname. Backed by the `single-view-drawing`
+object (a `base-drawing` subclass) for programmatic use.
+
+### `generate-two-view-drawing`
+
+Two hardcoded views (front and top) stacked on one sheet. Same
+arguments as above minus `:projection-vector`. Backed by
+`two-view-drawing`.
+
+### `generate-multi-view-drawing`
+
+Multiple views arranged in a grid on a single sheet.
 
 ```lisp
-(generate-technical-drawing :object-roots (list my-box)
-                            :format :pdf  
-                            :projection-direction :front)
+(generate-multi-view-drawing
+  :object-roots (list my-box)
+  :views-config :standard-4view
+  :format :pdf
+  :output-file "/tmp/multi.pdf")
 ```
 
-### 4. `generate-multi-view-drawing` Function
-Creates multiple views on a single sheet with automatic layout:
+`:views-config` is either a preset keyword or a custom list of plists
+like `((:projection-vector :front :title "Front") ...)`. Presets
+(see `get-preset-views-config`): `:orthographic-3view`,
+`:isometric-plus-ortho`, `:standard-4view`, `:six-view-standard`,
+`:comparison-views`. Additional keys: `:view-spacing`, `:margin`,
+`:border-box?`. Backed by `multi-view-drawing`.
 
-```lisp
-(generate-multi-view-drawing :object-roots (list my-aircraft)
-                            :views-config :orthographic-3view
-                            :format :pdf
-                            :output-file "/path/to/multi-view.pdf")
-```
+## Status (verified 2026-07-17, CCL/SBCL/Allegro)
 
-**Parameters:**
-- `:views-config` - Preset layout (`:orthographic-3view`, `:standard-4view`, `:isometric-plus-ortho`, `:six-view-standard`, `:comparison-views`) or custom list
-- `:page-width/:page-length` - Canvas size (defaults to 792x612 landscape)
-- `:view-spacing` - Space between views in points (default 20)
-- `:margin` - Page margins (default 30)
-- `:view-border?` - Draw borders around each view (default true)
+- Single-view: working end-to-end in PDF, PNG, and JPEG.
+- Two-view: loads; same machinery as multi-view.
+- Multi-view: working. Grid layout, per-view geometry, `:title`
+  captions (rendered below each view via `general-note` annotation
+  objects), and uniform scaling verified visually. Axis-aligned views
+  share the smallest of their auto-computed scales by default
+  (`:uniform-scale?`, default t; pictorial views fit independently).
+  Additional inputs: `:title-character-size` (default 10),
+  `:title-font` (default helvetica). All presets generate cleanly in
+  PDF and PNG.
 
-**Preset Layouts:**
-- `:orthographic-3view` - Front, Top, Right views (arranged in row)
-- `:standard-4view` - Top, Front, Right, Left views (2x2 grid)
-- `:isometric-plus-ortho` - Trimetric, Front, Top views  
-- `:six-view-standard` - All 6 orthographic projections (2x3 grid)
-- `:comparison-views` - Multiple trimetric variations
+## Notes
 
-## Usage Examples
-
-### Basic Single Object
-```lisp
-(let ((box (make-object 'box :width 10 :height 5 :length 8)))
-  (generate-drawing :object-roots (list box)
-                    :format :pdf
-                    :projection-vector :trimetric
-                    :output-file "/projects/tmp/my-box.pdf"))
-```
-
-### Multi-View Technical Drawing
-```lisp
-(let ((part (make-object 'cylinder :radius 3 :length 12)))
-  (list
-   (generate-drawing :object-roots (list part) :format :pdf 
-                     :projection-vector :top :output-file "/tmp/part-top.pdf")
-   (generate-drawing :object-roots (list part) :format :pdf
-                     :projection-vector :front :output-file "/tmp/part-front.pdf")  
-   (generate-drawing :object-roots (list part) :format :pdf
-                     :projection-vector :trimetric :output-file "/tmp/part-iso.pdf")))
-```
-
-### Multi-View Drawings
-```lisp
-;; Standard 3-view orthographic
-(let ((part (make-object 'cylinder :radius 3 :length 12)))
-  (generate-multi-view-drawing :object-roots (list part)
-                               :views-config :orthographic-3view
-                               :format :pdf
-                               :output-file "/tmp/part-3view.pdf"))
-
-;; Standard 4-view technical drawing (2x2 grid)
-(let ((part (make-object 'cylinder :radius 4 :length 12)))
-  (generate-multi-view-drawing :object-roots (list part)
-                               :views-config :standard-4view
-                               :format :pdf
-                               :output-file "/tmp/part-4view.pdf"))
-
-;; Six-view technical drawing
-(let ((assembly (make-object 'box :width 10 :height 5 :length 8)))
-  (generate-multi-view-drawing :object-roots (list assembly)
-                               :views-config :six-view-standard
-                               :format :pdf
-                               :view-border? t
-                               :output-file "/tmp/assembly-6view.pdf"))
-
-;; Custom view arrangement
-(let ((my-sphere (make-object 'sphere :radius 5)))
-  (generate-multi-view-drawing :object-roots (list my-sphere)
-                               :views-config '((:projection-vector :front :title "Front")
-                                               (:projection-vector :top :title "Top")
-                                               (:projection-vector :trimetric :title "3D"))
-                               :format :pdf
-                               :output-file "/tmp/sphere-custom.pdf"))
-```
-
-### Custom View Parameters
-```lisp
-(generate-drawing :object-roots (list complex-assembly)
-                  :format :pdf
-                  :projection-vector (make-vector 1 -1 0.5) ; custom view direction
-                  :page-width 1200 :page-length 800         ; large format
-                  :border-box? t                            ; show view bounds  
-                  :background-color :lightgray              ; custom background
-                  :output-file "/projects/drawings/assembly-custom.pdf")
-```
-
-## Architecture
-
-Built on Gendl's proven drawing system:
-- **`base-drawing`** - Page/paper container with dimensions
-- **`base-view`** - 3D→2D projection using `view-transform`
-- **`view-object-cache`** - Per-object 2D coordinate computation  
-- **Format/lens system** - Output generation via `(with-format (pdf file) (write-the cad-output))`
-
-## Advantages over Geysr Extraction
-
-✅ **Clean API** - Direct function calls, no web interface dependencies  
-✅ **Lightweight** - No full Geysr instance required  
-✅ **Scriptable** - Easy to integrate into automated workflows  
-✅ **Multi-format** - PDF, PNG, JPEG support built-in  
-✅ **Production Ready** - Uses Gendl's mature drawing engine  
-
-## Current Status
-
-- ✅ **PDF generation** - Publication quality, vector graphics
-- ✅ **PNG/JPEG** - High-quality raster output via PDF→bitmap
-- ✅ **All standard views** - Top, front, rear, left, right, trimetric, etc.
-- ✅ **Custom projections** - Any 3D vector supported
-- ✅ **Multi-view layouts** - Multiple views on single sheet with automatic positioning
-- ✅ **Preset configurations** - Standard technical drawing layouts
-- ⚠️ **SVG** - Has web dependencies, needs custom lens for standalone use
-
-## Loading the System
-
-```lisp
-(load "/projects/tmp/standalone-drawing-system.lisp")
-```
-
-The functions and objects will be available in the `:gdl-user` package.
-
-## Integration Notes
-
-This system can be easily integrated into:
-- Automated CAD workflows  
-- Report generation systems
-- Web applications (with additional web-drawing integration)
-- Batch processing scripts
-- Design optimization loops
-
-The clean functional API makes it ideal for programmatic use while the underlying Gendl drawing engine ensures professional-quality output.
+- SVG is mentioned in some docstrings but is NOT currently supported
+  by these functions (the `ecase` accepts only :pdf/:png/:jpeg).
+- Raster output works by rendering PDF then shelling out to
+  ghostscript. The `raster` format (geom-base/formats/source/raster.lisp)
+  opens its output stream with `:element-type '(unsigned-byte 8)` --
+  required for the byte-copy step. (Fixed 2026-07-17; previously
+  raster output failed with a character-stream type error.)
