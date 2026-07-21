@@ -366,3 +366,142 @@ conses/struct-slots/svref — NOT CLOS standard-instance slots — so the log he
 compute-once placeholder must live in a box (cons) stored in the CLOS slot. Note:
 the existing `(value notify)` value-cons means the notify position is *already*
 the car of the second cons — potentially CAS-able in place with no new box.
+
+### Status — 2026-07-21 (session 3): glisp atomics + D2/compute-once prototype LANDED on gendl-sbcl
+
+**Step 1 — glisp atomic primitives (fleet-verified).** `base/source/genworks.lisp`
+now provides `glisp:cas-car` / `cas-cdr` (boolean CAS on a cons cell, args
+evaluated once in order), `atomic-exchange-car`, `atomic-push-car` (CAS retry
+loops over cas-car, implementation-neutral), `#+`-dispatched per the Addendum
+survey with a warned non-atomic fallback; plus real thread shims under NEW
+names — `make-recursive-lock`, `with-recursive-lock-held`, `current-thread`,
+`thread-yield`. Smoke test (`tmp/glisp-atomics-smoke.lisp`, auto-extracted from
+the canonical source): 4 threads x 50k contended pushes -> 200,000/200,000
+survive on gendl-sbcl, gendl-ccl, enterprise-smp (80k/80k non-smp); CAS/exchange
+semantics correct everywhere.
+
+**Discovery.** The setter path (`set-slot!` in vanilla-mixin) is ALREADY wrapped
+in `glisp:with-lock-held (*binding-lock*)` — but `glisp:make-lock` /
+`with-lock-held` are no-op stubs. Activating them IS the §5.3 setter lock and
+was deliberately left untouched (separate, tested change; recursive-lock
+semantics required — hence the new shims above).
+
+**Step 2 — prototype (all default-off; zero behavior change until opted in).**
+- `*compile-structural-thread-safety?*` / `*run-with-structural-thread-safety?*`
+  in parameters.lisp, mirroring the dependency-tracking flag pair, both NIL.
+- `with-dependency-tracking` dispatches at macroexpansion: legacy template
+  byte-preserved; structural template routes through
+  `%demand-value-structurally%` (base/source/utilities.lisp).
+- Compute-once (Race A): virgin bare-symbol slots boxed to the invalidated
+  shape under a 64-way striped recursive lock (once per slot lifetime); claim
+  by CAS of a `%computing-marker%` (owner-thread recorded; same-thread
+  re-claim signals instead of deadlocking); publish IN PLACE by CAS (barrier),
+  cell identity preserved so waiters converge; `%not-handled%` releases the
+  claim before dispatching.
+- Notify log (Races B/C): `add-notify-cons` branches on the runtime flag to
+  `(glisp:atomic-push-car (copy-list notify-cons) (cdr value))` — append-only
+  log in DEGENERATE-ALIST form (one `(object message)` entry per edge), so
+  `%unbind-dependent-slots%` and introspection need no changes; dedup is
+  subsumed by invalidation idempotence; hash promotion (and Race C) gone by
+  construction. Hash-promoted cells from legacy fall through to the legacy
+  branch (mixed mode tolerated, untested).
+- Live-image loader: `tmp/structural-thread-safety-boot.lisp`, auto-extracted
+  from the canonical sources (package.lisp can't be re-loaded live — read-time
+  `gendl-boot:system-description`).
+
+**Results on gendl-sbcl (structural compile + runtime on):**
+
+| Gate | Result |
+|---|---|
+| A (harness driver unchanged, deterministic barrier) | **GREEN**: compute x1, 2/2 edges, values identical (single computing thread eats the ~10s barrier timeout) |
+| B structural (50 rounds x 6-way real-path contention) | **GREEN**: 0 rounds with lost edges, 0 with duplicate entries |
+| C structural (cell past threshold, 6x100 contended pushes) | **GREEN**: never promotes, 2100/2100 entries |
+| D (sentinel probe, section 8) | **RED as expected**: 5/5 stale, 0 edges |
+
+**Race D mechanism now precise:** the setter path REPLACES the slot's value
+cons on every set, so any edge pushed onto the old cons after the invalidation
+walk is orphaned with it; readers then sit bound-stale forever (absorbing
+state — all 5 readers reach it within 300 sets). The structural log cannot
+help while cell identity is destroyed. Fix direction (next): invalidator
+detaches the log with `atomic-exchange-car`, unbinds IN PLACE by CAS on the
+cell's car (preserving identity), re-walks late-appended edges, and the
+`*binding-lock*` stubs get activated for setter-vs-setter. Harness section 9
+documents this; `run-characterization-structural` is the regression gate
+(A/B/C green required, D judged solely by the sentinel probe).
+
+**Sequencing from here:** (1) setter-side cell-identity work (Race D) on
+gendl-sbcl; (2) port validation CCL then Allegro (the compiled-in expansion is
+implementation-neutral — only the glisp layer dispatches); (3) A/B throughput
+vs `with-response-lock` on a shared tree; (4) only then consider retiring the
+stopgap. Memory-ordering note: publication relies on CAS barriers; the plain
+`(setf (cdr cell) ...)` preceding the publishing CAS is ordered by that CAS on
+TSO (x86-64) and by the CAS's barrier semantics on the supported Lisps — audit
+again if ARM64 joins the fleet.
+
+### Status — 2026-07-21 (session 3b): Race D setter/invalidation side LANDED on gendl-sbcl — FULL GATE GREEN
+
+**Mechanism.** Cell identity is now preserved end to end:
+- `%unbind-dependent-slots%` dispatches on the runtime flag to
+  `%unbind-dependent-slots--structural%` (vanilla-mixin): claim the dependant
+  cell by CAS (stealing any in-flight compute marker, whose publish CAS then
+  fails and forces a fresh recompute), drain the notify log with
+  `atomic-exchange-car` and walk it to empty, finalize the legacy invalidated
+  shape ON THE SAME CONS, release by CAS.  All walks serialized under one real
+  recursive lock `*structural-binding-lock*` (rare path); referencing never
+  takes it.
+- The three vanilla-mixin* mutation sites route through `%set-slot-value%`:
+  legacy mode keeps the unbind+replace pair verbatim; structural mode claims
+  the settable cell in place (demanders wait out the walk instead of reading
+  mid-set), drains/walks, publishes the new value on the same cons.
+  `restore-slot-default!`'s replacement setf is skipped in structural mode
+  (the in-place unbind already produced the equivalent shape; nuance: the
+  no-history restore yields the 1-elt :invalidated shape rather than the
+  legacy bare-symbol virgin shape).
+- Reader side (`%demand-value-structurally%`): after recording its edge, a
+  bound-path reader RE-VALIDATES the cell's car; if an invalidation
+  intervened, it retries rather than return a value that would never be
+  invalidated for it.  A failed winner publish (stolen claim) likewise
+  retries.  These two rules are what make the invalidator's straggler
+  handling airtight: any edge pushed after the final drain belongs to a
+  reader that will fail re-validation and re-record.
+
+**Bugs found by the storm (both real, both fixed):**
+1. Drain on an already-finalized invalidated cell `(%unbound%)` -- cdr NIL --
+   type-errored in `atomic-exchange-car`; stale duplicate edges in the log
+   route the walk to such cells routinely.  Drain now no-ops on non-cons tails.
+2. Marker leaks: an error unwinding out of a claim (walker crash, or a
+   signaling rule body in the demand winner) stranded every future demander
+   of that slot.  All three claim sites now release via unwind-protect.
+
+**Latent hazard closed by reasoning (not by a red test):** the walker
+demanded `remember-children?` while holding its claim-marker chain; a
+demander computing that slot while waiting on one of those markers is a
+wait cycle.  Replaced with non-blocking `%peek-remember-children?%`
+(fallback NIL = no history, the common default; caveat: a set-then-restored
+history preference could be missed in a narrow race window).
+
+**Debugging lessons (transport):** an UNCAUGHT reader/eval error in lisply
+presents as a bare tool failure -- `gendl:set-slot!` (internal symbol, single
+colon) and an out-of-range `subseq` in the D driver each burned ~30 minutes
+of phantom deadlock forensics.  Filed: lisply should surface read/eval errors
+as structured error results.  Also: message symbols in `(the ...)` forms are
+package-immune by design -- never package-qualify them.
+
+**Gate (gendl-sbcl, structural compile + runtime on):** A, B, C green as
+before; D green 6/6 runs including 12-way oversubscribed readers x 1000 sets:
+0 errors, :stale-readers NIL, all distinct edges present.  Harness updated:
+`run-race-d` cycles readers (oversubscription = harsher same-cell variant);
+`run-characterization-structural` runs D x3 and documents the sentinel-probe
+green criterion.
+
+**Caveats / next:**
+- Legacy-mode regression cannot be cleanly re-validated in THIS image
+  (vanilla-mixin* was recompiled with structural accessors); the clean check
+  is a from-source build with the default-NIL flags -- CI item.
+- Other cell-replacement sites beyond the three patched (audit `(setf
+  (slot-value` across vanilla-mixin and friends) before calling the
+  invariant "cells are permanent" global.
+- Port order per section 6: CCL next, then Allegro SMP (expansion is
+  implementation-neutral; only glisp dispatches), then A/B throughput vs
+  `with-response-lock`, and only then stopgap retirement.
+- Memory-ordering audit stands if ARM64 joins the fleet.

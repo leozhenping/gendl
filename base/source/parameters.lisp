@@ -101,6 +101,30 @@ be set at the beginning of a session; switching it in the middle of a session (e
 from NIL to T) will have unpredictable effects and very likely will result in incorrect
 operation. Defaults to T.")
 
+(defvar *compile-structural-thread-safety?* nil
+  "Boolean. This is a compile-time switch, mirroring *compile-dependency-tracking?*.
+When non-nil at the time dependency-tracked slot accessors are compiled, the
+generated demand code uses the structural thread-safety discipline from
+tmp/gendl-kb-referencing-thread-safety-design.md: a compute-once placeholder
+claimed by CAS so exactly one thread computes a virgin/invalidated slot
+(Race A), with dependency edges recorded through the append-only atomic
+notify log in ADD-NOTIFY-CONS (Races B/C).  PROTOTYPE -- default NIL, which
+compiles the legacy (thread-unsafe, response-lock-guarded) demand code.")
+
+(defvar *run-with-structural-thread-safety?* nil
+  "Boolean. Runtime switch, mirroring *run-with-dependency-tracking?*.  When
+non-nil, ADD-NOTIFY-CONS records dependency edges by lock-free atomic push
+onto the slot's notify list (an append-only log in degenerate-alist form:
+one (object message) entry per edge, duplicates tolerated, deduplication
+implicit in the idempotence of invalidation) instead of the legacy
+non-atomic assoc/pushnew mutation with list-to-hash promotion.  Off by
+default; intended to be enabled together with code compiled under
+*compile-structural-thread-safety?*.  Flipping it on a live image with
+hash-promoted notify structures already in play falls back to the legacy
+path for those cells (mixed mode is tolerated but not the tested
+configuration).")
+
+
 
 (defvar *undeclared-parameters-enabled?* nil ;;t
   "Boolean. This is a compile-time switch. Determines whether the system will handle inputs passed

@@ -482,10 +482,11 @@ reading from databases or external files). Defaults to nil.\")"
         (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
           (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
             (unbind-dependent-slots self slot) 
-            (setf (slot-value self slot) 
+            (unless *run-with-structural-thread-safety?* ;; structural unbind already invalidated in place
+              (setf (slot-value self slot) 
                   (if (or *remember-previous-slot-values?* (the remember-children?))
                       (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
-                      'gdl-rule::%unbound%))))
+                      'gdl-rule::%unbound%)))))
         (let ((root (let ((maybe-root (the :root)))
                       (if (the-object maybe-root root?)
                           maybe-root
@@ -655,9 +656,7 @@ Please setq the variable `*run-with-dependency-tracking?*' to T,
 make a fresh root-level object, and start again."))
           (let (*leaf-resets*)
             (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-              (unbind-dependent-slots self slot)
-              (setf (slot-value self slot) 
-                    (list value nil t)))
+              (%set-slot-value% self slot value))
             (when remember?
               (let ((root (let ((maybe-root (the :root)))
                             (if (the-object maybe-root root?)
@@ -781,9 +780,7 @@ Please setq the variable `*run-with-dependency-tracking?*' to T,
 make a fresh root-level object, and start again."))
         (let (*leaf-resets*)
           (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-            (unbind-dependent-slots self slot)
-            (setf (slot-value self slot) 
-                  (list value nil t)))
+            (%set-slot-value% self slot value))
           (when remember?
             (let ((root (let ((maybe-root (the :root)))
                           (if (the-object maybe-root root?)
@@ -1283,39 +1280,211 @@ a separate object hierarchy." object self)))
 ;; fixed because it's not respecting the global
 ;; *remember-previous-slot-values?*. 
 ;;
-(defun %unbind-dependent-slots% (object slot &key updating?)
-  (let ((current (gethash (list object slot) *unbound-slots*)))
-    (unless current
-      (setf (gethash (list object slot) *unbound-slots*) t)
-      (if (slot-exists-p object slot)
-          (let ((slot-value (slot-value object slot)))
-            (when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
-              (when (and *eager-setting-enabled?* (null (second slot-value)))
-                (push (list object slot) *leaf-resets*))
+;;
+;; Structural thread-safety (PROTOTYPE): setter/invalidation side.
+;;
+;; Race D root cause: the legacy setter/invalidator REPLACES a slot's
+;; value cons, so edges recorded on the old cons after the walk are
+;; orphaned with it, and readers sit bound-stale forever.  The
+;; structural path below preserves cell identity: it claims the cell
+;; with a %computing-marker% (so demanders wait out the walk instead
+;; of reading mid-set), detaches the notify log with an atomic
+;; exchange, walks and drains it (in-flight pushers are finite: each
+;; pushes once, fails its read re-validation in
+;; %demand-value-structurally%, and retries into the wait path),
+;; finalizes the legacy invalidated shape on the SAME cons, and
+;; releases the claim by CAS.  Stealing an in-flight compute marker
+;; makes that compute's publish CAS fail, forcing a fresh recompute
+;; from post-set inputs.  All walks are serialized under one real
+;; recursive lock -- the rare path (design doc section 5 point 3);
+;; referencing never takes it.
+;;
 
-              (let ((list-or-hash (second slot-value)))
-                (if (listp list-or-hash)
-                    (mapc #'(lambda(notify-cons)
-                              (destructuring-bind (node . messages) notify-cons
-                                (mapc #'(lambda(message) 
-                                          (%unbind-dependent-slots% node message 
-                                                                    :updating? updating?)) 
-                                      messages))) list-or-hash)
-                    (maphash #'(lambda(node messages)
-                                 (mapc #'(lambda(message) 
-                                           (%unbind-dependent-slots%  node message 
-                                                                      :updating? updating?)) 
-                                       messages)) list-or-hash)))
-              
-              (if (third slot-value)
-                  (setf (second (slot-value object slot)) nil)
-                  (setf (slot-value object slot) 
-                        (if (and (not (the-object object remember-children?))
-                                 (or updating? (not *remember-previous-slot-values?*)))
-                            (list 'gdl-rule::%unbound%) ;; [gornskew 2026-07-20] 1-elt list = invalidated (vs bare symbol = virgin); transparent to all (first (ensure-list ...)) readers
-                            (list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
-          (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
-            (the-object object (unbind-remote-slot slot)))))))
+(defparameter *structural-binding-lock*
+  (glisp:make-recursive-lock "structural-binding-lock")
+  "Serializes structural-mode setter/invalidation walks.  The demand
+path never takes this lock.")
+
+(defun %walk-notify-edges% (edges updating?)
+  (if (hash-table-p edges)
+      (maphash #'(lambda (node messages)
+		   (dolist (message messages)
+		     (%unbind-dependent-slots% node message :updating? updating?)))
+	       edges)
+      (dolist (notify-cons edges)
+	(destructuring-bind (node . messages) notify-cons
+	  (dolist (message messages)
+	    (%unbind-dependent-slots% node message :updating? updating?))))))
+
+(defun %drain-and-walk-notify-log% (cell updating?)
+  "Repeatedly detach CELL's notify log with an atomic exchange and walk
+the detached edges until the log stays empty.  A non-cons tail (an
+already-finalized invalidated cell, e.g. (gdl-rule::%unbound%) with nil
+cdr) has no log to drain.  Returns T iff any edge was walked."
+  (let ((walked-any? nil))
+    (loop
+       (let ((tail (cdr cell)))
+	 (unless (consp tail) (return walked-any?))
+	 (let ((edges (glisp:atomic-exchange-car tail nil)))
+	   (if edges
+	       (progn (setq walked-any? t)
+		      (%walk-notify-edges% edges updating?))
+	       (return walked-any?)))))))
+
+(defun %peek-remember-children?% (object)
+  "Non-blocking read of OBJECT's remember-children?.  The walker must
+never DEMAND a slot while holding claim markers: a demander computing
+that slot may be waiting on a marker in the walker's chain, and the
+resulting wait cycle deadlocks (observed at 8+ concurrent referencers).
+If the slot is not currently bound to a plain value, fall back to NIL
+(no history), the common default."
+  (let ((cell (and (slot-exists-p object 'gdl-acc::remember-children?)
+		   (slot-value object 'gdl-acc::remember-children?))))
+    (and (consp cell)
+	 (let ((v (car cell)))
+	   (and (not (eq v 'gdl-rule::%unbound%))
+		(not (%computing-marker%-p v))
+		v)))))
+
+(defun %unbind-dependent-slots--structural% (object slot &key updating?)
+  "Cell-identity-preserving invalidation (Race D, invalidator side).
+Runs only under *structural-binding-lock*, so there is exactly one
+walker at a time and any marker it meets belongs to a demander (whose
+publish will fail and retry after the steal).  The claim is released
+on ALL exits -- a leaked marker would strand every future demander."
+  (unless (gethash (list object slot) *unbound-slots*)
+    (setf (gethash (list object slot) *unbound-slots*) t)
+    (if (slot-exists-p object slot)
+	(let ((cell (slot-value object slot)))
+	  ;; A bare %unbound% symbol is virgin: nothing can depend on it.
+	  (when (consp cell)
+	    (let ((marker (%make-computing-marker% (glisp:current-thread)))
+		  (captured nil)
+		  (released? nil))
+	      ;; Claim, stealing whatever occupies the car.
+	      (loop
+		 (setq captured (car cell))
+		 (when (glisp:cas-car cell captured marker) (return)))
+	      (unwind-protect
+		   (let* ((was-unbound? (eq captured 'gdl-rule::%unbound%))
+			  (stolen-compute? (%computing-marker%-p captured))
+			  (settable? (and (consp (cdr cell)) (third cell)))
+			  (walked-any? (%drain-and-walk-notify-log% cell updating?)))
+		     (when (and *eager-setting-enabled?* (not walked-any?) (not was-unbound?))
+		       (push (list object slot) *leaf-resets*))
+		     (cond
+		       ;; Settable slots keep their pinned value; legacy just
+		       ;; clears the notify list, which the drain already did.
+		       ((and settable? (not stolen-compute?) (not was-unbound?))
+			(glisp:cas-car cell marker captured)
+			(setq released? t))
+		       ;; Already-invalidated cells: leave shape and history alone.
+		       (was-unbound?
+			(glisp:cas-car cell marker 'gdl-rule::%unbound%)
+			(setq released? t))
+		       ;; Bound (or mid-compute) dependants: invalidate in place,
+		       ;; reproducing the legacy invalidated shapes on this cons.
+		       (t
+			(setf (cdr cell)
+			      (if (and (not (%peek-remember-children?% object))
+				       (or updating? (not *remember-previous-slot-values?*)))
+				  nil
+				  (list nil nil (if stolen-compute? nil captured))))
+			(glisp:cas-car cell marker 'gdl-rule::%unbound%)
+			(setq released? t))))
+		(unless released?
+		  (glisp:cas-car cell marker 'gdl-rule::%unbound%))))))
+	(when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
+	  (the-object object (unbind-remote-slot slot))))))
+
+(defun %set-slot-value-in-cell% (self slot cell value)
+  (let ((marker (%make-computing-marker% (glisp:current-thread)))
+	(released? nil))
+    ;; Claim, stealing an in-flight default compute if necessary.
+    (loop
+       (let ((current (car cell)))
+	 (when (glisp:cas-car cell current marker) (return))))
+    (unwind-protect
+	 (progn
+	   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
+	     ;; Never revisit the cell we hold.
+	     (setf (gethash (list self slot) *unbound-slots*) t)
+	     (let ((walked-any? (%drain-and-walk-notify-log% cell nil)))
+	       (when (and *eager-setting-enabled?* (not walked-any?))
+		 (push (list self slot) *leaf-resets*))))
+	   ;; Finalize the settable shape and publish on the same cons.
+	   (setf (cdr cell) (list nil t))
+	   (glisp:cas-car cell marker value)
+	   (setq released? t))
+      (unless released?
+	(glisp:cas-car cell marker 'gdl-rule::%unbound%)))))
+
+
+
+
+
+
+(defun %set-slot-value% (self slot value)
+  "Assign VALUE to SLOT of SELF, invalidating dependants first.  Legacy
+mode: unbind, then replace the slot's value cons.  Structural mode:
+serialize under *structural-binding-lock*, claim the existing cell in
+place so demanders wait out the walk, drain and walk dependants, then
+publish the new value on the SAME cons (Race D, setter side)."
+  (if (not *run-with-structural-thread-safety?*)
+      (progn (unbind-dependent-slots self slot)
+	     (setf (slot-value self slot) (list value nil t)))
+      (glisp:with-recursive-lock-held (*structural-binding-lock*)
+	(let ((cell (slot-value self slot)))
+	  (if (not (consp cell))
+	      ;; Never demanded (bare symbol): no dependants can exist.
+	      ;; Box under the striped init lock to coordinate with any
+	      ;; concurrent first demand.
+	      (glisp:with-recursive-lock-held ((%slot-init-lock self))
+		(let ((cell2 (slot-value self slot)))
+		  (if (consp cell2)
+		      (%set-slot-value-in-cell% self slot cell2 value)
+		      (setf (slot-value self slot) (list value nil t)))))
+	      (%set-slot-value-in-cell% self slot cell value))))))
+
+
+
+(defun %unbind-dependent-slots% (object slot &key updating?)
+  (if *run-with-structural-thread-safety?*
+      (glisp:with-recursive-lock-held (*structural-binding-lock*)
+	(%unbind-dependent-slots--structural% object slot :updating? updating?))
+      (let ((current (gethash (list object slot) *unbound-slots*)))
+	(unless current
+	  (setf (gethash (list object slot) *unbound-slots*) t)
+	  (if (slot-exists-p object slot)
+	      (let ((slot-value (slot-value object slot)))
+		(when (not (eq (first (ensure-list slot-value)) 'gdl-rule:%unbound%))
+		  (when (and *eager-setting-enabled?* (null (second slot-value)))
+		    (push (list object slot) *leaf-resets*))
+
+		  (let ((list-or-hash (second slot-value)))
+		    (if (listp list-or-hash)
+			(mapc #'(lambda(notify-cons)
+				  (destructuring-bind (node . messages) notify-cons
+				    (mapc #'(lambda(message)
+					      (%unbind-dependent-slots% node message
+									:updating? updating?))
+					  messages))) list-or-hash)
+			(maphash #'(lambda(node messages)
+				     (mapc #'(lambda(message)
+					       (%unbind-dependent-slots%  node message
+									  :updating? updating?))
+					   messages)) list-or-hash)))
+
+		  (if (third slot-value)
+		      (setf (second (slot-value object slot)) nil)
+		      (setf (slot-value object slot)
+			    (if (and (not (the-object object remember-children?))
+				     (or updating? (not *remember-previous-slot-values?*)))
+				(list 'gdl-rule::%unbound%) ;; [gornskew 2026-07-20] 1-elt list = invalidated (vs bare symbol = virgin); transparent to all (first (ensure-list ...)) readers
+				(list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
+	      (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
+		(the-object object (unbind-remote-slot slot))))))))
+
 
 ;;
 ;; Broken one originally released with 1596:

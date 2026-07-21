@@ -1083,13 +1083,26 @@ toplevel inputs as specified in the snapshot file.
 		  (:warn (warn error-message))
 		  (nil ))))))))
   (let ((second (second value)))
-    (if (and (listp second) (< (length second) *dep-hash-threshhold*))
-	(let ((matching-sublist (assoc (first notify-cons) (second value))))
-	  (if matching-sublist (pushnew (second notify-cons) (rest matching-sublist))
-	      (push (copy-list notify-cons) (second value))))
-	(progn    
-	  (when (listp second) (setf (second value) (alist-to-hash second)))
-	  (pushnew (second notify-cons) (gethash (first notify-cons) (second value)))))))
+    (if (and *run-with-structural-thread-safety?* (listp second))
+	;;
+	;; Structural thread-safety (PROTOTYPE, design doc D2): record the
+	;; edge by lock-free atomic push onto the notify position, which is
+	;; the CAR of the value cell's second cons.  The notify structure
+	;; becomes an append-only log in degenerate-alist form -- each entry
+	;; a fresh (object message) pair.  No assoc/pushnew dedup (duplicates
+	;; are tolerated; invalidation is idempotent) and no list-to-hash
+	;; promotion (Race C is gone by construction).  Cells already
+	;; promoted to a hash by the legacy path fall through to the legacy
+	;; branch below (mixed mode tolerated, not the tested configuration).
+	;;
+	(glisp:atomic-push-car (copy-list notify-cons) (cdr value))
+	(if (and (listp second) (< (length second) *dep-hash-threshhold*))
+	    (let ((matching-sublist (assoc (first notify-cons) (second value))))
+	      (if matching-sublist (pushnew (second notify-cons) (rest matching-sublist))
+		  (push (copy-list notify-cons) (second value))))
+	    (progn
+	      (when (listp second) (setf (second value) (alist-to-hash second)))
+	      (pushnew (second notify-cons) (gethash (first notify-cons) (second value))))))))
 
 
 (defun alist-to-hash (alist)

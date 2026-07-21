@@ -502,6 +502,126 @@
 (defun make-lock (name)
   name)
 
+;;
+;; Atomic cell primitives for structural thread-safety of KB
+;; referencing + dependency tracking.  See
+;; tmp/gendl-kb-referencing-thread-safety-design.md (D2 + compute-once).
+;;
+;; Portable CAS here targets CONS CELLS only -- not CLOS instance
+;; slots.  Coordination points (the notify-log head, the compute-once
+;; placeholder) must therefore live in a cons box reachable from the
+;; slot value.  On Lisps without a native CAS we fall back to plain
+;; non-atomic operations (no worse than the status quo) and issue a
+;; compile-time warning.
+;;
+;; Primitive survey (verified live 2026-07-21):
+;;   Allegro (SMP + non-SMP): (excl:atomic-conditional-setf place new old) => boolean
+;;   SBCL: (sb-ext:compare-and-swap (car x) old new) => OLD value, not boolean
+;;   CCL:  (ccl::%rplaca-conditional x old new) / %rplacd-conditional => boolean
+;;
+
+#-(or allegro sbcl ccl)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
+
+(defmacro cas-car (cons old new)
+  "Atomic compare-and-swap on (car CONS): if (car CONS) is EQ to OLD,
+store NEW and return T, else return NIL.  Arguments are evaluated
+once, in the order CONS, OLD, NEW."
+  #+sbcl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (sb-ext:compare-and-swap (car ,c) ,o ,new))))
+  #+ccl
+  `(ccl::%rplaca-conditional ,cons ,old ,new)
+  #+allegro
+  (let ((c (gensym "CONS")) (o (gensym "OLD")) (n (gensym "NEW")))
+    `(let ((,c ,cons) (,o ,old) (,n ,new))
+       (excl:atomic-conditional-setf (car ,c) ,n ,o)))
+  #-(or allegro sbcl ccl)
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (when (eq (car ,c) ,o) (setf (car ,c) ,new) t))))
+
+(defmacro cas-cdr (cons old new)
+  "Atomic compare-and-swap on (cdr CONS): if (cdr CONS) is EQ to OLD,
+store NEW and return T, else return NIL.  Arguments are evaluated
+once, in the order CONS, OLD, NEW."
+  #+sbcl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (sb-ext:compare-and-swap (cdr ,c) ,o ,new))))
+  #+ccl
+  `(ccl::%rplacd-conditional ,cons ,old ,new)
+  #+allegro
+  (let ((c (gensym "CONS")) (o (gensym "OLD")) (n (gensym "NEW")))
+    `(let ((,c ,cons) (,o ,old) (,n ,new))
+       (excl:atomic-conditional-setf (cdr ,c) ,n ,o)))
+  #-(or allegro sbcl ccl)
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (when (eq (cdr ,c) ,o) (setf (cdr ,c) ,new) t))))
+
+(defmacro atomic-exchange-car (cons new)
+  "Atomically store NEW into (car CONS), returning the previous value.
+Implemented as a CAS retry loop over CAS-CAR."
+  (let ((c (gensym "CONS")) (n (gensym "NEW")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,n ,new))
+       (loop for ,o = (car ,c)
+             when (cas-car ,c ,o ,n) return ,o))))
+
+(defmacro atomic-push-car (item cons)
+  "Atomically push ITEM onto the list held in (car CONS), returning the
+new list head.  Lock-free CAS retry loop; safe against concurrent
+ATOMIC-PUSH-CAR and ATOMIC-EXCHANGE-CAR on the same cell."
+  (let ((c (gensym "CONS")) (i (gensym "ITEM")) (o (gensym "OLD")) (n (gensym "NEW")))
+    `(let ((,c ,cons) (,i ,item))
+       (loop for ,o = (car ,c)
+             for ,n = (cons ,i ,o)
+             when (cas-car ,c ,o ,n) return ,n))))
+
+;;
+;; Real thread primitives for the structural thread-safety work.  The
+;; legacy MAKE-LOCK / WITH-LOCK-HELD above remain no-op stubs for now:
+;; their existing call sites (*binding-lock* in vanilla-mixin,
+;; per-sequence locks in sequence.lisp) were written expecting real
+;; locks but have only ever run with the stubs, so activating them is
+;; a deliberate, separately-tested change (Race D work).  New code
+;; should use the primitives below.
+;;
+
+(defun make-recursive-lock (name)
+  "Return a recursive (reentrant) lock object named NAME, native to the
+host Lisp.  On unsupported Lisps this degrades to a no-op token."
+  #+sbcl (sb-thread:make-mutex :name name)
+  #+ccl (ccl:make-lock name)
+  #+allegro (mp:make-process-lock :name name)
+  #-(or sbcl ccl allegro) name)
+
+(defmacro with-recursive-lock-held ((lock) &body body)
+  "Evaluate BODY holding LOCK (made by MAKE-RECURSIVE-LOCK).  Reentrant
+in the same thread on all supported Lisps."
+  #+sbcl `(sb-thread:with-recursive-lock (,lock) ,@body)
+  #+ccl `(ccl:with-lock-grabbed (,lock) ,@body)
+  #+allegro `(mp:with-process-lock (,lock) ,@body)
+  #-(or sbcl ccl allegro) `(progn ,lock ,@body))
+
+(defun current-thread ()
+  "Return an object identifying the current thread (EQ-comparable)."
+  #+sbcl sb-thread:*current-thread*
+  #+ccl ccl:*current-process*
+  #+allegro mp:*current-process*
+  #-(or sbcl ccl allegro) nil)
+
+(defun thread-yield ()
+  "Politely yield the processor to other runnable threads."
+  #+sbcl (sb-thread:thread-yield)
+  #+ccl (ccl:process-allow-schedule)
+  #+allegro (mp:process-allow-schedule)
+  #-(or sbcl ccl allegro) nil)
+
+
+
 #+ccl
 (eval-when (:compile-toplevel
             :load-toplevel

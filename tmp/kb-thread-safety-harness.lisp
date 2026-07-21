@@ -522,7 +522,11 @@ the loser remains bound, serving a provably stale value."
 
 (defun run-race-d (&key (referencers 5) (sets 300))
   (let* ((root (make-object 'ts-root))
-         (readers (subseq (the-object root reader-list) 0 referencers))
+         (all-readers (the-object root reader-list))
+         ;; Cycling permits oversubscription (referencers > readers): several
+         ;; threads then hammer the SAME derived cell, a harsher variant.
+         (readers (loop for i below referencers
+                        collect (nth (mod i (length all-readers)) all-readers)))
          (stop nil)
          (setter-errors 0)
          (reader-errors (make-list referencers :initial-element 0)))
@@ -566,3 +570,93 @@ the loser remains bound, serving a provably stale value."
             :reproduced (or (plusp setter-errors)
                             (plusp (reduce #'+ reader-errors))
                             (and stale t))))))
+
+
+;;; ------------------------------------------------------------------
+;;; 9. Structural-mode regression gates (added 2026-07-21, session 3).
+;;;
+;;; These exercise the REAL, uninstrumented core path with the structural
+;;; thread-safety prototype compiled in (*compile-structural-thread-safety?*
+;;; non-nil when THIS FILE was compiled) and enabled at runtime
+;;; (*run-with-structural-thread-safety?* non-nil).  The deterministic
+;;; barrier choreography of sections 4-6 targets the legacy windows via
+;;; the instrumented copy and continues to characterize the LEGACY path;
+;;; the gates below assert absence of edge loss on the new path under
+;;; real contention.  Race A's driver (section 7) needs no variant: with
+;;; compute-once in play it goes green as-is (compute-count 1, both
+;;; edges survive, at the cost of the ~10s in-body barrier timeout for
+;;; the single computing thread).  Race D's gate remains the sentinel
+;;; probe of section 8; as of session 3b (setter/invalidation side
+;;; landed: in-place claim/drain/finalize on the same cons, reader
+;;; re-validation, marker release on all exits) it is EXPECTED GREEN --
+;;; :stale-readers NIL with zero errors, never mere error-absence.
+;;; ------------------------------------------------------------------
+
+(defun structural-mode-active-p ()
+  (and gendl:*run-with-structural-thread-safety?* t))
+
+(defun run-race-b-structural (&key (rounds 50))
+  "Per round: fresh ts-root, bind SHARED, then all six readers demand VALUE
+concurrently through the real add-notify-cons.  Green iff every round records
+exactly the six distinct edges with none lost; duplicate log entries are
+counted separately (tolerated by design, but interesting)."
+  (let ((lost 0) (dup-rounds 0))
+    (dotimes (round rounds)
+      (let* ((root (make-object 'ts-root))
+             (readers (the-object root reader-list)))
+        (the-object root shared)
+        (let ((threads (mapcar (lambda (r)
+                                 (bt2:make-thread
+                                  (lambda () (the-object r value))))
+                               readers)))
+          (mapc #'bt2:join-thread threads))
+        (let* ((edges (ts-dependant-labels root 'shared))
+               (distinct (remove-duplicates edges :test #'equal)))
+          (when (> (length edges) (length distinct)) (incf dup-rounds))
+          (unless (= (length distinct) 6) (incf lost)))))
+    (list :race :b-structural-mode
+          :structural-mode (structural-mode-active-p)
+          :rounds rounds :expected-distinct-edges 6
+          :rounds-with-lost-edges lost
+          :rounds-with-duplicate-entries dup-rounds
+          :green (zerop lost))))
+
+(defun run-race-c-structural (&key (fillers 1500) (racers 6) (per-racer 100))
+  "Concurrent edge recording on a cell already past *dep-hash-threshhold*.
+Green iff the notify structure never promotes to a hash and every racer edge
+survives.  (Race C is gone by construction on the structural path: there is
+no promotion; this gate guards against its reintroduction.)"
+  (let* ((cell (list 42 (loop repeat fillers
+                              collect (list (gensym "FILLER") 'gdl-acc::x))))
+         (threads (loop for tid below racers
+                        collect (let ((tid tid))
+                                  (bt2:make-thread
+                                   (lambda ()
+                                     (dotimes (i per-racer)
+                                       (gendl::add-notify-cons
+                                        (list (list :racer tid i) 'gdl-acc::y)
+                                        cell))))))))
+    (mapc #'bt2:join-thread threads)
+    (let ((notify (second cell))
+          (expected (+ fillers (* racers per-racer))))
+      (list :race :c-structural-mode
+            :structural-mode (structural-mode-active-p)
+            :still-a-list (listp notify)
+            :expected expected
+            :got (and (listp notify) (length notify))
+            :green (and (listp notify) (= (length notify) expected))))))
+
+(defun run-characterization-structural ()
+  "Regression gate for the structural thread-safety prototype.  Requires this
+file compiled under *compile-structural-thread-safety?* and the runtime flag
+on.  ALL FOUR gates green expected.  D is stochastic and therefore run three
+times; its green criterion is the sentinel probe (:stale-readers NIL with
+zero errors) on every run -- never mere error-absence."
+  (unless (structural-mode-active-p)
+    (warn "structural runtime flag is off; these gates are then meaningless"))
+  (list (run-race-a)
+        (run-race-b-structural)
+        (run-race-c-structural)
+        (run-race-d)
+        (run-race-d :referencers 6 :sets 1000)
+        (run-race-d :referencers 12 :sets 1000)))

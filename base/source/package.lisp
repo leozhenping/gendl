@@ -82,6 +82,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*compile-documentation-database?*
            #:*compile-for-dgdl?*
            #:*compile-source-code-database?*
+           #:*compile-structural-thread-safety?*
            #:*compile-with-dependency-recording?*
            #:*current-version*
            #:*curve-chords*
@@ -113,6 +114,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*run-with-circular-reference-detection?*
            #:*run-with-dependency-recording?*
            #:*run-with-dependency-tracking?*
+           #:*run-with-structural-thread-safety?*
            #:*skin*
            #:*stream*
            #:*ui-server*
@@ -386,6 +388,14 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:w-o-interrupts
    #:with-lock-held
    #:make-lock
+   #:cas-car
+   #:cas-cdr
+   #:atomic-exchange-car
+   #:atomic-push-car
+   #:make-recursive-lock
+   #:with-recursive-lock-held
+   #:current-thread
+   #:thread-yield
    #:xref-off
    #:xref-on
 	     
