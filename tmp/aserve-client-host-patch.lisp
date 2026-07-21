@@ -1,0 +1,460 @@
+;;;; Hot-patch: make-http-client-request respecting caller-supplied
+;;;; Host header.  Extracted from patched client.cl [gornskew 2026-07-20].
+
+(in-package :net.aserve.client)
+
+(defun make-http-client-request (uri &rest args
+				 &key 
+				 (method  :get)  ; :get, :post, ....
+				 (protocol  :http/1.1)
+				 keep-alive 
+				 (accept "*/*") 
+				 cookies  ; nil or a cookie-jar
+				 basic-authorization
+				 digest-authorization
+				 compress
+				 content
+				 content-length 
+				 content-type
+				 query
+				 headers
+				 proxy
+				 proxy-basic-authorization
+				 no-proxy
+				 user-agent
+				 (external-format 
+				  *default-aserve-external-format*)
+				 ssl
+				 ssl-args
+				 ssl-method
+				 timeout
+				 certificate
+				 key
+				 certificate-password
+				 ca-file
+				 ca-directory
+                                 crl-file
+                                 crl-check
+				 verify
+				 max-depth
+				 connection
+				 use-socket
+                                 cache  ;; client-cache object
+				     
+				 )
+  
+  ;; 	        scheme  proxy  ssl    do
+  ;;            ------  -----  ---    --
+  ;;		http    nil    nil    http
+  ;;		http    nil    t      ssl
+  ;;		https   nil    any    ssl
+  ;;		http    nonnil any    http to proxy 
+  ;;		https   nonnil any    connect and https through tunnel
+  ;;
+  ;; (note if proxy given but host is on the no-proxy list then
+  ;;  proxy is set to nil for this call)
+  ;;
+
+  (declare (ignorable timeout certificate key certificate-password ca-file 
+		      ca-directory crl-file crl-check verify max-depth 
+                      ssl-method ssl-args))
+  
+  
+  (if* (and connection (not use-socket))
+     then ; try using it
+	  (handler-case (return-from make-http-client-request
+			  (apply #'make-http-client-request 
+				 uri
+				 :use-socket connection
+				 args))
+	    (error (c)
+	      (declare (ignore c))
+	      (ignore-errors (close connection))
+              ; drop into code to do it normally
+	      )))
+  
+  (if* (and (not use-socket)
+            proxy)
+     then (multiple-value-setq (use-socket proxy)
+            (apply #'maybe-setup-proxy-tunnel uri args)))
+                                      
+            
+          
+  (let (host sock port fresh-uri scheme-default-port cookie-string cacheable)
+    ;; start a request
+    (with-stream-closed-on-failure (sock)
+      ;; CONNECT method requests do not require a uri
+      ;; but do require a proxy host:port.
+      (if* (eq method :connect)
+         then (if* (not proxy)
+                 then (error "A proxy argument must be supplied when making a connect request."))
+         else ; parse the uri we're accessing
+              (if* (not (typep uri 'net.uri:uri))
+                 then (setq uri (net.uri:parse-uri uri)
+                            fresh-uri t))
+      
+              ; make sure it's an http uri
+              (case (or (net.uri:uri-scheme uri) :http)
+                (:http nil)
+                (:https (setq ssl t))
+                (t (error "Can only do client access of http or https uri's, not ~s" uri)))
+    
+              ; make sure that there's a host
+              (if* (null (setq host (net.uri:uri-host uri)))
+                 then (error "need a host in the client request: ~s" uri))
+  
+              (setq scheme-default-port
+                (case (or (net.uri:uri-scheme uri) (if* ssl 
+                                                      then :https
+                                                      else :http))
+                  (:http 80)
+                  (:https 443)))
+      
+              ; default the port to what's appropriate for http or https
+              (setq port (or (net.uri:uri-port uri) scheme-default-port)))
+      
+      (if* proxy
+	 then ; see if the no-proxy list disables
+              ; the proxy for this call
+	      (if* (and no-proxy (atom no-proxy))
+		 then ; in case just a single string given
+		      (setq no-proxy (list no-proxy)))
+	      
+              (setq proxy (process-no-proxy host proxy no-proxy)))
+				  
+	      
+      (if* proxy
+         then ; sent request through a proxy server
+              (assert (stringp proxy) (proxy) 
+                "proxy value ~s should be a string" proxy)
+              (multiple-value-bind (phost pport)
+                  (net.aserve::get-host-port proxy)
+                (if* (null phost)
+                   then (error "proxy arg should have form \"foo.com\" ~
+  or \"foo.com:8000\", not ~s" proxy))
+                
+                (setq sock 
+                  (or use-socket
+                      (with-socket-connect-timeout (:timeout timeout
+                                                             :host phost 
+                                                             :port pport)
+                        (socket:make-socket :remote-host phost
+                                            :remote-port pport
+                                            :format :bivalent
+                                            :type net.aserve::*socket-stream-type*
+                                            :nodelay t
+                                            )))))
+       elseif use-socket
+         then ; persistent connection
+              (setq sock use-socket)
+         else 
+              ;; check to see if it's in the cache first
+              (let ((centry 
+                     (and 
+                      ;; preconditions
+                      cache
+                      (or (eq method :get)
+                          (eq method :head))
+                      (not (or query
+                               basic-authorization
+                               digest-authorization
+                               headers))
+                      
+                      ;; if we get this far the response is cacheable
+                      (setq cacheable t)
+                      
+                      ;; then it's ok to look in the check the cache
+                      (lookup-in-client-cache cache
+                                              uri
+                                              cookies
+                                              accept
+                                              method))))
+                (if* centry
+                   then (return-from make-http-client-request centry)))
+                                                     
+              (setq sock
+                (with-socket-connect-timeout (:timeout timeout
+                                                       :host host
+                                                       :port port)
+                  (socket:make-socket :remote-host host
+                                      :remote-port port
+                                      :format :bivalent
+                                      :type 
+                                      net.aserve::*socket-stream-type*
+                                      :nodelay t
+                                               
+                                      )))
+              (if* ssl
+                 then (setq sock
+                        (apply #'convert-to-ssl-stream sock :host host args))))
+                         
+                                
+  
+      (if* (not use-socket)
+         then ; a fresh socket, so set params
+              #+(and allegro (version>= 6 0))
+              (let ((ef (find-external-format external-format)))
+                #+(version>= 6) (net.aserve::warn-if-crlf ef)
+                (setf (stream-external-format sock) ef))
+      
+              (if* net.aserve::*watch-for-open-sockets*
+                 then (schedule-finalization 
+                       sock 
+                       #'net.aserve::check-for-open-socket-before-gc))
+      
+              #+io-timeout
+              (if* (integerp timeout)
+                 then (socket:socket-control 
+                       sock 
+                       :read-timeout timeout
+                       :write-timeout timeout)))
+              
+      
+      (if* query
+         then (if* (and (eq method :post) (not content))
+                 then ;; bug22337. add query to the body and set the content-type
+                      (setq content (query-to-form-urlencoded
+                                     query :external-format external-format)
+                            content-type "application/x-www-form-urlencoded")
+                 else ; add info the uri
+                      ; must not blast a uri we were passed
+                      (if* (not fresh-uri)
+                         then (setq uri (net.uri:copy-uri uri)))
+                      (setf (net.uri:uri-query uri)
+                        ;; rfe12963: append query to the query
+                        ;; part instead of clobbering it.
+                        (query-to-form-urlencoded
+                         (append (form-urlencoded-to-query
+                                  (net.uri:uri-query uri)
+                                  :external-format external-format)
+                                 query)
+                         :external-format external-format))))
+
+      (let ((command (format nil "~a ~a ~a"
+                             (string-upcase (string method))
+                             (if* (eq method :connect)
+                                then ;; deliver 'uri' untouched
+                                     uri
+                                else (if* proxy
+                                        then (net.uri:render-uri uri nil)
+                                        else (uri-path-etc uri)))
+                             (string-upcase (string protocol)))))
+        (format sock "~a~a" command crlf)
+        (net.aserve::debug-format :xmit-client-request-command "~s" command))
+      
+      ; write often to trigger error if connection closed
+      (if* use-socket then (force-output sock))
+  
+      ; always send a Host header, required for http/1.1 and a good idea
+      ; for http/1.0.  But if the caller supplied a Host header in
+      ; `headers', it is written below with the other headers and we
+      ; must not emit a second one here -- a request must contain
+      ; exactly one Host header field (RFC 7230 section 5.4).
+      ; [gornskew patch 2026-07-20]
+      (net.aserve::maybe-accumulate-log 
+       (:xmit-client-request-headers "~s")
+       (if* (find "host" headers
+                  :key #'car
+                  :test #'(lambda (name key) (string-equal name (string key))))
+          thenret ; caller-supplied Host; written with the other headers
+        elseif (not (eql scheme-default-port  port))
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Host: ~a:~a~a" host port crlf)
+          else (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Host: ~a~a" host crlf))
+        
+        
+       ; now the headers
+       (if* (and keep-alive (eq protocol :http/1.0))
+          then ; for http/1.1 keep alive is the default so no need 
+               ; to express it
+               (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Connection: Keep-Alive~a" crlf)
+        elseif (and (not keep-alive) (eq protocol :http/1.1))
+          then ; request it close for us
+               (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Connection: close~a" crlf))
+  
+        
+       (if* accept
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Accept: ~a~a" accept crlf))
+  
+  
+       (if* compress
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Accept-Encoding: gzip~a"  crlf))
+          
+       ; some webservers (including AServe) have trouble with put/post
+       ; requests without a body
+       (if* (and (not content) (member method '(:put :post :patch)))
+          then (setf content ""))
+
+       ;; Content can be NIL, a single object or a list. Some objects
+       ;; need to be converted to computed-content objects before processing.
+       (labels ((canonicalize (content-piece)
+                  (typecase content-piece
+                    (pathname
+                     (make-instance 'file-computed-content :filename content-piece))
+                    (stream
+                     (make-instance 'stream-computed-content :stream content-piece))
+                    (otherwise
+                     content-piece))))
+         (setq content (mapcar #'canonicalize (if (listp content) content (list content)))))
+        
+       (if* content
+          then (let ((computed-length 0))
+                 (dolist (content-piece content)
+                   (typecase content-piece
+                     (string
+                      (if* (null content-length)
+                         then (incf computed-length 
+                                    (native-string-sizeof 
+                                     content-piece
+                                     :external-format external-format))))
+                   
+                     ((array (unsigned-byte 8) (*)) 
+                      (if* (null content-length)
+                         then (incf computed-length (length content-piece))))
+                     (computed-content
+                      (let ((content-piece-length (get-content-length content-piece))
+                            (content-piece-headers
+                             (get-content-headers
+                              content-piece :protocol protocol :headers (copy-tree headers))))
+                        (setq headers (append headers content-piece-headers))
+                        (if* (integerp content-piece-length)
+                           then (incf computed-length content-piece-length)
+                           else ;; we can't compute the length so
+                                ;; don't specify any content-length 
+                                ;; unless given explicitly by caller
+                                (setq computed-length nil)
+                                (return))))
+                     (t (error "Illegal content array: ~s" content-piece))))
+                
+                 (if* (null content-length)
+                    then (setq content-length computed-length))))
+        
+              
+        
+       (if* content-length
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Content-Length: ~s~a" content-length crlf))
+      
+       (if* cookies 
+          then (setq cookie-string (compute-cookie-string uri cookies))
+               (if* cookie-string
+                  then (net.aserve::format-dif 
+                        :xmit-client-request-headers
+                        sock "Cookie: ~a~a" cookie-string crlf)))
+
+       ;; Authorization info can come from three different places: from uri, from basic-authorization or from headers.
+       ;; This code ensures that those three do not disagree with each other and result in equal final authorization hash.
+       ;; It also ensures that authorization information will be written to :xmit-client-request-headers only once.
+       (let* ((userinfo (when (net.uri:uri-userinfo uri) (delimited-string-to-list (net.uri:uri-userinfo uri) #\:)))
+              (uri-auth (make-auth-hash (first userinfo) (or (second userinfo) "")))
+              (basic-auth (make-auth-hash (car basic-authorization) (cdr basic-authorization)))
+              (header-auth (cdr (assoc "Authorization" headers :test #'equalp)))
+              (auth-candidates (remove-duplicates
+                                (remove nil (list header-auth basic-auth uri-auth))
+                                :test #'string=))
+              (common-auth (car auth-candidates)))
+    
+         (when (> (length auth-candidates) 1)
+           (error "Multiple conflicting authentication credentials supplied"))
+
+         ;; If everything is OK and there is no authorization info in supplied headers - write it.
+         ;; If authorization info is supplied in headers it will be written later when parsing headers.
+         (if* (and (not header-auth)
+                   common-auth)
+            then (net.aserve::format-dif :xmit-client-request-headers
+                                         sock "Authorization: ~a~a"
+                                         common-auth
+                                         crlf)))
+        
+       (if* proxy-basic-authorization
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Proxy-Authorization: ~a~a"
+                                       (make-auth-hash
+                                        (car proxy-basic-authorization)
+                                        (cdr proxy-basic-authorization))
+                                       crlf))
+        
+       (if* (and digest-authorization
+                 (digest-response digest-authorization))
+          then ; put out digest info
+               (net.aserve::format-dif 
+                :xmit-client-request-headers sock
+                "Authorization: Digest username=~s, realm=~s, nonce=~s, uri=~s, qop=~a, nc=~a, cnonce=~s, response=~s~@[, opaque=~s~]~a"
+                (digest-username digest-authorization)
+                (digest-realm digest-authorization)
+                (digest-nonce digest-authorization)
+                (digest-uri digest-authorization)
+                (digest-qop digest-authorization)
+                (digest-nonce-count digest-authorization)
+                (digest-cnonce digest-authorization)
+                (digest-response digest-authorization)
+                (digest-opaque digest-authorization)
+                crlf))
+               
+                                      
+                                      
+  
+       (if* user-agent
+          then (if* (stringp user-agent)
+                  thenret
+                elseif (eq :aserve user-agent)
+                  then (setq user-agent net.aserve::*aserve-version-string*)
+                elseif (eq :netscape user-agent)
+                  then (setq user-agent "Mozilla/4.7 [en] (WinNT; U)")
+                elseif (eq :ie user-agent)
+                  then (setq user-agent "Mozilla/4.0 (compatible; MSIE 5.01; Windows NT 5.0)")
+                  else (error "Illegal user-agent value: ~s" user-agent))
+               (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "User-Agent: ~a~a" user-agent crlf))
+  
+       (if* content-type
+          then (net.aserve::format-dif :xmit-client-request-headers
+                                       sock "Content-Type: ~a~a"
+                                       content-type
+                                       crlf))
+        
+       (if* headers
+          then (dolist (header headers)
+                 (net.aserve::format-dif :xmit-client-request-headers
+                                         sock "~a: ~a~a" 
+                                         (car header) (cdr header) crlf)))
+       (if* use-socket then (force-output sock)))
+      
+  
+      (write-string crlf sock)  ; final crlf
+      
+      ; send out the content if there is any.
+      ; this has to be done differently so that if it looks like we're
+      ; going to block doing the write we start another process do the
+      ; the write.  
+
+      ;; if there is an 'Expect: 100-continue' header, store the content
+      ;; in the request header so it can be delivered upon receipt of a
+      ;; 100 response.
+      (let ((cont (cdr (assoc "Expect" headers :test #'string-equal)))
+	    deferred-content)
+	(if* (and cont (match-re "\\b100-continue\\b" cont :case-fold t :return nil))
+	   then (setf deferred-content content)
+		(net.aserve::debug-format
+		 :xmit-client-request-body
+		 "deferring delivery of request body due to Expect header.")
+	   else (send-request-body sock content))
+            
+	(force-output sock)
+
+	(make-instance 'client-request
+	  :uri uri
+	  :socket sock
+	  :cookies cookies
+          :cookie-string cookie-string
+          :accept accept
+	  :method method
+	  :return-connection (if* keep-alive then :maybe)
+	  :deferred-content deferred-content
+          :cacheable cacheable
+          )))))
