@@ -1188,9 +1188,10 @@ current instance. Typically this file can be read back into the system using the
    
    ("Keyword symbol. Describes the current status of the requested slot:
 <ol>
-<li><tt>:unbound</tt>: it has not yet been demanded (this could mean either
-    it has never been demanded, or something it depends on has been
-    modified since the last time it was demanded and eager setting is not enabled).</li>
+<li><tt>:unbound</tt>: it has never been demanded.</li>
+<li><tt>:invalidated</tt>: it was demanded at some point, but something
+    it depends on has been modified since; it is currently unbound and
+    will be re-evaluated on next demand.</li>
 <li><tt>:evaluated</tt>: it has been demanded and it is currently bound to the default
 value based on the code.</li>
 <li><tt>:set</tt>: (for :settable slots only, which includes all required :input-slots) 
@@ -1201,7 +1202,8 @@ object as a toplevel input at the time of object instantiation.</li></ol>"
     slot-status 
     (slot)
     (let ((slot-value (funcall (glisp:intern (symbol-name slot) :gdl-acc) self)))
-      (cond ((eql (first (ensure-list slot-value)) 'gdl-rule::%unbound%) :unbound)
+      (cond ((eq slot-value 'gdl-rule::%unbound%) :unbound)
+            ((eql (first (ensure-list slot-value)) 'gdl-rule::%unbound%) :invalidated)
             ((and (consp slot-value) (null (third slot-value))) :evaluated)
             ((let ((toplevel-value (getf (gdl-acc::%toplevel-inputs% self) slot)))
                (and toplevel-value (equalp toplevel-value (first slot-value)))) :toplevel)
@@ -1310,7 +1312,7 @@ a separate object hierarchy." object self)))
                   (setf (slot-value object slot) 
                         (if (and (not (the-object object remember-children?))
                                  (or updating? (not *remember-previous-slot-values?*)))
-                            'gdl-rule::%unbound%
+                            (list 'gdl-rule::%unbound%) ;; [gornskew 2026-07-20] 1-elt list = invalidated (vs bare symbol = virgin); transparent to all (first (ensure-list ...)) readers
                             (list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
           (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
             (the-object object (unbind-remote-slot slot)))))))

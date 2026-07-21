@@ -21,31 +21,77 @@
 
 (in-package :gwl)
 
+(defun %raw-slot-state (object key)
+  "Probe the raw storage of KEY's slot on OBJECT without forcing or
+registering dependencies: :virgin (never demanded; bare %unbound%
+marker), :invalidated (demanded before, unbound again by dependency
+propagation; list marker), or :bound.  [gornskew 2026-07-20]"
+  (let ((v (ignore-errors
+             (funcall (glisp:intern (symbol-name key) :gdl-acc) object))))
+    (cond ((eq v 'gdl-rule::%unbound%) :virgin)
+          ((and (consp v) (eq (first v) 'gdl-rule::%unbound%)) :invalidated)
+          ((null v) :virgin)   ;; no accessor / probe error: skip conservatively
+          (t :bound))))
+
+
 (defun instantiated-child-objects (node)
-  "Children (including hidden) of NODE which are already instantiated,
-enumerated without forcing instantiation or evaluation of anything:
-a child slot still :unbound has never been demanded, so the child
-cannot have been rendered; a sequence aggregate whose storage slot
-(:array or :ht) is still :unbound has no instantiated elements.  For
-bound aggregates, instantiated-indices + get-member return only
-cache-hits.  Candidate for promotion to core vanilla-mixin as an
-instantiated-children message.  [gornskew 2026-07-20]"
+  "Children (including hidden) of NODE which are or have been
+instantiated.  :virgin child slots are skipped without forcing
+anything -- never demanded means never rendered, so provably absent
+from any browser DOM.  :invalidated slots (evaluated before, then
+unbound by upstream set-slot! propagation) ARE re-demanded: their
+prior incarnation may be rendered in live DOMs, and this forcing is
+bounded to previously-instantiated things.  Sequence aggregates get
+the same treatment via their storage slot (:array/:ht), then
+enumerate only already-instantiated elements.  [gornskew 2026-07-20]"
   (let (result)
     (dolist (key (append (the-object node %object-keywords%)
                          (the-object node %hidden-object-keywords%)))
       (with-error-handling ()
-        (unless (eql (the-object node (slot-status key)) :unbound)
+        (unless (eq (%raw-slot-state node key) :virgin)
           (let ((part (the-object node (evaluate key))))
             (unless (the-object part null-part?)
               (if (typep part 'quantification)
                   (let ((storage-key (typecase part
-                                       (variable-sequence :ht)
-                                       (standard-sequence :array))))
-                    (when (and storage-key
-                               (not (eql (the-object part (slot-status storage-key))
-                                         :unbound)))
-                      (dolist (idx (the-object part (instantiated-indices)))
-                        (push (the-object part (get-member idx)) result))))
+                                       (gdl::variable-sequence :ht)
+                                       (gdl::standard-sequence :array))))
+                    (when storage-key
+                      (case (%raw-slot-state part storage-key)
+                        (:virgin nil)
+                        (:bound
+                         (dolist (idx (the-object part (instantiated-indices)))
+                           (ignore-errors
+                             (push (the-object part (get-member idx)) result))))
+                        (:invalidated
+                         ;; Prior element incarnations may be in live DOMs,
+                         ;; but which indices were instantiated is only known
+                         ;; if the remember-mode marker kept the old storage
+                         ;; (fourth of the marker list).  If so, force only
+                         ;; those indices; in lean mode force the whole
+                         ;; previously-rendered sequence -- bounded,
+                         ;; comparable to one full render, and never-rendered
+                         ;; extras are skipped by the client-side null guard.
+                         (let* ((raw (ignore-errors
+                                       (funcall (glisp:intern
+                                                 (symbol-name storage-key)
+                                                 :gdl-acc)
+                                                part)))
+                                (old-storage (and (consp raw) (fourth raw))))
+                           (cond ((arrayp old-storage)
+                                  (dotimes (n (length old-storage))
+                                    (when (aref old-storage n)
+                                      (ignore-errors
+                                        (push (the-object part (get-member n))
+                                              result)))))
+                                 ((hash-table-p old-storage)
+                                  (maphash (lambda (k v)
+                                             (when v
+                                               (ignore-errors
+                                                 (push (the-object part (get-member k))
+                                                       result))))
+                                           old-storage))
+                                 (t (dolist (elt (list-elements part))
+                                      (push elt result)))))))))
                   (push part result)))))))
     (nreverse result)))
 
