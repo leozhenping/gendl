@@ -91,6 +91,19 @@ of side-effecting anything at all to the default *stream*."
 
 (defparameter *lock-session-responses?* t)
 
+(defmacro with-response-lock ((sheet) &body body)
+  "Serialize BODY on SHEET's tree-wide response-lock (trickled down
+from the root), matching present-part's discipline.  No-op when SHEET
+is nil or its lock-responses? is off.  Never call anything that
+re-acquires the same lock (e.g. present-part) inside BODY.
+[gornskew 2026-07-20]"
+  (let ((s (gensym "SHEET")))
+    `(let ((,s ,sheet))
+       (if (and ,s (the-object ,s lock-responses?))
+           (bt2:with-lock-held ((the-object ,s response-lock))
+             ,@body)
+           (progn ,@body)))))
+
 (define-object base-html-sheet (sheet-section)
 
   :documentation

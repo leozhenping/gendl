@@ -148,6 +148,7 @@
 
 	  )
       
+      (gwl::with-response-lock (respondent)
       (let ((f-e-p (make-object 'form-element-processor 
                                 :bashee bashee 
                                 :query-plist (merge-plist-duplicates fields))))
@@ -177,7 +178,7 @@
       (quick-save self)
 
       (respond-with-new-html-sections req ent respondent
-				      ))))
+				      )))))
 
 
 
@@ -236,7 +237,31 @@
    (html-sections-stale (remove-if-not #'(lambda(object) (the-object object stale?))
 				       (list-elements (the html-sections))))
    
-   (replace-lists (mapsend (the html-sections-stale) :replace-list))
+   (replace-lists (append (mapsend (the html-sections-stale) :replace-list)
+                          (the fragment-replace-lists)))
+
+   ;; [gornskew 2026-07-20] Toplevel fragments: slots listed in the
+   ;; respondent's html-fragments whose status is :invalidated get
+   ;; recomputed and shipped -- content need not live in a child
+   ;; section object.  Fragments still :evaluated are untouched.
+   (fragment-replace-lists
+    (let (pairs)
+      (dolist (key (remove-duplicates
+                     (append (rendered-fragment-keys (the respondent))
+                             (the respondent html-fragments))))
+        (when (eql (%raw-slot-state (the respondent) key) :invalidated)
+          (push (list :dom-id (the respondent (fragment-dom-id key))
+                      :inner-html
+                      (multiple-value-bind (value error)
+                          (ignore-errors (the respondent (evaluate key)))
+                        (if (typep error 'error)
+                            (with-cl-who-string ()
+                              (:i (esc (format nil "!! Fragment ~a threw: ~a !!"
+                                               key error))))
+                            value))
+                      :js-to-eval nil)
+                pairs)))
+      (nreverse pairs)))
    
    (html-section-objects
     ;; [gornskew 2026-07-20] computed fresh per response via plain
@@ -316,12 +341,12 @@
   :computed-slots ((status (the section (slot-status :inner-html)))
 		   (js-status (the section (slot-status :js-to-eval)))
 		   
-		   (stale? (or (eql (the status) :unbound)
-			       (eql (the js-status) :unbound)))
+		   (stale? (or (member (the status) '(:unbound :invalidated))
+			       (member (the js-status) '(:unbound :invalidated))))
 
 		   (dom-id (the section dom-id))
 
-		   (inner-html (when (eql (the status) :unbound)
+		   (inner-html (when (member (the status) '(:unbound :invalidated))
 				 (let ((timeout? nil))
 				   (multiple-value-bind (value error backtrace)
 				       (ignore-errors-with-backtrace (the section inner-html))

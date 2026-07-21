@@ -334,7 +334,7 @@
   (let (replace-list)
     (dolist (section (the html-sections) (reverse replace-list))
       (let ((status (the-object section (slot-status :inner-html))))
-        (when (eql status :unbound)
+        (when (member status '(:unbound :invalidated))
           (when *debug?* (format t "pushing html for ~a...~%" (the-object section dom-id)))
           (push (list (the-object section dom-id)
                       (the-object section inner-html)) replace-list))))

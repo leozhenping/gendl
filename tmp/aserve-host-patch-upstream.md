@@ -1,8 +1,6 @@
 # aserve client: duplicate Host header when caller supplies one
 
-**Affects:** Franz AllegroServe 1.3.87 (Allegro CL 11.0) and the ZACL
-portable fork (zaserve, quicklisp aserve-20230618-git).  Identical code
-in both.
+**Affects:** Franz AllegroServe 1.3.87 (Allegro CL 11.0) 
 
 ## Problem
 
@@ -57,7 +55,6 @@ folding them and silently falling back to the default vhost.
 
 ## Status
 
-Applied and tested 2026-07-20 against the zaserve checkout running
-under CCL in the Gendl stack: single Host line on the wire whether or
+Applied and tested 2026-07-20: single Host line on the wire whether or
 not the caller supplies one; vhost-scoped publishes now reachable from
 the client with `:headers (("Host" . "..."))`.

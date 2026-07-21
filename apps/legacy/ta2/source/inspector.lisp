@@ -179,12 +179,12 @@
                             (let ((slot-status (the node (slot-status message))))
                               
                               (case slot-status
-                                (:unbound 
+                                ((:unbound :invalidated) 
                                  (html ((:span :style "cursor: pointer; color: blue; font-style: oblique;"
                                                :onclick (format nil "return ta2evaluate('~a', '~a');" 
                                                                 (the instance-id) 
                                                                 (base64-encode-safe (string message)))) 
-                                        "Unbound")))
+                                        (:princ (string-capitalize slot-status)))))
                                 (:evaluated
                                  (write-the (message-value message)))
                                 

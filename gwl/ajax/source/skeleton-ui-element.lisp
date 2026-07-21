@@ -21,6 +21,29 @@
 
 (in-package :gwl)
 
+(defvar *rendered-fragments-lock*
+  (bordeaux-threads:make-lock "rendered-fragments"))
+
+(defvar *rendered-fragments*
+  ;; sheet -> list of fragment keys ever rendered on it.  Monotonic
+  ;; and outside the KB: never reset, never forced, read raw by the
+  ;; ajax responder.  Weak keys so dead session sheets don't pin.
+  ;; Candidate for a glisp:make-weak-eq-hash-table.  [gornskew 2026-07-20]
+  #+ccl (make-hash-table :test 'eq :weak :key)
+  #+allegro (make-hash-table :test 'eq :weak-keys t)
+  #+sbcl (make-hash-table :test 'eq :weakness :key)
+  #-(or ccl allegro sbcl) (make-hash-table :test 'eq))
+
+(defun record-rendered-fragment! (sheet key)
+  (bordeaux-threads:with-lock-held (*rendered-fragments-lock*)
+    (pushnew key (gethash sheet *rendered-fragments*)))
+  key)
+
+(defun rendered-fragment-keys (sheet)
+  (bordeaux-threads:with-lock-held (*rendered-fragments-lock*)
+    (copy-list (gethash sheet *rendered-fragments*))))
+
+
 (defun %raw-slot-state (object key)
   "Probe the raw storage of KEY's slot on OBJECT without forcing or
 registering dependencies: :virgin (never demanded; bare %unbound%
@@ -164,6 +187,16 @@ server."
    (div-class nil)
 
    (div-style nil)
+
+   ("List of keyword symbols, naming computed-slots of this sheet whose
+values are HTML strings rendered at toplevel via fragment-div.
+Usually UNNECESSARY: fragment-div self-registers each key it renders
+\(monotonically, outside the KB), so this list is only for extra keys
+not (yet) rendered through fragment-div on this sheet.  Any
+listed fragment whose slot-status is :invalidated at gdlAjax response
+time gets recomputed and its innerHTML replaced in the browser --
+no base-html-div child section required.  [gornskew 2026-07-20]"
+    html-fragments nil)
 
 
    ("List of GDL objects of type form-control. The validation-function will be forced 
@@ -378,6 +411,23 @@ of type base-form-control."
   ((relative-url-to 
     (url)
     (glisp:replace-regexp (namestring (relativize-pathname url (the url))) "\\" "/"))
+
+   (fragment-dom-id
+    (key)
+    (base64-encode-safe (format nil "~s" (cons key (the root-path)))))
+
+   ("String of HTML.  The value of the computed-slot named by KEY
+\(a keyword) wrapped in a div carrying the fragment's auto dom-id, so
+a gdlAjax call can replace its innerHTML without the content living in
+a base-html-div child section.  List KEY in html-fragments to
+participate in ajax responses.  [gornskew 2026-07-20]"
+    fragment-div
+    (key &key class style)
+    (progn
+      (record-rendered-fragment! self key)
+      (with-cl-who-string ()
+        ((:div :id (the (fragment-dom-id key)) :class class :style style)
+         (str (the (evaluate key)))))))
 
    (register-html-section!
     (section)
