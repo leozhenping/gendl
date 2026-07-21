@@ -134,10 +134,24 @@ sections who are most recently laid out on the respondent sheet, and
 this is set programmatically every time the sheet section's main-div 
 is demanded."
     html-sections-valid
-    (remove nil
-            (mapcar #'(lambda(section-root-path)
-                        (ignore-errors (the root (follow-root-path section-root-path))))
-                    (the %html-section-root-paths%))))
+    ;; [gornskew 2026-07-20] Derived declaratively from the object
+    ;; tree instead of the imperative register/reset machinery: the
+    ;; (hidden-)children of this sheet which are sheet-sections but
+    ;; not full sheets themselves, descending into sections to pick
+    ;; up nested sections.  Dependency tracking keeps this current
+    ;; when the tree changes shape.  Sections in the tree but not
+    ;; currently rendered are harmless: the client-side update code
+    ;; skips dom-ids not in the document.
+    (let (sections)
+      (labels ((walk (node)
+                 (dolist (c (append (the-object node children)
+                                    (the-object node hidden-children)))
+                   (unless (typep c 'base-html-sheet)
+                     (when (typep c 'sheet-section)
+                       (push c sections)
+                       (walk c))))))
+        (walk self))
+      (nreverse sections)))
    
    ("List of HTML sections to be scanned and possibly replaced in response to 
 GDL Ajax calls. Override this slot at your own risk. The default is all 
@@ -145,9 +159,8 @@ sections who are most recently laid out on the respondent sheet, and
 this is set programmatically every time the sheet section's main-div 
 is demanded."
     html-sections 
-    (mapcar #'(lambda(section-root-path)
-                (the root (follow-root-path section-root-path)))
-            (the %html-section-root-paths%)))
+    (the html-sections-valid) ;; [gornskew 2026-07-20] same list; kept for compatibility
+    )
 
 
 

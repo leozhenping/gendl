@@ -159,6 +159,8 @@ function gdlUpdate (request) {
 	    for (i=0; i< children.length; i++)
 	    {
 		child=children[i];
+		myid = null;
+		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [gornskew 2026-07-20]
 		
 		if (child.getElementsByTagName('replaceId')[0].firstChild != null)
 		{
@@ -173,11 +175,11 @@ function gdlUpdate (request) {
 		if (child.getElementsByTagName('jsToEval')[0].firstChild != null)
 		{
 		    jsToEval = child.getElementsByTagName('jsToEval')[0].firstChild.nodeValue
-		    codes = myelem.getElementsByTagName("script");
+		    if (myelem) codes = myelem.getElementsByTagName("script");
 		}
 		
 
-		if (myid && (newHTML != null))
+		if (myid && myelem && (newHTML != null))
 		{
 		    if (window.gdlCleanupFunction && window.gdlCleanupFunction[myid])
 		    {
