@@ -505,3 +505,72 @@ green criterion.
   implementation-neutral; only glisp dispatches), then A/B throughput vs
   `with-response-lock`, and only then stopgap retirement.
 - Memory-ordering audit stands if ARM64 joins the fleet.
+
+### Status — 2026-07-21 (session 4): FLEET GATE GREEN + cell-replacement audit — port phase COMPLETE
+
+**Context.** Stack rebuilt from the committed sources: every image has the
+structural machinery baked in, compiled with both flags default-NIL.  The
+tmp/ boot loaders are now historical.
+
+**Step 1 — flags-off legacy regression, all four backends.** Harness
+compiled and loaded flags-off on each image; `run-characterization` run to
+completion (background thread + poll on Allegro; individual races on
+non-smp for transport reasons).  Results match session 2 exactly:
+
+| Image | A | B | C1 | C2 | D |
+|---|---|---|---|---|---|
+| gendl-sbcl | ✓ | ✓ | ✓ | ✓ | ✓ 5/5 stale, 0 errors |
+| gendl-ccl | ✓ | ✓ | ✓ | ✓ | ✓ 5/5 stale, 0 errors |
+| enterprise-smp | ✓ | ✓ | ✓ | ✓ | ✓ 5/5 stale, 0 errors |
+| enterprise-non-smp | ✓ | ✓ | ✓ | ✓ | **not reproduced** (0 stale, edges intact) |
+
+Default-off = zero behavior change, now proven on the rebuilt fleet (this
+discharges the session-3b caveat about legacy re-validation in a
+recompiled dev image).
+
+**Step 2/3 — structural gate ported.** Per image: both flags set T,
+harness recompiled + reloaded (structural accessors), then
+`run-characterization-structural`:
+
+| Image | A | B-structural | C-structural | D x3 (sentinel probe) |
+|---|---|---|---|---|
+| gendl-ccl | GREEN (compute x1, 2/2 edges, converged) | GREEN 0 lost / 0 dup | GREEN 2100/2100, still list | GREEN 3/3: 0 errors, :stale-readers NIL, all edges (incl. 12-way x1000) |
+| enterprise-smp | GREEN | GREEN | GREEN | GREEN 3/3 |
+| enterprise-non-smp (control) | GREEN | GREEN | GREEN | GREEN 3/3 |
+
+Both ports were green on the **first attempt** — the compiled-in expansion
+is implementation-neutral as designed; only the glisp layer dispatches
+(CCL `%rplaca-conditional`, Allegro `atomic-conditional-setf` paths now
+validated under load).  Non-smp control also shows no deadlocks or marker
+leaks under cooperative scheduling.  Both flags were reset to NIL on every
+touched image afterward (gendl-ccl serves live krishna-iast; runtime-on
+over legacy-compiled user code is the untested mixed mode).
+
+**Step 4 — `(setf (slot-value ...))` cell-replacement audit COMPLETE.**
+Fleet-wide grep (excluding tmp/ and vendored slime/swank) yields ten
+sites, all classified:
+
+| Site | Classification |
+|---|---|
+| vanilla-mixin.lisp:486 (`restore-slot-default!`) | flag-guarded legacy branch (`unless *run-with-structural-thread-safety?*`) |
+| vanilla-mixin.lisp:1435 (`%set-slot-value%` legacy arm) | flag-guarded legacy branch |
+| vanilla-mixin.lisp:1446 (`%set-slot-value%` structural arm) | by-design: virgin bare-symbol slot boxed under striped init lock |
+| vanilla-mixin.lisp:1480 (legacy `%unbind-dependent-slots%`) | flag-guarded legacy branch (structural dispatch at defun head) |
+| vanilla-mixin.lisp:1517, 1547, 1579 | `#+nil` graveyard defuns (1493/1530/1558) — dead code |
+| reference.lisp:277 (`set-format-slot`) | format-object slots — not KB dependency cells, no notify machinery |
+| make-part.lisp:58 (`make-object` input seeding) | construction window: fresh instance, not yet escaped, no dependants possible |
+| gwl/publish.lisp:274 (`/make-remote-object` `%parent%` setf) | construction window (object not yet in `*remote-objects-hash*`), **but borderline**: the three preceding `set-slot!` calls could in principle record same-thread self-edges onto the old `%parent%` cons, which this raw replacement would orphan.  Identical semantics in legacy mode; recommend routing through `%set-slot-value%` for uniformity.  Low priority. |
+
+**Conclusion:** in structural mode, the only wholesale cell replacements
+on live KB slots are the flag-guarded legacy branches themselves.  The
+cell-identity invariant ("cells are permanent once a slot is demanded or
+set") is now claimable globally for **escaped** objects.
+
+**Next (per section 6 sequencing):**
+1. Throughput A/B: structural mode vs `with-response-lock` on a shared
+   tree (the gdlAjax stopgap remains untouched until this is measured).
+2. Stopgap retirement decision informed by (1).
+3. CI item: from-source flags-off build + legacy characterization as a
+   standing regression check.
+4. Optional cleanup: publish.lisp:274 via `%set-slot-value%`.
+5. Memory-ordering audit stands if ARM64 joins the fleet.
