@@ -574,3 +574,53 @@ set") is now claimable globally for **escaped** objects.
    standing regression check.
 4. Optional cleanup: publish.lisp:274 via `%set-slot-value%`.
 5. Memory-ordering audit stands if ARM64 joins the fleet.
+
+### Addendum — 2026-07-21 (session 4b): throughput A/B vs with-response-lock — structural WINS decisively
+
+**Benchmark:** `tmp/kb-throughput-ab.lisp`.  Shared `tp-tree` (100 leaves;
+each leaf `value` = deterministic 200-step function of `(the base)` +
+`(the ix)` → real dependency edges, real recompute storms).  Workload per
+worker: 10,000 requests x 20 warm reads of random leaves; worker 0 issues
+`set-slot! :base` every 200 requests (50 tree-wide invalidation storms
+per run).  Stopgap condition replicates `gwl:with-response-lock` exactly:
+every request (and every set) inside `bt2:with-lock-held` on one
+tree-wide lock, legacy-compiled code.  Structural condition: both flags
+T, recompiled, **no lock**.  Correctness gate per run: every leaf equals
+the closed-form expected value for the final base.  Host: gendl-sbcl,
+22 cores.
+
+| Condition | W=1 | W=6 aggregate | W=12 aggregate |
+|---|---|---|---|
+| legacy + response-lock (stopgap) | 2.94M reads/s | **1.60M reads/s** | — |
+| structural, no lock (with sets) | 2.63M reads/s | 6.7–7.5M reads/s | 11.8M reads/s |
+| structural, no lock, read-only | — | 10.3M reads/s | — |
+
+All runs: 0 errors, `:consistent t` (including 50 concurrent
+invalidation storms racing 6–12 readers in the structural runs).
+
+**Findings:**
+1. **The stopgap goes backwards under load**: 6 workers on the response
+   lock deliver *less* aggregate throughput (1.60M/s) than one worker
+   (2.94M/s) — a 0.55x lock convoy.  This is the quantified cost of
+   serializing sessions on a shared tree.
+2. **Structural single-thread overhead is ~10%** (2.63M vs 2.94M/s) —
+   the price of re-validation + CAS-based publish on the hot read path.
+3. **Structural scales**: 4.2–4.7x the stopgap at W=6, 7.4x at W=12,
+   still climbing at 12 workers.  Sets cost ~30% at W=6 (10.3M read-only
+   vs 7.5M with storms) — the `*structural-binding-lock*` walk
+   serialization is visible but far from dominant.
+
+**Retirement recommendation:** on throughput grounds the stopgap should
+be retired *in structural mode* — it converts concurrency into negative
+scaling.  Remaining gate before flipping anything in production:
+
+1. **Run this A/B on a CCL image** — the live krishna-iast backend is
+   gendl-ccl, and the runtime flag is global: flipping it on the live
+   image would put in-flight legacy-compiled app code into the untested
+   mixed mode.  Do the CCL measurement on a dev/elsie CCL instance or in
+   a maintenance window, never on live traffic.  (Allegro numbers
+   nice-to-have for the commercial product.)
+2. Production adoption path: from-source build with the compile flag T
+   for the app systems + runtime flag T at startup (gdl-services-init
+   hook), stopgap lock left in place but now uncontended → then remove.
+3. CI item from session 4 stands.
