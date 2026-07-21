@@ -238,7 +238,12 @@
    
    (replace-lists (mapsend (the html-sections-stale) :replace-list))
    
-   (html-section-objects (the respondent html-sections-valid))
+   (html-section-objects
+    ;; [gornskew 2026-07-20] computed fresh per response via plain
+    ;; function: instantiation status is probed outside dependency
+    ;; tracking, so it must not come from a cached slot.  NOTE: pages
+    ;; overriding html-sections-valid are no longer consulted here.
+    (instantiated-html-sections (the respondent)))
    
    )
 

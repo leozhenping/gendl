@@ -21,6 +21,53 @@
 
 (in-package :gwl)
 
+(defun instantiated-child-objects (node)
+  "Children (including hidden) of NODE which are already instantiated,
+enumerated without forcing instantiation or evaluation of anything:
+a child slot still :unbound has never been demanded, so the child
+cannot have been rendered; a sequence aggregate whose storage slot
+(:array or :ht) is still :unbound has no instantiated elements.  For
+bound aggregates, instantiated-indices + get-member return only
+cache-hits.  Candidate for promotion to core vanilla-mixin as an
+instantiated-children message.  [gornskew 2026-07-20]"
+  (let (result)
+    (dolist (key (append (the-object node %object-keywords%)
+                         (the-object node %hidden-object-keywords%)))
+      (with-error-handling ()
+        (unless (eql (the-object node (slot-status key)) :unbound)
+          (let ((part (the-object node (evaluate key))))
+            (unless (the-object part null-part?)
+              (if (typep part 'quantification)
+                  (let ((storage-key (typecase part
+                                       (variable-sequence :ht)
+                                       (standard-sequence :array))))
+                    (when (and storage-key
+                               (not (eql (the-object part (slot-status storage-key))
+                                         :unbound)))
+                      (dolist (idx (the-object part (instantiated-indices)))
+                        (push (the-object part (get-member idx)) result))))
+                  (push part result)))))))
+    (nreverse result)))
+
+
+(defun instantiated-html-sections (sheet)
+  "The html sections of SHEET currently eligible for gdlAjax innerHTML
+replacement: already-instantiated (hidden-)children of type
+sheet-section, excluding full sheets, descending into sections for
+nesting.  A plain function so the result is computed fresh on every
+ajax response -- instantiation status is probed raw, outside
+dependency tracking, so it must not be cached.  [gornskew 2026-07-20]"
+  (let (sections)
+    (labels ((walk (node)
+               (dolist (c (instantiated-child-objects node))
+                 (unless (typep c 'base-html-sheet)
+                   (when (typep c 'sheet-section)
+                     (push c sections)
+                     (walk c))))))
+      (walk sheet))
+    (nreverse sections)))
+
+
 (define-object sheet-section (skeleton-ui-element)
   :documentation (:description "Basic mixin to support an object 
 representing a section of an HTML sheet (i.e. web page). Currently 
@@ -142,16 +189,7 @@ is demanded."
     ;; when the tree changes shape.  Sections in the tree but not
     ;; currently rendered are harmless: the client-side update code
     ;; skips dom-ids not in the document.
-    (let (sections)
-      (labels ((walk (node)
-                 (dolist (c (append (the-object node children)
-                                    (the-object node hidden-children)))
-                   (unless (typep c 'base-html-sheet)
-                     (when (typep c 'sheet-section)
-                       (push c sections)
-                       (walk c))))))
-        (walk self))
-      (nreverse sections)))
+    (instantiated-html-sections self))
    
    ("List of HTML sections to be scanned and possibly replaced in response to 
 GDL Ajax calls. Override this slot at your own risk. The default is all 
