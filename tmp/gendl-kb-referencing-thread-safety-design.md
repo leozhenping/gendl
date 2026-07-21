@@ -1,0 +1,368 @@
+# Structural Thread-Safety for KB Referencing + Dependency Tracking
+
+**Status:** Design doc (no core surgery). Characterization + candidate directions.
+**Date:** 2026-07-21
+**Author:** Dave + Claude
+**Task:** future.org → "Structural thread-safety for KB referencing + dependency tracking" (:should:)
+
+> THE deep one. Even ostensibly read-only *referencing* is not thread-safe: two
+> referencing threads interleaving badly can corrupt dependency tracking.
+> Currently masked by coarse per-tree response-locks, which serialize all readers
+> on a shared instance — unacceptable long-term for a multi-tenant site.
+> **Goal:** a structural guarantee that N threads can reference the same KB tree
+> concurrently without corruption and without a global lock.
+
+---
+
+## 1. Why referencing mutates shared state
+
+The central, counter-intuitive fact: **demanding a slot's value writes to the
+tree.** Two things happen as a *side effect of a reference*:
+
+1. **First demand computes and caches** the value into the object's slot.
+2. **Every demand records a dependency edge** — the demanding slot `(self . message)`
+   is pushed onto the depended-on slot's *notify list*, so that a later `set` of
+   the depended-on slot can invalidate everything that read it.
+
+Both are writes to structure shared by all threads referencing the same tree.
+This is why an rwlock partition ("many readers, one writer") **cannot stand on
+its own** here — the "readers" are writers.
+
+### 1.1 Slot value representation
+
+Each computed slot stores, in a CLOS slot named by its `gdl-acc::` accessor, one of:
+
+| State | Representation |
+|---|---|
+| Virgin (never demanded) | bare symbol `gdl-rule::%unbound%` |
+| Invalidated | `(gdl-rule::%unbound%)` or `(gdl-rule::%unbound% nil nil <old-value>)` — recent change, `vanilla-mixin.lisp:1315` [gornskew 2026-07-20] |
+| Bound | `(<value> <notify-structure>)` |
+
+`<notify-structure>` is an **alist** `((object . messages) …)` until it exceeds
+`*dep-hash-threshhold*` (= 1000, `base/rest/source/utilities.lisp:1030`), after
+which it is promoted **in place** to a `hash-table` mapping object → messages.
+
+### 1.2 The demand path
+
+`with-dependency-tracking` — `base/source/utilities.lisp:243`:
+
+```lisp
+(let ((value  (message-symbol self))                 ; A. read current cached value
+      (need?  (and *run-with-dependency-tracking?* *notify-cons* *root-checking-enabled?*
+                   (same-tree? self (first *notify-cons*)))))
+  (if (eq (first (ensure-list value)) 'gdl-rule::%unbound%)
+      ;; ---- first demand ----
+      (progn
+        (setq value (list (let ((*notify-cons* (list self 'message-symbol)))
+                            ,@body)                   ; B. compute under new *notify-cons*
+                          (when need? (list (copy-list *notify-cons*)))))
+        (setf (message-symbol self) value))          ; C. WRITE cache (RMW on the slot)
+      ;; ---- already bound ----
+      (when need? (add-notify-cons *notify-cons* value self message)))  ; D. mutate notify list
+  (first value))
+```
+
+### 1.3 The notify mutation
+
+`add-notify-cons` — `base/rest/source/utilities.lisp:1035`:
+
+```lisp
+(let ((second (second value)))
+  (if (and (listp second) (< (length second) *dep-hash-threshhold*))
+      (let ((matching (assoc (first notify-cons) (second value))))
+        (if matching (pushnew (second notify-cons) (rest matching))    ; E. mutate sublist
+            (push (copy-list notify-cons) (second value))))            ; F. push new edge
+      (progn
+        (when (listp second) (setf (second value) (alist-to-hash second))) ; G. list→hash switch
+        (pushnew (second notify-cons) (gethash (first notify-cons) (second value)))))) ; H. hash write
+```
+
+### 1.4 The setter / invalidation path
+
+`%unbind-dependent-slots%` — `vanilla-mixin.lisp:1286+`: walks the notify
+structure of a slot being `set`, recursively `setf`-ing each dependant slot back
+to `%unbound%`. This **iterates** the same notify structures that demanders
+**mutate**.
+
+### 1.5 Scope guard — this is intra-tree only
+
+Edges are recorded only when `same-tree? self (first *notify-cons*)` holds
+(`base/source/utilities.lisp:335`; roots plus god-parented roots). Cross-tree
+references record nothing. So the race is scoped precisely to **many threads
+demanding slots in one shared KB tree** — i.e. exactly the multi-tenant / shared
+`:share?` instance scenario, and exactly what `with-response-lock` currently
+guards.
+
+---
+
+## 2. Race sites (to characterize first)
+
+### Race A — cache write on first demand (step C)
+Two threads demand a virgin slot. Both read `%unbound%` (step A), both compute
+the body (step B) redundantly, both `setf` (step C). Last writer wins. The loser's
+computed value **and its initial notify edge** (the `(copy-list *notify-cons*)` it
+put in position 2) are discarded. Consequences: (a) a dependency edge is silently
+lost → future invalidation won't reach that dependant → **stale value served**;
+(b) wasted recompute; (c) if the body has internal side effects (sets other
+slots, allocates child objects), they run twice and may partially interleave.
+
+### Race B — notify-list push on subsequent demand (steps F / E)
+Slot already bound; two threads each record a *different* new dependant.
+`push`/`pushnew` is read-`(second value)` → cons → `setf-(second value)`, **not
+atomic**. Interleave → one edge lost → stale value on later invalidation. This is
+the insidious one: **no error, no crash, just a wrong answer later.** It corrupts
+the *correctness of future invalidation*, arbitrarily far in time from the race.
+
+### Race C — list→hash auto-switch (step G)
+At the threshold, `(setf (second value) (alist-to-hash second))` replaces the
+alist with a freshly built hash-table. Concurrently: a second demander may (i)
+push onto the *old* alist that is about to be dropped (edge lost); (ii) also run
+the switch (double build, one wins, edges from the other lost); or (iii) an
+invalidator iterating `(second value)` sees the type change mid-walk. `alist-to-hash`
+builds then swaps, so any concurrent alist mutation in the swap window vanishes.
+
+### Race D — invalidation vs. demand (step D vs. §1.4)
+`%unbind-dependent-slots%` iterates a slot's notify structure while another thread
+runs `add-notify-cons` on the same structure — classic iterate-while-mutate. In
+most Lisps, concurrent writes to one `hash-table`, or `push` racing a list walk,
+are undefined. Also invalidation `setf`-ing a slot to `%unbound%` races a demander
+in step C reading/writing that same slot.
+
+### Secondary — `*dependency-hash*`
+A separate global weak hash (`base/source/utilities.lisp:190`) behind
+`*run-with-dependency-recording?*` (nil by default). Off in normal operation;
+note it but treat as out of scope until enabled.
+
+### Characterization harness (design, not core code)
+Reproduce each deterministically by injecting a barrier/`sleep` at the vulnerable
+window via `trace`/advice — **no core edits**:
+- **B:** advise `add-notify-cons` to pause between reading `(second value)` and the
+  `setf`; drive two threads demanding one bound slot from two distinct dependants;
+  assert both edges survive (`find-messages-used-by`).
+- **A:** advise the accessor so two threads observe `%unbound%` before either
+  `setf`s; assert value identity and edge survival.
+- **C:** pre-load a slot's notify list to `threshhold − 1`, fire two demanders;
+  assert no edge lost across the promotion.
+- **D:** one thread loops `set` + invalidate, N threads reference; run under the
+  target CL's thread sanitizer / `hash-table` contract; assert no error and no
+  stale reads.
+Each becomes a regression test once a fix lands. Run on the real fleet:
+`gendl-ccl` (CCL, port 9080) and `gendl-sbcl` (SBCL, 9090) — memory models differ,
+so characterize on both.
+
+---
+
+## 3. The current stopgap (what we are replacing)
+
+`with-response-lock` — `gwl/source/base-html-sheet.lisp:94` [gornskew 2026-07-20]:
+
+```lisp
+(if (and sheet (the-object sheet lock-responses?))
+    (bt2:with-lock-held ((the-object sheet response-lock))  ; tree-wide mutex
+      ,@body)
+    (progn ,@body))
+```
+
+One mutex per root, trickled down, gating each response. Correct but it
+**serializes all referencing on a tree** — throughput on a shared/multi-tenant
+instance collapses to single-threaded. It masks Races A–D by never letting two
+referencers run at once. The goal below is to remove the need for it by making the
+underlying mutations safe.
+
+---
+
+## 4. Candidate directions
+
+Evaluated against the concrete steps above. **Key constraint:** any solution must
+make the *notify mutation itself* safe (Races B/C), because referencing is a write
+— a lock partition alone cannot.
+
+### D1 — Per-slot lock or CAS on the cache/notify cell
+Fine-grained lock or atomic compare-and-swap on the notify-list head and on the
+first-demand cache write.
+- **Push as a lock-free stack (CAS loop):** read `(second value)`, cons, CAS the
+  cell; retry on failure. Solves B for the alist case cleanly.
+- *But* `pushnew`/dedup (step E) needs a re-scan under CAS, and the **list→hash
+  switch (C)** has no simple CAS — it needs a coordinated transition (forwarding
+  sentinel, or a one-shot lock just for promotion).
+- A lock *per slot* is far too many objects; a lock *per object* (or striped by
+  object hash) is the realistic granularity.
+- **Verdict:** viable for B, awkward for C; pairs naturally with D4.
+
+### D2 — Lock-free append-only notify log, reconciled lazily
+Each demander appends `(self . message)` to a per-slot append-only structure
+(lock-free via CAS or an atomic queue). Dedup + hash promotion happen **lazily**,
+performed by the *invalidator* when it reads the log.
+- **Pros:** writers never block and never lose edges; **the switch race (C)
+  disappears by construction** (no in-place mutation of a shared shape on the hot
+  path); fits GDL's asymmetry — referencing is hot, invalidation is rare.
+- **Cons:** log accretes duplicates (bounded dedup at invalidation); slightly more
+  memory; invalidation does more work (acceptable — it's the rare path).
+- **Verdict:** strong. Moves all coordination cost onto the rare path.
+
+### D3 — Immutable notify structure with copy-on-write (persistent map)
+Notify structure is immutable; each edge addition builds a new version swapped in
+by CAS. Invalidation reads a stable snapshot.
+- **Pros:** cleanest *structural* guarantee; **one persistent map subsumes the
+  alist/hash split**, killing C outright; snapshot isolation kills D for readers.
+- **Cons:** allocation churn on the hot referencing path; naive COW is O(n) per
+  edge — needs a persistent/HAMT map (O(log n) add) to be acceptable; new
+  dependency (or a small in-tree HAMT).
+- **Verdict:** most elegant; hot-path allocation is the risk to measure.
+
+### D4 — Read/write partition, finer than whole-root
+Generalize the stopgap from mutex → **readers-writer lock**: referencing takes the
+*shared* lock, `set`/invalidation takes the *exclusive* lock. Optionally at
+subtree rather than root granularity.
+- **Critical caveat:** because referencing mutates the notify structure, two
+  "readers" holding the shared lock **still race on B/C**. So D4 is **not a
+  standalone fix** — it must be combined with an atomic notify mutation (D1/D2/D3).
+  What it *does* buy: cleanly serialize the **setter vs. referencers** (Race D),
+  which the mutation-level fixes don't fully cover.
+- Subtree granularity cuts contention but adds lock-ordering / deadlock risk with
+  cross-subtree references.
+- **Verdict:** the right tool for Race D specifically; wrong tool for B/C.
+
+---
+
+## 5. Recommended direction (for discussion)
+
+Decompose by the two distinct writes, and exploit GDL's read-hot / write-rare
+asymmetry:
+
+1. **Notify mutation (Races B, C)** → make it non-blocking and loss-free with an
+   **append-only lock-free log reconciled at invalidation (D2)**, or an
+   **immutable persistent map with CAS swap (D3)** if hot-path allocation proves
+   acceptable. Either eliminates the list→hash switch race *by construction* — the
+   single most fragile spot today.
+
+2. **First-demand cache write (Race A)** → a **compute-once discipline**: CAS a
+   "computing" placeholder (a promise/box) into the slot so exactly one thread
+   computes; late arrivals block on or spin to the result, then record their edge
+   via (1). Removes double-compute and lost-initial-edge.
+
+3. **Invalidation / setter (Race D)** → the rare path takes a **per-object (or
+   subtree) write lock (D4)**, or reconciles against an immutable snapshot from
+   (1). Rare, so a lock here costs little and needs no global serialization.
+
+This yields the target property — **N concurrent referencers of one tree, no
+corruption, no global lock** — while confining locking to the infrequent setter.
+It ties into the separate broken **glass-box dependency logging** (:could:) since
+both touch the notify structures; the log-based design (D2) can re-expose runtime
+dependencies cleanly.
+
+## 6. Constraints & sequencing
+
+- **No core surgery with a build in flight.** This document is design only.
+- Land the **characterization harness (§2)** first — advice/trace-based, no core
+  edits — so each race is a red test before any fix.
+- Prototype **one** notify-mutation strategy (D2 recommended) behind a compile
+  flag mirroring `*compile-dependency-tracking?*`, so it can be A/B'd against the
+  `with-response-lock` stopgap on `gendl-sbcl` before touching CCL/enterprise.
+- Keep the `with-response-lock` stopgap in place until the harness is green with
+  the new mechanism and the lock removed.
+- Validate on **both** CCL and SBCL (differing memory models); confirm the CAS /
+  atomic primitives available via `glisp:` or `bordeaux-threads`/`atomics`.
+
+## 7. Open questions
+
+1. Is a new dependency (HAMT / `atomics`) acceptable in `base`, or must primitives
+   come from `glisp:` compat shims across CCL/SBCL/Allegro/ABCL?
+2. Do any bodies in step B have side effects that make double-compute (Race A)
+   observable today, or is the loss purely the dropped initial edge?
+3. Target contention level: how many concurrent referencers per shared tree do we
+   actually need to support (sizes the alist-vs-hash threshold and the log design)?
+4. Should invalidation snapshot-and-reconcile (favoring referencer throughput) or
+   take an exclusive lock (simpler, rare)?
+
+---
+
+## Appendix — source map
+
+| Concern | Location |
+|---|---|
+| Demand macro | `base/source/utilities.lisp:243` (`with-dependency-tracking`) |
+| Cached-function demand | `base/expanders/source/functions.lisp:104` (`cached-function`) |
+| Notify mutation | `base/rest/source/utilities.lisp:1035` (`add-notify-cons`), `:1095` (`alist-to-hash`) |
+| Threshold | `base/rest/source/utilities.lisp:1030` (`*dep-hash-threshhold*` = 1000) |
+| Invalidation | `base/rest/source/vanilla-mixin.lisp:1286` (`%unbind-dependent-slots%`) |
+| Value/invalidated shape | `base/rest/source/vanilla-mixin.lisp:1315` |
+| Same-tree guard | `base/source/utilities.lisp:335` (`same-tree?`) |
+| `*notify-cons*` | `base/source/parameters.lisp:65` |
+| `*root-checking-enabled?*` | `base/rest/source/parameters.lisp:67` |
+| Introspection | `base/source/utilities.lisp:197` (`find-messages-used-by` / `find-dependants`) |
+| Stopgap mutex | `gwl/source/base-html-sheet.lisp:94` (`with-response-lock`), `:187` (`response-lock` slot) |
+
+---
+
+## Status — 2026-07-21 (session 2): characterization harness LANDED
+
+**File:** `tmp/kb-thread-safety-harness.lisp` — loadable, self-contained, zero core
+edits. Instrumentation = `fdefinition` swap of `gendl::add-notify-cons` to a
+proven-faithful copy with read→hook→write windows at steps E/F/G/H, installed
+per-test and restored via `unwind-protect` (A/B faithfulness check green on both
+Lisps). Race A needs no instrument at all: the victim slot's own body is the
+read→write window.
+
+**All four races reproduced on BOTH gendl-ccl (CCL) and gendl-sbcl (SBCL):**
+
+| Race | Method | Result (both Lisps, repeatable) |
+|---|---|---|
+| A first-demand | deterministic, in-body barrier | compute ×2, 1 of 2 initial edges lost, values diverged, **loser provably stale after invalidation** |
+| B notify push | deterministic, `:f` barrier | N racers → exactly N−1 edges lost (2→1, 3→2, 5→4) |
+| C1 double promotion | deterministic, `:g` barrier + semaphore serialization | loser writes edge into orphaned hash → edge lost |
+| C2 push onto dying alist | deterministic, `:f`/`:g` parks + committed filler push | pusher's edge dropped across stale-snapshot promotion |
+| D invalidate vs demand | stochastic storm + post-hoc sentinel probe | **0 errors, 5/5 readers stale** (set interleaves between body-read and cache-write; bound-stale cells, notify empty) 3/3 runs on each Lisp |
+
+**Entry point:** `(gdl-user::run-characterization)` after
+`(load (compile-file "/projects/gendl/tmp/kb-thread-safety-harness.lisp"))`.
+
+**Open question §7.2 answered empirically:** yes — double-compute is observable
+(divergent values held by the two demanders), and the loss includes the dropped
+initial edge; both demonstrated in Race A's report.
+
+**Note for the fix phase:** Race D on the list-form notify produced *no* errors on
+either Lisp — the failure mode there is purely silent staleness, so "assert no
+error" is an insufficient green criterion; the sentinel probe (or equivalent
+edge-survival assertion) must be the D regression gate.
+
+**Next:** prototype one notify-mutation strategy (D2 recommended, §5) behind a
+compile flag on gendl-sbcl; suite above becomes the regression gate.
+
+### Addendum — same day: full-fleet run + CAS primitive survey
+
+**Harness portability fixes:** accessor names now passed as symbols (`'shared`)
+with `(string sym)` so gdl-acc lookups are correct under Allegro modern mode;
+`fdefinition` swap wrapped in `excl:without-package-locks` (`#+allegro` only).
+
+**Enterprise Allegro results (both modern-mode, `:case-sensitive-lower`):**
+
+| Image | A | B | C1 | C2 | D |
+|---|---|---|---|---|---|
+| genworks-gdl-enterprise-**smp** | ✓ | ✓ | ✓ | ✓ | ✓ (5/5 stale, 0 errors) |
+| genworks-gdl-enterprise-**non-smp** | ✓ | ✓ | ✓ | ✓ | **not reproduced** (0 stale, edges intact) |
+
+The non-smp column is the control group: deterministic races A–C fire because the
+choreography *forces* the interleaving (no parallelism required — the code paths
+are unsafe by construction), while stochastic D needs preemptive SMP scheduling
+to hit the window. This is empirically why these bugs stayed latent pre-SMP and
+why the coarse response-lock "works".
+
+**CAS primitive survey (all verified live on the fleet):**
+
+| Impl | CAS on a cons cell | Notes |
+|---|---|---|
+| Allegro SMP | `excl:atomic-conditional-setf` (place-based) | plus `push-atomic`, `pop-atomic`, `update-atomic`, `incf-atomic`; `smp-utilities.fasl` autoloads; no `atomic-exchange` symbol but `update-atomic`/CAS-loop covers it |
+| Allegro non-SMP | same symbols | trivially correct (no true parallelism) |
+| SBCL | `(sb-ext:compare-and-swap (car box) old new)` | returns OLD value, not boolean — wrapper must normalize |
+| CCL | `ccl::%rplaca-conditional` / `%rplacd-conditional` | returns boolean; `ccl::conditional-store` does NOT support `(car x)` |
+
+**Decision input for §7 Q1:** no external `atomics` dependency needed. The D2 +
+compute-once design requires only (a) CAS on one cell, (b) atomic-exchange
+(CAS-loop derivable), (c) optional atomic-push sugar. Recommend ~3 thin
+`#+`-dispatched macros in the glisp (com.genworks.lisp) layer with a lock-based
+fallback for other Lisps. Constraint that shapes the design: portable CAS targets
+conses/struct-slots/svref — NOT CLOS standard-instance slots — so the log head and
+compute-once placeholder must live in a box (cons) stored in the CLOS slot. Note:
+the existing `(value notify)` value-cons means the notify position is *already*
+the car of the second cons — potentially CAS-able in place with no new box.
