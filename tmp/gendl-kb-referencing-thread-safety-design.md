@@ -624,3 +624,102 @@ scaling.  Remaining gate before flipping anything in production:
    for the app systems + runtime flag T at startup (gdl-services-init
    hook), stopgap lock left in place but now uncontended → then remove.
 3. CI item from session 4 stands.
+
+### Addendum — 2026-07-21 (session 4c): CCL throughput A/B — deployment-target numbers
+
+**Correction to 4b:** the gendl-ccl MCP endpoint is the *elsie dev-stack*
+container, not the live server (live krishna-iast traffic is served from
+balaram).  So the CCL A/B was run immediately.  The live-flip caution
+still applies to the balaram deployment, not to dev measurement.
+
+**Results (gendl-ccl, elsie, 22 cores; same benchmark and protocol as 4b):**
+
+| Condition | W=1 | W=6 aggregate | W=12 aggregate |
+|---|---|---|---|
+| legacy + response-lock (stopgap) | 1.26M reads/s | **607k reads/s** | — |
+| structural, no lock (with sets) | 500–623k reads/s | 1.34–1.35M reads/s | 1.15M reads/s |
+| structural, read-only | — | 1.29M reads/s | — |
+
+All runs 0 errors, `:consistent t`; W=1 and W=6 repeated to confirm.
+
+**CCL-specific findings — materially different profile from SBCL:**
+1. Stopgap convoy is *worse* on CCL: W=6 locked is 0.48x of W=1.
+2. Structural still beats the stopgap at every measured width: 2.2x at
+   W=6, 1.9x at W=12.  Retirement remains throughput-positive on the
+   deployment target.
+3. **But**: single-thread structural overhead is ~2x (vs ~10% on SBCL),
+   the aggregate ceiling is ~1.35M reads/s, and W=12 *regresses* below
+   W=6.  Read-only ≈ with-sets (1.29M vs 1.34M), so the ceiling is in
+   the warm READ path itself, not the storm/walk lock.  Hypotheses to
+   profile: `%demand-value-structurally%` staying out-of-line where
+   SBCL inlines; cost of CCL's atomic ops / memory barriers on the
+   re-validation path; cache-line contention on 100 hot cells hit
+   harder by CCL's slower per-read baseline.
+4. Practical read for krishna-iast: at realistic session concurrency
+   (W<=6) structural mode more than doubles aggregate throughput vs the
+   stopgap while removing the serialization cliff.  The W=12 regression
+   argues for profiling the CCL read path before celebrating, but does
+   not block retirement — the stopgap is strictly worse at every width.
+
+**Amended sequencing:**
+1. (optional, informs product) Allegro enterprise-smp A/B.
+2. Profile the CCL structural warm-read path (out-of-line call? barrier
+   cost?) — a likely cheap 2x recovery.
+3. Production adoption path unchanged (from-source compile-flag-T app
+   build on balaram, runtime flag via gdl-services-init hook, stopgap
+   uncontended, then removed).
+
+### Status — 2026-07-21 (session 4d): MARKER-ESCAPE BUG found by Allegro A/B — FIXED, fleet re-validated
+
+**The bug (real, cross-implementation, latent on SBCL/CCL).** The Allegro
+enterprise-smp throughput A/B (with concurrent set storms) surfaced a
+reader type-error: a demander returned the `%computing-marker%` struct
+itself as the slot value.  Root cause is a TOCTOU in
+`%demand-value-structurally%`: both the bound branch and the winner
+publish path did `(return cell)` — returning the LIVE cell — while the
+macroexpansion reads the value as `(first <result>)`.  Between the
+branch's re-validation (`(eq (car cell) current)`, or the successful
+publish CAS) and the caller's `first`, an invalidator can re-claim the
+cell (car := marker) or unbind it; the caller then reads the marker (or
+the unbound shape) as the value.  The re-validation rule from session 3b
+was correct but its guarantee evaporated one instruction later.  The
+window exists identically on SBCL and CCL — the gates and A/B simply
+never hit it there; Allegro's scheduler did, twice in two runs.
+
+**The fix (base/source/utilities.lisp).** Return a FRESH snapshot cons
+instead of the live cell: bound branch `(return (list current))`, winner
+path `(return (list new-value))`.  The `(first ...)` caller contract is
+unchanged (no macro change, no recompile of user code needed; the
+not-handled path already returned a fresh cons).  Docstring updated.
+Live-patch extract: `tmp/patch-marker-escape.lisp`.
+
+**Cost:** one cons per demand on the hot path.  Measured: SBCL W=1
+2.63M → 2.27M reads/s (~14%); CCL unchanged (overhead dominated
+elsewhere); Allegro W=1 957k/s post-patch.
+
+**Fleet re-validation with the patch (flags T, harness + benchmark
+recompiled per image):** structural gate GREEN on gendl-sbcl, gendl-ccl,
+enterprise-smp (A/B/C + D x3 incl. 12-way, sentinel probe clean).
+Benchmark with-sets runs now error-free everywhere:
+
+| Image | stopgap W=6 | structural W=6 (with sets, patched) | ratio |
+|---|---|---|---|
+| gendl-sbcl | 1.60M reads/s | 8.11M reads/s | 5.1x |
+| gendl-ccl | 607k reads/s | 1.34M reads/s | 2.2x |
+| enterprise-smp | 245k reads/s | 4.12M reads/s | 16.8x |
+
+(Allegro container numbers are noisy — read-only runs varied 1.3–3.0M/s
+across the session — but with-sets W=6 at 4.12M and the 0-error gates are
+solid.)  All flags reset to NIL on every image afterward.
+
+**Meta-lesson for the record:** the deterministic characterization gate
+did NOT catch this; a throughput-shaped workload (long random storms at
+full speed on a third scheduler) did.  Argues for keeping tp-run in the
+regression suite alongside run-characterization-structural, and for the
+CI item to run both on all Lisps.
+
+**Retirement recommendation stands, strengthened:** structural beats the
+stopgap 2.2–17x at W=6 on every implementation, correctness gates green
+fleet-wide post-fix.  Remaining: CCL warm-read profiling (its ~2x
+single-thread overhead and ~1.35M ceiling are CCL-specific, unrelated to
+this fix), then the balaram adoption path from addendum 4c.

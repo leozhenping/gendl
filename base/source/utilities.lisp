@@ -274,8 +274,11 @@ You have a dependency on caffeine. Your children are your dependants.
 through ADD-NOTIFY-CONS (which, under *run-with-structural-thread-safety?*,
 appends to the lock-free notify log -- Races B/C).  READER and WRITER
 close over the slot accessor; COMPUTE closes over the rule body with the
-usual *notify-cons* rebinding.  Returns the slot's value cell, a cons
-whose FIRST is the value.  Publication and invalidation both go through
+usual *notify-cons* rebinding.  Returns a FRESH cons whose FIRST is the validated
+value -- never the live cell: the caller's FIRST would otherwise re-read
+a car that an invalidator may have re-claimed between our re-validation
+and the read (marker-escape TOCTOU, found by the Allegro-SMP throughput
+A/B 2026-07-21).  Publication and invalidation both go through
 CAS on the cell's car (which doubles as a memory barrier on the supported
 implementations): a failed publish means an invalidator stole our claim
 mid-compute (our inputs changed under us), so we discard and retry.  The
@@ -326,7 +329,7 @@ demander of the slot."
 				  ;; fall through and retry.
 				  (cond ((glisp:cas-car cell marker new-value)
 					 (setq resolved? t)
-					 (return cell))
+					 (return (list new-value)))
 					(t (setq resolved? t))))))
 		       (unless resolved?
 			 (glisp:cas-car cell marker 'gdl-rule::%unbound%)))))))
@@ -340,7 +343,7 @@ demander of the slot."
 	      (t
 	       (when need? (add-notify-cons *notify-cons* cell self message))
 	       (when (eq (car cell) current)
-		 (return cell))))))))))
+		 (return (list current)))))))))))
 
 
 
