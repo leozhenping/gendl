@@ -946,3 +946,51 @@ focused sessions.  Long tail: the four edges above + the concurrency
 gate + old-image compat test.  Sequencing: after balaram adoption of
 structural mode; after (or informed by) the root-object-object purge
 investigation.
+
+### Response-lock retirement plan (filed 2026-07-21, executes post-soak)
+
+The off-switch already exists: `with-response-lock` no-ops when the
+sheet's `lock-responses?` is off (defaulting from
+`gwl::*lock-session-responses?*`, base-html-sheet.lisp:92/187).  Three
+lock sites: `present-part` (full page render), `answer` →
+`finish-answer` (form submission: query processing → sets → render),
+gdlAjax handler (`validate-and-set!` + `set-js-vals!` + section
+updates).
+
+**R0 — prerequisite (gendl code, small):** `set-slot!`'s `remember?`
+bookkeeping (`nconc` + `double-length-sort` on the root's
+`%version-tree%`) runs under `glisp:with-lock-held (*binding-lock*)`
+— the NO-OP STUB (session-3 discovery).  Today the response lock
+incidentally serializes it; without it, concurrent remembered sets can
+corrupt the version tree (and thus snapshots).  Activate
+`*binding-lock*` as a real recursive lock via the existing
+`glisp:make-recursive-lock` shims (the deferred §5.3 item).  New
+harness gate: N threads x concurrent `set-slot!` `:remember? t` →
+`%version-tree%` integrity (well-formed alist, all sets present,
+sorted invariant holds).
+
+**R1 — readers free (config or near-config):** drop the lock from the
+`present-part` render path (either flip `*lock-session-responses?*`
+globally once writers are handled, or split the switch:
+`lock-reads?`/`lock-writes?`).  Conscious semantic change to document:
+renders lose cross-slot SNAPSHOT ISOLATION — a page may transiently
+show a concurrent multi-slot bash half-applied; per-slot values are
+always individually consistent (structural guarantee) and the next
+demand self-heals.  Acceptable shared-model web semantics; say so in
+the paradigm docs.
+
+**R2 — writers briefly serialized (code, narrow):** keep a short
+writer lock around just the set-applying spans (`validate-and-set!` +
+`set-js-vals!` in gdlAjax; the set-processing span inside
+`finish-answer`) rather than the whole response.  Preserves BATCH
+ATOMICITY of a form submission (many sets applied without interleaving
+another user's batch) and un-races check-then-act validation, while
+the read convoy — ~95% of the stopgap's cost — is gone.
+
+**R3 — later, via the versioning add-on:** event-log set batches give
+real transactions (group events under one parent-seq; optimistic
+validation against the seq counter), at which point R2's writer lock
+can shrink or disappear.
+
+Sequencing: R0 lands with (or right after) the flag-default flip; R1+R2
+after production soak on balaram; R3 rides the versioning add-on.
