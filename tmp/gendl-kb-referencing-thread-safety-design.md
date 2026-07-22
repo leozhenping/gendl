@@ -780,3 +780,51 @@ unbound.  Macro changes take effect on recompile of structural code.
 
 **Remaining:** balaram adoption path (4c) unchanged; CI item unchanged;
 ARM64 memory-ordering audit note stands.
+
+### Addendum — 2026-07-21 (session 4e): CCL warm-read profiling — 4c's "CCL problem profile" RETRACTED
+
+**Profiling on gendl-ccl (elsie dev), post-patch, clean sequences:**
+
+1. **Tight-loop warm reads (1M reads, compiled tp-request, single
+   thread):** structural 407 ns/read vs legacy 460 ns/read — parity
+   (differences within noise).  Allocation: **32 B/read in BOTH modes**
+   — the allocation is in the sequence-element lookup path
+   (`(the (elems ix) value)`), mode-independent.  The snapshot cons from
+   the 4d fix is not the marginal allocator; closure allocation for the
+   macroexpansion lambdas is not observed on the warm path.
+2. **Legacy read-only W=6, unlocked (safe: warm legacy reads mutate
+   nothing):** 6.38M reads/s — CCL scales reads fine.
+3. **Structural read-only W=6:** 6.08M reads/s — parity with legacy,
+   ceiling GONE.
+4. **Structural with-sets, clean state:** W=1 1.11–1.26M reads/s
+   (0–12% overhead vs legacy's 1.26M — same profile as SBCL);
+   W=6 4.24–4.83M (7.0–8.0x the stopgap's 607k); W=12 4.93M, still
+   climbing.
+
+**The 4c "problem profile" (2x single-thread overhead, ~1.35M
+ceiling, W=12 regression) is NOT reproducible** and is hereby
+superseded.  Causal test of the leading hypothesis (heap pollution from
+the gate's Race-C log-heavy runs): gate immediately followed by W=6
+yields 4.83M/s — refuted.  Best remaining explanation is transient
+container/host load or heap state during that measurement window; the
+current numbers repeat across many runs in both orderings.
+Methodological note for the suite: throughput measurements should be
+taken in repeats and treated as suspect until reproduced in a fresh
+sequence.
+
+**Updated fleet table (stopgap W=6 vs structural W=6 with sets,
+post-patch, best clean runs):**
+
+| Image | stopgap | structural | ratio |
+|---|---|---|---|
+| gendl-sbcl | 1.60M reads/s | 8.11M reads/s | 5.1x |
+| gendl-ccl | 607k reads/s | 4.24–4.83M reads/s | 7.0–8.0x |
+| enterprise-smp | 245k reads/s | 4.12M reads/s | 16.8x |
+
+**Conclusion:** no CCL-specific optimization is needed before
+retirement.  Structural mode has ~0–15% single-thread cost and 5–17x
+the stopgap's aggregate throughput at W=6 on every implementation, with
+all correctness gates green post-4d-fix.  The balaram adoption path
+(addendum 4c item 3) is now unblocked from the performance side; the
+remaining prerequisites are process ones (from-source flag-T build,
+gdl-services-init runtime flag, CI legacy check).
