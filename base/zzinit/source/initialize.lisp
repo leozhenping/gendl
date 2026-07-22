@@ -36,7 +36,28 @@
 	 :defaults glisp:*gdl-program-home*))
   (setq glisp:*gendl-home* glisp:*gdl-home*)
 
-  (when (find-package :asdf) (funcall (read-from-string "asdf:initialize-output-translations")))
+  (when (find-package :asdf)
+    ;; Key the default ASDF fasl cache by the structural-thread-safety
+    ;; build variant, so a mounted cache can never feed flags-off fasls
+    ;; to a flag-T image (or vice versa): the stale-fasl mixed-mode
+    ;; hazard is closed mechanically instead of by a clean-recompile
+    ;; convention.  Explicit operator configuration (env var / config
+    ;; files) takes precedence over the default translation and is
+    ;; unaffected.  Idempotent and flag-following across repeated
+    ;; initialize calls: an existing variant tail is replaced, not
+    ;; stacked.
+    (let* ((cache-sym (read-from-string "uiop:*user-cache*"))
+           (variant (if *compile-structural-thread-safety?* "kb-structural" "kb-legacy"))
+           (dir (pathname-directory (symbol-value cache-sym)))
+           (base (if (member (lastcar dir) (list "kb-structural" "kb-legacy")
+                             :test #'string-equal)
+                     (make-pathname :directory (butlast dir)
+                                    :defaults (symbol-value cache-sym))
+                     (symbol-value cache-sym))))
+      (setf (symbol-value cache-sym)
+            (funcall (read-from-string "uiop:subpathname*")
+                     base (concatenate 'string variant "/"))))
+    (funcall (read-from-string "asdf:initialize-output-translations")))
   
   (setq *quicklisp-home*
 	(or (when (and (find-package :ql) (boundp (read-from-string "ql:*quicklisp-home*"))

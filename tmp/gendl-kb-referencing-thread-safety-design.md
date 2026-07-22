@@ -1046,3 +1046,21 @@ after production soak on balaram; R3 rides the versioning add-on.
   version-tree gate, tp-run W6 sanity, three vhosts via Host-header
   do-http-request, visits.sexp appends, feedback POST roundtrip; same
   redeploy checks off the Cyclops header-purge fleet verification.
+
+### Addendum — 2026-07-22 (session 5b): stale-fasl hazard closed mechanically — flag-keyed ASDF cache
+
+`gdl:initialize` (base/zzinit/source/initialize.lisp) now appends a build-variant
+component to `uiop:*user-cache*` before `asdf:initialize-output-translations`:
+`kb-structural/` when `*compile-structural-thread-safety?*` is T, `kb-legacy/`
+when NIL.  App fasls therefore land in
+`.../common-lisp/<implementation-id>/kb-<variant>/...`, so a mounted ASDF cache
+can never feed flags-off fasls into a flag-T image (or vice versa) — the
+mixed-mode stale-fasl hazard from the deployment task no longer depends on a
+clean-recompile convention.  Explicit operator configuration (env var / config
+files) takes precedence over the default translation and is unaffected.
+Idempotent and flag-following across repeated `initialize` calls (an existing
+variant tail is replaced, not stacked); verified interactively on gendl-sbcl in
+both directions.  One-time cost fleet-wide: existing cache contents are
+orphaned once as every image (legacy included) moves into its variant subtree —
+i.e. the first boot of any rebuilt image does a clean app recompile, which is
+exactly the behavior the deployment procedure wanted anyway.
