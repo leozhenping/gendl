@@ -723,3 +723,60 @@ stopgap 2.2–17x at W=6 on every implementation, correctness gates green
 fleet-wide post-fix.  Remaining: CCL warm-read profiling (its ~2x
 single-thread overhead and ~1.35M ceiling are CCL-specific, unrelated to
 this fix), then the balaram adoption path from addendum 4c.
+
+### Status — 2026-07-21 (session 4e): CCL bottleneck profiled + FIXED — fast path & dynamic-extent closures
+
+**Diagnosis (gendl-ccl, warm single-cell micro-loop):** legacy 2.74M
+reads/s at 32 bytes/read; structural 937k reads/s at **448 bytes/read**.
+The structural macroexpansion allocated THREE closures (reader / writer /
+compute, each capturing self) per demand plus the snapshot cons, and
+called out-of-line.  At W=6 that was ~580MB/s of garbage → **136
+stop-the-world GCs in 0.36s** (~380/sec), each pausing every worker.
+That GC storm — not the CAS primitives — was the CCL ceiling and the
+W=12 regression.
+
+**Fix (with-dependency-tracking structural expansion, two prongs):**
+1. **Zero-allocation fast path:** an unbound-context read (need? NIL) of
+   an already-bound cell returns a one-time car snapshot inline — no
+   closures, no out-of-line call.  Soundness: it is the function's bound
+   branch minus edge recording; with nothing recorded there is nothing
+   to orphan, so no re-validation is required — the same linearization
+   as the legacy template.  The car is read ONCE and never re-read
+   after testing (session-4d marker-escape rule).
+2. **DYNAMIC-EXTENT on the three closures** in the slow path (need? T,
+   i.e. in-rule references): they are only ever funcalled inside
+   `%demand-value-structurally%`, never stored, so conforming
+   implementations stack-allocate them.
+
+**Results (flags T, everything recompiled; gate + benchmark per image):**
+
+| Image | W=1 (vs legacy W=1) | W=6 | W=12 | vs stopgap W=6 |
+|---|---|---|---|---|
+| gendl-sbcl | 4.55M/s (**1.55x legacy**) | 17.6M/s | 24.0M/s | 11.0x |
+| gendl-ccl | 1.09M/s (0.87x) | 5.53M/s | 6.47M/s | 9.1x |
+| enterprise-smp | 1.60M/s (**1.39x legacy**) | 2.52M/s | 4.03M/s | 10.3x |
+
+CCL micro: 2.49M reads/s at **32 bytes/read** — allocation now identical
+to legacy; GC storm gone; W=12 regression gone (monotone scaling on all
+three).  Structural gate GREEN on all three post-change.  Unbound-context
+warm reads are now FASTER than legacy on SBCL and Allegro because the
+fast path skips the legacy template's ensure-list / add-notify-cons
+bookkeeping entirely.  All flags reset to NIL afterward.
+
+**Dave's framing, for the record:** this protocol protects ANY probe
+into the KB from ANY thread — SLIME, MCP evals, background jobs — not
+just traffic that voluntarily takes a response lock.  Locking recap: the
+only exclusion is invalidator-vs-invalidator (walks and sets serialize
+under `*structural-binding-lock*`); readers are never locked out —
+during a cascade they coordinate through per-cell CAS (marker wait,
+edge re-validation, snapshot return).
+
+**Live-patch note:** `tmp/patch-structural-fastpath.lisp` (supersedes
+patch-marker-escape.lisp) carries both the 4d function fix and the 4e
+macro.  Extraction footgun fixed en route: the macro's expansion-time
+`value`/`need?` live in an enclosing LET — extract the WRAPPER sexp,
+not the bare defmacro, or the expander's closure variables come out
+unbound.  Macro changes take effect on recompile of structural code.
+
+**Remaining:** balaram adoption path (4c) unchanged; CI item unchanged;
+ARM64 memory-ordering audit note stands.

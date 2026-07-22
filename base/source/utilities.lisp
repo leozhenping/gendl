@@ -360,21 +360,49 @@ demander of the slot."
 	      `(when (and *run-with-circular-reference-detection?*
 			  (member (list ,self-sym ',message-symbol) *till-now* :test #'equalp))
 		 (error "Circular reference detected")))
-	   (first (%demand-value-structurally%
-		   ,self-sym ',message-symbol
-		   #'(lambda () (,message-symbol ,self-sym))
-		   #'(lambda (%new-cell%) (setf (,message-symbol ,self-sym) %new-cell%))
-		   #'(lambda ()
-		       (let* ,(remove nil
-				      (list (when *compile-dependency-tracking?*
-					      `(*notify-cons* (when *run-with-dependency-tracking?*
-								(list ,self-sym ',message-symbol))))
-					    (when *compile-circular-reference-detection?*
-					      `(*till-now* (when *run-with-circular-reference-detection?*
-							     (cons (list ,self-sym ',message-symbol)
-								   *till-now*))))))
-			 ,@body))
-		   ,need?)))
+	   (block +wdt-structural+
+	     ;;
+	     ;; FAST PATH (2026-07-21, CCL GC-storm profiling): an
+	     ;; unbound-context read (need? NIL) of an already-bound cell
+	     ;; returns a one-time snapshot of the car with ZERO allocation
+	     ;; and no out-of-line call.  Semantically the bound branch of
+	     ;; %demand-value-structurally% minus edge recording: nothing
+	     ;; recorded means nothing to orphan, so no re-validation is
+	     ;; required -- same linearization as the legacy template.  The
+	     ;; car is read ONCE and never re-read after testing
+	     ;; (marker-escape rule from session 4d).
+	     ;;
+	     (unless ,need?
+	       (let ((+cell+ (,message-symbol ,self-sym)))
+		 (when (consp +cell+)
+		   (let ((+snapshot+ (car +cell+)))
+		     (unless (or (eq +snapshot+ 'gdl-rule::%unbound%)
+				 (typep +snapshot+ '%computing-marker%))
+		       (return-from +wdt-structural+ +snapshot+))))))
+	     ;;
+	     ;; SLOW PATH: the three closures are DYNAMIC-EXTENT so
+	     ;; conforming implementations stack-allocate them (they were
+	     ;; measured at ~432 of 448 heap bytes per warm read on CCL,
+	     ;; driving ~380 stop-the-world GCs/sec at W=6).  They are only
+	     ;; ever funcalled inside %demand-value-structurally%, never
+	     ;; stored -- do not change that without removing this
+	     ;; declaration.
+	     ;;
+	     (let ((+reader+ #'(lambda () (,message-symbol ,self-sym)))
+		   (+writer+ #'(lambda (%new-cell%) (setf (,message-symbol ,self-sym) %new-cell%)))
+		   (+compute+ #'(lambda ()
+				  (let* ,(remove nil
+						 (list (when *compile-dependency-tracking?*
+							 `(*notify-cons* (when *run-with-dependency-tracking?*
+									   (list ,self-sym ',message-symbol))))
+						       (when *compile-circular-reference-detection?*
+							 `(*till-now* (when *run-with-circular-reference-detection?*
+									(cons (list ,self-sym ',message-symbol)
+									      *till-now*))))))
+				    ,@body))))
+	       (declare (dynamic-extent +reader+ +writer+ +compute+))
+	       (first (%demand-value-structurally%
+		       ,self-sym ',message-symbol +reader+ +writer+ +compute+ ,need?)))))
 	;;
 	;; Legacy expansion -- unchanged.
 	;;
