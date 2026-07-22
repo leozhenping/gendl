@@ -828,3 +828,121 @@ all correctness gates green post-4d-fix.  The balaram adoption path
 (addendum 4c item 3) is now unblocked from the performance side; the
 remaining prerequisites are process ones (from-source flag-T build,
 gdl-services-init runtime flag, CI legacy check).
+
+## Bonus add-on design — Versioning & infinite undo (`%version-log%`)
+
+*Filed 2026-07-21 per Dave; sequenced AFTER the balaram adoption items so
+the log-append path is written against the structural setter from day
+one.  This is an add-on to the thread-safety work: the atomics layer and
+the setter serialization are exactly the primitives it needs.*
+
+### Motivation
+
+ICAD had infinite undo.  Gendl's `set-slot!` currently returns NIL
+(documented as such — no caller can depend on the return value) and
+records only a last-write-wins materialized delta in `%version-tree%`.
+Goal: `set-slot!` returns a *version token*; the system keeps an
+append-only history supporting unlimited undo/redo — and, because
+undo-then-set naturally branches, a full version *tree*, which is more
+than ICAD offered.
+
+### Current substrate (audited 2026-07-21)
+
+- `%version-tree%` (root slot): alist of `(root-path . plist)`,
+  last-write-wins via `(setf (getf ...))`.  **External consumer exists**
+  — vanilla-mixin.lisp:580: `FLAG -- notify trobertson@whitebox.com if
+  any changes to %version-tree% structure!!`  Therefore: do not change
+  its shape.
+- Snapshot format = replay script: `(in-package ...)` form, then one
+  form per version-tree node `(root-path-or-type key expr ...)`,
+  double-length-sorted, primaries first; `read-snapshot-from-stream`
+  replays each through `set-slot! ... :re-sort? nil`.
+- One-deep undo remnant: invalidated cell shape
+  `(%unbound% nil nil previous-value)` under
+  `*remember-previous-slot-values?*` / `remember-children?`.
+
+### Design
+
+**New root slot `%version-log%`** alongside (not replacing)
+`%version-tree%`:
+
+- Append-only sequence of event structs:
+  `(:seq N :root-path RP :slot S :new-value V :old-value O
+    :parent-seq M :timestamp TS)`.
+- **Old-value semantics:** if the slot was never explicitly set, record
+  the sentinel `:%default%` (undo maps to `restore-slot-default!`, never
+  pins a computed value).  Otherwise record the prior set value (read
+  from `%version-tree%`, not from the cell — the cell may hold a
+  computed value in non-set slots' histories).
+- `set-slot!` (and `set-slots!`, `restore-slot-default!`,
+  `restore-tree!`) append an event and **return the event / a small
+  version struct** (seq + root).  Docstring return contract changes
+  from "NIL" — additive, note in release notes.
+- `undo!` / `redo!` as vanilla-mixin :functions: undo applies
+  `old-value` (or restore-default on `:%default%`) with history
+  suppressed OR — preferred — logged as a first-class undo event whose
+  `:parent-seq` points at the undone event; redo falls out; branches
+  form when new sets follow an undo (`:parent-seq` = current position,
+  not log tail).  `(the (rollback-to! token))` = fold of undos.
+- `keys-to-forget` slots (`:query-plist` `:cookies-received`
+  `:view-toggle`) stay unjournaled, as today.
+
+**Concurrency:** in structural mode, sets already serialize under
+`*structural-binding-lock*` → the seq counter gets a total order for
+free; take the counter increment + log append inside the same critical
+section as the `%set-slot-value%` call.  In legacy SMP the `set-slot!`
+`*binding-lock*` wrapper is a no-op stub (session-3 discovery) — use
+`glisp:atomic-push-car` for the append and an atomic counter, or accept
+legacy-mode seq ties (legacy is unsafe under concurrent sets anyway).
+New harness gate: two threads setting concurrently must produce a
+coherent, gap-free total order in the log (structural mode).
+
+**Memory:** long-lived server sessions need a cap:
+`*version-log-limit*` (per root) with compaction = fold oldest events
+into a base snapshot; "snapshot with history" is the archive point.
+
+### Snapshot format
+
+- **Unchanged by default.**  `write-snapshot` continues to emit the
+  materialized state; every existing .snap reads forever; a new
+  "instant" snapshot is byte-identical in kind to today's.
+- `(the (write-snapshot :include-history? t))` appends, after the state
+  forms: `(:%snapshot-format% 2 :history? t)` and
+  `(:%version-history% <events...>)`.
+- **Forward-compatible by accident of the existing reader:** its dolist
+  calls `follow-root-path` on each form's first element inside
+  `with-error-handling`; keywords fail the lookup, `self` is NIL, and
+  the `(when self ...)` guard skips the form silently.  Old readers
+  drop history gracefully; new readers recognize the sentinels.
+  (Verify this claim with an actual old-image read test before
+  shipping.)
+- `read-snapshot :restore-history? t` loads the log and sets the
+  current position; default NIL preserves today's behavior exactly.
+
+### Known edge semantics (the honest 80/20 tail)
+
+1. `root-object-object` path gymnastics in write-snapshot —
+   **investigated 2026-07-21, purge-eligible**: the special-casing fires
+   only for the ta2/tasty pattern (real child, parent = UI assembly);
+   geysr uses the same name but hosts via make-object + :god-parents
+   (nil parent, own root) so the guard never fires for it, and written
+   .snap files are already normalized.  If the purge task (future.org)
+   lands first, this edge disappears from the versioning design
+   entirely.
+2. Sequence elements: `:element-index-list` entries and the
+   `:%primary?%` sort interplay must replay in the same order from the
+   log as from the tree.
+3. `readable-expression` `:%unreadable%` values: unjournalable values
+   get logged with `:new-value :%unreadable%` and are excluded from
+   history-bearing snapshots (same exclusion as today's writer).
+4. Undo across `update!` / `restore-tree!`: define whether those clear
+   the log (proposal: they append a barrier event; undo does not cross
+   barriers by default).
+
+### Effort
+
+Core (log, counter, token return, undo!/redo!, snapshot switch): 2–4
+focused sessions.  Long tail: the four edges above + the concurrency
+gate + old-image compat test.  Sequencing: after balaram adoption of
+structural mode; after (or informed by) the root-object-object purge
+investigation.
