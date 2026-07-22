@@ -583,10 +583,12 @@ ATOMIC-PUSH-CAR and ATOMIC-EXCHANGE-CAR on the same cell."
 ;;
 ;; Real thread primitives for the structural thread-safety work.  The
 ;; legacy MAKE-LOCK / WITH-LOCK-HELD above remain no-op stubs for now:
-;; their existing call sites (*binding-lock* in vanilla-mixin,
-;; per-sequence locks in sequence.lisp) were written expecting real
-;; locks but have only ever run with the stubs, so activating them is
-;; a deliberate, separately-tested change (Race D work).  New code
+;; of their remaining call sites, the per-sequence locks in
+;; sequence.lisp were written expecting real locks but have only ever
+;; run with the stubs, so activating those is a deliberate,
+;; separately-tested change.  (*binding-lock* in vanilla-mixin was
+;; activated 2026-07 as the R0 response-lock-retirement prerequisite,
+;; via MAKE-RECURSIVE-LOCK / WITH-RECURSIVE-LOCK-HELD below.)  New code
 ;; should use the primitives below.
 ;;
 

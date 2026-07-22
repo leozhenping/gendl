@@ -646,7 +646,7 @@ from
               value
               (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
                                  (list (make-keyword (second *notify-cons*)))))))
-      (glisp:with-lock-held (*binding-lock*)
+      (glisp:with-recursive-lock-held (*binding-lock*)
         (unless (eql attribute :%primary?%)
           (when (not *run-with-dependency-tracking?*)
             (error "Dependency Tracking must be enabled in order to forcibly
@@ -770,7 +770,7 @@ from
                                value
                                (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
                                                   (list (make-keyword (second *notify-cons*)))))))
-    (glisp:with-lock-held (*binding-lock*)
+    (glisp:with-recursive-lock-held (*binding-lock*)
       (unless (eql attribute :%primary?%)
         (when (not *run-with-dependency-tracking?*)
           (error "Dependency Tracking must be enabled in order to forcibly
@@ -1269,7 +1269,13 @@ a separate object hierarchy." object self)))
 
 (defparameter *unbound-slots* nil)
 
-(defparameter *binding-lock* (glisp:make-lock "unbinding-lock"))
+(defparameter *binding-lock* (glisp:make-recursive-lock "binding-lock")
+  "Real recursive lock (R0, response-lock retirement prerequisite):
+serializes the set-slot!/set-slots! bodies, including the root's
+%version-tree% bookkeeping (push/nconc + sort + getf setf), which is not
+thread-safe on its own.  This was a no-op stub lock through 2026-07; the
+gwl response lock incidentally serialized it until structural mode made
+concurrent sets reachable.")
 
 (defun unbind-dependent-slots (object slot &key updating?)
   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))

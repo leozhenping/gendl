@@ -101,28 +101,35 @@ be set at the beginning of a session; switching it in the middle of a session (e
 from NIL to T) will have unpredictable effects and very likely will result in incorrect
 operation. Defaults to T.")
 
-(defvar *compile-structural-thread-safety?* nil
+(defvar *compile-structural-thread-safety?* t
   "Boolean. This is a compile-time switch, mirroring *compile-dependency-tracking?*.
 When non-nil at the time dependency-tracked slot accessors are compiled, the
 generated demand code uses the structural thread-safety discipline from
 tmp/gendl-kb-referencing-thread-safety-design.md: a compute-once placeholder
 claimed by CAS so exactly one thread computes a virgin/invalidated slot
 (Race A), with dependency edges recorded through the append-only atomic
-notify log in ADD-NOTIFY-CONS (Races B/C).  PROTOTYPE -- default NIL, which
-compiles the legacy (thread-unsafe, response-lock-guarded) demand code.")
+notify log in ADD-NOTIFY-CONS (Races B/C).  Defaults to T (production
+adoption 2026-07).  MUST travel together with
+*run-with-structural-thread-safety?*: code compiled with this flag T but
+run with the runtime flag NIL is an untested mixed mode (structural demand
+template over legacy notify seeding; list-form seeding can hash-promote and
+Race C returns).  For a legacy build (e.g. the CI legacy regression), setq
+BOTH flags NIL before a from-source compile.")
 
-(defvar *run-with-structural-thread-safety?* nil
+(defvar *run-with-structural-thread-safety?* t
   "Boolean. Runtime switch, mirroring *run-with-dependency-tracking?*.  When
 non-nil, ADD-NOTIFY-CONS records dependency edges by lock-free atomic push
 onto the slot's notify list (an append-only log in degenerate-alist form:
 one (object message) entry per edge, duplicates tolerated, deduplication
 implicit in the idempotence of invalidation) instead of the legacy
-non-atomic assoc/pushnew mutation with list-to-hash promotion.  Off by
-default; intended to be enabled together with code compiled under
-*compile-structural-thread-safety?*.  Flipping it on a live image with
-hash-promoted notify structures already in play falls back to the legacy
-path for those cells (mixed mode is tolerated but not the tested
-configuration).")
+non-atomic assoc/pushnew mutation with list-to-hash promotion.  Defaults to
+T (production adoption 2026-07) and MUST match
+*compile-structural-thread-safety?*: do NOT turn this off in an image whose
+code was compiled with that flag T -- that is the untested mixed mode
+described there, and rollback from a structural build is redeploying a
+legacy-compiled image, never a runtime-flag flip.  Legacy-compiled code
+running with this flag on falls back to the legacy path for hash-promoted
+notify cells (mixed mode tolerated but untested).")
 
 
 

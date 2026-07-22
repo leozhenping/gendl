@@ -649,7 +649,7 @@ no promotion; this gate guards against its reintroduction.)"
 (defun run-characterization-structural ()
   "Regression gate for the structural thread-safety prototype.  Requires this
 file compiled under *compile-structural-thread-safety?* and the runtime flag
-on.  ALL FOUR gates green expected.  D is stochastic and therefore run three
+on.  ALL gates green expected (A, B, C, D x3, and the R0 version-tree gate).  D is stochastic and therefore run three
 times; its green criterion is the sentinel probe (:stale-readers NIL with
 zero errors) on every run -- never mere error-absence."
   (unless (structural-mode-active-p)
@@ -659,4 +659,141 @@ zero errors) on every run -- never mere error-absence."
         (run-race-c-structural)
         (run-race-d)
         (run-race-d :referencers 6 :sets 1000)
-        (run-race-d :referencers 12 :sets 1000)))
+        (run-race-d :referencers 12 :sets 1000)
+        (run-version-tree-gate)))
+
+;;; ------------------------------------------------------------------
+;;; Section 10 -- R0 gate: %version-tree% integrity under concurrent
+;;; remembered sets (response-lock retirement prerequisite)
+;;;
+;;; SET-SLOT!'s :remember? bookkeeping mutates the root's %version-tree%
+;;; (push/nconc + sort + getf setf) under *BINDING-LOCK*, which was a
+;;; no-op stub until R0 activated it as a real recursive lock; before
+;;; that, the gwl response lock incidentally serialized it.  This gate
+;;; drives N threads of concurrent remembered sets against a two-level
+;;; tree and asserts the tree survives.  Expected RED on a pre-R0 image
+;;; (stub lock), GREEN post-R0 in BOTH legacy and structural modes (the
+;;; lock does not branch on the structural flags).
+;;; ------------------------------------------------------------------
+
+(define-object ts-vt-leaf ()
+  :input-slots ((val 0 :settable)))
+
+(define-object ts-vt-branch ()
+  :input-slots ((leaf-count 4) (val 0 :settable))
+  :objects ((leaf :type 'ts-vt-leaf :sequence (:size (the leaf-count)))))
+
+(define-object ts-vt-root ()
+  :input-slots ((branches 4) (leaf-count 4))
+  :objects ((branch :type 'ts-vt-branch :sequence (:size (the branches))
+                    :leaf-count (the leaf-count))))
+
+(defun ts-vt-targets (root)
+  "All settable targets in the two-level tree: every branch and every leaf."
+  (let (targets)
+    (dolist (b (list-elements (the-object root branch)))
+      (push b targets)
+      (dolist (l (list-elements (the-object b leaf)))
+        (push l targets)))
+    (nreverse targets)))
+
+(defun ts-vt-check (root targets)
+  "Integrity report on ROOT's %version-tree% after concurrent sets on
+TARGETS.  Checks: proper (non-circular, non-dotted) list -- stub-lock
+corruption of the nconc/sort bookkeeping can produce cycles, so every
+traversal here is guarded by LIST-LENGTH; well-formed alist (every entry
+a cons of root-path + even proper plist); no duplicate root-path keys;
+every target has an entry whose :VAL agrees with the target's actual
+final slot value (the whole set-slot! body is atomic under
+*binding-lock*, so slot and tree entry must agree); sorted invariant
+(nil-path head entry, then non-decreasing root-path lengths)."
+  (let* ((vt (gdl-acc::%version-tree% root))
+         (proper (and (listp vt) (ignore-errors (list-length vt))))
+         (well-formed
+           (and proper
+                (every (lambda (entry)
+                         (and (consp entry)
+                              (listp (first entry))
+                              (ignore-errors (list-length (first entry)))
+                              (let ((plist-len (ignore-errors (list-length (rest entry)))))
+                                (and plist-len (evenp plist-len)))))
+                       vt)))
+         (no-dups (and well-formed
+                       (= (length vt)
+                          (length (remove-duplicates vt :key #'first :test #'equalp)))))
+         (missing
+           (when well-formed
+             (loop for target in targets
+                   for path = (the-object target root-path)
+                   for entry = (assoc path vt :test #'equalp)
+                   unless (and entry
+                               (equalp (getf (rest entry) :val)
+                                       (the-object target val)))
+                     collect path)))
+         (sorted
+           (and well-formed
+                (consp vt)
+                (null (first (first vt)))
+                (loop for (a b) on (rest vt)
+                      while b
+                      always (<= (length (first a)) (length (first b)))))))
+    (list :proper-list (and proper t)
+          :well-formed well-formed
+          :no-duplicate-paths no-dups
+          :missing-or-mismatched missing
+          :sorted sorted
+          :entries (and (listp vt) (ignore-errors (list-length vt))))))
+
+(defun run-version-tree-gate (&key (threads 8) (sets-per-thread 200)
+                                   (branches 4) (leaves 4) (join-timeout 120))
+  "R0 gate.  THREADS workers each perform SETS-PER-THREAD remembered
+set-slot! calls round-robin over all branch and leaf targets of a fresh
+two-level tree, then %version-tree% integrity is checked.  Green iff
+zero worker errors, zero hung workers, tree well-formed, no duplicate
+path keys, every target's entry equal to its final slot value, and the
+sorted invariant holds.  Workers are joined with a poll loop bounded by
+JOIN-TIMEOUT seconds: on a stub-lock (pre-R0) image the corrupted
+nconc/sort bookkeeping can send a worker into a cycle, and a hung
+worker is itself a red result, not a reason for the gate to hang."
+  (let* ((root (make-object 'ts-vt-root :branches branches :leaves leaves))
+         (targets (coerce (ts-vt-targets root) 'vector))
+         (n (length targets))
+         (errors nil)
+         (error-lock (bt2:make-lock))
+         (hung 0))
+    (let ((workers
+            (loop for tid below threads
+                  collect (let ((tid tid))
+                            (bt2:make-thread
+                             (lambda ()
+                               (handler-case
+                                   (dotimes (i sets-per-thread)
+                                     (let ((target (aref targets (mod (+ tid (* i threads)) n))))
+                                       (the-object target
+                                                   (set-slot! :val (list tid i)
+                                                              :warn-on-non-toplevel? nil))))
+                                 (error (e)
+                                   (bt2:with-lock-held (error-lock)
+                                     (push (format nil "~a" e) errors))))))))))
+      (let ((deadline (+ (get-universal-time) join-timeout)))
+        (dolist (w workers)
+          (loop while (and (bt2:thread-alive-p w)
+                           (< (get-universal-time) deadline))
+                do (sleep 0.2))
+          (if (bt2:thread-alive-p w)
+              (incf hung)
+              (bt2:join-thread w)))))
+    (let ((check (ts-vt-check root (coerce targets 'list))))
+      (append (list :gate :version-tree-r0
+                    :threads threads :sets-per-thread sets-per-thread
+                    :targets n
+                    :errors (length errors)
+                    :error-samples (subseq errors 0 (min 3 (length errors)))
+                    :hung-workers hung)
+              check
+              (list :green (and (null errors)
+                                (zerop hung)
+                                (getf check :well-formed)
+                                (getf check :no-duplicate-paths)
+                                (null (getf check :missing-or-mismatched))
+                                (getf check :sorted)))))))

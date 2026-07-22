@@ -994,3 +994,55 @@ can shrink or disappear.
 
 Sequencing: R0 lands with (or right after) the flag-default flip; R1+R2
 after production soak on balaram; R3 rides the versioning add-on.
+
+### Status — 2026-07-22 (session 5): FLAG DEFAULTS FLIPPED + R0 `*binding-lock*` ACTIVATED — production-adoption diff landed
+
+- **parameters.lisp:** both structural flags now default **T**.  Docstrings
+  state the travel-together rule, name compile-T + runtime-NIL as the
+  untested mixed mode (Race C returns), and record that rollback from a
+  structural build is an image redeploy, never a runtime-flag flip.  Legacy
+  build path unchanged: setq BOTH flags NIL before a from-source compile.
+- **R0 (retirement prerequisite):** `*binding-lock*` is a real recursive
+  lock (`glisp:make-recursive-lock`) and both `set-slot!` bodies in
+  vanilla-mixin* take it via `glisp:with-recursive-lock-held`, making the
+  `%version-tree%` nconc/sort bookkeeping safe without the response lock.
+  The lock is flag-independent.  Lock ordering: `*binding-lock*` →
+  `*structural-binding-lock*` only, never reversed; readers take neither.
+- **Harness section 10:** `run-version-tree-gate` — N threads x concurrent
+  remembered `set-slot!` over a two-level tree (branches + sequenced
+  leaves); asserts proper/well-formed alist, no duplicate root-path keys,
+  every target's entry EQUALP its final slot value (whole set-slot! body is
+  atomic under the lock, so they must agree), and the sorted invariant
+  (nil-path head, non-decreasing path lengths).  Circularity-guarded via
+  `list-length` and join-timeout-bounded, so a pre-R0 stub-lock image
+  reports RED instead of hanging on nconc/sort cycles.  Wired into
+  `run-characterization-structural` as the seventh result.
+- **Validation (elsie dev):** gendl-sbcl — gate RED on the stub lock
+  (2 worker type-errors from torn version-tree reads), then live-patched
+  genworks + parameters + vanilla-mixin (flags T, vanilla-mixin
+  structural-compiled): **full structural suite GREEN including the new
+  gate** (A compute x1; B 0 lost/0 dup; C 2100/2100 still-list; D x3
+  sentinel-clean incl. 12-way x1000; R0 gate 0 errors/0 hung/all
+  invariants).  gendl-ccl — R0 gate GREEN over `ccl::recursive-lock`
+  (legacy-compiled image; the lock does not branch on the flags, which is
+  the point).  Structural-mode CCL/Allegro coverage rides the image
+  rebuild, already fleet-green as of 4e.
+- **Build-system note:** because the DEFAULTS flipped, the legacy
+  (Xachware) build system needs zero changes for flag-T images; a
+  flags-NIL image variant is a future special build.  Discovery en route:
+  core systems (gendl, base, gwl, glisp, ...) are registered
+  asdf-IMMUTABLE in the dumped dev images — in-image core rebuild is
+  impossible by design; live validation goes through compile-file/load
+  extracts, and `(load-quicklisp)` + `ql:quickload` reaches only
+  non-immutable app systems.
+- **Dev-image state:** elsie gendl-sbcl left at flags (T T) with patched
+  core; elsie gendl-ccl left at flags (NIL NIL) with the R0 lock
+  backported.  Side effect of the standalone vanilla-mixin reload in both:
+  gwl's remote-object amendment slots removed (cosmetic; unused in dev).
+  All superseded by the next image rebuild.
+- **Next:** Dave's offsite flag-T image build + compose pull; app-side
+  clean-recompile guard for stale flags-off fasls; balaram verification
+  per the future.org entry — flags (T T), structural suite green incl.
+  version-tree gate, tp-run W6 sanity, three vhosts via Host-header
+  do-http-request, visits.sexp appends, feedback POST roundtrip; same
+  redeploy checks off the Cyclops header-purge fleet verification.
