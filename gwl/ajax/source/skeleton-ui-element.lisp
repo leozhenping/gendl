@@ -347,16 +347,18 @@ form-controls (default of these is also nil) will be respected. Default is nil."
    
    
    (main-div (progn (when *debug?* (print-variables (the respondent)))
-                    ;; Register only when something will consume it:
-                    ;; %html-section-root-paths% is read only by the
-                    ;; evaluate-html-sections? path since the
-                    ;; instantiated-html-sections refactor.  The
-                    ;; unconditional set-slot! here was vestigial bashing
-                    ;; on every render -- and a read-then-set
-                    ;; self-invalidation that livelocked structural mode
-                    ;; (krishna-iast flag-T deploy, 2026-07-23).
-                    (when (the respondent evaluate-html-sections?)
-                      (the respondent (register-html-section! self)))
+                    ;; register-html-section! RETIRED here 2026-07-23:
+                    ;; %html-section-root-paths% has had no consumer on
+                    ;; the default path since the
+                    ;; instantiated-html-sections refactor, and the
+                    ;; read-then-set from inside this (:uncached) slot
+                    ;; was an in-demand set-slot! -- discouraged (that
+                    ;; is what warn-on-non-toplevel? warns about) and
+                    ;; the trigger of the structural-mode
+                    ;; self-invalidation livelock.  The function
+                    ;; definition remains below for source
+                    ;; compatibility; if you call it, call it from
+                    ;; :functions or toplevel only.
                     (the main-div%))
              :uncached)
    
@@ -438,6 +440,10 @@ participate in ajax responses.  [gornskew 2026-07-20]"
         ((:div :id (the (fragment-dom-id key)) :class class :style style)
          (str (the (evaluate key)))))))
 
+   ;; DEPRECATED 2026-07-23: no longer called by main-div (see note
+   ;; there).  Retained for source compatibility.  Contains an
+   ;; in-demand-hostile read-then-set; only call from :functions or
+   ;; toplevel.
    (register-html-section!
     (section)
 

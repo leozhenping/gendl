@@ -1139,3 +1139,28 @@ page render before deploy.
 image build must be cut from devo AFTER pushing 980c122c, 7b9ac57e,
 and this session's fix commit.  Until then the live image is correct
 only by virtue of the two hot-patches.
+
+### Addendum — 2026-07-23 (session 5d): register-html-section! retired; in-demand set-slot! doctrine + audit
+
+Doctrine (per Dave): set-slot! belongs in :functions or at toplevel —
+that is precisely what warn-on-non-toplevel? enforces, and suppressing
+it with :warn-on-non-toplevel? nil from inside a cached/uncached slot
+rule is the anti-pattern.  The session-5c self-steal guard is defense
+in depth, NOT an endorsement: it converts violations from a structural
+livelock into the deterministic legacy last-write-wins outcome.
+
+Retirement: main-div no longer calls register-html-section! at all
+(the 5c evaluate-html-sections? guard superseded by full removal); the
+function definition remains for source compatibility with a
+deprecation note.  It was the SOLE caller in the entire tree.
+
+Audit of :warn-on-non-toplevel? nil suppressions fleet-wide (gendl +
+all apps): exactly three files.  (1) skeleton-ui-element.lisp — the
+retired site.  (2) gwl/source/publish.lisp (remote-object HTTP
+handlers) — runs in fresh request handlers, not demand chains; benign
+noise-silencing.  (3) gwl/source/remote-object.lisp (remote-id /
+previous-id / local-remote-id bookkeeping) — genuine in-demand bashing
+inside gdl-remote machinery; now deterministic under the guard;
+cleanup candidate whenever remote-object next gets attention.
+krishna-iast and all other apps: zero suppressions — the render path
+is bash-free after the retirement.
