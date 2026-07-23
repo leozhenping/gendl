@@ -649,7 +649,7 @@ no promotion; this gate guards against its reintroduction.)"
 (defun run-characterization-structural ()
   "Regression gate for the structural thread-safety prototype.  Requires this
 file compiled under *compile-structural-thread-safety?* and the runtime flag
-on.  ALL gates green expected (A, B, C, D x3, and the R0 version-tree gate).  D is stochastic and therefore run three
+on.  ALL gates green expected (A, B, C, D x3, and the R0 version-tree gate, the cnm re-entry gate, and the self-inval gate).  D is stochastic and therefore run three
 times; its green criterion is the sentinel probe (:stale-readers NIL with
 zero errors) on every run -- never mere error-absence."
   (unless (structural-mode-active-p)
@@ -660,7 +660,9 @@ zero errors) on every run -- never mere error-absence."
         (run-race-d)
         (run-race-d :referencers 6 :sets 1000)
         (run-race-d :referencers 12 :sets 1000)
-        (run-version-tree-gate)))
+        (run-version-tree-gate)
+        (run-cnm-reentry-gate)
+        (run-self-inval-gate)))
 
 ;;; ------------------------------------------------------------------
 ;;; Section 10 -- R0 gate: %version-tree% integrity under concurrent
@@ -797,3 +799,134 @@ worker is itself a red result, not a reason for the gate to hang."
                                 (getf check :no-duplicate-paths)
                                 (null (getf check :missing-or-mismatched))
                                 (getf check :sorted)))))))
+
+;;; ------------------------------------------------------------------
+;;; Section 11 -- (call-next-method) slot-default re-entry
+;;;
+;;; A slot default of (call-next-method) re-enters
+;;; with-dependency-tracking on the SAME cell via the gdl-acc method
+;;; chain while the outer claim is computing (base-html-page does this
+;;; for doctype-string / head-class / title).  Structural mode must
+;;; compute through the re-entrant demand rather than diagnose a
+;;; circular reference; first seen in production as "Recursive demand
+;;; of GDL-ACC::DOCTYPE-STRING" on the krishna-iast flag-T deploy,
+;;; 2026-07-23.  Green in both legacy and structural modes.
+;;; ------------------------------------------------------------------
+
+(define-object ts-cnm-base ()
+  :input-slots ((greeting "hello")
+                (salutation "dear")))
+
+(define-object ts-cnm-derived (ts-cnm-base)
+  :input-slots ((greeting (concatenate 'string (call-next-method) "-derived"))
+                (salutation (call-next-method))))
+
+(defun run-cnm-reentry-gate (&key (threads 8))
+  "Single-thread demand of both call-next-method-defaulted slots, then
+THREADS concurrent first demands of GREETING on a fresh instance
+(claim + re-entry + waiter paths all exercised).  Green iff no errors
+and every result equals the derived value."
+  (let* ((single (let ((obj (make-object 'ts-cnm-derived)))
+                   (list (the-object obj greeting) (the-object obj salutation))))
+         (obj2 (make-object 'ts-cnm-derived))
+         (results (make-array threads :initial-element nil))
+         (errors nil)
+         (error-lock (bt2:make-lock)))
+    (let ((workers
+            (loop for i below threads
+                  collect (let ((i i))
+                            (bt2:make-thread
+                             (lambda ()
+                               (handler-case
+                                   (setf (aref results i) (the-object obj2 greeting))
+                                 (error (e)
+                                   (bt2:with-lock-held (error-lock)
+                                     (push (format nil "~a" e) errors))))))))))
+      (mapc #'bt2:join-thread workers))
+    (let ((green (and (null errors)
+                      (equal single (list "hello-derived" "dear"))
+                      (every (lambda (r) (equal r "hello-derived"))
+                             (coerce results 'list)))))
+      (list :gate :cnm-reentry
+            :single single
+            :concurrent-distinct (remove-duplicates (coerce results 'list) :test #'equal)
+            :errors (length errors)
+            :error-samples (subseq errors 0 (min 3 (length errors)))
+            :green green))))
+
+;;; ------------------------------------------------------------------
+;;; Section 12 -- self-invalidation during own computation
+;;;
+;;; A rule that reads a settable slot and then set-slot!s it (gwl's
+;;; register-html-section! pattern: read-then-set of
+;;; %html-section-root-paths% from inside main-div) invalidates ITSELF
+;;; mid-compute: the read records the edge, the set's walk reaches the
+;;; computing cell.  Pre-guard structural mode stole the cell's own
+;;; marker, failing the publish into an infinite recompute /
+;;; re-invalidate livelock (krishna-iast flag-T deploy, 2026-07-23).
+;;; With the self-steal guard the walk skips own-thread markers and the
+;;; computation publishes once.  Expected semantics (legacy-faithful):
+;;; one compute, value from pre-set reads, slot updated, and the
+;;; computing cell left valid but unregistered in the set slot's
+;;; rebuilt log (so a later external set does NOT recompute it, exactly
+;;; as legacy).  Join-timeout-bounded so a pre-guard image reports RED
+;;; instead of hanging.
+;;; ------------------------------------------------------------------
+
+(defvar *ts-si-count* 0)
+
+(define-object ts-self-inval ()
+  :input-slots ((scratch nil :settable))
+  :computed-slots
+  ((page (progn
+           (incf *ts-si-count*)
+           (let ((seen (the scratch)))
+             (the (set-slot! :scratch (cons :run seen)
+                             :warn-on-non-toplevel? nil)))
+           :rendered))
+   (scratch-echo (copy-list (the scratch)))))
+
+(defun run-self-inval-gate (&key (timeout 15))
+  "Demand PAGE (the read-then-set rule) in a worker bounded by TIMEOUT
+seconds; then check legacy-faithful outcomes and that ordinary
+invalidation of other dependents still works."
+  (setq *ts-si-count* 0)
+  (let* ((obj (make-object 'ts-self-inval))
+         (result :hang)
+         (worker (bt2:make-thread
+                  (lambda ()
+                    (setq result
+                          (handler-case (the-object obj page)
+                            (error (e) (format nil "ERR: ~a" e))))))))
+    (let ((deadline (+ (get-universal-time) timeout)))
+      (loop while (and (bt2:thread-alive-p worker)
+                       (< (get-universal-time) deadline))
+            do (sleep 0.2))
+      (unless (bt2:thread-alive-p worker) (bt2:join-thread worker)))
+    (if (eq result :hang)
+        (list :gate :self-inval :green nil :hung-worker t
+              :computes *ts-si-count*)
+        (let* ((computes-after-page *ts-si-count*)
+               (scratch-after (the-object obj scratch))
+               (echo-1 (the-object obj scratch-echo))
+               ;; external toplevel set: normal dependents (scratch-echo)
+               ;; must recompute; page (skipped + unregistered, legacy
+               ;; semantics) must stay cached.
+               (ignore (the-object obj (set-slot! :scratch (list :external))))
+               (echo-2 (the-object obj scratch-echo))
+               (page-again (the-object obj page))
+               (computes-final *ts-si-count*))
+          (declare (ignore ignore))
+          (list :gate :self-inval
+                :page-result result
+                :computes computes-after-page
+                :scratch-after-page scratch-after
+                :echo-before echo-1 :echo-after-external-set echo-2
+                :page-cached? (= computes-final computes-after-page)
+                :green (and (eq result :rendered)
+                            (= computes-after-page 1)
+                            (equal scratch-after '(:run))
+                            (equal echo-1 '(:run))
+                            (equal echo-2 '(:external))
+                            (eq page-again :rendered)
+                            (= computes-final computes-after-page)))))))

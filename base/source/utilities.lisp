@@ -333,11 +333,32 @@ demander of the slot."
 					(t (setq resolved? t))))))
 		       (unless resolved?
 			 (glisp:cas-car cell marker 'gdl-rule::%unbound%)))))))
-	      ;; Someone else computing (or setting): wait for publication.
+	      ;; Marker present: someone is computing (or invalidating).
 	      ((typep current '%computing-marker%)
 	       (if (eq (%computing-marker%-owner current) (glisp:current-thread))
-		   (error "Recursive demand of ~s on ~s from within its own computation
-\(undetected circular reference?)." message self)
+		   ;; Re-entrant demand from within our own computation.
+		   ;; This is legal GDL: a slot default of
+		   ;; (call-next-method) re-enters with-dependency-tracking
+		   ;; on the SAME cell via the gdl-acc method chain while
+		   ;; the outer claim is computing (e.g. base-html-page's
+		   ;; doctype-string / head-class / title over
+		   ;; base-ajax-sheet).  Compute through without claiming
+		   ;; or publishing -- semantically the legacy expansion's
+		   ;; inline recompute; the outer claim publishes the
+		   ;; final value.  No dependency edge is recorded here:
+		   ;; the demander is the same cell's own computation, so
+		   ;; the edge would be a self-edge.  A genuine circular
+		   ;; reference degrades to the legacy behavior (unbounded
+		   ;; recursion) unless
+		   ;; *compile-circular-reference-detection?* is enabled,
+		   ;; which remains the supported cycle detector.
+		   (let ((new-value (funcall compute)))
+		     (if (eql new-value 'gdl-rule:%not-handled%)
+			 (progn (not-handled self message)
+				(return (list 'gdl-rule:%not-handled%)))
+			 (return (list new-value))))
+		   ;; Someone else computing (or setting): wait for
+		   ;; publication.
 		   (glisp:thread-yield)))
 	      ;; Bound: record our dependency edge, re-validate, return.
 	      (t

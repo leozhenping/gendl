@@ -1367,9 +1367,33 @@ on ALL exits -- a leaked marker would strand every future demander."
 	    (let ((marker (%make-computing-marker% (glisp:current-thread)))
 		  (captured nil)
 		  (released? nil))
-	      ;; Claim, stealing whatever occupies the car.
+	      	      ;; Claim, stealing whatever occupies the car -- EXCEPT a
+	      ;; marker owned by this very thread.  An own-thread marker
+	      ;; means this cell is mid-compute somewhere up our own
+	      ;; stack: the invalidation was triggered from within the
+	      ;; cell's own computation (e.g. a set-slot! side effect
+	      ;; during a render, as in gwl's register-html-section! --
+	      ;; read-then-set of %html-section-root-paths% from inside
+	      ;; main-div).  Stealing it would fail that computation's
+	      ;; publish and send it into an infinite recompute /
+	      ;; re-invalidate cycle (livelock, found on the
+	      ;; krishna-iast flag-T deploy 2026-07-23).  Skipping nets
+	      ;; out to the legacy unbind-then-overwrite semantics for
+	      ;; self-invalidation: the in-flight computation publishes
+	      ;; its value (computed from pre-set reads) and, like
+	      ;; legacy, is left valid but unregistered in the set
+	      ;; slot's rebuilt log until its next invalidation
+	      ;; re-records the edge.  A mid-compute cell's notify
+	      ;; position is not yet a log (the tail is rebuilt at
+	      ;; publish), so there is nothing to drain on the skipped
+	      ;; cell either.  Markers owned by OTHER threads are still
+	      ;; stolen -- that is the real Race D case.
 	      (loop
 		 (setq captured (car cell))
+		 (when (and (%computing-marker%-p captured)
+			    (eq (%computing-marker%-owner captured)
+				(glisp:current-thread)))
+		   (return-from %unbind-dependent-slots--structural% nil))
 		 (when (glisp:cas-car cell captured marker) (return)))
 	      (unwind-protect
 		   (let* ((was-unbound? (eq captured 'gdl-rule::%unbound%))

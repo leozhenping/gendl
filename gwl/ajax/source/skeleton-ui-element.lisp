@@ -347,7 +347,16 @@ form-controls (default of these is also nil) will be respected. Default is nil."
    
    
    (main-div (progn (when *debug?* (print-variables (the respondent)))
-                    (the respondent (register-html-section! self))
+                    ;; Register only when something will consume it:
+                    ;; %html-section-root-paths% is read only by the
+                    ;; evaluate-html-sections? path since the
+                    ;; instantiated-html-sections refactor.  The
+                    ;; unconditional set-slot! here was vestigial bashing
+                    ;; on every render -- and a read-then-set
+                    ;; self-invalidation that livelocked structural mode
+                    ;; (krishna-iast flag-T deploy, 2026-07-23).
+                    (when (the respondent evaluate-html-sections?)
+                      (the respondent (register-html-section! self)))
                     (the main-div%))
              :uncached)
    

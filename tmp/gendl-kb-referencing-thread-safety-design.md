@@ -1064,3 +1064,78 @@ both directions.  One-time cost fleet-wide: existing cache contents are
 orphaned once as every image (legacy included) moves into its variant subtree —
 i.e. the first boot of any rebuilt image does a clean app recompile, which is
 exactly the behavior the deployment procedure wanted anyway.
+
+### Status — 2026-07-23 (session 5c): first production GWL traffic — two structural-mode bugs found and fixed
+
+The flag-T image's first real page renders (krishna-iast on the rebuilt
+elsie stack) exposed two bug classes the KB-level gates could not see,
+both in the demand/invalidate machinery meeting GWL's render idioms.
+
+**Bug 1 — (call-next-method) slot-default re-entry.**  `base-html-page`
+defaults doctype-string / head-class / title to `(call-next-method)`,
+which re-enters with-dependency-tracking on the SAME cell via the
+gdl-acc method chain while the outer claim computes.  The re-entrancy
+check diagnosed "Recursive demand of GDL-ACC::DOCTYPE-STRING" (a
+false circular reference).  FIX: an own-thread marker met on demand now
+computes through without claiming or publishing — semantically the
+legacy inline recompute; the outer claim publishes.  Genuine cycles
+degrade to legacy unbounded recursion;
+*compile-circular-reference-detection?* remains the cycle detector.
+Harness section 11 (`run-cnm-reentry-gate`).  Hot-patch:
+tmp/patch-reentrant-demand.lisp (`%demand-value-structurally%` is only
+called out-of-line, so loading it fixes a running image).
+
+**Bug 2 — self-invalidation livelock.**  gwl's register-html-section!
+(called from `main-div`, :uncached, EVERY render) reads
+%html-section-root-paths% then set-slot!s it — from INSIDE the div's
+own computation.  The read records (div) as a dependent; the set's
+structural walk then steals div's own compute marker; div's publish
+fails ("invalidator stole our claim → retry"); the retry re-runs the
+read-then-set; infinite recompute/re-invalidate cycle.  Observed as a
+worker pinned Active for hours holding the name-assembly response lock
+AND %binding-lock% churn, with three workers queued behind it; three
+interrupt samples landed in three different frames of the same cycle
+(demand internals / unbind walk of the div / set-slot!), which is what
+distinguished a macro-level cycle from a CAS spin.  Legacy never looped
+because legacy demand had no claim and no retry: unbind-then-overwrite,
+last write wins.  FIX (self-steal guard): the structural walk
+(`%unbind-dependent-slots--structural%`) now SKIPS a marker owned by
+the walking thread — the in-flight computation publishes, netting out
+to exactly the legacy semantics: cell valid with the value from pre-set
+reads, left unregistered in the set slot's rebuilt log until its next
+invalidation re-records the edge (legacy produced the same
+valid-but-unregistered state).  Other threads' markers are still stolen
+(the real Race D case).  A mid-compute cell's notify position is not
+yet a log, so the skip drains nothing.  Harness section 12
+(`run-self-inval-gate`) asserts termination, single compute,
+legacy-faithful staleness, and that ordinary invalidation of other
+dependents still works.  Hot-patch: tmp/patch-self-steal-guard.lisp —
+loading it into the wedged live image un-wedged worker 19 within
+seconds (its next iteration published; the response-lock queue
+unwound; the stuck request completed 200/9077 bytes).  No restart was
+needed.
+
+**GWL cleanup (trigger removal):** since the
+instantiated-html-sections refactor, %html-section-root-paths% is read
+only by the evaluate-html-sections? path (default NIL) — the
+unconditional register-html-section! in main-div was vestigial bashing
+on every render (serializing renders through the now-real
+*binding-lock* and polluting %version-tree%, since its :remember? nil
+was commented out).  main-div now registers only when
+(the respondent evaluate-html-sections?).
+
+**Validation:** SBCL full structural suite green — 9 results: A, B, C,
+D x3, R0 version-tree, cnm re-entry, self-inval.  CCL (live flag-T
+image): both new gates green, three vhosts 200 x2 with stable byte
+counts.  **Lesson recorded:** the fleet gates exercised KB primitives
+under bt2 threads but never the GWL render path (aserve workers,
+:uncached slots with side effects, method-chain slot defaults) — the
+render-idiom gates (sections 11-12) now cover the two idioms that
+broke, and any future structural-semantics change should re-run a real
+page render before deploy.
+
+**Deployment note:** the currently-running elsie image predates
+7b9ac57e — uiop:*user-cache* shows no kb-structural tail — so the next
+image build must be cut from devo AFTER pushing 980c122c, 7b9ac57e,
+and this session's fix commit.  Until then the live image is correct
+only by virtue of the two hot-patches.
