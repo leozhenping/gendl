@@ -58,3 +58,42 @@ folding them and silently falling back to the default vhost.
 Applied and tested 2026-07-20: single Host line on the wire whether or
 not the caller supplies one; vhost-scoped publishes now reachable from
 the client with `:headers (("Host" . "..."))`.
+
+## Addendum 2026-07-25: SBCL read-time failure + Allegro variant
+
+Two findings while extending the patch to Allegro:
+
+1. **The verbatim copy broke SBCL builds at READ time.** The copied
+   defun retained Franz's `#+(and allegro (version>= 6 0))` /
+   `#+(version>= 6)` external-format stanza. `version>=` is Allegro's
+   non-standard feature operator; SBCL validates feature-expression
+   operators even inside suppressed (`#+`-failed) reads and signals
+   `unknown operator in feature expression` — CCL silently treats
+   unknown operators as false, which is why the breakage only showed
+   on the SBCL build. zaserve itself only survives these stanzas
+   because zacl installs a rewriting readtable at zaserve compile
+   time; `gwl/source/aserve-patches.lisp` compiles under the standard
+   readtable and gets no such courtesy. Rule for this file: **no
+   `(version>= ...)` may appear anywhere in it, even inside guarded
+   sections** — resolve them statically when copying from Franz
+   sources.
+
+2. **The ACL install tree's `src/aserve/` is older than the shipped
+   fasl.** The running ACL 11.0 image loads aserve 1.3.89 (+ patch
+   `aserve.002`), whose `make-http-client-request` takes
+   `connect-timeout` / `read-timeout` / `write-timeout` keywords
+   (added in franzinc/aserve @ fbc7a98, "rfe17444: 1.3.89: SD-2279:
+   separate timeout values"). A copy made from the install tree's
+   older source dies at runtime with `Illegal keyword :write-timeout`
+   when called by the image's own `do-http-request`. The `#+allegro`
+   copy in aserve-patches.lisp is therefore taken from
+   franzinc/aserve `client.cl` @ fbc7a98 (identical through master as
+   of 2026-07-25). **Tripwire: re-verify that copy on any aserve
+   version bump** (check `net.aserve:*aserve-version*`).
+
+Verified 2026-07-25 on the elsie fleet: compiles clean on SBCL, CCL,
+and both ACL 11.0 SMP/non-SMP backends (all modern-mode, aserve
+1.3.89); ASDF-level `:gwl` rebuild passes on SBCL; loopback wire
+capture on ACL shows exactly one Host line both with a
+caller-supplied Host (caller's value used) and without (automatic
+`Host: host:port` emitted, port included for non-default ports).
