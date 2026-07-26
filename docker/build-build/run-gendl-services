@@ -6,7 +6,11 @@ cd $(dirname $0)
 GENDL_DIR=$(pwd)
 
 if ! [[ -z "${HOST_USER_UID}" ]]; then
-    usermod -u ${HOST_USER_UID} gendl-user
+    if [ "$(id -u)" = "0" ]; then
+        usermod -u ${HOST_USER_UID} gendl-user
+    else
+        echo "WARNING: HOST_USER_UID set but not running as root; skipping usermod." >&2
+    fi
 fi
 
 #
@@ -37,7 +41,7 @@ else
     gdlexe="gdl-sbcl"
 fi
 
-exec su - gendl-user -c "\
+CMD="\
 cd ${GENDL_DIR}; \
 HTTP_PORT=${HTTP_PORT} \
 HTTPS_PORT=${HTTPS_PORT} \
@@ -52,3 +56,13 @@ START_HTTP=${START_HTTP} \
 START_HTTPS=${START_HTTPS} \
 START_TELNET=${START_TELNET} \
 ./gdl/program/${gdlexe} --load ./start-services.lisp"
+
+# The image historically started as root and dropped to gendl-user via su.
+# Since the Dockerfile now ends with "USER gendl-user", a non-root su
+# would demand a password (and eat the first line of any piped stdin as
+# that password). Only su when we are actually root.
+if [ "$(id -u)" = "0" ]; then
+    exec su - gendl-user -c "${CMD}"
+else
+    exec bash -c "${CMD}"
+fi
