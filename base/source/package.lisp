@@ -996,6 +996,9 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:prepend-url-depth
      
      #:publish-shared
+     #:publish-virtual-hosts
+     #:virtual-host-instance
+     #:warm-shared-instances!
      #:*publishers*
      #:publish-uris
      #:with-all-servers

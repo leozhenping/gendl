@@ -503,6 +503,127 @@ Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 			   :content-type (or content-type (the content-type))
 			   :function function aserve-args))))))
 
+(defun %normalize-host-header (host-header)
+  "Extract the effective host from a Host header value: last
+comma-separated entry, trimmed, lowercased, port stripped."
+  (when host-header
+    (let* ((comma (position #\, host-header :from-end t))
+           (candidate (string-trim " " (if comma
+                                          (subseq host-header (1+ comma))
+                                          host-header)))
+           (lowered (string-downcase candidate))
+           (colon (position #\: lowered)))
+      (if colon (subseq lowered 0 colon) lowered))))
+
+(defun %map-to-plist (map)
+  "Accept an alist or plist MAP and return a plist."
+  (if (and (consp map) (consp (car map)))
+      (loop for (key . value) in map append (list key value))
+      map))
+
+(defun virtual-host-instance (object-type host-map &key (compute-urls (list "/")))
+  "Return the shared toplevel instance for OBJECT-TYPE, creating and
+registering it in gwl:*instance-hash-table* if needed. The instance's
+host is scoped to all hosts mapping to OBJECT-TYPE in HOST-MAP."
+  (let* ((host-map (%map-to-plist host-map))
+         (key (make-keyword (symbol-name object-type)))
+         (existing (first (gethash key *instance-hash-table*))))
+    (or existing
+        (let ((self (make-object object-type
+                                 :compute-urls compute-urls
+                                 :instance-id key
+                                 :plain-url? t
+                                 :pre-published? t
+                                 :host (loop for (host type) on host-map by #'cddr
+                                             when (eq type object-type)
+                                               collect host))))
+          (setf (gethash key *instance-hash-table*) (list self))
+          self))))
+
+(defun publish-virtual-hosts (&key (server *http-server*)
+                                   paths
+                                   (content-type "text/html")
+                                   host-map
+                                   path-map
+                                   aserve-args)
+  "Void. Publish PATHS (default: \"/\" plus any path-map prefixes) with
+per-request virtual-host dispatch to shared toplevel instances, one per
+assembly type appearing in HOST-MAP.
+
+:&key ((server *http-server*) \"Aserve server object.\"
+       (paths nil) \"List of URI paths. Defaults to \\\"/\\\" plus path-map prefixes.\"
+       (content-type \"text/html\") \"Content type for the published paths.\"
+       (host-map nil) \"Plist or alist mapping hostname string to assembly type symbol.\"
+       (path-map nil) \"Plist or alist mapping URI prefix to assembly type, for
+                       vhost-free development access.\"
+       (aserve-args nil) \"Extra aserve publish arguments.\")
+
+Elevated from krishna-iast (2026-07-31); see also warm-shared-instances!."
+  (let ((host-map (%map-to-plist host-map))
+        (path-map (%map-to-plist path-map)))
+    (unless paths
+      (setq paths (cons "/" (loop for (prefix) on path-map by #'cddr
+                                  collect prefix))))
+    (dolist (path (ensure-list paths))
+      (apply #'publish
+             :path path
+             :server server
+             :host nil
+             :content-type content-type
+             :function
+             (lambda (req ent)
+               (let* ((effective-host
+                        (%normalize-host-header (header-slot-value req :host)))
+                      (path-based-type
+                        (loop for (prefix type) on path-map by #'cddr
+                              when (and (> (length path) 1)
+                                        (search prefix path :test #'char-equal))
+                                return type))
+                      (object-type
+                        (or path-based-type
+                            (loop for (host type) on host-map by #'cddr
+                                  when (string-equal host effective-host)
+                                    return type))))
+                 (when *debug?*
+                   (format t "~&[VHOST] path=~a effective-host=~a -> ~a~%"
+                           path effective-host object-type))
+                 (if (null object-type)
+                     (with-http-response (req ent :response *response-not-found*)
+                       (with-http-body (req ent)
+                         (html (:html (:body "No matching virtual host." :br
+                                             "Host: "
+                                             (:princ-safe (or effective-host "(none)")))))))
+                     (let ((self (virtual-host-instance
+                                  object-type host-map :compute-urls (list path))))
+                       (the-object self (before-response!))
+                       (the-object self (present-part req ent))))))
+             aserve-args))))
+
+(defun warm-shared-instances! (&key host-map types (depth 4))
+  "Eagerly create the shared instances for TYPES (default: all types
+appearing in HOST-MAP) and demand child urls so their publishes fire
+now, from the current instances. Fixes (1) cold-start 404s on child
+URLs before anyone has hit \"/\"; (2) split-brain after a dev remhash,
+where stale URL-publish closures keep serving old instances while
+handlers mutate a new one. Call after publish-virtual-hosts, and after
+any remhash during development. Elevated from krishna-iast (2026-07-31)."
+  (let* ((host-map (%map-to-plist host-map))
+         (types (or types
+                    (remove-duplicates
+                     (loop for (host type) on host-map by #'cddr
+                           collect type)))))
+    (dolist (type types)
+      (let ((self (virtual-host-instance type host-map)))
+        (labels ((touch (obj level)
+                   (when (< level depth)
+                     (ignore-errors (the-object obj urls))
+                     (dolist (child (the-object obj children))
+                       (touch child (1+ level))))))
+          (dolist (child (the-object self children))
+            (touch child 1)))))
+    :warmed))
+
+
 
 
 (define-object form-element-processor ()
