@@ -74,6 +74,11 @@ do
     dist_dir=$(echo ${dist_zip} | sed 's/.zip//')
 
     echo dist_dir is ${dist_dir}
+
+    # Version digits for the Dockerfile quicklisp pre-warm fallback
+    # (e.g. gendl1598-beta-linux-ccl.zip -> 1598); empty if unparseable.
+    gendl_version=$(echo ${dist_zip} | grep -o 'gendl[0-9]\+' | head -1 | sed 's/gendl//')
+    echo gendl_version: ${gendl_version}
     echo "Moving ${dist_dir} to \"gendl\" in the docker build context area..."
     mv ${dist_dir} gendl
     newtag=${tag}${impl_suffix}
@@ -87,7 +92,7 @@ do
 	
     # export DOCKER_BUILDKIT=0
     
-    docker build --progress=plain -t genworks/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" .
+    docker build --progress=plain -t genworks/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
     
     rm -rf gendl
     

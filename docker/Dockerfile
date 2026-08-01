@@ -29,6 +29,7 @@ RUN cp /src/gendl/docker/build-build/run-gendl-services \
        /src/gendl/docker/build-build/run-pipeline-tests.sh \
        /src/gendl/docker/build-build/start-services.lisp \
        /src/gendl/docker/build-build/pipeline-tests.lisp \
+       /src/gendl/docker/build-build/prewarm-quicklisp.lisp \
        /opt/gendl/ && \
     chmod +x /opt/gendl/run-pipeline-tests.sh && \
     chmod +x /opt/gendl/run-gendl-services && \
@@ -43,6 +44,26 @@ RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 USER $CONT_USER
 WORKDIR /home/$CONT_USER
 ENV HOME=/home/$CONT_USER
+
+ARG GENDL_VERSION=""
+# Pre-warm quicklisp at image build time so container startups skip the
+# canonical->home quicklisp copy that load-quicklisp otherwise performs on
+# first call in every fresh container.  Primary path runs the Lisp (mirrors
+# gdl/docker/Dockerfile.enterprise); fallback is a plain copy, since CCL
+# has previously been unable to run in docker build contexts (see the
+# pipeline-tests note below).  The docker/build script supplies
+# GENDL_VERSION for the fallback naming.
+RUN cd /opt/gendl && \
+    if [ -f ./gdl/program/gdl-ccl ]; then gdlexe=gdl-ccl; else gdlexe=gdl-sbcl; fi && \
+    if timeout 600 ./gdl/program/${gdlexe} --load ./prewarm-quicklisp.lisp </dev/null && \
+       ls -d "$HOME"/quicklisp-gendl-* >/dev/null 2>&1; then \
+        echo "Quicklisp pre-warmed via ${gdlexe}."; \
+    elif [ -n "$GENDL_VERSION" ]; then \
+        cp -a ./gdl/quicklisp "$HOME/quicklisp-gendl-${GENDL_VERSION}" && \
+        echo "Quicklisp pre-copied (${gdlexe} would not run in build context)."; \
+    else \
+        echo "WARNING: quicklisp pre-warm skipped: ${gdlexe} would not run and no GENDL_VERSION provided."; \
+    fi
 
 # can't run CCL in build context for pipeline-tests (likely ASLR issues)
 # RUN /opt/gendl/run-pipeline-tests.sh 
