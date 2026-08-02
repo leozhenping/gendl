@@ -271,7 +271,7 @@
 				(the parent parent parent  ;; FLAG -- pass this in!
 				     (gdl-ajax-call :function-key :call-onclick-function!
 						    :arguments (list object))))
-			       ((and (defaulting (the viewport)) (eql (the viewport digitation-mode) :select-object))
+			       ((and (defaulting (the viewport)) (eql (defaulting (the viewport digitation-mode)) :select-object))
 				(the viewport (gdl-ajax-call :function-key :set-object-to-inspect!
 							     :arguments (list object))))
 			       (t nil))))
