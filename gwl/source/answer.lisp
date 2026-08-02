@@ -414,6 +414,60 @@ package-qualified object name\")
           (with-http-body (req ent)))))))
 
 
+(defun %warm-descendant-urls! (root &key (depth 7) hidden? (on-error :warn)
+                                          render-bodies? (render-on-error on-error)
+                                          label)
+  "Crawl ROOT's descendant tree to DEPTH levels, demanding the urls
+slot of every base-html-sheet encountered so its lazy aserve publish
+fires now rather than on first organic render of its parent. This
+makes deep links live from birth on a fresh server. Note urls are
+path-only (compute-urls plus any session/fixed-url prefix); no
+scheme/host/port -- those attach per-request via the full-url
+function.
+
+RENDER-BODIES? non-nil additionally demands the body slot of every
+base-html-page descendant, pre-computing (and caching) full page
+renders and surfacing rendering errors -- not just publish errors --
+at warm time. Legacy base-ajax-sheet pages (main-sheet-body) are NOT
+rendered; migrate them to base-html-page for render coverage.
+
+Errors on descendants are deliberately unmasked -- surfacing them at
+publish time is half the point. ON-ERROR governs the urls/traversal
+phase and RENDER-ON-ERROR (defaulting to ON-ERROR) independently
+governs body rendering: :warn reports each failing descendant loudly
+and continues; :error resignals. HIDDEN? non-nil crawls
+hidden-children as well as children. Returns (values warmed-count
+url-failure-count rendered-count render-failure-count)."
+  (let ((warmed 0) (failures 0) (rendered 0) (render-failures 0))
+    (labels ((report (obj condition policy phase)
+               (warn "warm-descendants~@[ [~a]~]: ~a ~s at root-path ~s signaled:~%  ~a"
+                     label phase
+                     (class-name (class-of obj))
+                     (ignore-errors (the-object obj root-path))
+                     condition)
+               (when (eql policy :error) (error condition)))
+             (touch (obj level)
+               (when (typep obj 'base-html-sheet)
+                 (handler-case (progn (the-object obj urls) (incf warmed))
+                   (error (e) (incf failures) (report obj e on-error :urls)))
+                 (when (and render-bodies? (typep obj 'base-html-page))
+                   (handler-case (progn (the-object obj body) (incf rendered))
+                     (error (e) (incf render-failures)
+                       (report obj e render-on-error :body)))))
+               (when (< level depth)
+                 (dolist (child (handler-case
+                                    (append (the-object obj children)
+                                            (when hidden?
+                                              (the-object obj hidden-children)))
+                                  (error (e) (incf failures)
+                                    (report obj e on-error :children)
+                                    nil)))
+                   (touch child (1+ level))))))
+      (touch root 0))
+    (values warmed failures rendered render-failures)))
+
+
+
 (defun publish-shared  (object-type
 			&key
 			  (path "/")
@@ -428,6 +482,11 @@ package-qualified object name\")
 			  content-type ;; by default this comes from object.
 			  aserve-args ;; to provide extra aserve args.
 			  object-args ;; to provide extra args to the object instance. 
+			  (warm-descendants? t) ;; crawl descendants, demanding urls so lazy publishes fire now.
+			  (warm-depth 7)
+			  (warm-on-error :warn)
+			  warm-render-bodies? ;; also demand body of base-html-page descendants.
+			  (warm-render-on-error warm-on-error)
 			  )
 
   "Void. Used to publish a site which is to have a shared toplevel instance tree,  
@@ -446,7 +505,23 @@ being generated dynamically.
        (object nil) \"if you want to provide an already-instantiated one. Can be a list. Will override object-type.\"
        (content-type nil) \"by default comes from the object instance.\"
        (aserve-args nil) \"Any other AllegroServe arguments you'd like to provide, defaults to nil.\"
-       (object-args nil) \"Any other object arguments you'd like to provide on instantiation, defaults to nil.\")
+       (object-args nil) \"Any other object arguments you'd like to provide on instantiation, defaults to nil.\"
+       (warm-descendants? t) \"Boolean. When non-nil (the default), crawl the instance's descendant
+                              tree after publishing, demanding urls on every base-html-sheet so lazy
+                              publishes fire now. Deep links work from birth on a fresh server, and
+                              latent descendant rendering errors surface loudly at publish time
+                              instead of hiding until first organic traffic.\"
+       (warm-depth 7) \"Integer. Depth limit for the descendant warm crawl.\"
+       (warm-on-error :warn) \"Keyword, :warn or :error. Error policy for the urls/traversal
+                              phase of the warm: :warn reports each failing descendant loudly and
+                              continues; :error resignals.\"
+       (warm-render-bodies? nil) \"Boolean. When non-nil, additionally demand the body slot of
+                              every base-html-page descendant during the warm, pre-computing (and
+                              caching) full page renders so rendering errors -- not just publish
+                              errors -- surface at publish time. Legacy base-ajax-sheet pages are
+                              not covered; migrate them to base-html-page.\"
+       (warm-render-on-error warm-on-error) \"Keyword, :warn or :error. Separately controllable
+                              error policy for the body-rendering phase.\")
 
 
 :example <pre>
@@ -501,7 +576,19 @@ Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 			   :server server
 			   :host host
 			   :content-type (or content-type (the content-type))
-			   :function function aserve-args))))))
+			   :function function aserve-args)))
+
+      (when warm-descendants?
+	(multiple-value-bind (warmed failures rendered render-failures)
+	    (%warm-descendant-urls! self :depth warm-depth :label key
+				    :on-error warm-on-error
+				    :render-bodies? warm-render-bodies?
+				    :render-on-error warm-render-on-error)
+	  (when *debug?*
+	    (format t "~&publish-shared [~a]: warmed ~a descendant sheet~:p~@[ (~a url failure~:p)~]~@[, rendered ~a body~:p~]~@[ (~a render failure~:p)~]~%"
+		    key warmed (when (plusp failures) failures)
+		    (when warm-render-bodies? rendered)
+		    (when (plusp render-failures) render-failures))))))))
 
 (defun %normalize-host-header (host-header)
   "Extract the effective host from a Host header value: last
@@ -599,28 +686,31 @@ Elevated from krishna-iast (2026-07-31); see also warm-shared-instances!."
                        (the-object self (present-part req ent))))))
              aserve-args))))
 
-(defun warm-shared-instances! (&key host-map types (depth 4))
+(defun warm-shared-instances! (&key host-map types (depth 4) hidden? (on-error :warn)
+                                    render-bodies? (render-on-error on-error))
   "Eagerly create the shared instances for TYPES (default: all types
-appearing in HOST-MAP) and demand child urls so their publishes fire
-now, from the current instances. Fixes (1) cold-start 404s on child
-URLs before anyone has hit \"/\"; (2) split-brain after a dev remhash,
-where stale URL-publish closures keep serving old instances while
-handlers mutate a new one. Call after publish-virtual-hosts, and after
-any remhash during development. Elevated from krishna-iast (2026-07-31)."
+appearing in HOST-MAP) and demand descendant urls so their publishes
+fire now, from the current instances. Fixes (1) cold-start 404s on
+child URLs before anyone has hit \"/\"; (2) split-brain after a dev
+remhash, where stale URL-publish closures keep serving old instances
+while handlers mutate a new one. Call after publish-virtual-hosts, and
+after any remhash during development. Shares %warm-descendant-urls!
+with publish-shared (which warms its own tree by default); descendant
+errors are warned loudly rather than swallowed, RENDER-BODIES?
+pre-renders base-html-page bodies with its own RENDER-ON-ERROR
+policy. Elevated from krishna-iast (2026-07-31)."
   (let* ((host-map (%map-to-plist host-map))
          (types (or types
                     (remove-duplicates
                      (loop for (host type) on host-map by #'cddr
                            collect type)))))
     (dolist (type types)
-      (let ((self (virtual-host-instance type host-map)))
-        (labels ((touch (obj level)
-                   (when (< level depth)
-                     (ignore-errors (the-object obj urls))
-                     (dolist (child (the-object obj children))
-                       (touch child (1+ level))))))
-          (dolist (child (the-object self children))
-            (touch child 1)))))
+      (%warm-descendant-urls! (virtual-host-instance type host-map)
+                              :depth depth :hidden? hidden?
+                              :on-error on-error
+                              :render-bodies? render-bodies?
+                              :render-on-error render-on-error
+                              :label type))
     :warmed))
 
 

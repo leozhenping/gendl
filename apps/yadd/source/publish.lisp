@@ -26,14 +26,17 @@
 (defun publish-yadd (server)
 
   (publish-shared 'yadd::all :path "/yadd-lookup"
-			     :server server)
+			     :server server
+			     ;; The yadd tree spans every loaded package --
+			     ;; far too large to pre-warm; keep lazy publishing.
+			     :warm-descendants? nil)
   
   (publish :path "/user-yadd"
            :server server
            :function #'(lambda(req ent)
                          (gwl-make-part req ent "yadd:assembly")))
 
-  (publish-shared 'yadd:assy :path "/yadd" :server server)
+  (publish-shared 'yadd:assy :path "/yadd" :server server :warm-descendants? nil)
   
   (publish :path "/package-yadd"
            :server server
