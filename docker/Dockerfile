@@ -55,7 +55,16 @@ ARG GENDL_VERSION=""
 # GENDL_VERSION for the fallback naming.
 RUN cd /opt/gendl && \
     if [ -f ./gdl/program/gdl-ccl ]; then gdlexe=gdl-ccl; else gdlexe=gdl-sbcl; fi && \
-    if timeout 600 ./gdl/program/${gdlexe} --load ./prewarm-quicklisp.lisp </dev/null && \
+    prewarm_ok=false && \
+    for attempt in 1 2 3; do \
+        if timeout -k 30 600 ./gdl/program/${gdlexe} --load ./prewarm-quicklisp.lisp </dev/null; then \
+            prewarm_ok=true; break; \
+        else \
+            echo "prewarm attempt ${attempt} failed (intermittent CCL rt_sigreturn crash, Clozure/ccl#85); cleaning up and retrying..."; \
+            rm -rf "$HOME"/quicklisp-gendl-*; \
+        fi; \
+    done && \
+    if $prewarm_ok && \
        ls -d "$HOME"/quicklisp-gendl-* >/dev/null 2>&1; then \
         echo "Quicklisp pre-warmed via ${gdlexe}."; \
     elif [ -n "$GENDL_VERSION" ]; then \

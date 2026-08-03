@@ -47,6 +47,7 @@ windows-build:
     - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
 
 containerize:
+  retry: 2
   tags:
     - genworks-builder
   stage: containerize
@@ -55,6 +56,7 @@ containerize:
     - bash -x ./docker/build
 
 quick-test:
+  retry: 2
   tags:
     - genworks-builder
   stage: testing
