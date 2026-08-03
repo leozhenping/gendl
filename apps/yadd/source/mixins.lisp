@@ -21,6 +21,28 @@
 
 (in-package :yadd)
 
+(defun %valid-key-arg-plist? (form)
+  "Boolean. Sanity-check for the result of reading an :arguments/:&optional/:&key/:&rest
+section value back in as Lisp data. A malformed docstring (e.g. one with unescaped
+literal quotes inside an argument description) can still READ successfully -- just
+into the wrong shape, with description text getting split across several bogus
+key/value pairs -- so a plain shape check on its own is not enough (a stray symbol
+like `/' reading out of a mis-split description still looks like a legal key). This
+additionally requires each description, once trimmed, to start with a letter rather
+than leftover punctuation from a mis-split string literal -- true of every real
+docstring in this codebase, including ones that start mid-sentence in lower case,
+but not of the fragments a quote-corrupted parse produces (e.g. \".\" or \". The
+URI path...\")."
+  (and (consp form)
+       (evenp (length form))
+       (loop for (key val) on form by #'cddr
+             always (and (or (symbolp key)
+                              (and (consp key) (symbolp (first key))))
+                          (stringp val)
+                          (let ((trimmed (string-trim '(#\Space #\Tab #\Newline #\Return) val)))
+                            (and (plusp (length trimmed))
+                                 (alpha-char-p (char trimmed 0))))))))
+
 (define-object base-yadd-sheet (base-ajax-sheet)
    :documentation
   (:author "Dave Cooper (Genworks)"
@@ -182,9 +204,14 @@ additional-header-js (with-cl-who-string ()
                                ":"))
                              (:dd
                               (case key
-                                ((:arguments :&rest :&body) (the (:write-arguments value)))
+                                ((:arguments :&rest :&body)
+                                 (if (consp value)
+                                     (the (:write-arguments value))
+                                     (html (:princ value))))
                                 ((:&optional :&key)
-                                 (the (:write-optional-arguments value)))
+                                 (if (consp value)
+                                     (the (:write-optional-arguments value))
+                                     (html (:princ value))))
                                 (otherwise (html (:princ value)))))))
                    (plist-keys (rest (rest (rest (rest plist)))))
                    (plist-values (rest (rest (rest (rest plist)))))))))
@@ -428,11 +455,13 @@ additional-header-js (with-cl-who-string ()
                                               (case
                                                   key
                                                 ((:arguments :&optional :&key :&rest)
-                                                 (read-from-string value))
+                                                 (let ((parsed (ignore-errors (read-from-string value))))
+                                                   (if (%valid-key-arg-plist? parsed) parsed value)))
                                                 (otherwise value)))))
                                   (the :section-start-positions)
                                   (append (rest (the :section-start-positions))
                                           (list nil)))))))
+
 
 (defparameter *keyword-length-threshhold* 3)
 

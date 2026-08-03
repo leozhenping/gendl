@@ -495,7 +495,7 @@ this site will appear to be a normal non-dynamic site even though the pages are
 being generated dynamically. 
 
 :arguments (object-type \"Symbol. The type of the toplevel object to be instantiated.\")
-:&key ((path \"/\") \"String. Must start with \"/\". The URI path to be published. Defaults to \"/\".\"
+:&key ((path \"/\") \"String. Must start with a leading slash character. The URI path to be published. Defaults to a single slash.\"
        (paths (ensure-list path)) \"If you want to give multiple paths. Overrides path.\"
        (server *http-server*) \"Allegroserve server object. If you have additional servers other than the default
                             <tt>*http-server*</tt> (e.g. an SSL server) then you may want to call this function for each server.\"
