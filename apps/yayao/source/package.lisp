@@ -24,5 +24,9 @@
 (gwl:define-package :yayao
     (:documentation #.(glisp:system-description :yayao))
   (:export #:*markdown-extensions*
+           #:describe-symbol
+           #:list-symbols
+           #:search-docs
+           #:docs-plist-string
            #:render-markdown
            #:ensure-markdown-shims))

@@ -9,4 +9,4 @@
  :version "20260803" :depends-on
  (:gwl-graphics) :components
  ((:file "source/package") (:file "source/prepare-markdown")
-  (:file "source/markdown")))
+  (:file "source/markdown") (:file "source/data")))

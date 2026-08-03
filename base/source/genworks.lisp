@@ -207,6 +207,32 @@
   (mapcar #'gl-class-name
           (direct-superclasses class)))
 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp)
+(error "Need implementation for class-precedence-list for currently running lisp.~%")
+(defun class-precedence-list (class)
+  "Return the class precedence list, most specific first, finalizing
+CLASS first if necessary (some implementations, e.g. SBCL, signal an
+error when asked for the precedence list of an unfinalized class)."
+  (unless (#+(or allegro abcl) mop:class-finalized-p
+           #+lispworks clos:class-finalized-p
+           #+sbcl sb-mop:class-finalized-p
+           #+ccl ccl:class-finalized-p
+           #+(or ecl clasp clisp) clos:class-finalized-p
+           class)
+    (#+(or allegro abcl) mop:finalize-inheritance
+     #+lispworks clos:finalize-inheritance
+     #+sbcl sb-mop:finalize-inheritance
+     #+ccl ccl:finalize-inheritance
+     #+(or ecl clasp clisp) clos:finalize-inheritance
+     class))
+  (#+(or allegro abcl) mop:class-precedence-list
+   #+lispworks clos:class-precedence-list
+   #+sbcl sb-mop:class-precedence-list
+   #+ccl ccl:class-precedence-list
+   #+(or ecl clasp clisp) clos:class-precedence-list
+   class))
+
+
 
 #-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp) 
 (error "Need implementation for eql-specializer for currently running lisp.~%")

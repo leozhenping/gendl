@@ -347,6 +347,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:*gdl-source-home*
    #:basic-command-line-arguments
    #:begin-redefinitions-ok
+   #:class-precedence-list
    #:current-directory
    #:define-constant
    #:direct-superclasses
