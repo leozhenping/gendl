@@ -203,9 +203,13 @@ parsing.  Returns (:pages N :with-svg N :packages N)."
                          :packages packages
                          :symbol-index index
                          :sample-html
-                         (when svg
-                           (format nil "<div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'>~a</div>"
-                                   svg))
+                         (cond (svg
+                                (format nil "<div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'>~a</div>"
+                                        svg))
+                               ;; Same contract as the live browser: say why
+                               ;; there is no picture rather than omitting the
+                               ;; section and leaving the reader to guess.
+                               ((geometric-symbol-p sym) (sample-unavailable-html sym)))
                          :sample-caption
                          (let ((example-class (ensure-sample-class sym)))
                            (when (and svg example-class)

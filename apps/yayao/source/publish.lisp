@@ -30,31 +30,23 @@
 ;;; a component of the gendl system, this makes /yayao live in every
 ;;; built image, with no session-time quickload or hand publishing.
 ;;;
+;;; NOTE there is deliberately no publish-directory here for yayao's
+;;; compiled Tailwind css.  It lives in the gendl static tree
+;;; (gwl/static/yayao/ in source, <gdl-home>/static/yayao/ in a built
+;;; image) and is therefore already served at /static/yayao/ by
+;;; gwl::publish-statics.  See the tailwind-css-ref comment in ui.lisp.
+;;;
 
 (defun publish-yayao (server)
-  (publish-gwl-app "/yayao" 'browser :server server)
-  (let ((static (probe-file *static-directory*)))
-    (when static
-      (publish-directory :prefix "/yayao-static/"
-                         :server server
-                         :destination (namestring static)))))
+  (publish-gwl-app "/yayao" 'browser :server server))
 
 (pushnew 'publish-yayao *publishers*)
 
 (defun publish-browser! (&key (path "/yayao"))
-  "Publish the yayao documentation browser at PATH on all servers,
-along with the yayao static directory (compiled Tailwind css) at
-/yayao-static/ when present.  Normally UNNECESSARY -- publish-yayao is
-on gwl:*publishers* and runs at startup.  Retained for interactive use:
-re-publishing after a hot reload, or publishing at a non-default PATH."
+  "Publish the yayao documentation browser at PATH on all servers.
+Normally UNNECESSARY -- publish-yayao is on gwl:*publishers* and runs
+at startup.  Retained for interactive use: re-publishing after a hot
+reload, or publishing at a non-default PATH."
   (with-all-servers (server)
-    (if (string= path "/yayao")
-        (publish-yayao server)
-        (progn
-          (publish-gwl-app path 'browser :server server)
-          (let ((static (probe-file *static-directory*)))
-            (when static
-              (publish-directory :prefix "/yayao-static/"
-                                 :server server
-                                 :destination (namestring static)))))))
+    (publish-gwl-app path 'browser :server server))
   path)

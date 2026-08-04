@@ -33,15 +33,61 @@
 ;;; on gwl:*publishers* and so comes up automatically with any image
 ;;; that has :yayao loaded.
 
-(defparameter *static-directory*
-  (merge-pathnames "../static/"
-                   (make-pathname :name nil :type nil
-                                  :defaults (glisp:source-pathname)))
-  "Pathname. Directory holding yayao's compiled Tailwind css (and any
-other static assets), published at /yayao-static/ by publish-yayao.
-Derived from this file's own location rather than hardcoded, so it
-resolves correctly in a BUILT IMAGE (where the gendl tree is not at
-/projects/gendl) as well as in a source checkout.")
+(defun smlib? ()
+  "True when this image has the SMLib geometry kernel, i.e. it is a
+Genworks GDL Enterprise image rather than a free Gendl one.  Without
+it, the surf package holds only a handful of curve classes and no
+surface or solid primitive can be instantiated or drawn."
+  (and (glisp:featurep :smlib) t))
+
+(defun geometric-symbol-p (sym)
+  "True when SYM names a class descending from geom-base:base-object,
+i.e. something we would expect to be able to draw."
+  (let ((class (find-class sym nil)))
+    (and class
+         (member (find-class 'geom-base:base-object)
+                 (glisp:class-precedence-list class))
+         t)))
+
+(defun sample-unavailable-html (sym)
+  "Explanatory note for a geometric SYM which cannot show sample
+geometry, in place of silently omitting the section.  Distinguishes the
+edition-level reason (no SMLib) from the ordinary one (the class needs
+inputs we cannot invent)."
+  ;; NB: the caller (symbol-detail-html) already wraps this in a
+  ;; <section> carrying the "Sample geometry" heading, so emit the body
+  ;; only.
+  (with-lhtml-string ()
+    (:div :class "rounded-lg border border-gray-200 bg-gray-50 p-4"
+          (if (and (eql (symbol-package sym) (find-package :surf))
+                   (not (smlib?)))
+              (htm (:p :class "text-sm text-gray-600"
+                       "Not available in this image: drawing a "
+                       (:span :class "font-mono" (str (string-downcase (symbol-name sym))))
+                       " requires the SMLib geometry kernel, which ships with Genworks
+GDL Enterprise rather than with free Gendl."))
+              (htm (:p :class "text-sm text-gray-600"
+                       "No sample shown: this object has no "
+                       (:span :class "font-mono" ":examples")
+                       " sample definition, and it cannot be instantiated from its
+defaults alone -- it needs inputs which cannot be invented here (a
+reference curve or surface, an explicit point list, and so on)."))))))
+
+(defun sample-error-html (sym condition)
+  "Note shown when sample geometry was attempted and threw.  Reports the
+actual condition rather than a bare 'failed to render'."
+  (with-lhtml-string ()
+    (:div :class "p-4 text-sm"
+          (:p :class "font-semibold text-red-700"
+              (fmt "Sample geometry for ~(~a~) failed to render." sym))
+          (:p :class "mt-1 text-gray-600"
+              (str (if (and (eql (symbol-package sym) (find-package :surf))
+                            (not (smlib?)))
+                       "This image has no SMLib geometry kernel; surface and solid
+primitives require Genworks GDL Enterprise.  Underlying error: "
+                       "Underlying error: ")))
+          (:pre :class "mt-1 overflow-x-auto whitespace-pre-wrap text-xs text-gray-700"
+                (esc (princ-to-string condition))))))
 
 (defun symbol-detail-html (plist sym &key sample-html sample-caption)
   "HTML for SYM's detail pane, rendered from its describe-symbol PLIST.
@@ -126,9 +172,19 @@ geometry via viewport-html-div for instantiable geometric objects.")
    ;; file exists, nil makes base-html-page fall back to the Tailwind
    ;; CDN, so development keeps working either way.  The static dir is
    ;; published by publish-browser! below.
-   (tailwind-css-ref (when (probe-file (merge-pathnames "css/yayao.css"
-                                                        *static-directory*))
-                       "/yayao-static/css/yayao.css"))
+   ;; yayao's compiled Tailwind css lives INSIDE the gendl static
+   ;; tree (gwl/static/yayao/ in source), which every build variant
+   ;; copies wholesale to <gdl-home>/static/ and gwl::publish-statics
+   ;; serves at /static/.  So it is findable at runtime in a built image
+   ;; with no path computation and no publish of our own -- unlike
+   ;; glisp:source-pathname / *gendl-source-home*, which are NIL in a
+   ;; built image.  nil here makes base-html-page fall back to the
+   ;; Tailwind CDN, which is fine for development before the first
+   ;; (npm run build:yayao).
+   (tailwind-css-ref (when (and gwl:*static-home*
+                                (probe-file (merge-pathnames "yayao/css/yayao.css"
+                                                             gwl:*static-home*)))
+                       "/static/yayao/css/yayao.css"))
 
    (current-symbol nil :settable)
 
@@ -142,11 +198,8 @@ geometry via viewport-html-div for instantiable geometric objects.")
    (current-class (and (the current-symbol)
                        (find-class (the current-symbol) nil)))
 
-   (geometric? (let ((class (the current-class)))
-                 (and class
-                      (member (find-class 'geom-base:base-object)
-                              (glisp:class-precedence-list class))
-                      t)))
+   (geometric? (and (the current-symbol)
+                    (geometric-symbol-p (the current-symbol))))
 
    ;; Preferred: the <x>-sample define-object evaluated from the
    ;; :examples docstring (proper inputs).  ensure-sample-class never
@@ -235,6 +288,7 @@ function yayaoFilter (q) {
                         :class "w-72 shrink-0 overflow-y-auto border-r border-gray-200 bg-gray-50 p-2"
                         (str (the (fragment-div :sidebar-html))))
                   (:main :class "min-h-0 flex-1 overflow-y-auto p-6"
+                         (str (the (fragment-div :package-note-html)))
                          (str (the (fragment-div :detail-html))))))
       (:script (str (the filter-js)))))
 
@@ -247,15 +301,53 @@ function yayaoFilter (q) {
                     "Choose a package and select a symbol from the sidebar. Geometric objects with :examples samples (or instantiable defaults) also display live sample geometry.")))
         (symbol-detail-html
          (the current-plist) (the current-symbol)
-         :sample-html
-         (when (the sample-ok?)
-           (with-lhtml-string ()
-             (:div :class "relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner"
-                   (str (or (ignore-errors (the viewport div))
-                            "<div class='p-4 text-sm text-red-600'>Sample geometry failed to render.</div>")))))
+         :sample-html (the sample-section-html)
          :sample-caption
          (when (the example-sample-class)
-           (format nil "from :examples (~(~a~))" (the example-sample-class)))))))
+           (format nil "from :examples (~(~a~))" (the example-sample-class))))))
+
+   ;; Package-level banner.  This is the ONLY place the missing surf
+   ;; primitives can be explained: on a free Gendl image they are not
+   ;; absent samples, they are absent SYMBOLS -- list-symbols :surf
+   ;; returns 3 entries against 91 on an Enterprise image -- so no
+   ;; per-symbol note could ever fire for them.  Without this the
+   ;; reader just sees a near-empty package and draws their own
+   ;; conclusion.
+   (package-note-html
+    (if (and (eql (the current-package) :surf) (not (smlib?)))
+        (with-lhtml-string ()
+          (:div :class "mx-auto mb-6 max-w-4xl rounded-lg border border-amber-200 bg-amber-50 p-4"
+                (:h2 :class "text-sm font-semibold text-amber-900"
+                     "Most of this package is not present in this image")
+                (:p :class "mt-1 text-sm text-amber-800"
+                    (fmt "This is a free Gendl image, which has no SMLib geometry kernel, so ~
+only ~a surf symbol~:p ~:*~[are~;is~:;are~] loaded -- the curve classes which Gendl ~
+implements natively.  The surface and solid modeling primitives -- NURBS surfaces and ~
+solids, boolean operations, filleting and shelling, STEP and IGES exchange -- ship with ~
+Genworks GDL Enterprise, and this documentation browser will list them when run there."
+                         (length (the symbol-index))))
+                (:p :class "mt-2"
+                    (:a :href "https://genworks.com/products/index.html"
+                        :class "text-sm font-semibold text-amber-900 underline hover:text-amber-700"
+                        "Genworks GDL products →"))))
+        ""))
+
+   ;; Three outcomes, all of them visible to the reader: the sample
+   ;; renders; it cannot be built and we say why (edition vs missing
+   ;; inputs); or it threw and we report the actual condition.  nil
+   ;; means no section at all, which is right only for non-geometric
+   ;; symbols.  Previously the middle case was silently omitted and the
+   ;; last one was a bare "failed to render" with the condition thrown
+   ;; away by ignore-errors.
+   (sample-section-html
+    (cond ((the sample-ok?)
+           (with-lhtml-string ()
+             (:div :class "relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner"
+                   (str (multiple-value-bind (html condition)
+                            (ignore-errors (the viewport div))
+                          (or html (sample-error-html (the current-symbol) condition)))))))
+          ((the geometric?) (sample-unavailable-html (the current-symbol)))
+          (t nil))))
 
   :objects
   ((package-choice :type 'menu-form-control
