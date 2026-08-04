@@ -152,7 +152,13 @@ on live pages, an inline SVG on static ones)."
                                                    (:div :class "prose prose-sm max-w-none text-sm text-gray-700"
                                                          (str (render-markdown (getf m :doc)))))))))))))))))
 
-(define-object browser (base-html-page)
+;; session-control-mixin [2026-08-04]: without it NOTHING expires --
+;; every visit (and every crawler hit) minted an immortal instance in
+;; *instance-hash-table*.  With it, gdlAjax and %present-part refresh
+;; expires-at (default session-duration 20 min) and expired sessions
+;; get reaped.  Crawlers are pointed at the static site instead (see
+;; static.lisp + the /reference/ publish in tw-site-2025).
+(define-object browser (session-control-mixin base-html-page)
 
   :documentation
   (:author "Genworks International"

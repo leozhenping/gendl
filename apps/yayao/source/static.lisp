@@ -53,6 +53,27 @@ vanilla-mixin* would otherwise make a wild pathname)."
 (defun %static-package-index-name (pkg)
   (string-downcase (format nil "index--~a.html" pkg)))
 
+(defun %plain-description (plist &key (limit 158))
+  "First ~LIMIT characters of PLIST's docstring description as plain
+text for a <meta name=description>: markdown emphasis and code markers
+crudely stripped, whitespace collapsed, cut at a word boundary.  nil
+when there is no string description."
+  (let* ((doc (getf plist :doc))
+         (description (if (consp doc) (getf doc :description) doc)))
+    (when (stringp description)
+      (let* ((text (with-output-to-string (out)
+                     (loop for ch across description
+                           do (case ch
+                                ((#\* #\` #\[ #\] #\#) nil)
+                                ((#\Newline #\Tab #\Return) (write-char #\Space out))
+                                (t (write-char ch out))))))
+             (text (string-trim " " (glisp:replace-regexp text "  +" " "))))
+        (cond ((zerop (length text)) nil)
+              ((<= (length text) limit) text)
+              (t (let ((cut (or (position #\Space text :from-end t :end limit)
+                                limit)))
+                   (concatenate 'string (subseq text 0 cut) " ..."))))))))
+
 (define-object static-page-mixin (base-html-page)
   :documentation
   (:description "Base for static documentation pages: every client-side
@@ -61,14 +82,36 @@ a yayao entry.")
 
   :input-slots
   ((packages nil)
-   (package-key nil))
+   (package-key nil)
+   ;; Crawl/AI-ingestion polish: canonical-prefix is the absolute URL
+   ;; prefix the site is served under (e.g.
+   ;; "https://genworks.com/reference/"); page-file-name this page's
+   ;; file name under it; meta-description the plain-text summary.
+   ;; All nil-safe: with no prefix the pages carry no canonical tag.
+   (canonical-prefix nil)
+   (page-file-name nil)
+   (meta-description nil)
+   ;; The compiled yayao Tailwind css as served by the gendl static
+   ;; tree on the SAME host (gwl/static/yayao/ -> /static/yayao/).
+   ;; Override to nil to fall back to the Tailwind CDN off-host.
+   (tailwind-css-ref "/static/yayao/css/yayao.css"))
 
   :computed-slots
   ((use-ajax? nil)
    (use-x3dom? nil)
    (use-svgpanzoom? nil)
-   (tailwind-css-ref nil)
    (body-class "bg-gray-100")
+
+   (additional-header-content
+    (string-append
+     (call-next-method)
+     (with-lhtml-string ()
+       (when (the meta-description)
+         (htm (:meta :name "description" :content (the meta-description))))
+       (when (and (the canonical-prefix) (the page-file-name))
+         (htm (:link :rel "canonical"
+                     :href (string-append (the canonical-prefix)
+                                          (the page-file-name))))))))
 
    (header-html
     (with-lhtml-string ()
@@ -170,7 +213,8 @@ a yayao entry.")
                                                (second pair)))))))))))))
 
 (defun render-static-site (&key (directory "/tmp/yayao-site/")
-                                (packages (list :gdl :geom-base :surf :gwl)))
+                                (packages (list :gdl :geom-base :surf :gwl))
+                                (canonical-prefix nil))
   "Generate a fully static documentation site under DIRECTORY by
 in-memory traversal of the documented corpus: one page per symbol
 (sample geometry inlined as server-rendered SVG when available), one
@@ -178,14 +222,21 @@ index per package, and a landing page.  Pages are reconstructed from
 base-html-page's main-sheet -- no HTTP server, no crawling, no HTML
 parsing.  Returns (:pages N :with-svg N :packages N)."
   (ensure-directories-exist directory)
-  (let ((pages 0) (with-svg 0) (counts nil))
+  (let ((pages 0) (with-svg 0) (counts nil) (file-names nil))
     (dolist (pkg packages)
       (let ((index (list-symbols pkg)))
         (push (list pkg (length index)) counts)
-        (let ((page (make-object 'static-package-index-page
-                                 :package-key pkg :packages packages
-                                 :symbol-index index)))
-          (with-open-file (out (merge-pathnames (%static-package-index-name pkg) directory)
+        (let* ((fname (%static-package-index-name pkg))
+               (page (make-object 'static-package-index-page
+                                  :package-key pkg :packages packages
+                                  :symbol-index index
+                                  :canonical-prefix canonical-prefix
+                                  :page-file-name fname
+                                  :meta-description
+                                  (format nil "Reference index of the ~a documented symbols in the ~(~a~) package of Gendl / Genworks GDL."
+                                          (length index) pkg))))
+          (push fname file-names)
+          (with-open-file (out (merge-pathnames fname directory)
                                :direction :output :if-exists :supersede)
             (write-string (the-object page main-sheet) out)))
         (dolist (entry index)
@@ -202,6 +253,12 @@ parsing.  Returns (:pages N :with-svg N :packages N)."
                          :package-key pkg
                          :packages packages
                          :symbol-index index
+                         :canonical-prefix canonical-prefix
+                         :page-file-name (%static-file-name pkg sym)
+                         :meta-description
+                         (or (%plain-description plist)
+                             (format nil "~(~a~): documented ~(~a~) in the ~(~a~) package of Gendl / Genworks GDL."
+                                     sym (getf plist :kind) pkg))
                          :sample-html
                          (cond (svg
                                 (format nil "<div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'>~a</div>"
@@ -214,14 +271,53 @@ parsing.  Returns (:pages N :with-svg N :packages N)."
                          (let ((example-class (ensure-sample-class sym)))
                            (when (and svg example-class)
                              (format nil "from :examples (~(~a~))" example-class))))))
+              (push (%static-file-name pkg sym) file-names)
               (with-open-file (out (merge-pathnames (%static-file-name pkg sym) directory)
                                    :direction :output :if-exists :supersede)
                 (write-string (the-object page main-sheet) out))
               (incf pages))))))
+    (setq counts (nreverse counts))
     (let ((page (make-object 'static-landing-page
                              :packages packages
-                             :package-counts (nreverse counts))))
+                             :package-counts counts
+                             :canonical-prefix canonical-prefix
+                             :page-file-name "index.html"
+                             :meta-description
+                             (format nil "Reference documentation for Gendl and Genworks GDL: ~a documented symbols across the ~{~(~a~)~^, ~} package~p, generated from the yayao documentation data layer."
+                                     (reduce #'+ counts :key #'second)
+                                     (mapcar #'first counts)
+                                     (length counts)))))
+      (push "index.html" file-names)
       (with-open-file (out (merge-pathnames "index.html" directory)
                            :direction :output :if-exists :supersede)
         (write-string (the-object page main-sheet) out)))
-    (list :pages pages :with-svg with-svg :packages (length packages))))
+    (setq file-names (nreverse file-names))
+
+    ;; Crawl/AI-ingestion extras, only meaningful with a public URL.
+    (when canonical-prefix
+      (with-open-file (out (merge-pathnames "sitemap.xml" directory)
+                           :direction :output :if-exists :supersede)
+        (format out "<?xml version=\"1.0\" encoding=\"UTF-8\"?>~%<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">~%~{  <url><loc>~a</loc></url>~%~}</urlset>~%"
+                (mapcar (lambda (f) (string-append canonical-prefix f))
+                        file-names)))
+      ;; llms.txt: the emerging convention for pointing language-model
+      ;; crawlers at the canonical, ingestion-friendly content.
+      (with-open-file (out (merge-pathnames "llms.txt" directory)
+                           :direction :output :if-exists :supersede)
+        (format out "# Gendl / Genworks GDL Reference Documentation~%~%~
+> Reference documentation for the Gendl and Genworks GDL ~
+knowledge-based engineering systems: one page per documented symbol ~
+(objects, functions, macros, variables), with server-rendered sample ~
+geometry, generated from the yayao documentation data layer.~%~%~
+## Packages~%~%~{- [~(~a~) package index](~aindex--~(~2:*~a~).html): ~*~a documented symbols~%~}~%~
+## Notes~%~%~
+- Every symbol page is standalone static HTML at ~a<package>--<symbol>.html~%~
+- Full page list: [sitemap](~asitemap.xml)~%~
+- The interactive documentation browser (per-visitor sessions; not for crawling) lives at /yayao on this host~%~
+- About the engine: https://genworks.com/ -- concepts: https://genworks.com/concepts/index.html -- training: https://gornschool.com/~%"
+                (mapcan (lambda (pair) (list (first pair) canonical-prefix (second pair)))
+                        counts)
+                canonical-prefix canonical-prefix)))
+
+    (list :pages pages :with-svg with-svg :packages (length packages)
+          :files (length file-names))))
