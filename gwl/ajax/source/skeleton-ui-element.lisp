@@ -148,12 +148,13 @@ are the child of a base-ajax-sheet.
 "
                   
                   
-                  :examples "<pre>
+                  :examples "
 
+```
  FLAG -- fill in!!!
+```
 
-
-</pre>"))
+"))
 
 
 
@@ -167,18 +168,20 @@ primitive.
 This is a mixin into base-html-sheet, and some of the previous base-html-sheet 
 functionality has been factored out into this mixin. 
 
-Of special note in this object is the function <tt>gdl-ajax-call</tt> which generates 
+Of special note in this object is the function `gdl-ajax-call` which generates 
 Javascript appropriate for attaching with a UI event, e.g. onclick, onchange, 
 onblur, etc. In this Javascript you can specify a GDL function (on this object, self) 
 to be run, and/or specify a list of form-control objects which are rendered on 
 the current page, whose values should be submitted and processed (\"bashed\") into the 
 server."
                   
-                  :examples "<pre>
+                  :examples "
 
+```
  FLAG -- Fill in!!!
+```
 
-</pre>")
+")
   
   :input-slots
   ((orientation nil)
@@ -294,7 +297,9 @@ those dependent objects first. Default is nil.
 
 
  :examples
-<pre>
+
+
+```
  
 ...
   
@@ -315,9 +320,9 @@ those dependent objects first. Default is nil.
     :prompt \"Number of Shell Nozzles Required: \"
     :domain :number     
     :default 0)
+```
 
 
-</pre>
 
 "
     ordered-form-controls nil)
@@ -477,11 +482,13 @@ such as :onclick, :onchange, etc, which will invoke an Ajax request to the
 server, which will respond by replacing the innerHTML of affected :div's, and 
 running the Javascript interpreter to evaluate (the js-to-eval), if any.
 
-:examples \"<pre>
+:examples \"
 
+```
  FLAG -- Fill in!!!
+```
 
-</pre>\"
+\"
  
 :&key ((bashee (the bashee)) \"GDL Object. This object will have the function-key 
                                called on it, if any.\"

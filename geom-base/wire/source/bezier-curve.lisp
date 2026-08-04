@@ -25,14 +25,16 @@
   
   :documentation 
   (:description "GDL currently supports third-degree Bezier curves, which are 
-defined using four 3D <i>control-points</i>. The Bezier curve always passes 
+defined using four 3D `*control-points*`. The Bezier curve always passes 
 through the first and last control points and lies within the convex hull of the control 
 points. At the start point (i.e. the first control point), the curve is tangent 
 to the vector pointing from the start point to the second control point. 
 At the end point (i.e. the last control point), the curve is tangent to the 
 vector pointing from the end point to the third control point."
    
-   :examples "<pre>
+   :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object bezier-sample (bezier-curve)
@@ -47,7 +49,9 @@ vector pointing from the end point to the third control point."
 
  (generate-sample-drawing :objects (let ((self (make-object 'bezier-sample)))
                                      (list self (the points-display))))
-</pre>")
+```
+
+")
 
   :input-slots
   ("List of 4 3D Points. Specifies the control points for the Bezier curve."
@@ -149,7 +153,7 @@ the circle in the Z plane with center <tt>center</tt> and radius <tt>radius</tt>
                        (mapcar #'(lambda(parameter) (the (point parameter))) parameter-list))))))
    
    
-   ("3D Point. Returns the point on this Bezier curve corresponding to the given <tt>parameter</tt>,
+   ("3D Point. Returns the point on this Bezier curve corresponding to the given `parameter`,
      which should be between 0 and 1.
 
 :arguments (parameter \"Number. Curve parameter, between zero and one (0 and 1).\")"
@@ -162,7 +166,7 @@ the circle in the Z plane with center <tt>center</tt> and radius <tt>radius</tt>
 
    
    ("List of 3D points. Returns points of intersection in the Z plane between this Bezier curve 
-and the infinite line containing point <tt>point</tt> and direction <tt>vector</tt>. Use the 
+and the infinite line containing point `point` and direction `vector`. Use the 
 between? function if you wish to establish whether the point is contained in a particular line 
 segment.
 
@@ -194,7 +198,7 @@ segment.
 
    
    ("List of 3D points. Returns points of intersection in the Z plane between this Bezier curve and 
-the circle in the Z plane with center <tt>center</tt> and radius <tt>radius</tt>.
+the circle in the Z plane with center `center` and radius `radius`.
 
 :arguments (center \"3D Point. The center of the circle to be intersected.\"
             radius \"Number. The radius of the circle to be intersected.\")

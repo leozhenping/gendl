@@ -177,22 +177,24 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
   :documentation (:description "
 This object serves as the driver for the build process for GDL runtime
 applications. There is also an undocumented function called
-<tt>make-gdl-app</tt>; in order to perform a runtime build process,
+`make-gdl-app`; in order to perform a runtime build process,
 simply make an instance of this object with the appropriate input
-values, and invoke <tt> (the make!)  </tt> on it, or call
-<tt>make-gdl-app</tt> with the same arguments as the input-slot you
+values, and invoke `(the make!)` on it, or call
+`make-gdl-app` with the same arguments as the input-slot you
 give to this object.
 "
 
-                               :examples "<pre>
+                               :examples "
 
+```lisp
  (in-package :gdl-user)
 
  (make-gdl-app :application-name \"moon-shot\" :destination-directory  \"/tmp/moon-shot/\"
                :overwrite? t :application-fasls (list \"/fasl-home/booster-rocket.fasl\"
                                                       \"/fasl-home/lunar-module.fasl\"))
+```
 
-</pre>
+
 "
 
                                :author "Dave Cooper, Genworks International")
@@ -244,9 +246,9 @@ This function will be run in the initiating image after the build is complete."
 
    ("Pathname. Indicates the directory to be created or overwritten
        for producing the runtime distribution.  Defaults to a
-       directory called <tt>(the application-name)</tt> in the system
+       directory called `(the application-name)` in the system
        temporary directory, returned by
-       <tt>(glisp:temporary-folder)</tt>."
+       `(glisp:temporary-folder)`."
     destination-directory
     (merge-pathnames
      (make-pathname :directory (list :relative (the application-name)))
@@ -273,14 +275,19 @@ This function will be run in the initiating image after the build is complete."
    ("List of pathnames. This list should contain the pre-compiled
        fasls for your GDL application, in correct load order. These
        can be produced, for example, by calling
-       <tt>genworks:cl-lite</tt> with the <tt>:create-fasl?</tt>
-       keyword argument set to <tt>t</tt>. If you are using the ASDF
+       `genworks:cl-lite` with the `:create-fasl?`
+       keyword argument set to `t`. If you are using the ASDF
        build management system, note that ASDF3 is now capable of
        producing a single fasl file for your application including its
-       ASDF/Quicklisp dependencies, using <pre>
+       ASDF/Quicklisp dependencies, using 
+
+```lisp
          (asdf:operate 'asdf:monolithic-compile-bundle-op :your-application-system-name)
          (asdf:output-file 'asdf:monolithic-compile-bundle-op :your-application-system-name)
-    </pre>
+    
+```
+
+
 
                See the ASDF documentation for details. "
     application-fasls nil)
@@ -466,7 +473,7 @@ This function will be run in the initiating image after the build is complete."
 
 
    ("Void. Does the application build and creates or replaces
-  <tt>(the destination-directory)</tt> ."
+  `(the destination-directory)` ."
     make!
     ()
 

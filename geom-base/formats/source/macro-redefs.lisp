@@ -47,10 +47,14 @@ and continuing for `search-length`."
 supports a full range of output options such as page dimensions, view transforms, view scales, etc.
 
 :example
-<pre>
+
+
+```lisp
  (gdl::with-format (pdf \"/tmp/box.pdf\" :view-transform (getf *standard-views* :trimetric)) 
     (write-the-object (make-instance 'box :length 100 :width 100 :height 100) cad-output))
-</pre>"
+```
+
+"
 
   (let ((flag (gensym)))
     `(let ((*%format%* (make-instance ',format ,@args))

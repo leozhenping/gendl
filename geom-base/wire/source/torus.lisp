@@ -23,11 +23,13 @@
 
 (define-object torus (ifs-output-mixin arcoid-mixin base-object)
   
-  :documentation (:description "A single-holed ``ring'' torus, also known as an ``anchor ring.''
-This is basically a circular cylinder ``bent'' into a donut shape. Partial donuts (``elbows'') are supported.
-Partial ``bent'' cylinders are not currently supported."
+  :documentation (:description "A single-holed \"ring\" torus, also known as an \"anchor ring.\"
+This is basically a circular cylinder \"bent\" into a donut shape. Partial donuts (\"elbows\") are supported.
+Partial \"bent\" cylinders are not currently supported."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   
   (in-package :gdl-user)
   
@@ -49,7 +51,9 @@ Partial ``bent'' cylinders are not currently supported."
   (generate-sample-drawing :objects (make-object 'torus-sample) 
                            :projection-direction :trimetric)
                   
-</pre>")                  
+```
+
+")                  
 
   
   :input-slots
@@ -68,7 +72,7 @@ Partial ``bent'' cylinders are not currently supported."
    ("Boolean. Indicates whether the bent cylinder's centerline arc should be rendered in some renderings."
     draw-centerline-arc? nil)
    
-   ("Integer. Indicates the number of arcs to be drawn on along ``surface'' of the torus in some wireframe renderings."
+   ("Integer. Indicates the number of arcs to be drawn on along \"surface\" of the torus in some wireframe renderings."
     number-of-longitudinal-sections 4)
    
    ("Integer. Indicates the number of circular cross-sections of the bent cylinder to show in some wireframe renderings." 

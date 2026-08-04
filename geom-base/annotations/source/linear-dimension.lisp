@@ -26,8 +26,8 @@
   
   :documentation (:description "Creates a dimension along either the
 horizontal, vertical, or an arbitray axis. Use
-<tt>horizontal-dimension</tt>, <tt>vertical-dimension</tt>, or
-<tt>parallel-dimension</tt>, respectively, to achieve these.")
+`horizontal-dimension`, `vertical-dimension`, or
+`parallel-dimension`, respectively, to achieve these.")
   
   :input-slots
   (
@@ -73,7 +73,7 @@ horizontal, vertical, or an arbitray axis. Use
    ("Number. The scale factor for DXF character size vs PDF character size. Default is 0.8"
     dxf-size-ratio 0.8)
    
-   ("String. This names the DXF font for this general-note. Defaults to <tt>(the font)</tt>."
+   ("String. This names the DXF font for this general-note. Defaults to `(the font)`."
     dxf-font (the font))
    
    ("Number. The start of text will be offset by this amount for DXF output. Default is 2."
@@ -98,13 +98,13 @@ horizontal, vertical, or an arbitray axis. Use
                                                 (the (face-normal-vector :top)))) (the dim-scale)))
    
    
-   ("Boolean. Indicates whether to display a witness line coming off the <tt>start-point</tt>. Default is T"
+   ("Boolean. Indicates whether to display a witness line coming off the `start-point`. Default is T"
     witness-line? t) 
    
-   ("Boolean. Indicates whether to display a witness line coming off the <tt>end-point</tt>. Default is T"
+   ("Boolean. Indicates whether to display a witness line coming off the `end-point`. Default is T"
     witness-line-2? t) 
    
-   ("Number. Distance from the <tt>start-point</tt> and <tt>end-point</tt> to the start of each witness-line. Default is 0.1"
+   ("Number. Distance from the `start-point` and `end-point` to the start of each witness-line. Default is 0.1"
     witness-line-gap 0.1)
    
    ("Number. Distance the witness line(s) extend beyond the leader line. Default is 0.3"
@@ -122,7 +122,7 @@ Defaults to half the character-size."
     text-x-scale 100)
    
    ("Boolean. Indicates which direction the witness lines should take from the start and end points. The Default is NIL,
-  which indicates :rear (i.e. ``up'') for <tt>horizontal-dimensions</tt> and :right for <tt>vertical-dimensions</tt>"
+  which indicates :rear (i.e. \"up\") for `horizontal-dimensions` and :right for `vertical-dimensions`"
     flip-leaders? nil)
    
    ("Boolean. Indicates whether the leader line(s) should be inside or outside the interval between the start and 
@@ -135,10 +135,10 @@ end points. The default is NIL, which indicates that the leader line(s) should b
    ("Boolean. Indicates whether the second leader line should be displayed. The Default is T"
     leader-2? t)
    
-   ("Number. Indicates the length of the first leader for the case when <tt>outside-leaders?</tt> is non-NIL"
+   ("Number. Indicates the length of the first leader for the case when `outside-leaders?` is non-NIL"
     leader-line-length (* (the arrowhead-length) (the outside-leaders-length-factor)))
    
-   ("Number. Indicates the length of the full leader when <tt>outside-leaders?</tt> is nil. This defaults to nil,
+   ("Number. Indicates the length of the full leader when `outside-leaders?` is nil. This defaults to nil,
  which indicates that the full-leader's length should be auto-computed based on the given start-point and end-point."
     full-leader-line-length nil)
    
@@ -146,24 +146,24 @@ end points. The default is NIL, which indicates that the leader line(s) should b
      Defaults to 3."
     outside-leaders-length-factor 3)
    
-   ("Number. Indicates the length of the second leader for the case when <tt>outside-leaders?</tt> is non-NIL"
+   ("Number. Indicates the length of the second leader for the case when `outside-leaders?` is non-NIL"
     leader-line-length-2 (the leader-line-length))
    
    ("Number. Length of the witness lines (or of the shorter witness line in case they are different lengths)"
     witness-line-length 1)
    
-   ("Keyword Symbol. Style for arrowhead on end of <tt>leader-line</tt>. Currently supported values
-are <tt>:none</tt>, <tt>:wedge</tt>  (the Default), and <tt>:double-wedge</tt>."
+   ("Keyword Symbol. Style for arrowhead on end of `leader-line`. Currently supported values
+are `:none`, `:wedge`  (the Default), and `:double-wedge`."
     arrowhead-style :wedge)
    
-   ("Keyword Symbol. Style for arrowhead on end of <tt>leader-line</tt>. Currently supported values
-are <tt>:none</tt> (the Default), <tt>:wedge</tt>, and <tt>:double-wedge</tt>."
+   ("Keyword Symbol. Style for arrowhead on end of `leader-line`. Currently supported values
+are `:none` (the Default), `:wedge`, and `:double-wedge`."
     arrowhead-style-2 (the arrowhead-style))
    
    ("Width of arrowhead glyph. Defaults to half the character-size."
     arrowhead-width (half (the character-size)))
    
-   ("Length (from tip to tail) of arrowhead glyph. Defaults to twice the <tt>arrowhead-width</tt>"
+   ("Length (from tip to tail) of arrowhead glyph. Defaults to twice the `arrowhead-width`"
     arrowhead-length (* (the arrowhead-width) 2))
    
    ("String naming a standard PDF font. Font for the label text. Defaults to \"Helvetica\""
@@ -192,7 +192,7 @@ and end-point."
                                        
    
    ("Keyword symbol, :start, :end, or :center. Indicates where to position the text in the case when
-     <b>outside-leaders?</b> is non-nil. Defaults to :center"
+     **outside-leaders?** is non-nil. Defaults to :center"
     dim-text-bias :center)
    
    

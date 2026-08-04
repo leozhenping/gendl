@@ -1,0 +1,586 @@
+<!DOCTYPE HTML><html lang="en"><head><title>node-mixin -- Gendl Documentation</title><meta charset="UTF-8" /><link rel="icon" type="image/x-icon" href="/static/gwl/images/favicon.ico" /><script src="https://cdn.tailwindcss.com"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" /></head><body class="bg-gray-100"><div class="flex min-h-dvh flex-col"><header class="z-10 flex items-center gap-4 border-b border-gray-200 bg-white px-4 py-2 shadow-sm"><a href="index.html" class="text-lg font-semibold tracking-tight hover:text-blue-700">Gendl Documentation</a><span class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">static</span><nav class="ml-4 flex gap-2 text-sm"><a href="index--gdl.html" class="rounded px-2 py-0.5 hover:bg-blue-50 ">gdl</a><a href="index--geom-base.html" class="rounded px-2 py-0.5 hover:bg-blue-50 ">geom-base</a><a href="index--surf.html" class="rounded px-2 py-0.5 hover:bg-blue-50 ">surf</a><a href="index--gwl.html" class="rounded px-2 py-0.5 hover:bg-blue-50 bg-blue-100 font-medium">gwl</a></nav></header><div class="flex flex-1"><nav class="sticky top-0 max-h-dvh w-72 shrink-0 self-start overflow-y-auto border-r border-gray-200 bg-gray-50 p-2"><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--application-mixin.html">application-mixin</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-ajax-graphics-sheet.html">base-ajax-graphics-sheet</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-ajax-sheet.html">base-ajax-sheet</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-form-control.html">base-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-html-div.html">base-html-div</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-html-graphics-sheet.html">base-html-graphics-sheet</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-html-page.html">base-html-page</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--base-html-sheet.html">base-html-sheet</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--button-form-control.html">button-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--checkbox-form-control.html">checkbox-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--color-palette.html">color-palette</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--email-form-control.html">email-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--form-element-processor.html">form-element-processor</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--form-mixin.html">form-mixin</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--grid-form-control.html">grid-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--gwl-rule-object.html">gwl-rule-object</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--menu-form-control.html">menu-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 bg-blue-100 font-medium" href="gwl--node-mixin.html">node-mixin</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--number-form-control.html">number-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--password-form-control.html">password-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--radio-form-control.html">radio-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--session-control-mixin.html">session-control-mixin</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--sheet-section.html">sheet-section</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--skeleton-ui-element.html">skeleton-ui-element</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--text-form-control.html">text-form-control</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--viewport-html-div.html">viewport-html-div</a><a class="block rounded px-2 py-1 text-sm hover:bg-blue-50 " href="gwl--web-drawing.html">web-drawing</a></nav><main class="min-h-0 flex-1 p-6"><div class="mx-auto max-w-4xl"><div class="mb-4 flex items-baseline gap-3"><h1 class="font-mono text-2xl font-semibold">node-mixin</h1><span class="rounded bg-blue-100 px-2 py-0.5 text-xs uppercase tracking-wide text-blue-800">object</span><span class="text-sm text-gray-500">gwl</span></div><div class="mb-4 text-sm text-gray-600">mixins: <span class="mr-2 font-mono text-gray-800">gwl::layout-mixin</span><span class="mr-2 font-mono text-gray-800">vanilla-mixin</span></div><section class="prose prose-sm mb-6 max-w-none rounded-lg border border-gray-200 bg-white p-4 shadow-sm"><p>Generates a default GWL user interface with a model-inputs area,
+user-navigable tree with child applications, graphics view with controls, and rule display. </p>
+
+<p>Child objects should be of type <tt>node-mixin</tt> or <tt>application-mixin</tt>. Child hidden-objects
+may be of any type.</p>
+
+<p>The <tt>ui-display-list-objects</tt> is appended up automatically from those of the children.</p>
+</section><section class="mb-6"><h2 class="mb-2 text-base font-semibold">Sample geometry</h2><div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'><svg id="G252063" viewbox="0 0 500 500" preserveaspectratio="xMidYMid meet" width="100%" height="100%"></svg></div></section><section class="mb-6"><h2 class="mb-2 text-base font-semibold">Messages (152 documented, 291 total)</h2><div class="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">after-present!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+the respondent of a form, to do some processing after the respondent's 
+<tt>write-html-sheet</tt> function runs to present the object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">after-set!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+the requestor of a form, to do some processing after the requestor's form
+values are set into the specified bashee.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">aggregate</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. In an element of a sequence, this is the container object which holds all elements.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">all-mixins</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Symbols. Lists all the superclasses of the type of this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">available-image-formats</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols. Determines which formats are available in the Preferences. Defaults to :png, :jpeg, and :vrml.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">axis-vector</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Vector. Returns the vector pointing in the positive direction of the specified axis of this object's reference box.
+:arguments (axis &quot;Keyword. One of the standard axis keywords: :lateral, :longitudinal, :vertical.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">background-color</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol, string, list, or vector. Default background for the graphics viewport. Can be specified 
+as a name (keyword or string) in <em>color-table</em>, an html-style hex string (starting with #), or a decimal RGB
+triplet in a list or vector. The default comes from the :background entry in <tt><em>colors-default</em></tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">bashee</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Object. Object to have its settable computed-slots and/or query-plist set 
+from the fields on the form upon submission. Defaults to self.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">before-present!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+the respondent of a form, to do some processing before the respondent's 
+<tt>write-html-sheet</tt> function runs to present the object. This can be
+useful especially for objects which are subclasses of higher-level mixins such as 
+<tt>application-mixin</tt> and <tt>node-mixin</tt>, where you do not have
+direct access to the <tt>write-html-sheet</tt> function and typically only define
+the <tt>model-inputs</tt> function. It is not always reliable to do processing
+in the <tt>model-inputs</tt> function, since some slots which depend on your
+intended modifications may already have been evaluated by the time the
+<tt>model-inputs</tt> function runs.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">before-response!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+a user specialization of base-html-sheet, to do some processing before the 
+header-plist is evaluated and before the HTTP response is actually initiated.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">before-set!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+the requestor of a form, to do some processing before the requestor's form
+values are set into the specified bashee.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">body-bgcolor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Color keyword from <tt><em>color-table</em></tt> for the body background. Defaults to <tt>:blue-sky</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">bounding-bbox</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">hidden-object</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL object of type Box. A box representing the bounding-box.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">bounding-box</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of two 3D points. The left front bottom and right rear top corners, in global coordinates,
+of the rectangular volume bounding the tree of geometric objects rooted at this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">center</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. Indicates in global coordinates where the center of the reference 
+box of this object should be located.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">check-sanity</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>NIL or error object. This function checks the &quot;sanity&quot; of this object. By 
+default, it checks that following the object's root-path from the root resolves
+to this object. If the act of following the root-path throws an error, this error
+will be returned. Otherwise, if the result of following the root-path does not
+match the identity of this object, an error is thrown indicating this. Otherwise,
+NIL is returned and no error is thrown. You can override this function to do what 
+you wish. It should return NIL if the object is found to be &quot;sane&quot; and an throw
+an error otherwise.</p>
+
+<p>If check-sanity? is set to T in this object, this function will be invoked automatically
+within an ignore-errors by the function handling the GWL &quot;/answer&quot; form action URI 
+when this object is a respondent, before the main-sheet is presented.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">check-sanity?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Determines whether a a sanity check is done (with the <tt>check-sanity</tt> function) before
+ presenting the response page if this page is a respondent. Default is NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">children</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. All objects from the :objects specification, including elements of sequences
+ as flat lists.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">children-uncached</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">uncached-computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. All objects from the :objects specification, including elements of sequences
+ as flat lists.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">color-decimal</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Vector of three real numbers. The RBG color of this object specified in :display-controls. 
+Defaults to the foreground color specified in <tt><em>colors-default</em></tt>. This message should not normally be overridden in user application code.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">default-tree-depth</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Integer. Determines how many descendant levels to show in the tree initially. Default is 1.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">digitation-mode</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">settable-optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol, one of <tt>:zoom-and-center</tt>, <tt>:report-point</tt>, or <tt>:measure-distance</tt>.
+<ul>
+<li>If <tt>:zoom-and-center</tt>, sets the user-center and user-scale accordingly when graphics
+    area is clicked.</li></p>
+
+<li>If <tt>:report-point</tt>, the slot <tt>digitized-point</tt> is set with the x y value. </li>
+
+<li>If <tt>measure-distance</tt>, the slot <tt>:digitized-distance</tt> is set with the resultant distance.</li>
+
+<p></ul></p>
+
+<p>Default is <tt>:zoom-and-center</tt></p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">direct-mixins</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Symbols. Lists the direct superclasses of the type of this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">display-controls</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist. May contain keywords and values indicating display characteristics for
+ this object. The following keywords are recognized currently:</p>
+
+<dl>
+<dt>:color</dt>
+<dd> color keyword from the *color-table* parameter, or an HTML-style hexidecimal
+RGB string value, e.g. "#FFFFFF" for pure white. Defaults to :black.</dd>
+<dt>:line-thickness</dt>
+ <dd> an integer, defaulting to 1, indicating relative line thickness for wireframe
+representations of this object.</dd>
+<dt>:dash-pattern</dt>
+<dd>(currently PDF/PNG/JPEG only). This is a list of two or three numbers which indicate the length,
+ in pixels, of the dashes and blank spaces in a dashed line. The optional third number
+ indicates how far into the line or curve to start the dash pattern.</dd>
+</dl>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">display-rules?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Indicates whether the Rules panel should be displayed. Defaults to T.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">display-tree?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Indicates whether the Tree area should be displayed. Defaults to T.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">documentation</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist. Returns the <tt>:documentation</tt> plist which has been specified the 
+specific part type of this instance.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">dom-id</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. This is the auto-computed dom-id which should be used for rendering 
+this section. If you use the main-div HTML string for rendering this object as a 
+page section, then you do not have to generate the :div tag yourself - the main-div 
+will be a string of HTML which is wrapped in the correct :div tag already.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">edge-center</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. Returns the center of the requested edge of this object's reference box.
+:arguments (direction-1 &quot;Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.&quot;
+            direction-2 &quot;Keyword. A standard direction keyword orthogonal to direction-1.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">face-center</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. Returns the center of the requested face (the
+requested face with respect to the <code>wrt</code> argument if present, or self
+if <code>wrt</code> is nil) of this object's reference box.
+:arguments (direction &quot;Keyword. One of the standard direction
+keywords: :right, :left, :rear, :front, :top, :bottom.&quot;)</p>
+
+<p>(wrt &quot;GDL object instance. Reference object for axes&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">face-normal-vector</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Vector. Returns the vector pointing from this object's reference box center to its requested face-center.
+:arguments (direction &quot;Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">face-vertices</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of four 3D points. Returns the vertices of the indicated face.</p>
+
+<p>:arguments (direction &quot;Direction keyword, e.g. :top, :bottom etc. Indicates for which face to return the vertices.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">failed-form-controls</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects. All the form-controls which do not pass validation.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">first?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. For elements of sequences, T iff there is no previous element.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">follow-root-path</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. Using this instance as the root, follow the reference chain
+represented by the given path.
+:arguments (path &quot;List of Symbols or Pairs of Symbol and Integer&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">force-validation-for</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects of type form-control. The validation-function will be forced 
+on these objects when a form is submitted, even if the object's html form-control does 
+not happen to be included in the values submitted with the form. Defaults to nil.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">foreground-color</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol, string, list, or vector. Default foreground for the graphics viewport. Can be specified 
+as a name (keyword or string) in <em>color-table</em>, an html-style hex string (starting with #), or a decimal RGB
+triplet in a list or vector. The default comes from the :foreground entry in <tt><em>colors-default</em></tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">form-controls</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects. All the children or hidden-children 
+of type base-form-control.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">fragment-div</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String of HTML.  The value of the computed-slot named by KEY
+(a keyword) wrapped in a div carrying the fragment's auto dom-id, so
+a gdlAjax call can replace its innerHTML without the content living in
+a base-html-div child section.  List KEY in html-fragments to
+participate in ajax responses.  [gornskew 2026-07-20]</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">gdl-ajax-call</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. </p>
+
+<p>This function returns a string of Javascript, appropriate to use for events 
+such as :onclick, :onchange, etc, which will invoke an Ajax request to the 
+server, which will respond by replacing the innerHTML of affected :div's, and 
+running the Javascript interpreter to evaluate (the js-to-eval), if any.</p>
+
+<p>:examples &quot;<pre></p>
+
+<p>FLAG -- Fill in!!!</p>
+
+<p></pre>&quot;</p>
+
+<p>:&amp;key ((bashee (the bashee)) &quot;GDL Object. This object will have the function-key 
+                               called on it, if any.&quot;
+       (respondent (the respondent)) &quot;GDL Object. This must be the object which 
+                                       represents the actual web page being used.&quot;
+       (function-key nil) &quot;Keyword symbol. This keyword symbol must name a 
+                            GDL function or method which is to be invoked with 
+                            the Ajax call.&quot;
+       (arguments nil) &quot;List of values. This is the argument list on which the 
+                         function named by function-key will be applied.&quot;
+       (form-controls nil) &quot;List of GDL objects of type base-form-control. 
+                             Each of the objects in this list will have its 
+                             current value (as entered by the user) scraped 
+                             from the web page and its value in the 
+                             model &quot;bashed&quot; to reflect what has been 
+                             entered on the page.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">global-to-local</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D-point. This function returns the point given in global coordinates, into relative local coordinates,
+based on the orientation and center of the object to which the global-to-local message is sent.</p>
+
+<p>:arguments (point &quot;3D-point. The point to be converted to local coordinates&quot;)</p>
+
+<p>:examples  Please see the examples area.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">graphics-height</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Integer. Height (top to bottom on screen) in pixels of the graphics area. Defaults to 500.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">graphics-width</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Integer. Height (left to right on screen) in pixels of the graphics area. Defaults to 500.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">header-plist</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist. Extra http headers to be published with the URI for this page.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">height</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Number. Z-axis dimension of the reference box. Defaults to zero.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">hidden-children</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. All objects from the :hidden-objects specification, including elements of sequences
+ as flat lists.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">hidden?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Indicates whether the object should effectively be a hidden-object even if specified in :objects. Default is nil.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">html-fragments</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols, naming computed-slots of this sheet whose
+values are HTML strings rendered at toplevel via fragment-div.
+Usually UNNECESSARY: fragment-div self-registers each key it renders
+(monotonically, outside the KB), so this list is only for extra keys
+not (yet) rendered through fragment-div on this sheet.  Any
+listed fragment whose slot-status is :invalidated at gdlAjax response
+time gets recomputed and its innerHTML replaced in the browser --
+no base-html-div child section required.  [gornskew 2026-07-20]</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">html-sections</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of HTML sections to be scanned and possibly replaced in response to 
+GDL Ajax calls. Override this slot at your own risk. The default is all 
+sections who are most recently laid out on the respondent sheet, and 
+this is set programmatically every time the sheet section's main-div 
+is demanded.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">html-sections-valid</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of valid HTML sections to be scanned and possibly replaced in response to 
+GDL Ajax calls. Override this slot at your own risk. The default is all 
+sections who are most recently laid out on the respondent sheet, and 
+this is set programmatically every time the sheet section's main-div 
+is demanded.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">image-file</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Pathname or string. Points to a pre-existing image file to be displayed instead of actual geometry for this object. Defaults to nil</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">image-format</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Determines the default image format. Defaults to :png</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">in-face?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Returns non-nil if the given point is in halfspace defined by the plane given a point and direction.</p>
+
+<p>:arguments (point &quot;3D point. a point in the plane&quot;
+            direction &quot;3D vector. The normal of the plane&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">index</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Integer. Sequential index number for elements of a sequence, NIL for singular objects.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">inner-html</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. This can be used with (str ...) [in cl-who] or (:princ ...) [in htmlGen] 
+to output this section of the page, without the wrapping :div tag [so if you use this, 
+your code would be responsible for wrapping the :div tag with :id (the dom-id).]</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">inputs-bgcolor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Color keyword from <tt><em>color-table</em></tt> for the model-inputs area background. Defaults to <tt>:aquamarine</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">inputs-title</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. Title for the model-inputs section. Defaults to &quot;Model Inputs&quot;.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">js-to-eval</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String of valid Javascript. This Javascript will be send with the Ajax response,
+and evaluated after the innerHTML for this section has been replaced.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">last?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. For elements of sequences, T iff there is no next element.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">leaf?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. T if this object has no children, NIL otherwise.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">leaves</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Objects. A Collection of the leaf nodes of the given object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">leaves-uncached</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">uncached-computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Objects. A Collection of the leaf nodes of the given object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">length</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Number. Length (&quot;height&quot; of screen window) of the graphics viewport. Default is 300.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">line-intersection-points</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of 3D points. Returns the points of intersection between given line and the reference box of this object.</p>
+
+<p>:arguments (p-line &quot;3D point. A point in the line&quot;
+            u-line &quot;3D vector. The direction vector of the line&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-bbox</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">hidden-object</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL object of type Box. A box representing the local-box.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-box</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of two 3D points. The left front bottom and right rear top corners, in global coordinates,
+of the rectangular volume bounding this geometric object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-center</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. The center of this object, from the perspective of the parent. Starting
+from the parent's center and using the parent's orientation, this is the relative center
+of this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-center*</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. The center of this object, from the perspective of the parent. Starting
+from the parent's center and using the parent's orientation, this is the relative center
+of this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-orientation</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3x3 Matrix of Double-Float Numbers. Indicates the local Rotation Matrix used 
+to create the coordinate system of this object. This is the ``local'' 
+orientation with respect to the parent. Multiplying the parent's orientation 
+with this matrix will always result in the absolute orientation for this part.</p>
+
+<p>:note An orientation of NIL indicates the 3x3 identity matrix.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">local-to-global</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D-point. This function returns the point given in relative local coordinates, converted into global coordinates,
+based on the orientation and center of the object to which the local-to-global message is sent.</p>
+
+<p>:arguments (point &quot;3D-point. The local point to be converted to global coordinates&quot;)</p>
+
+<p>:examples  Please see the examples area.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">main-div%</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. This should be used with (str ...) [in cl-who] or (:princ ...) 
+[in htmlGen] to output this section of the page, including the wrapping :div tag.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">message-documentation</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. This is synonymous with <tt>slot-documentation</tt></p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">message-list</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Keyword Symbols. Returns the messages (slots, objects, and functions) of this object, according to the filtering criteria as specified by the arguments.
+:&amp;key ((category :all) &quot;Keyword. Either <tt>:all</tt> or the individual category of 
+                         messages to be returned. This can be one of:
+                           <tt><ul>
+                           <li>:computed-slots</li>
+                           <li>:settable-computed-slots</li>
+                           <li>:required-input-slots</li>
+                           <li>:optional-input-slots</li>
+                           <li>:defaulted-input-slots</li>
+                           <li>:query-slots</li>
+                           <li>:functions</li>
+                           <li>:objects</li>
+                           <li>:quantified-objects</li>
+                           <li>:hidden-objects</li>
+                           <li>:quantified-hidden-objects</li></ul></tt>&quot;
+             (message-type :global) &quot;Keyword Symbol, :local or :global. Indicates whether to return messages
+only from the local specific part type, or from all superclasses (mixins) as well.&quot;
+             (return-category? nil) &quot;Boolean. Indicates whether or not the category of each message should be
+returned before each message in the returned list.&quot;
+             (base-part-type nil) &quot;Symbol naming a GDL Part Type. Indicates a ``base'' part from which no messages
+should be returned, nor should messages be returned from superclasses (mixins) of this base part. If NIL (the default),
+messages are considered from all superclasses.&quot;
+             (sort-order :unsorted) &quot;Keyword Symbol. One of: <tt>:unsorted</tt>, <tt>:by-category</tt>, or 
+<tt>:by-name</tt>.&quot;
+             (filter :normal) &quot;Function Object of two arguments or <tt>:normal</tt>. If a function object,
+applies this function to each returned category and message keyword, and filters out all pairs for which
+the function returns NIL. If <tt>:normal</tt> (the default), then no filtering is done.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">mixins</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Symbols. Returns the names of the immediate superclasses of this object.</p>
+
+<p>:&amp;key ((local? t) &quot;Boolean. Indicates whether to give only direct mixins 
+or all mixins from the entire inheritance hierarchy.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">multipart-form?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Determines whether the embedded form will support multipart MIME parts. Defaults to NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">name-for-display</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. The part's simple name, derived from its object specification in the parent or from
+  the type name if this is the root instance.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">next</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. For elements of sequences, returns the next part in the sequence.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">node-ui-display-list-objects</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL object list. Appends additional objects to the automatically-appended <tt>ui-display-list-objects</tt> 
+from the children.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">obliqueness</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3x3 Orthonormal Matrix of Double-Float Numbers. This is synonymous with the <tt>orientation</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">onclick-function</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from geometry-view-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Lambda function of zero arguments, or nil. If non-nil, this
+    function gets invoked when the user clicks the object in graphics
+    front-ends which may or may not support this functionality (see
+    viewport-html-div).</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">ordered-form-controls</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects, which should be of type 'base-form-control. </p>
+
+<p>
+[Note -- this slot is not really necessary for protecting out-of-bounds sequence references 
+anymore, the form-control processor protects against this by itself now].
+</p>
+
+<p>These objects are validated and bashed first, in the order given. If the cardinality 
+of one form-control depends on another as in the example below, then you should list 
+those dependent objects first. Default is nil.</p>
+
+<p>:examples
+<pre></p>
+
+<p>...</p>
+
+<p>:computed-slots ((number-of-nozzles (the number-of-nozzles-form value))
+        (ordered-form-controls 
+         (append (list-elements (the inner-flange-form))
+             (list (the number-of-nozzles-form)))))</p>
+
+<p>:objects
+  ((inner-flange-form
+    :type 'menu-form-control 
+    :choice-plist (list :hey &quot;hey&quot; :now &quot;now&quot;)
+    :default :hey
+    :sequence (:size (the number-of-nozzles)))</p>
+
+<p>(number-of-nozzles-form
+    :type 'text-form-control 
+    :prompt &quot;Number of Shell Nozzles Required: &quot;
+    :domain :number<br/>
+    :default 0)</p>
+
+<p></pre></p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">orientation</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3x3 Matrix of Double-Float Numbers. Indicates the absolute Rotation Matrix used to create 
+the coordinate system of this object. This matrix is given in absolute terms (i.e. with 
+respect to the root's orientation), and is generally created with the alignment function. 
+It should be an <i>orthonormal</i> matrix, meaning each row is a vector with a magnitude 
+of one (1.0).</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">other-rules</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects of type <tt>base-rule-object</tt> or (preferably) <tt>gwl-base-rule-object</tt>. 
+Links to these will be displayed in the other-rules section. Default to the collection of all objects of type
+<tt>base-rule-object</tt> from this node in the tree down to the leaves, whose <tt>violated?</tt> message
+evaluates to NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">other-rules-bgcolor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Color keyword from <tt><em>color-table</em></tt> for the other-rules area  background. Defaults to <tt>:aquamarine</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">other-rules-title</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. Title for the other-rules section. Defaults to &quot;Other Rules&quot;.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">page-title</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. The title to display on the page and in the tree. Defaults to <tt>(the strings-for-display)</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">parent</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. The parent of this object, or NIL if this is the root object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">possible-nils</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols. Messages corresponding to form fields which could 
+be missing from form submission (e.g. checkbox fields). Defaults to the names 
+of any children or hidden-children of type  menu-form-control or 
+checkbox-form-control.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">preset-all?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from skeleton-ui-element</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. This switch determines whether all form-controls should be preset 
+before the final setting, in order to allow any interdependencies to be detected 
+for validation or detecting changed values. If this is specified as a non-nil 
+value, then any nil values of (the preset?) on individual form controls will be 
+ignored. If this is specified as nil, then (the preset?) of individual 
+form-controls (default of these is also nil) will be respected. Default is nil.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">previous</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. For elements of sequences, returns the previous part in the sequence.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">process-cookies!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This is an empty function by default, but can be overridden in
+a user specialization of base-html-sheet, to do some processing before the 
+header-plist is evaluated and before the HTTP response is actually initiated, but after
+the cookies-received have been set.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">query-plist</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">settable-computed-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist. Contains submitted form field names and values for which no corresponding settable 
+computed-slots exist. Where corresponding settable computed-slots exist, their values are set from 
+the submitted form fields automatically.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">read-saved-slots</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Reads the slots data from <tt>filename</tt>, restores the corresponding slots in this
+object and matching descendant objects, and calls the <tt>restore!</tt> function on each object.</p>
+
+<p>:&amp;key ((filename &quot;/tmp/&lt;object type&gt;&quot;) &quot;String or pathname. Name of file to be read.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">report-point</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Process the points selected by digitizing in the graphics. You can override this 
+function to do your own processing. By default, it prints the information to the console.</p>
+
+<p>:arguments (x &quot;Number. The X Coordinate of the digitized point.&quot;
+            y &quot;Number. The Y Coordinate of the digitized point.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">respondent</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Object. Object to respond to the form submission. Defaults to self.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-all-defaults!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Restores all settable-slots in this instance to their default values.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-form-controls!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Calls restore-defaults! on all the form-controls in this sheet.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-root!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Multiple Values: Total root-paths affected and total slots
+affected.  Reverts any &quot;remembered&quot; bashed slots, starting from the
+root, to their default values. Note that any call to <code>set-slot!</code> or
+<code>set-slots!</code> or any use of web form-controls will result in
+&quot;remembered values&quot;. Note that there is a <code>:remember?</code> keyword
+argument to <code>set-slot!</code> which defaults to <code>t</code> but if you specify it as
+<code>nil</code>, you can bash values without having them &quot;remembered&quot; and such
+slots would not be affected by this function.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-slot-default!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>NIL. Restores the value of the given slot to its default, thus <code>undoing'' any forcibly set value
+ in the slot. Any dependent slots in the tree will respond accordingly when they are next demanded. 
+ Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (</code>:'')), 
+ otherwise it will be evaluated as a variable according to normal Lisp functional evaluation rules.
+ :arguments (slot &quot;Keyword Symbol&quot;)
+ :key (force? &quot;Boolean. Specify as t if you want to force non-settable slots to recompute (e.g. 
+reading from databases or external files). Defaults to nil.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-slot-defaults!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>nil. Restores the value of the given slots to their defaults, thus <code>undoing'' any forcibly set values
+ in the slots. Any dependent slots in the tree will respond accordingly when they are next demanded. 
+ Note that the slots must be specified as keyword symbols (i.e. prepended with colons (</code>:'')), 
+ otherwise they will be evaluated as variables according to normal Lisp functional evaluation rules.</p>
+
+<p>:arguments (slots &quot;List of Keyword Symbols&quot;)</p>
+
+<p>:&amp;key ((force? <em>force-restore-slot-default?</em>) &quot;Boolean. Indicates whether the slot values should be unbound, regardless of whether it had actually been bashed previously.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">restore-tree!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Restores all settable-slots in this instance, and
+recursively in all descendant instances, to their default values.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">return-object</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL object. Default object to which control will return with the write-back-link method</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">root</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL Instance. The root-level node in this object's ``tree'' (instance hierarchy).</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">root-path</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Symbols or of Pairs of Symbol and Integer. Indicates the path through
+the instance hierarchy from the root to this object. Can be used in conjunction with
+the <tt>follow-root-path</tt> GDL function to return the actual instance.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">root-path-local</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of Symbols or of Pairs of Symbol and Integer. Indicates the path through
+the instance hierarchy from the local root to this object. Can be used in conjunction with
+the <tt>follow-root-path</tt> GDL function to return the actual instance.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">root?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. T iff this part has NIL as its parent and therefore is the root node.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">safe-children</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. All objects from the :objects specification, including elements of sequences
+ as flat lists. Any children which throw errors come back as a plist with error information</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">safe-hidden-children</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. All objects from the :hidden-objects specification, including elements of sequences
+ as flat lists. Any children which throw errors come back as a plist with error information</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">sanity-error</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Emits a page explaining the sanity error. This will be invoked instead of the write-main-sheet
+if check-sanity? is set to T and the check-sanity throws an error. You may override this function to
+do what you wish. By default a minimal error message is displayed and a link to the root object
+is presented.</p>
+
+<p>:arguments (error &quot;an error object, presumably from the <tt>check-sanity</tt> function.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">saved-slots</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols or lists. </p>
+
+<p>The first of this list should be the unique name for this tree node for the purposes of saving slots. 
+The rest of this list is made up of either keyword symbols or lists. A keyword symbol indicates the 
+name of a slot to be saved in the current object. These slot names should correspond to <tt>:settable</tt> 
+slots of this object. A list indicates slots to be saved in a child object, specified as 
+follows: the first of the list is the name of the child part, and the rest is made up of keywords naming
+the slots in the child part to be saved. These should correspond to <tt>:settable</tt> 
+slots in the child object.</p>
+
+<p>The default value is the <tt>standard-saved-slots</tt> if the <tt>use-standard-saved-slots?</tt> is non-NIL, NIL otherwise.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">select-choices</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes an HTML Select field with Options.
+:&amp;key ((size 1) &quot;Integer. determines size of selection list. Default of 1 is a pulldown menu.&quot;
+       name &quot;Keyword symbol or string. Determines the name of the field, which should probably match a settable computed-slot.&quot;
+       keys &quot;List of strings, numbers, or symbols. Values, the selected one of which will be returned as the value of the field.&quot;
+       (values keys) &quot;List of strings. Keys to display in the selection-list.&quot;
+       tabindex &quot;Integer. If given, this will generate the tabindex tag for this HTML input field.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">set-slot!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>NIL. Forcibly sets the value of the given slot to the given value. The slot must be defined
+as <tt>:settable</tt> for this to work properly. Any dependent slots in the tree will 
+respond accordingly when they are next demanded. Note that the slot must be specified as a keyword 
+symbol (i.e. prepended with a colon (``:'')), otherwise it will be evaluated as a variable according 
+to normal Lisp functional evaluation rules.</p>
+
+<p>
+Note also that this must not be called (either directly or indirectly)
+from within the body of a Gendl computed-slot. The caching and
+dependency tracking mechanism in Gendl will not work properly if this
+is called from the body of a computed-slot, and furthermore a runtime
+error will be generated.
+</p>
+
+<p>:arguments (slot &quot;Keyword Symbol&quot;
+             value &quot;Lisp Object. (e.g. Number, String, List, etc.)&quot;)</p>
+
+<p>:&amp;key ((remember? t) &quot;Boolean. Determines whether to save in current version-tree.&quot;
+        (warn-on-non-toplevel? t) &quot;Boolean. Determines whether to warn if this is called from the body of a cached slot.&quot; )</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">set-slots!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>NIL. Forcibly sets the value of the given slots to the given values. The slots must be defined
+as <tt>:settable</tt> for this to work properly. Any dependent slots in the tree will 
+respond accordingly when they are next demanded. Note that the slots must be specified as a keyword 
+symbols (i.e. prepended with a colon (``:'')), otherwise they will be evaluated as variables according 
+to normal Lisp functional evaluation rules.
+ :arguments (slots-and-values &quot;Plist. Contains alternating slots and values to which they are to be set.&quot;
+             warn-on-non-toplevel? &quot;Boolean. Indicates whether a warning should be issued for calling from inside the body of a cached slot. Default is t.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">show-title?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Indicates whether to display the title at the top of the page. Defaults to T.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">slot-documentation</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist of Symbols and Strings. Returns the part types and slot documentation which has been
+  specified for the given slot, from most specific to least specific in the CLOS inheritance order.
+Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (``:'')), 
+otherwise it will be evaluated as a variable according to normal Lisp functional evaluation rules.
+:arguments (slot &quot;Keyword Symbol. Names the slot for which documentation is being requested.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">slot-source</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Body of GDL code, in list form. </p>
+
+<p>:arguments (slot &quot;Keyword Symbol. Names the slot for which documentation is being requested.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">slot-status</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Describes the current status of the requested slot:
+<ol>
+<li><tt>:unbound</tt>: it has never been demanded.</li>
+<li><tt>:invalidated</tt>: it was demanded at some point, but something
+    it depends on has been modified since; it is currently unbound and
+    will be re-evaluated on next demand.</li>
+<li><tt>:evaluated</tt>: it has been demanded and it is currently bound to the default
+value based on the code.</li>
+<li><tt>:set</tt>: (for :settable slots only, which includes all required :input-slots) 
+it has been modified and is currently bound to the value to which it was explicitly set.</li>
+<li><tt>:toplevel</tt>: (for root-level object only) its value was passed into the root-level 
+object as a toplevel input at the time of object instantiation.</li></ol></p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">standard-saved-slots</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols. The first of this list is the <tt>name-for-display</tt> of this object. The rest of the list
+are all the keyword symbols representing the settable computed-slots and input-slots which have a default value. Required
+input-slots (i.e. input-slots without a default value) are not included in this list. If you wish to include required
+inputs with the saved-slots, you should explicitly append them to this list when specifying the <tt>saved-slots</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">standard-views</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Plist of keywords and 3D vectors. 
+Indicates the views to show in the graphics controls.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">strings-for-display</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String or List of Strings. Determines how the name of objects of
+this type will be printed in most places.  This defaults to the
+name-for-display (generally the part's name as specified in its
+parent), followed by an index number if the part is an element of a
+sequence.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">target</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. Name of a browser frame or window to display this page. Default of NIL indicates to use the same window.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">toggle-slot!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Sets giving slot to its boolean opposite.
+&amp;args (slot &quot;Keyword symbol. Name of the slot as a keyword symbol.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">transitory-slots</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of keyword symbols. Messages corresponding to form fields which should not be retained
+against Updates to the model (e.g. calls to the update! function or hitting the Update button or link in 
+the browser in development mode). Defaults to NIL (the empty list).</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">tree-bgcolor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Color keyword from <tt><em>color-table</em></tt> for the tree area background. Defaults to <tt>:aquamarine</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">tree-title</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. Title for the Tree section. Defaults to &quot;Assembly Tree&quot; if the tree-root is only a 
+subclass of <tt>application-mixin</tt>, and &quot;Assembly Tree&quot; if the tree-root is an actual node with 
+child applications.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">type</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Symbol. The GDL Type of this object.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">ui-display-list-leaves</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects. This should be overridden with a list of objects of your choice. These objects (not their leaves,
+but these actual nodes) will be scaled to fit and displayed in the graphics area. Defaults to NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">ui-display-list-objects</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL object roots. The leaves of these objects will be 
+displayed in the graphics. Defaults to the appended result of children's 
+<tt>ui-display-list-objects</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">update!</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Uncaches all cached data in slots and objects throughout the instance 
+tree from this node, forcing all code to run again the next time values are 
+demanded. This is useful for updating an existing model or part of an existing 
+model after making changes and recompiling/reloading the code of the underlying 
+definitions.  Any set (modified) slot values will, however, be preserved 
+by the update.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">url</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">computed-slot</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. The canonical web address in the current session which points at this page. Also see <code>full-url</code>. Published on demand.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">use-bsplines?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Determines whether to use native bspline data in the vrml</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">use-standard-saved-slots?</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">defaulted-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Boolean. Determines whether the standard-saved-slots are automatically used by default for the
+saved-slots. This is a trickle-down slot so its value will be passed to descendent objects automatically. 
+The default value is NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">vertex</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-object</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>3D Point. Returns the center of the requested vertex (corner) of this object's reference box.
+:arguments (direction-1 &quot;Keyword. One of the standard direction keywords: :right, :left, :rear, :front, :top, :bottom.&quot;
+            direction-2 &quot;Keyword. A standard direction keyword orthogonal to direction-1.&quot;
+            direction-3 &quot;Keyword. A standard direction keyword orthogonal to direction-1 and direction-2.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">view</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">settable-optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Determines the default view from the <tt>standard-views</tt>. Defaults to :trimetric.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">view-object</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">hidden-object</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>GDL web-drawing object. This must be overridden in the specialized class.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">violated-rules</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL objects of type <tt>base-rule-object</tt> or (preferably) <tt>gwl-base-rule-object</tt>. 
+Links to these will be displayed in the other-rules section. Default to the collection of all objects of type
+<tt>base-rule-object</tt> from this node in the tree down to the leaves, whose <tt>violated?</tt> message
+evaluates to non-NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">violated-rules-bgcolor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol. Color keyword from <tt><em>color-table</em></tt> for the violated-rules area background. Defaults to <tt>:aquamarine</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">violated-rules-title</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>String. Title for the violated-rules section. Defaults to &quot;Violated Rules&quot;.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">visible-children</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>List of GDL Instances. Additional objects to display in Tatu
+    tree. Typically this would be a subset of
+    hidden-children. Defaults to NIL.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">width</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">optional-input-slot</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Number. Width of the graphics viewport. Default is 300.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-child-links</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Creates a default unordered list with links to each child part of self.
+The text of the links will come from each child's strings-for-display.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-development-links</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes links for access to the standard developer views of the object, currently consisting 
+of an update (Refresh!) link, a Break link, and a ta2 link.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-embedded-vrml-world</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes an EMBED tag and publishes a VRML world for the <tt>view-object</tt> child of this object. 
+The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-embedded-x3d-world</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes an OBJECT tag and publishes an X3D world for the <tt>view-object</tt> child of this object. 
+The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-geometry</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes an image tag and publishes an image for the <tt>view-object</tt> child of this object. 
+The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.</p>
+
+<p>For objects of type <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt>, this is done automatically.</p>
+
+<p>For the time being, we recommend that you use <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt> if you want to
+display geometric parts in a GWL application.</p>
+
+<p>:&amp;key ((include-view-controls? t) &quot;Boolean. Determines whether the standard view controls are displayed below the image.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-html-sheet</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. This GDL function should be redefined to generate the HTML page corresponding to this object.
+It can be specified here, or as the <tt>main-sheet</tt> output-function in an html-format lens for this
+object's type. This <tt>write-html-sheet</tt> function, if defined,  will override any <tt>main-sheet</tt>
+function defined in the lens. Typically a <tt>write-html-sheet</tt> function would look as follows:</p>
+
+<p>:example
+<pre>
+ (write-html-sheet
+  ()
+  (html (:html (:head (:title (:princ (the :page-title))))
+               (:body ;;; fill in your body here</p>
+
+<pre><code>           ))))
+</code></pre>
+
+<p></pre></p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-saved-slots</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from layout-mixin</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes the unique application name names and values of all saved-slots in this and all 
+descendants which are of type node-mixin or application-mixin.</p>
+
+<p>:&amp;key ((filename-or-stream &quot;/tmp/&lt;object type&gt;&quot;) &quot;String, pathname, or stream. Name or stream for file to be written&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-self-link</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Emits a hyperlink pointing to self. Note that if you need extra customization
+on the display-string (e.g. to include an image tag or other arbitrary markup), use with-output-to-string
+in conjunction with the html-stream macro.</p>
+
+<p>:&amp;key ((display-string (the :strings-for-display)) &quot;String. String to be displayed.&quot;
+       (display-color nil) &quot;Keyword symbol or HTML color string. Determines the color of the displayed link text. Default of NIL indicates web browser default (usually blue).&quot;
+       (target (the :target)) &quot;String. Names a frame or window to open the link when clicked.&quot;
+       (class nil) &quot;String. Names a stylesheet class.&quot;
+       (id nil) &quot;String. Names a stylesheet id.&quot;
+       (on-mouse-over nil) &quot;String. Javascript code to run on mouse over.&quot;
+       (on-mouse-out nil) &quot;String. Javascript code to run on mouse out.&quot;)</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-snapshot</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from vanilla-mixin*</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes a file containing the toplevel inputs and modified settable-slots starting from the root of the 
+ current instance. Typically this file can be read back into the system using the <tt>read-snapshot</tt> function.</p>
+
+<p>:&amp;key ((filename &quot;/tmp/snap.gdl&quot;) &quot;String or pathname. The target file to be written.&quot;
+       (root-paths-to-ignore nil) &quot;List of root-paths or nil. Any objects with matching root-path will be ignored for the snapshot write.&quot;
+       )</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">write-standard-footer</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">function</span><span class="text-xs text-gray-400">from base-html-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Void. Writes some standard footer information. Defaults to writing Genworks and Franz 
+copyright and product links. Note that VAR agreements often require that you include a ``powered by'' 
+link to the vendor on public web pages.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">zoom-factor</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">settable-optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Number. The factor used for zooming in or out.</p>
+</div></div><div class="border-b border-gray-100 px-4 py-3 last:border-b-0"><div class="mb-1 flex items-baseline gap-2"><span class="font-mono text-sm font-medium">zoom-mode</span><span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">settable-optional-input-slot</span><span class="text-xs text-gray-400">from base-html-graphics-sheet</span></div><div class="prose prose-sm max-w-none text-sm text-gray-700"><p>Keyword symbol, one of :in, :out, or :none, or nil. If :in, then clicks
+in the graphics area will increase the zoom factor by (the zoom-factor). If :out,
+then clicks will decrease the factor by that amount. If :none or nil, then clicks
+will have no effect.</p>
+</div></div></div></section></div></main></div></div></body></html>

@@ -592,8 +592,8 @@ keyword argument to this function.
 
 (defun load-glime ()
   "Void.  If the Glime (Slime Gendl auto-completion extensions) file exists, load it. 
-Path is currently hardcoded to <tt>(merge-pathnames \"emacs/glime.lisp\" glime:*gdl-home*)</tt>
-or <tt>~/genworks/gendl/emacs/glime.lisp</tt>.
+Path is currently hardcoded to `(merge-pathnames \"emacs/glime.lisp\" glime:*gdl-home*)`
+or `~/genworks/gendl/emacs/glime.lisp`.
 
 "
   (let ((glime-source (or (probe-file (merge-pathnames "emacs/glime.lisp" glisp:*gendl-home*))

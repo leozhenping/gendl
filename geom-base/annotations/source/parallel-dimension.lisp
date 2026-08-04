@@ -26,7 +26,10 @@
   :documentation (:description "Creates a dimension annotation along an axis from a start point to an end point."
                   
                   
-                  :examples "<pre>        
+                  :examples "
+
+```lisp
+        
 
  (in-package :gdl-user)
                    
@@ -44,8 +47,9 @@
                       :end-point (the box (vertex :top :right :rear)))))
 
   (generate-sample-drawing :object-roots (make-object 'parallel-dimension-sample))
+```
 
-</pre>")
+")
 
   
   :input-slots

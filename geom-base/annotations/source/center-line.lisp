@@ -24,7 +24,9 @@
 (define-object center-line (outline-specialization-mixin base-object)
 
   :documentation (:description "Creates a dashed single centerline or crosshair centerline on a circle."
-                  :examples "<pre>
+                  :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object center-line-test (base-object)
@@ -48,7 +50,10 @@
                         center-line-sample))
   :projection-direction (getf *standard-views* :top))
  
- </pre>")
+ 
+```
+
+")
   
   :input-slots
   ("Number. The length of the centerline."

@@ -54,12 +54,16 @@ Default is 1." viewport-border-default 1)
    
    ("Plist of keys and strings. The default formats for graphics display. Defaults to:
 
- <pre>
+ 
+
+```lisp
  (list :png \"PNG image\"
        :jpeg \"jpeg image\"
        :x3dom \"Shaded\"
        :svg \"Wireframe\")
-</pre>"
+```
+
+"
     image-format-plist (list :png "PNG image"
 			     :jpeg "jpeg image"
 			     :x3dom "Shaded"
@@ -109,7 +113,7 @@ Defaults to nil."
    ("Array of three numbers between 0 and 1. RGB Color in decimal 
 format. Color to be used for the background of the viewport. 
 Defaults to the 
- <tt>:background</tt> from the global <tt>*colors-default*</tt> parameter."
+ `:background` from the global `*colors-default*` parameter."
     background-color (lookup-color (getf *colors-default* :background) :format :decimal))
 
    ("Number in angular degrees. The maximum angle of the view frustrum 
@@ -321,8 +325,8 @@ This is not tested to see if it is part of the same object tree as current self.
     ()
     (the view-object (restore-slot-defaults! (list :user-center :user-scale))))
 
-   ("Void. Writes an embedded X3D tag with content for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+   ("Void. Writes an embedded X3D tag with content for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`."
 
     write-embedded-x3dom-world
     (&key (include-view-controls? nil))

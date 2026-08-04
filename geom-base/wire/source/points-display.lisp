@@ -25,7 +25,7 @@
 
   :documentation
   (:description "Product a list of hidden-children which are GDL point objects, which 
-will be displayed in normal renderings using the <tt>outline-specialization-mixin</tt> mechanism.")
+will be displayed in normal renderings using the `outline-specialization-mixin` mechanism.")
 
   :input-slots ("List of 3D points (i.e. vectors). The points to be displayed." points)
   

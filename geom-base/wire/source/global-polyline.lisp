@@ -111,7 +111,9 @@
   :documentation (:description "A sequence of points connected by straight line segments. Please see
 global-polyline-mixin for documentation on the messages."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   (in-package :gdl-user)
 
   (define-object global-polyline-sample (global-polyline)
@@ -126,7 +128,10 @@ global-polyline-mixin for documentation on the messages."
   
   (generate-sample-drawing :objects (make-object 'global-polyline-sample))
 
-  </pre>"))
+  
+```
+
+"))
 
 
 

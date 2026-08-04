@@ -28,11 +28,12 @@
 (define-object point (sphere)
   
   :documentation (:description "Visual representation of a point as a small view-independent crosshair. This means
-the crosshair will always appear in a ``top'' view regardless of the current view transform. The crosshair will
-not scale along with any zoom state unless the <tt>scale?</tt> optional input-slot is non-NIL. The default
-color for the crosshairs is a light grey (:grey-light-very in the *color-table*)."
-                     :examples "<pre>
+the crosshair will always appear in a \"top\" view regardless of the current view transform. The crosshair will
+not scale along with any zoom state unless the `scale?` optional input-slot is non-NIL. The default
+color for the crosshairs is a light grey (:grey-light-very in the `*color-table*`)."
+                     :examples "
 
+```lisp
  (in-package :gdl-user)
 
  (define-object point-sample (base-object)
@@ -51,8 +52,9 @@ color for the crosshairs is a light grey (:grey-light-very in the *color-table*)
                     :display-controls (list :color :blue))))
 
  (generate-sample-drawing :object-roots (make-object 'point-sample))
+```
 
-</pre>")
+")
                 
   :input-slots
   (("Boolean. Indicates whether the crosshairs drawn to represent the point are scaled along with

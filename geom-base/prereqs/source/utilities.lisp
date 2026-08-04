@@ -249,7 +249,7 @@ point-1 to point-2.
 
 
 (defun transpose-matrix (matrix)
-  "Lisp array. Transposes rows and columns of <b>matrix</b>.
+  "Lisp array. Transposes rows and columns of **matrix**.
 
 :arguments (matrix \"Lisp Array\")"
   
@@ -367,12 +367,22 @@ coordinate system.
 
 Axes are direction keywords which can be one of:
 
-   <ul><li><tt>:right</tt></li>
-       <li><tt>:left</tt></li>
-       <li><tt>:rear</tt></li>
-       <li><tt>:front</tt></li>
-       <li><tt>:top</tt></li>
-       <li><tt>:bottom</tt></li></ul>
+   
+
+
+- `:right`
+       
+- `:left`
+       
+- `:rear`
+       
+- `:front`
+       
+- `:top`
+       
+- `:bottom`
+
+
 
 The second axis keyword, if given, must be orthogonal to the first, and the third, 
 if given, must be orthogonal to the first two.
@@ -421,7 +431,7 @@ if given, must be orthogonal to the first two.
 
 
 (defun make-transform (list-of-lists)
-  "Lisp array. Builds a matrix from <b>list-of lists</b>.
+  "Lisp array. Builds a matrix from **list-of lists**.
 
 :arguments (list-of-lists \"List of lists of numbers\")"
   
@@ -440,7 +450,7 @@ if given, must be orthogonal to the first two.
   "Number. This function is identical to angle-between-vectors, but returns the angle in degrees.
    Refer to angle-between-vectors for more information.
 
-   Technical note: the <b>more</b> argument has been introduced to support both
+   Technical note: the **more** argument has been introduced to support both
    angle-between-vectors call conventions and the legacy signature:
 
    (vector-1 vector-2 &optional reference-vector negative?)
@@ -495,10 +505,10 @@ if given, must be orthogonal to the first two.
 (defun angle-between-vectors (vector-1 vector-2 
 			      &optional reference-vector 
 			      &key (epsilon *zero-epsilon*) -ve negative?)
-  "Number. Returns the angle in radians between <b>vector-1</b> and <b>vector-2</b>. 
-   If no <b>reference-vector</b> given, the smallest possible angle is returned. 
-   If a <b>reference-vector</b> is given, computes according to the right-hand rule. 
-   If <b>-ve</b> is given,  returns a negative number for angle if it really is 
+  "Number. Returns the angle in radians between **vector-1** and **vector-2**. 
+   If no **reference-vector** given, the smallest possible angle is returned. 
+   If a **reference-vector** is given, computes according to the right-hand rule. 
+   If **-ve** is given,  returns a negative number for angle if it really is 
    negative according to the right-hand rule.
 :arguments (vector-1 \"3D Vector\"
             vector-2 \"3D Vector\")
@@ -554,7 +564,7 @@ if given, must be orthogonal to the first two.
 
 
 (defun unitize-vector (vector &key (epsilon *zero-epsilon*)) 
-  "Unit Vector. Returns the normalized unit-length vector corresponding to <b>vector</b>.
+  "Unit Vector. Returns the normalized unit-length vector corresponding to **vector**.
 :arguments (vector \"3D Vector\")
 :&key ((espsilon *zero-epsilon*) \"Number. How close vector should be to 1.0 to be considered unit-length.\")"
 
@@ -583,8 +593,8 @@ if given, must be orthogonal to the first two.
 
 
 (defun orthogonal-component (vector reference-vector)
-  "3D Unit Vector. Returns the unit vector orthogonal to <b>reference-vector</b> which
-is as close as possible to <b>vector</b>.
+  "3D Unit Vector. Returns the unit vector orthogonal to **reference-vector** which
+is as close as possible to **vector**.
 
 :arguments (vector \"3D Vector\"
             reference-vector \"3D Vector\")"
@@ -596,7 +606,7 @@ is as close as possible to <b>vector</b>.
 
 
 (defun parallel-vectors? (vector-1 vector-2 &key (tolerance *zero-epsilon*) directed?)
-    "Boolean. Returns non-nil iff <b>vector-1</b> and <b>vector-2</b> are pointing in the 
+    "Boolean. Returns non-nil iff **vector-1** and **vector-2** are pointing in the 
 same direction or opposite directions. 
 
 :arguments (vector-1 \"3D Vector\"
@@ -608,7 +618,7 @@ same direction or opposite directions.
   
 
 (defun same-direction-vectors? (vector-1 vector-2 &key (tolerance *zero-epsilon*))
-  "Boolean. Returns non-NIL iff <b>vector-1</b> and <b>vector-2</b> are pointing in the 
+  "Boolean. Returns non-NIL iff **vector-1** and **vector-2** are pointing in the 
 same direction.
 
 :arguments (vector-1 \"3D Vector\"
@@ -628,7 +638,7 @@ same direction.
 (defun cross-vectors (vector-1 vector-2)
   "3D Vector. Returns the cross product of vector-1 and vector-2. According to
 the definition of cross product, this resultant vector should be orthogonal 
-to both <b>vector-1</b> and <b>vector-2</b>.
+to both **vector-1** and **vector-2**.
 
 :arguments (vector-1 \"3D Vector\"
             vector-2 \"3D Vector\")"
@@ -652,7 +662,7 @@ to both <b>vector-1</b> and <b>vector-2</b>.
 
 
 (defun zero-vector? (vector)
-  "Boolean. Returns non-NIL iff the vector has zero length according to Common Lisp <tt>zerop</tt> function.
+  "Boolean. Returns non-NIL iff the vector has zero length according to Common Lisp `zerop` function.
 
 :arguments (vector \"3D Vector\")"
   
@@ -691,8 +701,8 @@ to both <b>vector-1</b> and <b>vector-2</b>.
 
 
 (defun rotate-vector-d (vector degrees normal)
-  "Number. Rotates <b>vector</b> around <b>normal</b> by an amount of rotation 
-specified by <b>degrees</b>.
+  "Number. Rotates **vector** around **normal** by an amount of rotation 
+specified by **degrees**.
 
 :arguments (vector \"3D Vector\"
             degrees \"Number\"
@@ -701,8 +711,8 @@ specified by <b>degrees</b>.
 
 
 (defun translate-along-vector (point vector distance &optional unit?)
-  "3D Point. Returns a new point which is <b>point</b> translated 
-along <b>vector</b> by <b>distance</b>
+  "3D Point. Returns a new point which is **point** translated 
+along **vector** by **distance**
 
 :arguments (point \"3D Point\"
             vector \"3D Vector\"
@@ -741,7 +751,7 @@ in the form of a list of two 3D Points.
 
 
 (defun array-to-list (array &optional (decimal-places 2))
-  "List. Converts <b>array</b> to a list.
+  "List. Converts **array** to a list.
 
 :arguments (array \"Lisp Array of Numbers\")
 :&optional ((decimal-places 2) \"Integer. Numbers will be rounded to this many decimal places.\")"
@@ -760,8 +770,8 @@ in the form of a list of two 3D Points.
 
 
 (defun coincident-point? (point-1 point-2 &key (rank (length point-1)) (tolerance *zero-epsilon*))
-  "Boolean. Returns non-NIL iff the distance between <b>point-1</b> and <b>point-2</b> 
-is less than <b>tolerance</b>.
+  "Boolean. Returns non-NIL iff the distance between **point-1** and **point-2** 
+is less than **tolerance**.
 
 :arguments (point-1 \"3D Point\"
             point-2 \"3D Point\")
@@ -775,8 +785,8 @@ is less than <b>tolerance</b>.
 
 
 (defun projected-vector (vector plane-normal)
-  "3D Vector. Returns result of projecting <b>vector</b> onto the plane whose normal
-is <b>plane-normal</b>.
+  "3D Vector. Returns result of projecting **vector** onto the plane whose normal
+is **plane-normal**.
 
 :arguments (vector \"3D Vector\"
             plane-normal \"3D Vector\")"
@@ -785,11 +795,11 @@ is <b>plane-normal</b>.
                             (unitize-vector plane-normal))))
 
 (defun rotate-point-d (point center normal &key arc-length angle)
-  "3D Point. Returns the 3D Point resulting from rotating <b>point</b> about 
-<b>center</b> in the plane defined by <b>normal</b>. The rotation can specified 
-either by an arc length (<b>arc-length</b>) or an angle in degrees (<b>angle</b>). 
+  "3D Point. Returns the 3D Point resulting from rotating **point** about 
+**center** in the plane defined by **normal**. The rotation can specified 
+either by an arc length (**arc-length**) or an angle in degrees (**angle**). 
 A second value is returned, which is the resulting angle of rotation in degrees (this 
-is of possible use if <b>arc-length</b> is used to specify the rotation).
+is of possible use if **arc-length** is used to specify the rotation).
 
 :arguments (point \"3D Point\"
             center \"3D Point\"
@@ -811,11 +821,11 @@ is of possible use if <b>arc-length</b> is used to specify the rotation).
 
 
 (defun rotate-point (point center normal &key (arc-length nil) (angle nil))
-  "3D Point. Returns the 3D Point resulting from rotating <b>point</b> about 
-<b>center</b> in the plane defined by <b>normal</b>. The rotation can specified 
-either by an arc length (<b>arc-length</b>) or an angle in radians (<b>angle</b>). 
+  "3D Point. Returns the 3D Point resulting from rotating **point** about 
+**center** in the plane defined by **normal**. The rotation can specified 
+either by an arc length (**arc-length**) or an angle in radians (**angle**). 
 A second value is returned, which is the resulting angle of rotation in radians (this 
-is of possible use if <b>arc-length</b> is used to specify the rotation).
+is of possible use if **arc-length** is used to specify the rotation).
 
 :arguments (point \"3D Point\"
             center \"3D Point\"
@@ -838,8 +848,8 @@ is of possible use if <b>arc-length</b> is used to specify the rotation).
 ;; Uses Rodrigues' Rotation Formula.
 ;;
 (defun rotate-vector (vector angle normal)
-  "Number. Rotates <b>vector</b> around <b>normal</b> by an amount of rotation 
-specified by <b>angle</b>, which is an angle measured in radians.
+  "Number. Rotates **vector** around **normal** by an amount of rotation 
+specified by **angle**, which is an angle measured in radians.
 
 :arguments (vector \"3D Vector\"
             angle \"Number\"
@@ -867,9 +877,9 @@ specified by <b>angle</b>, which is an angle measured in radians.
 (defun inter-circle-sphere (circle-center circle-radius circle-plane-normal 
                             sphere-center sphere-radius positive-angle? &key (tolerance *zero-epsilon*))
   
-  "3D Point or NIL. Returns point of intersection between the circle described by <b>circle-center</b>,
-<b>circle-radius</b>, and <b>circle-plane-normal</b>, and the sphere described by <b>sphere-center</b>
-and <b>sphere-radius</b>. Iff the circle and sphere do not intersect at all, NIL is returned.
+  "3D Point or NIL. Returns point of intersection between the circle described by **circle-center**,
+**circle-radius**, and **circle-plane-normal**, and the sphere described by **sphere-center**
+and **sphere-radius**. Iff the circle and sphere do not intersect at all, NIL is returned.
 
 :arguments (circle-center \"3D Point\"
             circle-radius \"Number\"
@@ -943,8 +953,8 @@ and <b>sphere-radius</b>. Iff the circle and sphere do not intersect at all, NIL
 ;;
 (defun inter-line-sphere (p-line u-line center radius side-vector)
   "3D Point or NIL. Returns one point of intersection between line described by 
-point <b>p-line</b> and direction-vector <b>u-line</b>, and sphere described by 
-<b>center</b> and <b>radius</b>. Iff the line and sphere do not intersect at
+point **p-line** and direction-vector **u-line**, and sphere described by 
+**center** and **radius**. Iff the line and sphere do not intersect at
 all, NIL is returned.
 
 :arguments (p-line \"3D Point. Any point on the line.\"
@@ -1000,8 +1010,8 @@ all, NIL is returned.
 
 (defun inter-line-plane (p-line u-line p-plane u-plane)
   "3D Point or NIL. Returns one point of intersection between line described by 
-point <b>p-line</b> and direction-vector <b>u-line</b>, and plane described by 
-<b>p-plane</b> and <b>u-plane</b>. Iff the line and plane do not intersect at
+point **p-line** and direction-vector **u-line**, and plane described by 
+**p-plane** and **u-plane**. Iff the line and plane do not intersect at
 all (i.e. they are parallel), NIL is returned.
 
 :arguments (p-line \"3D Point. Any point on the line.\"
@@ -1025,17 +1035,27 @@ all (i.e. they are parallel), NIL is returned.
   
 
 (defmacro translate (origin &rest offsets)
-  "[Macro] 3D Point. Within the context of a GDL object definition (i.e. a <tt>define-object</tt>),
-translate <b>origin</b> by any number of <b>offsets</b>.
+  "[Macro] 3D Point. Within the context of a GDL object definition (i.e. a `define-object`),
+translate **origin** by any number of **offsets**.
 
 :arguments (origin \"3D Point\")
 :&rest (offsets \"Plist consisting of direction keywords and numbers. A direction keyword can be
-one of: <ul><li><tt>:top</tt> (or <tt>:up</tt>)</li>
-            <li><tt>:bottom</tt> (or <tt>:down</tt>)</li>
-            <li><tt>:left</tt></li>
-            <li><tt>:right</tt></li>
-            <li><tt>:front</tt></li>
-            <li><tt>:rear</tt> (or <tt>:back</tt>)</li></ul>\")"
+one of: 
+
+
+- `:top` (or `:up`)
+            
+- `:bottom` (or `:down`)
+            
+- `:left`
+            
+- `:right`
+            
+- `:front`
+            
+- `:rear` (or `:back`)
+
+\")"
 
   (if (null offsets)
       origin
@@ -1055,13 +1075,13 @@ one of: <ul><li><tt>:top</tt> (or <tt>:up</tt>)</li>
   "3x3 Orthonormal Rotation Matrix. Gives the transform required
 to be applied to the parent's orientation to achieve alignment 
 indicated by the arguments. The direction keywords are the same
-as those used with the GDL <tt>alignment</tt> function.
+as those used with the GDL `alignment` function.
 
 :arguments (vector-1 \"3D Vector\"
             direction-1 \"Direction Keyword\"
             vector-2 \"3D Vector\"
             direction-2 \"Direction Keyword\"
-            self \"GDL object inheriting from <tt>base-object</tt>\")"
+            self \"GDL object inheriting from `base-object`\")"
   (let* ((parent (the-object self parent))
          (parent-transform (when parent (the-object parent orientation)))
          (inverse (when parent-transform (matrix:transpose-matrix parent-transform)))
@@ -1070,8 +1090,8 @@ as those used with the GDL <tt>alignment</tt> function.
 
 
 (defun proj-point-on-line (3d-point line-point vector)
-  "3D-Point. Drops <b>3d-point</b> onto line containing <b>line-point</b> 
-and whose direction-vector is <b>vector</b>.
+  "3D-Point. Drops **3d-point** onto line containing **line-point** 
+and whose direction-vector is **vector**.
  
 :arguments (3D-point \"3D Point\"
             Line-point \"3D Point\"
@@ -1081,7 +1101,7 @@ and whose direction-vector is <b>vector</b>.
 
 
 (defun pythagorize (&rest numbers)
-  "Number. Returns the square root of the sum of the squares of <i>numbers</i>.
+  "Number. Returns the square root of the sum of the squares of `*numbers*`.
 
 :&rest (numbers \"List of Numbers\")"
 
@@ -1090,13 +1110,20 @@ and whose direction-vector is <b>vector</b>.
 
 (defmacro roll (axis angle &rest other-axes-and-angles)
   "[macro] Transformation matrix. In the context of a GDL object 
-definition (i.e. in a <tt>define-object</tt>), returns a transformation 
-matrix based on rotation about <b>axis</b> by some <b>angle</b>. 
-<b>Axis</b> is a keyword symbol, one of: 
-<ul><li><tt>:lateral</tt></li>
-    <li><tt>:longitudinal</tt></li>
-    <li><tt>:vertical</tt></li></ul>
-<b>Angle</b> is specified in radians. Any number of axis-angle 
+definition (i.e. in a `define-object`), returns a transformation 
+matrix based on rotation about **axis** by some **angle**. 
+**Axis** is a keyword symbol, one of: 
+
+
+
+- `:lateral`
+    
+- `:longitudinal`
+    
+- `:vertical`
+
+
+**Angle** is specified in radians. Any number of axis-angle 
 pairs can be specified.
 
 :arguments (axis \"Keyword Symbol\"
@@ -1111,8 +1138,8 @@ pairs can be specified.
 
 (defun rotation (vector angle)
   "3x3 orthonormal rotation matrix (as a Lisp Array of Numbers).
-Returns a transformation matrix based on a rotation by <b>angle</b>,
-specified in radians, about an arbitrary <b>vector</b>.
+Returns a transformation matrix based on a rotation by **angle**,
+specified in radians, about an arbitrary **vector**.
 
 :arguments (vector \"3D Vector\"
             angle \"Number\")"
@@ -1133,15 +1160,17 @@ specified in radians, about an arbitrary <b>vector</b>.
 
 
 (defun transform-and-translate-point (vector transform trans-vector)
-  "3D-Point. Returns the product of <b>vector</b> and <b>transform</b>, 
-translated by (i.e. added to) <i>trans-vector</i>.
+  "3D-Point. Returns the product of **vector** and **transform**, 
+translated by (i.e. added to) `*trans-vector*`.
 
 :arguments (vector \"3D Vector\"
             transform \"3x3 Rotation Matrix\"
             trans-vector \"3D Vector\")
 
 :examples
-<pre>
+
+
+```lisp
 \(let ((transform (make-transform '((0.0 0.0 1.0)
                                     (0.0 1.0 0.0)
                                     (1.0 0.0 0.0))))
@@ -1150,18 +1179,22 @@ translated by (i.e. added to) <i>trans-vector</i>.
    (transform-and-translate-point v transform t-v))
 
  ---> #(6.0 2.0 1.0)
-</pre>"
+```
+
+"
   (add-vectors (transform-numeric-point vector transform) trans-vector))
 
 
 (defun transform-numeric-point (vector transform)
-  "3D-Point. Returns the product of <b>vector</b> and <i>transform</i>.
+  "3D-Point. Returns the product of **vector** and `*transform*`.
 
 :arguments (vector \"3D Vector\"
             transform \"3x3 Rotation Matrix\")
 
 :examples
-<pre>
+
+
+```lisp
 \(let ((transform (make-transform '((0.0 0.0 1.0)
                                     (1.0 0.0 0.0)
                                     (0.0 1.0 0.0))))
@@ -1169,7 +1202,9 @@ translated by (i.e. added to) <i>trans-vector</i>.
    (transform-numeric-point v transform))
 
   ---> #(2.0 3.0 1.0)
-</pre>"
+```
+
+"
   (let* ((array
           (multiply-matrices (make-array (list 1 (length vector)) 
                                          :initial-contents (list vector))
@@ -1198,7 +1233,7 @@ translated by (i.e. added to) <i>trans-vector</i>.
                          
                          
 (defun quaternion-to-rotation (quaternion)
-  "Euler rotation represented as a 4D Vector. Transforms <b>quaternion</b> into a 
+  "Euler rotation represented as a 4D Vector. Transforms **quaternion** into a 
 Euler angle rotation consisting of an arbitrary axis and an angle of rotation about
 that axis.
 
@@ -1223,7 +1258,7 @@ that axis.
 
 
 (defun quaternion-to-matrix (quaternion)
-  "3x3 Orthonormal Rotation Matrix. Transforms <b>quaternion</b> into a 3x3 rotation matrix.
+  "3x3 Orthonormal Rotation Matrix. Transforms **quaternion** into a 3x3 rotation matrix.
 
 :arguments (quaternion \"Quaternion, represented as a 4D Vector\")"
   (let ((x (get-x quaternion))
@@ -1269,7 +1304,7 @@ that axis.
 
 
 (defun matrix-to-quaternion (matrix)
-  "Quaternion represented as a 4D Vector. Transforms rotation <b>matrix</b> into the corresponding quaternion.
+  "Quaternion represented as a 4D Vector. Transforms rotation **matrix** into the corresponding quaternion.
 
 :arguments (matrix \"3x3 Orthonormal Rotation Matrix (as a Lisp Array of Numbers)\")"
   
@@ -1371,7 +1406,7 @@ that axis.
 
 
 (defun degrees-to-radians (&rest args)
-  "Number. Converts <b>degrees</b> to radians.
+  "Number. Converts **degrees** to radians.
 
 :arguments (degrees \"Number\")"
   
@@ -1379,21 +1414,21 @@ that axis.
 
 
 (defun acosd (theta)
-  "Number. Returns the arc cosine of <b>theta</b>, converted into degrees.
+  "Number. Returns the arc cosine of **theta**, converted into degrees.
 
 :arguments (theta \"Number. An angle in radians\")"
 
   (radians-to-degrees (acos theta)))
 
 (defun asind (theta)
-  "Number. Returns the arc sine of <b>theta</b>, converted into degrees.
+  "Number. Returns the arc sine of **theta**, converted into degrees.
 
 :arguments (theta \"Number. An angle in radians\")"
   
   (radians-to-degrees (asin theta)))
 
 (defun atand (theta)
-  "Number. Returns the arc tangent of <b>theta</b>, converted into degrees.
+  "Number. Returns the arc tangent of **theta**, converted into degrees.
 
 :arguments (theta \"Number. An angle in radians\")"
   
@@ -1407,7 +1442,7 @@ that axis.
 
 (defun midpoint (point1 point2)
   "3D Point. Returns the barycentric average (i.e. midpoint) 
-of <b>point1</b> and <b>point2</b>.
+of **point1** and **point2**.
 
 :arguments (point1 \"3D Point\"
             point2 \"3D Point\")"
@@ -1648,8 +1683,8 @@ add any new keys.
 
 (defun point-on-plane? (3d-point plane-point plane-normal &key (tolerance *zero-epsilon*))
 
-  "Boolean. Determines whether or not the <tt>3d-point</tt> lies on the plane specified by <tt>plane-point</tt> 
- and <tt>plane-normal</tt>, within <tt>tolerance</tt>.
+  "Boolean. Determines whether or not the `3d-point` lies on the plane specified by `plane-point` 
+ and `plane-normal`, within `tolerance`.
 
 :arguments (3d-point \"Point in question\"
             plane-point \"point on the known plane\"
@@ -1663,8 +1698,8 @@ add any new keys.
 
 (defun point-on-vector? (first-point second-point unknown-point &key (tolerance *zero-epsilon*))
 
-  "Boolean. Determines whether or not the <tt>unknown-point</tt> lies on the ray specified by the vector
-pointing from <tt>first-point</tt> to <tt>second-point</tt>, within <tt>tolerance</tt>.
+  "Boolean. Determines whether or not the `unknown-point` lies on the ray specified by the vector
+pointing from `first-point` to `second-point`, within `tolerance`.
 
 :arguments (first-point \"first point of vector\"
             second-point \"second point of vector\"

@@ -26,7 +26,7 @@
   :documentation (:description "Generates a polyline with the corners filleted according to default radius or the radius-list.")
   
   :input-slots
-  (("List of Numbers. Specifies the radius for each vertex (``corner'') of the filleted-polyline."
+  (("List of Numbers. Specifies the radius for each vertex (\"corner\") of the filleted-polyline."
     radius-list nil)
    
    ("Number. Specifies a radius to use for all vertices. Radius-list will take precedence over this."
@@ -175,8 +175,9 @@ of the filleted-polyline."
 corners are filleted according to specified radii. Please see global-filleted-polyline-mixin
 for documentation on the messages."
                   
-                  :examples "<pre>
+                  :examples "
 
+```lisp
   (in-package :gdl-user)
 
   (define-object global-filleted-polyline-sample (global-filleted-polyline)
@@ -192,7 +193,10 @@ for documentation on the messages."
 
   (generate-sample-drawing :objects (make-object 'global-filleted-polyline-sample))
 
-  </pre>"))
+  
+```
+
+"))
 
 
 

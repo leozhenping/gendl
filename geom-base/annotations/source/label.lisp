@@ -24,7 +24,10 @@
 (define-object label (outline-specialization-mixin base-object)
   :documentation (:description 
 		  "Produces a text label for graphical output"
-		  :examples "<pre>        
+		  :examples "
+
+```lisp
+        
 
  (in-package :gdl-user)
                    
@@ -47,8 +50,9 @@
 
 
  (generate-sample-drawing :object-roots (make-object 'label-sample))
+```
 
-</pre>")
+")
 
   
   :input-slots
@@ -58,15 +62,15 @@
    ("Width of arrowhead glyph. Defaults to five times the line thickness (2.5)"
     arrowhead-width (half (the character-size)))
    
-   ("Length (from tip to tail) of arrowhead glyph. Defaults to twice the <tt>arrowhead-width</tt>"
+   ("Length (from tip to tail) of arrowhead glyph. Defaults to twice the `arrowhead-width`"
     arrowhead-length (* (the arrowhead-width) 2))
    
-   ("Keyword Symbol. Style for arrowhead at start of <tt>leader-path</tt>. Currently supported values
-are <tt>:none</tt>, <tt>:wedge</tt>  (the Default), and <tt>:double-wedge</tt>."
+   ("Keyword Symbol. Style for arrowhead at start of `leader-path`. Currently supported values
+are `:none`, `:wedge`  (the Default), and `:double-wedge`."
     arrowhead-style :wedge)
    
-   ("Keyword Symbol. Style for arrowhead on end of <tt>leader-path</tt>. Currently supported values
-are <tt>:none</tt> (the Default), <tt>:wedge</tt>, and <tt>:double-wedge</tt>."
+   ("Keyword Symbol. Style for arrowhead on end of `leader-path`. Currently supported values
+are `:none` (the Default), `:wedge`, and `:double-wedge`."
     arrowhead-style-2 :none)
    
    ("String. Text to be displayed as the label"
@@ -82,11 +86,11 @@ are <tt>:none</tt> (the Default), <tt>:wedge</tt>, and <tt>:double-wedge</tt>."
     character-size 10)
    
    ("Number. Amount of space between last point in leader-path and beginning of the label text. Defaults to the 
-width of the letter \"A\" in the specified <tt>font</tt> and <tt>character-size</tt>."
+width of the letter \"A\" in the specified `font` and `character-size`."
     text-gap (pdf::text-width "A" (pdf:get-font (the font)) (the character-size)))
    
-   ("Keyword Symbol, either <tt>:left</tt> or <tt>:right</tt>. Determines whether the label text sits to
-the right or the left of the last point in the <tt>leader-path</tt>. The default is computed based on
+   ("Keyword Symbol, either `:left` or `:right`. Determines whether the label text sits to
+the right or the left of the last point in the `leader-path`. The default is computed based on
 the direction of the last segment of the leader-path."
     text-side (let ((test-point (translate (first (the leader-path))
                                            :right
@@ -96,8 +100,8 @@ the direction of the last segment of the leader-path."
                        (3d-distance (lastcar (the leader-path)) (first (the leader-path))))
                     :left :right)))
    
-   ("Keyword Symbol. Indicates shape of outline enclosing the text. Currently <tt>:none</tt>, <tt>:bubble</tt>, <tt>:rectangle</tt>, 
-and <tt>nil</tt> are supported. The default is nil"
+   ("Keyword Symbol. Indicates shape of outline enclosing the text. Currently `:none`, `:bubble`, `:rectangle`, 
+and `nil` are supported. The default is nil"
     outline-shape-type nil)
    
    
@@ -112,7 +116,7 @@ and <tt>nil</tt> are supported. The default is nil"
    ("Number. The scale factor for DXF character size vs PDF character size. Default is 0.8"
     dxf-size-ratio 0.8)
    
-   ("String. This names the DXF font for this general-note. Defaults to <tt>(the font)</tt>."
+   ("String. This names the DXF font for this general-note. Defaults to `(the font)`."
     dxf-font (the font))
    
    ("Number. The start of text will be offset by this amount for DXF output. Default is 2."

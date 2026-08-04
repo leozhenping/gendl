@@ -31,7 +31,10 @@
 
 (define-object general-note (outline-specialization-mixin base-object)
    :documentation (:description "Creates a text note in the graphical view port and in a PDF DXF output file." 
-                   :examples "<pre> 
+                   :examples "
+
+```lisp
+ 
  (in-package :gdl-user)
 
  (define-object general-note-test (base-object)
@@ -70,8 +73,9 @@
   (generate-sample-drawing 
   :objects (list-elements (make-object 'general-note-test)) 
   :projection-direction (getf *standard-views* :top))
+```
 
-</pre>")
+")
   
   :input-slots
   (("List of Strings. The text to be displayed in the note."
@@ -89,7 +93,7 @@
    ("Number. The scale factor for DXF character size vs PDF character size. Default is 0.8"
     dxf-size-ratio 0.8)
    
-   ("String. This names the DXF font for this general-note. Defaults to <tt>(the font)</tt>."
+   ("String. This names the DXF font for this general-note. Defaults to `(the font)`."
     dxf-font (the font))
    
    ("Number. The start of text will be offset by this amount for DXF output. Default is 0."
@@ -101,22 +105,40 @@
    
    ("String. The font for PDF. Possibilities for built-in PDF fonts are:
 
-<ul>
-<li>courier</li>
-<li>courier-bold</li>
-<li>courier-boldoblique</li>
-<li>courier-oblique</li>
-<li>helvetica</li>
-<li>helvetica-bold</li>
-<li>helvetica-boldoblique</li>
-<li>helvetica-oblique</li>
-<li>symbol</li>
-<li>times-roman</li>
-<li>times-bold</li>
-<li>times-bolditalic</li>
-<li>times-italic</li>
-<li>zapfdingbats</li>
-</ul>
+
+
+
+
+- courier
+
+- courier-bold
+
+- courier-boldoblique
+
+- courier-oblique
+
+- helvetica
+
+- helvetica-bold
+
+- helvetica-boldoblique
+
+- helvetica-oblique
+
+- symbol
+
+- times-roman
+
+- times-bold
+
+- times-bolditalic
+
+- times-italic
+
+- zapfdingbats
+
+
+
 
 Defaults to \"Courier\"." font "Courier")
    

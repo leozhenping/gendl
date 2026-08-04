@@ -27,8 +27,9 @@
   :documentation (:description "Provides a simple way to create a line, 
 by specifying a start point and an end point."
                   
-                  :examples "<pre>
+                  :examples "
 
+```lisp
   (in-package :gdl-user)  
   
   (define-object line-sample (line)
@@ -38,7 +39,9 @@ by specifying a start point and an end point."
 
   (generate-sample-drawing :objects (make-object 'line-sample))
   
-</pre>")
+```
+
+")
   
   
   :input-slots

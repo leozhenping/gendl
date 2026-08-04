@@ -1,0 +1,6159 @@
+\input texinfo
+
+@c yayao.texi --- Reference manual
+
+@c Copyright (C) 2026 Genworks International
+
+@c This file is part of yayao.
+
+@c This program is free software; you can redistribute it and/or modify
+@c it under the terms of the GNU General Public License as published by
+@c the Free Software Foundation; either version 3 of the License, or
+@c (at your option) any later version.
+@c 
+@c This program is distributed in the hope that it will be useful,
+@c but WITHOUT ANY WARRANTY; without even the implied warranty of
+@c MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+@c GNU General Public License for more details.
+@c 
+@c You should have received a copy of the GNU General Public License
+@c along with this program; if not, write to the Free Software
+@c Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
+
+@c Commentary:
+
+@c Generated automatically by Declt version 4.0 beta 2 "William Riker"
+@c on Tue Aug 04 12:20:14 2026 GMT+0.
+
+
+@c ====================================================================
+@c Header
+@c ====================================================================
+@c %**start of header
+@setfilename yayao.info
+@settitle The yayao Reference Manual
+@afourpaper
+@documentencoding UTF-8
+@c %**end of header
+
+
+
+@c ====================================================================
+@c Format Specific Tweaks
+@c ====================================================================
+@tex
+%% Declt uses several Unicode characters to "reveal" blanks. This
+%% works fine in HTML or Info output, but TeX will have problems with
+%% these. The code below translates those characters to something that
+%% TeX can handle.
+
+%% U+23B5 (Bottom Square Bracket), used to reveal white spaces, is
+%% translated to its Computer Modern teletype version.
+\DeclareUnicodeCharacter{23B5}{{\tt\char'040}}
+
+%% U+21B5 (Downwards Arrow With Corner Leftwards), used to reveal
+%% carriage returns, is translated to \hookleftarrow in math mode.
+\DeclareUnicodeCharacter{21B5}{\ensuremath\hookleftarrow}
+
+%% U+21E5 (Rightwards Arrow To Bar), used to reveal tabs, is
+%% translated to something that looks similar, based on a rightarrow
+%% and a vertical bar from the math extension font.
+\DeclareUnicodeCharacter{21E5}{%
+  \ensuremath{\rightarrow\kern-.5em\mathchar\"130C}}
+
+
+%% Declt uses several Unicode characters to replace "fragile" ones in
+%% anchor names and references. These characters are chosen to resemble
+%% the original ones, without interfering with Info syntax. In TeX
+%% however, we can switch them back to the original versions, because
+%% cross-references are done differently. In theory, I think we could do
+%% something similar for HTML output (again, only the Info syntax poses
+%% problems), but I don't know how to do something similar to what's
+%% below.
+
+%% U+2024 (One Dot Leader) replaces periods.
+\DeclareUnicodeCharacter{2024}{.}
+
+%% U+2236 (Ratio) replaces colons.
+\DeclareUnicodeCharacter{2236}{:}
+
+%% U+2768 (Medium Left Parenthesis Ornament) replaces left parenthesis.
+\DeclareUnicodeCharacter{2768}{(}
+
+%% U+2769 (Medium Right Parenthesis Ornament) replaces right parenthesis.
+\DeclareUnicodeCharacter{2769}{)}
+
+%% U+214B (Turned Ampersand) replaces ampersands.
+\DeclareUnicodeCharacter{214B}{&}
+
+%% U+2216 (Set Minus) replaces backslashes.
+\DeclareUnicodeCharacter{2216}{\char"5C}
+
+%% The following ones are already defined in texinfo.tex so we have nothing
+%% more to do:
+%% U+201A (Single Low-9 Quotation Mark) replaces commas.
+%% U+2205 (Empty Set) replaces empty symbol names.
+
+@end tex
+
+
+
+@c ====================================================================
+@c Settings
+@c ====================================================================
+@setchapternewpage odd
+@documentdescription
+The yayao Reference Manual, version 20260804.
+@end documentdescription
+
+
+
+@c ====================================================================
+@c New Commands
+@c ====================================================================
+
+@c ---------------
+@c Indexing macros
+@c ---------------
+
+@c Packages
+@macro packageindex{name}
+@tpindex \name\
+@tpindex @r{Package, }\name\
+@end macro
+
+@c Systems
+@macro systemindex{name}
+@tpindex \name\
+@tpindex @r{System, }\name\
+@end macro
+
+@c Modules
+@macro moduleindex{name}
+@tpindex @t{\name\}
+@tpindex Module, @t{\name\}
+@end macro
+
+@c Files
+@macro fileindex{name}
+@tpindex @t{\name\}
+@tpindex File, @t{\name\}
+@end macro
+
+@c The following macros are meant to be used within @defxxx environments.
+@c Texinfo performs half the indexing job and we do the other half.
+
+@c Constants
+@macro constantsubindex{name}
+@vindex @r{Constant, }\name\
+@end macro
+
+@c Special variables
+@macro specialsubindex{name}
+@vindex @r{Special Variable, }\name\
+@end macro
+
+@c Symbol macros
+@macro symbolmacrosubindex{name}
+@vindex @r{Symbol Macro, }\name\
+@end macro
+
+@c Slots
+@macro slotsubindex{name}
+@vindex @r{Slot, }\name\
+@end macro
+
+@c Macros
+@macro macrosubindex{name}
+@findex @r{Macro, }\name\
+@end macro
+
+@c Compiler Macros
+@macro compilermacrosubindex{name}
+@findex @r{Compiler Macro, }\name\
+@end macro
+
+@c Functions
+@macro functionsubindex{name}
+@findex @r{Function, }\name\
+@end macro
+
+@c Methods
+@macro methodsubindex{name}
+@findex @r{Method, }\name\
+@end macro
+
+@c Generic Functions
+@macro genericsubindex{name}
+@findex @r{Generic Function, }\name\
+@end macro
+
+@c Setf Expanders
+@macro expandersubindex{name}
+@findex @r{Setf Expander, }\name\
+@end macro
+
+@c Method Combinations
+@macro combinationsubindex{name}
+@findex @r{Method Combination, }\name\
+@end macro
+
+@c Conditions
+@macro conditionsubindex{name}
+@tpindex @r{Condition, }\name\
+@end macro
+
+@c Structures
+@macro structuresubindex{name}
+@tpindex @r{Structure, }\name\
+@end macro
+
+@c Types
+@macro typesubindex{name}
+@tpindex @r{Type, }\name\
+@end macro
+
+@c Classes
+@macro classsubindex{name}
+@tpindex @r{Class, }\name\
+@end macro
+
+
+
+@c ====================================================================
+@c Info Category and Directory
+@c ====================================================================
+@dircategory Common Lisp
+@direntry
+* yayao Reference Manual: (yayao). The yayao Reference Manual.
+@end direntry
+
+
+
+@c ====================================================================
+@c Copying
+@c ====================================================================
+@copying
+@quotation
+Copyright @copyright{} 2026 Genworks International
+
+Permission is granted to make and distribute verbatim copies of this
+manual provided the copyright notice and this permission notice are
+preserved on all copies.
+
+@ignore
+Permission is granted to process this file through TeX and print the
+results, provided the printed document carries a copying permission
+notice identical to this one except for the removal of this paragraph
+(this paragraph not being relevant to the printed manual).
+
+@end ignore
+Permission is granted to copy and distribute modified versions of this
+manual under the conditions for verbatim copying, provided also that the
+section entitled ``Copying'' is included exactly as in the original.
+
+Permission is granted to copy and distribute translations of this manual
+into another language, under the above conditions for modified versions,
+except that this permission notice may be translated as well.
+@end quotation
+@end copying
+
+
+
+@c ====================================================================
+@c Title Page
+@c ====================================================================
+@titlepage
+@title The yayao Reference Manual
+@subtitle Documentation data layer for Gendl/GDL, version 20260804
+
+@author Genworks International
+
+@page
+@vskip 0pt plus 1filll
+@insertcopying
+@end titlepage
+
+
+
+@c ====================================================================
+@c Table of Contents
+@c ====================================================================
+@contents
+
+
+
+@c ====================================================================
+@c Top
+@c ====================================================================
+@ifnottex
+@node Top, Copying, (dir), (dir)
+@top The yayao Reference Manual
+This is the yayao Reference Manual, version 20260804.
+
+@menu
+* Copying:: The GNU GPL License
+* Systems:: The systems documentation
+* Files:: The files documentation
+* Packages:: The packages documentation
+* Definitions:: The symbols documentation
+* Indexes:: Concepts, functions, variables and data types
+@end menu
+
+@insertcopying
+@end ifnottex
+
+
+
+@c ====================================================================
+@c Copying
+@c ====================================================================
+@node Copying, Systems, Top, Top
+@unnumbered Copying
+@quotation
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 3 of the License@comma{} or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful@comma{}
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not@comma{} write to the Free Software
+Foundation@comma{} Inc.@comma{} 675 Mass Ave@comma{} Cambridge@comma{} MA 02139@comma{} USA.
+@end quotation
+
+
+
+@c ====================================================================
+@c Systems
+@c ====================================================================
+@node Systems, Files, Copying, Top
+@chapter Systems
+The main system appears first, followed by any subsystem dependency.
+
+@menu
+* The yayao system::
+@end menu
+
+
+@c ----------------
+@c The yayao system
+@c ----------------
+@node The yayao system, , Systems, Systems
+@section @t{yayao}
+@anchor{❨1❩}@c
+@systemindex{yayao}@c
+The Gendl® Yet Another Yet Another One (yayao) -- documentation data
+layer
+@table @strong
+@item Author
+Genworks International
+@item License
+Affero Gnu Public License (http://www.gnu.org/licenses/)
+@item Version
+20260804
+@item Dependencies
+@itemize @bullet
+@item
+@t{gwl-graphics}@: (system).
+@item
+@t{3bmd}@: (system).
+@item
+@t{3bmd-ext-code-blocks}@: (system).
+@item
+@t{3bmd-ext-tables}@: (system).
+@item
+@t{3bmd-ext-definition-lists}@: (system).
+@end itemize
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Child Components
+@itemize @bullet
+@item
+@ref{❨3❩, , @t{source/package.lisp}}@: (file).
+@item
+@ref{❨4❩, , @t{source/markdown.lisp}}@: (file).
+@item
+@ref{❨5❩, , @t{source/data.lisp}}@: (file).
+@item
+@ref{❨6❩, , @t{source/samples.lisp}}@: (file).
+@item
+@ref{❨7❩, , @t{source/ui.lisp}}@: (file).
+@item
+@ref{❨8❩, , @t{source/static.lisp}}@: (file).
+@end itemize
+@end table
+
+
+
+@c ====================================================================
+@c Files
+@c ====================================================================
+@node Files, Packages, Systems, Top
+@chapter Files
+Files are sorted by type and then listed depth-first from the systems
+components trees.
+
+@menu
+* Lisp files::
+@end menu
+
+
+@c ----------
+@c Lisp files
+@c ----------
+@node Lisp files, , Files, Files
+@section Lisp
+@menu
+* The yayao/yayao․asd file::
+* The yayao/source/package․lisp file::
+* The yayao/source/markdown․lisp file::
+* The yayao/source/data․lisp file::
+* The yayao/source/samples․lisp file::
+* The yayao/source/ui․lisp file::
+* The yayao/source/static․lisp file::
+@end menu
+
+@node The yayao/yayao․asd file, The yayao/source/package․lisp file, Lisp files, Lisp files
+@subsection @t{yayao/yayao.asd}
+@anchor{❨2❩}@c
+@fileindex{yayao.asd}@c
+@table @strong
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item ASDF Systems
+@ref{❨1❩, , @t{yayao}}.
+@end table
+
+@node The yayao/source/package․lisp file, The yayao/source/markdown․lisp file, The yayao/yayao․asd file, Lisp files
+@subsection @t{yayao/source/package.lisp}
+@anchor{❨3❩}@c
+@fileindex{source/package.lisp}@c
+@table @strong
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Packages
+@ref{❨9❩, , @t{yayao}}.
+@end table
+
+@node The yayao/source/markdown․lisp file, The yayao/source/data․lisp file, The yayao/source/package․lisp file, Lisp files
+@subsection @t{yayao/source/markdown.lisp}
+@anchor{❨4❩}@c
+@fileindex{source/markdown.lisp}@c
+@table @strong
+@item Dependency
+@ref{❨3❩, , @t{source/package.lisp}}@: (file).
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Public Interface
+@itemize @bullet
+@item
+@ref{❨10❩, , @t{*markdown-extensions*}}@: (special variable).
+@item
+@ref{❨11❩, , @t{render-markdown}}@: (function).
+@end itemize
+@end table
+
+@node The yayao/source/data․lisp file, The yayao/source/samples․lisp file, The yayao/source/markdown․lisp file, Lisp files
+@subsection @t{yayao/source/data.lisp}
+@anchor{❨5❩}@c
+@fileindex{source/data.lisp}@c
+@table @strong
+@item Dependency
+@ref{❨4❩, , @t{source/markdown.lisp}}@: (file).
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Public Interface
+@itemize @bullet
+@item
+@ref{❨19❩, , @t{describe-symbol}}@: (function).
+@item
+@ref{❨17❩, , @t{docs-plist-string}}@: (function).
+@item
+@ref{❨21❩, , @t{install-standard-documentation}}@: (function).
+@item
+@ref{❨13❩, , @t{list-symbols}}@: (function).
+@item
+@ref{❨12❩, , @t{search-docs}}@: (function).
+@end itemize
+@item Internals
+@itemize @bullet
+@item
+@ref{❨91❩, , @t{%collect-messages}}@: (function).
+@item
+@ref{❨92❩, , @t{%gdl-classes-in-precedence}}@: (function).
+@item
+@ref{❨66❩, , @t{%internal-message?}}@: (function).
+@item
+@ref{❨90❩, , @t{%message-doc-across}}@: (function).
+@item
+@ref{❨65❩, , @t{*message-categories*}}@: (special variable).
+@end itemize
+@end table
+
+@node The yayao/source/samples․lisp file, The yayao/source/ui․lisp file, The yayao/source/data․lisp file, Lisp files
+@subsection @t{yayao/source/samples.lisp}
+@anchor{❨6❩}@c
+@fileindex{source/samples.lisp}@c
+@table @strong
+@item Dependency
+@ref{❨5❩, , @t{source/data.lisp}}@: (file).
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Public Interface
+@itemize @bullet
+@item
+@ref{❨16❩, , @t{ensure-sample-class}}@: (function).
+@item
+@ref{❨20❩, , @t{render-sample-svgs}}@: (function).
+@item
+@ref{❨22❩, , @t{sample-class}}@: (function).
+@item
+@ref{❨14❩, , @t{sample-svg}}@: (function).
+@end itemize
+@item Internals
+@itemize @bullet
+@item
+@ref{❨114❩, , @t{%decode-entities}}@: (function).
+@item
+@ref{❨77❩, , @t{%example-code-blocks}}@: (function).
+@item
+@ref{❨52❩, , @t{%example-define-object-forms}}@: (function).
+@item
+@ref{❨338❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨339❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨306❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨307❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨308❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨316❩, , @t{%parameters%}}@: (method).
+@item
+@ref{❨318❩, , @t{%parameters%}}@: (method).
+@item
+@ref{❨340❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨341❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨310❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨309❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨342❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨343❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨344❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨345❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨68❩, , @t{*sample-class-cache*}}@: (special variable).
+@item
+@ref{❨311❩, , @t{drawing}}@: (method).
+@item
+@ref{❨332❩, , @t{(setf drawing)}}@: (writer method).
+@item
+@ref{❨333❩, , @t{drawing}}@: (reader method).
+@item
+@ref{❨315❩, , @t{object-roots}}@: (method).
+@item
+@ref{❨313❩, , @t{page-length}}@: (method).
+@item
+@ref{❨321❩, , @t{page-length}}@: (method).
+@item
+@ref{❨326❩, , @t{(setf page-length)}}@: (writer method).
+@item
+@ref{❨327❩, , @t{page-length}}@: (reader method).
+@item
+@ref{❨314❩, , @t{page-width}}@: (method).
+@item
+@ref{❨322❩, , @t{page-width}}@: (method).
+@item
+@ref{❨328❩, , @t{(setf page-width)}}@: (writer method).
+@item
+@ref{❨329❩, , @t{page-width}}@: (reader method).
+@item
+@ref{❨312❩, , @t{projection-vector}}@: (method).
+@item
+@ref{❨320❩, , @t{projection-vector}}@: (method).
+@item
+@ref{❨324❩, , @t{(setf projection-vector)}}@: (writer method).
+@item
+@ref{❨325❩, , @t{projection-vector}}@: (reader method).
+@item
+@ref{❨317❩, , @t{sample}}@: (method).
+@item
+@ref{❨334❩, , @t{(setf sample)}}@: (writer method).
+@item
+@ref{❨335❩, , @t{sample}}@: (reader method).
+@item
+@ref{❨78❩, , @t{sample-drawing-host}}@: (class).
+@item
+@ref{❨323❩, , @t{sample-type}}@: (method).
+@item
+@ref{❨330❩, , @t{(setf sample-type)}}@: (writer method).
+@item
+@ref{❨331❩, , @t{sample-type}}@: (reader method).
+@item
+@ref{❨319❩, , @t{vector-graphics-onclick?}}@: (method).
+@item
+@ref{❨336❩, , @t{(setf vector-graphics-onclick?)}}@: (writer method).
+@item
+@ref{❨337❩, , @t{vector-graphics-onclick?}}@: (reader method).
+@end itemize
+@end table
+
+@node The yayao/source/ui․lisp file, The yayao/source/static․lisp file, The yayao/source/samples․lisp file, Lisp files
+@subsection @t{yayao/source/ui.lisp}
+@anchor{❨7❩}@c
+@fileindex{source/ui.lisp}@c
+@table @strong
+@item Dependency
+@ref{❨6❩, , @t{source/samples.lisp}}@: (file).
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Public Interface
+@ref{❨18❩, , @t{symbol-detail-html}}@: (function).
+@item Internals
+@itemize @bullet
+@item
+@ref{❨236❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨237❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨158❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨159❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨160❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨167❩, , @t{%parameters%}}@: (method).
+@item
+@ref{❨169❩, , @t{%parameters%}}@: (method).
+@item
+@ref{❨175❩, , @t{%parameters%}}@: (method).
+@item
+@ref{❨238❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨239❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨162❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨161❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨240❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨241❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨242❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨243❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨180❩, , @t{additional-header-content}}@: (method).
+@item
+@ref{❨210❩, , @t{(setf additional-header-content)}}@: (writer method).
+@item
+@ref{❨211❩, , @t{additional-header-content}}@: (reader method).
+@item
+@ref{❨172❩, , @t{ajax-submit-on-change?}}@: (method).
+@item
+@ref{❨184❩, , @t{bare-sample-ok?}}@: (method).
+@item
+@ref{❨218❩, , @t{(setf bare-sample-ok?)}}@: (writer method).
+@item
+@ref{❨219❩, , @t{bare-sample-ok?}}@: (reader method).
+@item
+@ref{❨178❩, , @t{body}}@: (method).
+@item
+@ref{❨206❩, , @t{(setf body)}}@: (writer method).
+@item
+@ref{❨207❩, , @t{body}}@: (reader method).
+@item
+@ref{❨181❩, , @t{body-class}}@: (method).
+@item
+@ref{❨212❩, , @t{(setf body-class)}}@: (writer method).
+@item
+@ref{❨213❩, , @t{body-class}}@: (reader method).
+@item
+@ref{❨26❩, , @t{browser}}@: (class).
+@item
+@ref{❨171❩, , @t{choice-plist}}@: (method).
+@item
+@ref{❨187❩, , @t{current-class}}@: (method).
+@item
+@ref{❨224❩, , @t{(setf current-class)}}@: (writer method).
+@item
+@ref{❨225❩, , @t{current-class}}@: (reader method).
+@item
+@ref{❨190❩, , @t{current-package}}@: (method).
+@item
+@ref{❨230❩, , @t{(setf current-package)}}@: (writer method).
+@item
+@ref{❨231❩, , @t{current-package}}@: (reader method).
+@item
+@ref{❨188❩, , @t{current-plist}}@: (method).
+@item
+@ref{❨226❩, , @t{(setf current-plist)}}@: (writer method).
+@item
+@ref{❨227❩, , @t{current-plist}}@: (reader method).
+@item
+@ref{❨176❩, , @t{current-symbol}}@: (method).
+@item
+@ref{❨202❩, , @t{(setf current-symbol)}}@: (writer method).
+@item
+@ref{❨203❩, , @t{current-symbol}}@: (reader method).
+@item
+@ref{❨173❩, , @t{default}}@: (method).
+@item
+@ref{❨177❩, , @t{detail-html}}@: (method).
+@item
+@ref{❨204❩, , @t{(setf detail-html)}}@: (writer method).
+@item
+@ref{❨205❩, , @t{detail-html}}@: (reader method).
+@item
+@ref{❨165❩, , @t{display-list-object-roots}}@: (method).
+@item
+@ref{❨185❩, , @t{example-sample-class}}@: (method).
+@item
+@ref{❨220❩, , @t{(setf example-sample-class)}}@: (writer method).
+@item
+@ref{❨221❩, , @t{example-sample-class}}@: (reader method).
+@item
+@ref{❨179❩, , @t{filter-js}}@: (method).
+@item
+@ref{❨208❩, , @t{(setf filter-js)}}@: (writer method).
+@item
+@ref{❨209❩, , @t{filter-js}}@: (reader method).
+@item
+@ref{❨186❩, , @t{geometric?}}@: (method).
+@item
+@ref{❨222❩, , @t{(setf geometric?)}}@: (writer method).
+@item
+@ref{❨223❩, , @t{geometric?}}@: (reader method).
+@item
+@ref{❨166❩, , @t{image-format}}@: (method).
+@item
+@ref{❨170❩, , @t{package-choice}}@: (method).
+@item
+@ref{❨200❩, , @t{(setf package-choice)}}@: (writer method).
+@item
+@ref{❨201❩, , @t{package-choice}}@: (reader method).
+@item
+@ref{❨193❩, , @t{packages}}@: (method).
+@item
+@ref{❨194❩, , @t{(setf packages)}}@: (writer method).
+@item
+@ref{❨195❩, , @t{packages}}@: (reader method).
+@item
+@ref{❨25❩, , @t{publish-browser!}}@: (function).
+@item
+@ref{❨168❩, , @t{sample}}@: (method).
+@item
+@ref{❨198❩, , @t{(setf sample)}}@: (writer method).
+@item
+@ref{❨199❩, , @t{sample}}@: (reader method).
+@item
+@ref{❨183❩, , @t{sample-ok?}}@: (method).
+@item
+@ref{❨216❩, , @t{(setf sample-ok?)}}@: (writer method).
+@item
+@ref{❨217❩, , @t{sample-ok?}}@: (reader method).
+@item
+@ref{❨182❩, , @t{sample-type}}@: (method).
+@item
+@ref{❨214❩, , @t{(setf sample-type)}}@: (writer method).
+@item
+@ref{❨215❩, , @t{sample-type}}@: (reader method).
+@item
+@ref{❨163❩, , @t{set-current-symbol!}}@: (method).
+@item
+@ref{❨174❩, , @t{size}}@: (method).
+@item
+@ref{❨189❩, , @t{symbol-index}}@: (method).
+@item
+@ref{❨228❩, , @t{(setf symbol-index)}}@: (writer method).
+@item
+@ref{❨229❩, , @t{symbol-index}}@: (reader method).
+@item
+@ref{❨191❩, , @t{tailwind-css-ref}}@: (method).
+@item
+@ref{❨232❩, , @t{(setf tailwind-css-ref)}}@: (writer method).
+@item
+@ref{❨233❩, , @t{tailwind-css-ref}}@: (reader method).
+@item
+@ref{❨192❩, , @t{title}}@: (method).
+@item
+@ref{❨234❩, , @t{(setf title)}}@: (writer method).
+@item
+@ref{❨235❩, , @t{title}}@: (reader method).
+@item
+@ref{❨164❩, , @t{viewport}}@: (method).
+@item
+@ref{❨196❩, , @t{(setf viewport)}}@: (writer method).
+@item
+@ref{❨197❩, , @t{viewport}}@: (reader method).
+@end itemize
+@end table
+
+@node The yayao/source/static․lisp file, , The yayao/source/ui․lisp file, Lisp files
+@subsection @t{yayao/source/static.lisp}
+@anchor{❨8❩}@c
+@fileindex{source/static.lisp}@c
+@table @strong
+@item Dependency
+@ref{❨7❩, , @t{source/ui.lisp}}@: (file).
+@item Source
+@ref{❨2❩, , @t{yayao.asd}}.
+@item Parent Component
+@ref{❨1❩, , @t{yayao}}@: (system).
+@item Public Interface
+@ref{❨15❩, , @t{render-static-site}}@: (function).
+@item Internals
+@itemize @bullet
+@item
+@ref{❨271❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨272❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨293❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨294❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨375❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨376❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨397❩, , @t{(setf %god-parents%)}}@: (writer method).
+@item
+@ref{❨398❩, , @t{%god-parents%}}@: (reader method).
+@item
+@ref{❨245❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨279❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨346❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨383❩, , @t{%message-list%}}@: (method).
+@item
+@ref{❨246❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨280❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨347❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨384❩, , @t{%message-remarks%}}@: (method).
+@item
+@ref{❨247❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨281❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨348❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨385❩, , @t{%message-source%}}@: (method).
+@item
+@ref{❨273❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨274❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨295❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨296❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨377❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨378❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨399❩, , @t{(setf %root%)}}@: (writer method).
+@item
+@ref{❨400❩, , @t{%root%}}@: (reader method).
+@item
+@ref{❨24❩, , @t{%sanitize-file-component}}@: (function).
+@item
+@ref{❨249❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨283❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨350❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨387❩, , @t{%settable-slot-list%}}@: (method).
+@item
+@ref{❨248❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨282❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨349❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨386❩, , @t{%settable-slots%}}@: (method).
+@item
+@ref{❨23❩, , @t{%static-file-name}}@: (function).
+@item
+@ref{❨67❩, , @t{%static-package-index-name}}@: (function).
+@item
+@ref{❨275❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨276❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨297❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨298❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨379❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨380❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨401❩, , @t{(setf %toplevel-inputs%)}}@: (writer method).
+@item
+@ref{❨402❩, , @t{%toplevel-inputs%}}@: (reader method).
+@item
+@ref{❨277❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨278❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨299❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨300❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨381❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨382❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨403❩, , @t{(setf %version-tree%)}}@: (writer method).
+@item
+@ref{❨404❩, , @t{%version-tree%}}@: (reader method).
+@item
+@ref{❨250❩, , @t{body}}@: (method).
+@item
+@ref{❨267❩, , @t{(setf body)}}@: (writer method).
+@item
+@ref{❨268❩, , @t{body}}@: (reader method).
+@item
+@ref{❨284❩, , @t{body}}@: (method).
+@item
+@ref{❨289❩, , @t{(setf body)}}@: (writer method).
+@item
+@ref{❨290❩, , @t{body}}@: (reader method).
+@item
+@ref{❨388❩, , @t{body}}@: (method).
+@item
+@ref{❨393❩, , @t{(setf body)}}@: (writer method).
+@item
+@ref{❨394❩, , @t{body}}@: (reader method).
+@item
+@ref{❨352❩, , @t{body-class}}@: (method).
+@item
+@ref{❨365❩, , @t{(setf body-class)}}@: (writer method).
+@item
+@ref{❨366❩, , @t{body-class}}@: (reader method).
+@item
+@ref{❨351❩, , @t{header-html}}@: (method).
+@item
+@ref{❨363❩, , @t{(setf header-html)}}@: (writer method).
+@item
+@ref{❨364❩, , @t{header-html}}@: (reader method).
+@item
+@ref{❨390❩, , @t{package-counts}}@: (method).
+@item
+@ref{❨391❩, , @t{(setf package-counts)}}@: (writer method).
+@item
+@ref{❨392❩, , @t{package-counts}}@: (reader method).
+@item
+@ref{❨357❩, , @t{package-key}}@: (method).
+@item
+@ref{❨359❩, , @t{(setf package-key)}}@: (writer method).
+@item
+@ref{❨360❩, , @t{package-key}}@: (reader method).
+@item
+@ref{❨358❩, , @t{packages}}@: (method).
+@item
+@ref{❨361❩, , @t{(setf packages)}}@: (writer method).
+@item
+@ref{❨362❩, , @t{packages}}@: (reader method).
+@item
+@ref{❨252❩, , @t{sample-caption}}@: (method).
+@item
+@ref{❨257❩, , @t{(setf sample-caption)}}@: (writer method).
+@item
+@ref{❨258❩, , @t{sample-caption}}@: (reader method).
+@item
+@ref{❨253❩, , @t{sample-html}}@: (method).
+@item
+@ref{❨259❩, , @t{(setf sample-html)}}@: (writer method).
+@item
+@ref{❨260❩, , @t{sample-html}}@: (reader method).
+@item
+@ref{❨106❩, , @t{static-landing-page}}@: (class).
+@item
+@ref{❨69❩, , @t{static-package-index-page}}@: (class).
+@item
+@ref{❨93❩, , @t{static-page-mixin}}@: (class).
+@item
+@ref{❨53❩, , @t{static-symbol-page}}@: (class).
+@item
+@ref{❨255❩, , @t{subject-plist}}@: (method).
+@item
+@ref{❨263❩, , @t{(setf subject-plist)}}@: (writer method).
+@item
+@ref{❨264❩, , @t{subject-plist}}@: (reader method).
+@item
+@ref{❨256❩, , @t{subject-symbol}}@: (method).
+@item
+@ref{❨265❩, , @t{(setf subject-symbol)}}@: (writer method).
+@item
+@ref{❨266❩, , @t{subject-symbol}}@: (reader method).
+@item
+@ref{❨254❩, , @t{symbol-index}}@: (method).
+@item
+@ref{❨261❩, , @t{(setf symbol-index)}}@: (writer method).
+@item
+@ref{❨262❩, , @t{symbol-index}}@: (reader method).
+@item
+@ref{❨286❩, , @t{symbol-index}}@: (method).
+@item
+@ref{❨287❩, , @t{(setf symbol-index)}}@: (writer method).
+@item
+@ref{❨288❩, , @t{symbol-index}}@: (reader method).
+@item
+@ref{❨353❩, , @t{tailwind-css-ref}}@: (method).
+@item
+@ref{❨367❩, , @t{(setf tailwind-css-ref)}}@: (writer method).
+@item
+@ref{❨368❩, , @t{tailwind-css-ref}}@: (reader method).
+@item
+@ref{❨251❩, , @t{title}}@: (method).
+@item
+@ref{❨269❩, , @t{(setf title)}}@: (writer method).
+@item
+@ref{❨270❩, , @t{title}}@: (reader method).
+@item
+@ref{❨285❩, , @t{title}}@: (method).
+@item
+@ref{❨291❩, , @t{(setf title)}}@: (writer method).
+@item
+@ref{❨292❩, , @t{title}}@: (reader method).
+@item
+@ref{❨389❩, , @t{title}}@: (method).
+@item
+@ref{❨395❩, , @t{(setf title)}}@: (writer method).
+@item
+@ref{❨396❩, , @t{title}}@: (reader method).
+@item
+@ref{❨356❩, , @t{use-ajax?}}@: (method).
+@item
+@ref{❨373❩, , @t{(setf use-ajax?)}}@: (writer method).
+@item
+@ref{❨374❩, , @t{use-ajax?}}@: (reader method).
+@item
+@ref{❨354❩, , @t{use-svgpanzoom?}}@: (method).
+@item
+@ref{❨369❩, , @t{(setf use-svgpanzoom?)}}@: (writer method).
+@item
+@ref{❨370❩, , @t{use-svgpanzoom?}}@: (reader method).
+@item
+@ref{❨355❩, , @t{use-x3dom?}}@: (method).
+@item
+@ref{❨371❩, , @t{(setf use-x3dom?)}}@: (writer method).
+@item
+@ref{❨372❩, , @t{use-x3dom?}}@: (reader method).
+@end itemize
+@end table
+
+
+
+@c ====================================================================
+@c Packages
+@c ====================================================================
+@node Packages, Definitions, Files, Top
+@chapter Packages
+Packages are listed by definition order.
+
+@menu
+* The yayao package::
+@end menu
+
+
+@c -----------------
+@c The yayao package
+@c -----------------
+@node The yayao package, , Packages, Packages
+@section @t{yayao}
+@anchor{❨9❩}@c
+@packageindex{yayao}@c
+Yet Another Yet Another One (yayao) -- documentation data layer
+@table @strong
+@item Source
+@ref{❨3❩, , @t{source/package.lisp}}.
+@item Use List
+@itemize @bullet
+@item
+@t{cl-who}.
+@item
+@t{common-lisp}.
+@item
+@t{gendl}.
+@item
+@t{geom-base}.
+@item
+@t{gwl}.
+@item
+@t{net.aserve}.
+@item
+@t{net.aserve.client}.
+@item
+@t{net.html.generator}.
+@item
+@t{net.uri}.
+@item
+@t{surf}.
+@end itemize
+@item Public Interface
+@itemize @bullet
+@item
+@ref{❨10❩, , @t{*markdown-extensions*}}@: (special variable).
+@item
+@ref{❨19❩, , @t{describe-symbol}}@: (function).
+@item
+@ref{❨17❩, , @t{docs-plist-string}}@: (function).
+@item
+@ref{❨16❩, , @t{ensure-sample-class}}@: (function).
+@item
+@ref{❨21❩, , @t{install-standard-documentation}}@: (function).
+@item
+@ref{❨13❩, , @t{list-symbols}}@: (function).
+@item
+@ref{❨11❩, , @t{render-markdown}}@: (function).
+@item
+@ref{❨20❩, , @t{render-sample-svgs}}@: (function).
+@item
+@ref{❨15❩, , @t{render-static-site}}@: (function).
+@item
+@ref{❨22❩, , @t{sample-class}}@: (function).
+@item
+@ref{❨14❩, , @t{sample-svg}}@: (function).
+@item
+@ref{❨12❩, , @t{search-docs}}@: (function).
+@item
+@ref{❨18❩, , @t{symbol-detail-html}}@: (function).
+@end itemize
+@item Internals
+@itemize @bullet
+@item
+@ref{❨91❩, , @t{%collect-messages}}@: (function).
+@item
+@ref{❨114❩, , @t{%decode-entities}}@: (function).
+@item
+@ref{❨77❩, , @t{%example-code-blocks}}@: (function).
+@item
+@ref{❨52❩, , @t{%example-define-object-forms}}@: (function).
+@item
+@ref{❨92❩, , @t{%gdl-classes-in-precedence}}@: (function).
+@item
+@ref{❨66❩, , @t{%internal-message?}}@: (function).
+@item
+@ref{❨90❩, , @t{%message-doc-across}}@: (function).
+@item
+@ref{❨24❩, , @t{%sanitize-file-component}}@: (function).
+@item
+@ref{❨23❩, , @t{%static-file-name}}@: (function).
+@item
+@ref{❨67❩, , @t{%static-package-index-name}}@: (function).
+@item
+@ref{❨65❩, , @t{*message-categories*}}@: (special variable).
+@item
+@ref{❨68❩, , @t{*sample-class-cache*}}@: (special variable).
+@item
+@ref{❨26❩, , @t{browser}}@: (class).
+@item
+@ref{❨25❩, , @t{publish-browser!}}@: (function).
+@item
+@ref{❨78❩, , @t{sample-drawing-host}}@: (class).
+@item
+@ref{❨106❩, , @t{static-landing-page}}@: (class).
+@item
+@ref{❨69❩, , @t{static-package-index-page}}@: (class).
+@item
+@ref{❨93❩, , @t{static-page-mixin}}@: (class).
+@item
+@ref{❨53❩, , @t{static-symbol-page}}@: (class).
+@end itemize
+@end table
+
+
+
+@c ====================================================================
+@c Definitions
+@c ====================================================================
+@node Definitions, Indexes, Packages, Top
+@chapter Definitions
+Definitions are sorted by export status, category, package, and then by
+lexicographic order.
+
+@menu
+* Public Interface::
+* Internals::
+@end menu
+
+
+@c ----------------
+@c Public Interface
+@c ----------------
+@node Public Interface, Internals, Definitions, Definitions
+@section Public Interface
+@menu
+* Public special variables::
+* Public ordinary functions::
+@end menu
+
+@node Public special variables, Public ordinary functions, Public Interface, Public Interface
+@subsection Special variables
+@defvr {Special Variable} {*markdown-extensions*}
+@anchor{❨10❩}@c
+@specialsubindex{*markdown-extensions*}@c
+List of keywords. The 3bmd extensions enabled by RENDER-MARKDOWN.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨4❩, , @t{source/markdown.lisp}}.
+@end table
+@end defvr
+
+@node Public ordinary functions, , Public special variables, Public Interface
+@subsection Ordinary functions
+@deffn {Function} {describe-symbol} (symbol &key include-internal?)
+@anchor{❨19❩}@c
+@functionsubindex{describe-symbol}@c
+Plist. Describes SYMBOL. For a GDL object definition, includes the
+object-level documentation plist and all messages with category,
+inheritance attribution, documentation source (markdown; legacy HTML
+passes through 3bmd untouched) and retained source expression.
+
+:arguments (symbol ``Symbol. Names a GDL object definition, function or
+variable.'')
+
+:&key ((include-internal? nil) ``Boolean. Include internal
+(percent-named) messages.'')
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {docs-plist-string} (plist)
+@anchor{❨17❩}@c
+@functionsubindex{docs-plist-string}@c
+String. Prints PLIST readably with printer control variables bound so
+the output re-reads to an EQUAL structure regardless of ambient printer
+settings. Transport handlers (including the lisply backends) bind
+@emph{print-level}, which silently truncates deep source expressions
+into unreadable output; always print API results through this function
+when sending them over a wire. Printing happens in the KEYWORD package
+so every symbol carries its package qualifier and the result re-reads
+identically from any package.
+
+:arguments (plist ``Plist. As returned by describe-symbol, list-symbols
+or search-docs.'')
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {ensure-sample-class} (sym)
+@anchor{❨16❩}@c
+@functionsubindex{ensure-sample-class}@c
+Class name of the evaluated -sample define-object from SYM's :examples
+docstring, or nil. Prefers a form that mixes SYM in directly, else the
+last define-object in the examples. Evaluates (trusted, in-repo)
+define-object forms only -- the procedural generate-sample-drawing calls
+in legacy examples are never evaluated. Results (including misses) are
+cached for the session.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {install-standard-documentation} (&key packages)
+@anchor{❨21❩}@c
+@functionsubindex{install-standard-documentation}@c
+Sweep every gdl object class and copy its metaclass documentation into
+the standard CL documentation locations via
+gdl::%install-standard-documentation (which the define-object expansion
+also calls for newly-compiled classes). With :packages, sweep only
+classes named by symbols of those packages; the default sweeps all
+packages. Returns the number of classes swept. This is the retroactive
+path for images whose classes were compiled before the expansion-time
+hook existed.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {list-symbols} (package &key external-only?)
+@anchor{❨13❩}@c
+@functionsubindex{list-symbols}@c
+List of plists (:symbol @dots{} :kind :object), one per GDL object
+definition home to PACKAGE, sorted by name.
+
+:arguments (package ``Package designator.'')
+
+:&key ((external-only? t) ``Boolean. Restrict to external symbols.'')
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {render-markdown} (string &key extensions)
+@anchor{❨11❩}@c
+@functionsubindex{render-markdown}@c
+String of valid HTML. Renders STRING, interpreted as Markdown, into
+HTML.
+
+:arguments (string ``String. The Markdown source to render.'')
+
+:&key ((extensions @emph{markdown-extensions}) ``List of keywords. Which
+3bmd extensions to enable for this rendering. Defaults to
+@emph{markdown-extensions}.'')
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨4❩, , @t{source/markdown.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {render-sample-svgs} (&key directory packages)
+@anchor{❨20❩}@c
+@functionsubindex{render-sample-svgs}@c
+In-memory batch crawl of the documented corpus (maptree style -- no HTTP
+server, no HTML parsing): for every symbol in PACKAGES, determine a
+sample class (the :examples sample when available, else the class
+itself) and write --.svg under DIRECTORY when it renders. Returns
+(:rendered N :skipped symbols).
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {render-static-site} (&key directory packages)
+@anchor{❨15❩}@c
+@functionsubindex{render-static-site}@c
+Generate a fully static documentation site under DIRECTORY by in-memory
+traversal of the documented corpus: one page per symbol (sample geometry
+inlined as server-rendered SVG when available), one index per package,
+and a landing page. Pages are reconstructed from base-html-page's
+main-sheet -- no HTTP server, no crawling, no HTML parsing. Returns
+(:pages N :with-svg N :packages N).
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {sample-class} (sym)
+@anchor{❨22❩}@c
+@functionsubindex{sample-class}@c
+Best sample class for SYM: the :examples-derived sample when one
+evaluates, else SYM itself when a bare instance can evaluate geometry,
+else nil.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {sample-svg} (class-name &key width height projection)
+@anchor{❨14❩}@c
+@functionsubindex{sample-svg}@c
+SVG string of a bare instance of CLASS-NAME, rendered declaratively
+through a @code{gwl:web-drawing} inside @code{sample-drawing-host} --
+the same substrate @code{viewport-html-div} uses, with @strong{no HTTP}
+and no @code{generate-sample-drawing}.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {search-docs} (string &key packages external-only?)
+@anchor{❨12❩}@c
+@functionsubindex{search-docs}@c
+List of plists (:symbol @dots{} :package @dots{} :match-in ).
+Case-insensitive substring search of STRING over object-level docs
+(:match-in :doc) and message docs (:match-in ).
+
+:arguments (string ``String. The text to search for.'')
+
+:&key ((packages (list :gdl :gwl :geom-base)) ``List of package
+designators to search.'')
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {symbol-detail-html} (plist sym &key sample-html sample-caption)
+@anchor{❨18❩}@c
+@functionsubindex{symbol-detail-html}@c
+HTML for SYM's detail pane, rendered from its describe-symbol PLIST.
+Shared by the live browser and the static-site generator. SAMPLE-HTML,
+when given, is embedded as the Sample-geometry section (a viewport div
+on live pages, an inline SVG on static ones).
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+
+
+@c ---------
+@c Internals
+@c ---------
+@node Internals, , Public Interface, Definitions
+@section Internals
+@menu
+* Private special variables::
+* Private ordinary functions::
+* Private standalone methods::
+* Private classes::
+@end menu
+
+@node Private special variables, Private ordinary functions, Internals, Internals
+@subsection Special variables
+@defvr {Special Variable} {*message-categories*}
+@anchor{❨65❩}@c
+@specialsubindex{*message-categories*}@c
+Alist of (category-keyword . gdl-class accessor). Order determines
+category precedence when the same name appears in more than one list on
+a single class (should not normally occur).
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end defvr
+@defvr {Special Variable} {*sample-class-cache*}
+@anchor{❨68❩}@c
+@specialsubindex{*sample-class-cache*}@c
+Symbol -> sample class-name (or nil), so example forms are read and
+evaluated at most once per session.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end defvr
+
+@node Private ordinary functions, Private standalone methods, Private special variables, Internals
+@subsection Ordinary functions
+@deffn {Function} {%collect-messages} (class &key include-internal?)
+@anchor{❨91❩}@c
+@functionsubindex{%collect-messages}@c
+List of message plists for CLASS, sorted by name. Most-specific
+definition wins per message name; :inherited-from names the defining
+class when it is not CLASS itself; :doc-from names the documenting class
+when documentation was found further up the precedence list than the
+definition.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%decode-entities} (text)
+@anchor{❨114❩}@c
+@functionsubindex{%decode-entities}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%example-code-blocks} (text)
+@anchor{❨77❩}@c
+@functionsubindex{%example-code-blocks}@c
+Code-block contents of an :examples docstring:
+blocks (legacy) and markdown fenced blocks (canonical); TEXT itself when
+neither is present.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%example-define-object-forms} (examples)
+@anchor{❨52❩}@c
+@functionsubindex{%example-define-object-forms}@c
+The define-object forms read (never evaluated here) from an :examples
+docstring, in gdl-user just as the examples are written.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%gdl-classes-in-precedence} (class)
+@anchor{❨92❩}@c
+@functionsubindex{%gdl-classes-in-precedence}@c
+List of gdl-class metaobjects from CLASS's precedence list, most
+specific first.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%internal-message?} (key)
+@anchor{❨66❩}@c
+@functionsubindex{%internal-message?}@c
+Boolean. True for internal bookkeeping messages, named with a leading
+percent character by convention.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%message-doc-across} (classes key)
+@anchor{❨90❩}@c
+@functionsubindex{%message-doc-across}@c
+First non-nil documentation string for message KEY walking CLASSES
+most-specific-first. Returns (values doc defining-class-name). Covers
+the case where a subclass overrides a slot without re-documenting it.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨5❩, , @t{source/data.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%sanitize-file-component} (string)
+@anchor{❨24❩}@c
+@functionsubindex{%sanitize-file-component}@c
+STRING with pathname-hostile characters replaced (e.g.@ the * in
+vanilla-mixin* would otherwise make a wild pathname).
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%static-file-name} (pkg sym)
+@anchor{❨23❩}@c
+@functionsubindex{%static-file-name}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {%static-package-index-name} (pkg)
+@anchor{❨67❩}@c
+@functionsubindex{%static-package-index-name}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Function} {publish-browser!} (&key path)
+@anchor{❨25❩}@c
+@functionsubindex{publish-browser!}@c
+Publish the yayao documentation browser at PATH on all servers.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+
+@node Private standalone methods, Private classes, Private ordinary functions, Internals
+@subsection Standalone methods
+@deffn {Writer Method} {(setf %god-parents%)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨236❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨30❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨237❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨30❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %god-parents%)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨271❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨57❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨272❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨57❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %god-parents%)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨293❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨73❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨294❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨73❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %god-parents%)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨338❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨82❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨339❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨82❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %god-parents%)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨375❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨97❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨376❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨97❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %god-parents%)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨397❩}@c
+@methodsubindex{(setf %god-parents%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨110❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%god-parents%} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨398❩}@c
+@methodsubindex{%god-parents%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨110❩, , @t{%god-parents%}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨26❩, , @t{browser}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨158❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨53❩, , @t{static-symbol-page}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨245❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨69❩, , @t{static-package-index-page}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨279❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨78❩, , @t{sample-drawing-host}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨306❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨93❩, , @t{static-page-mixin}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨346❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-list%} ((+self-arg+ @ref{❨106❩, , @t{static-landing-page}}) +category-arg+ +message-type-arg+ +base-part-type-arg+ &optional +depth-arg+)
+@anchor{❨383❩}@c
+@methodsubindex{%message-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨26❩, , @t{browser}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨159❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨53❩, , @t{static-symbol-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨246❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨69❩, , @t{static-package-index-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨280❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨78❩, , @t{sample-drawing-host}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨307❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨93❩, , @t{static-page-mixin}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨347❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-remarks%} ((+self-arg+ @ref{❨106❩, , @t{static-landing-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨384❩}@c
+@methodsubindex{%message-remarks%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨26❩, , @t{browser}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨160❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨53❩, , @t{static-symbol-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨247❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨69❩, , @t{static-package-index-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨281❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨78❩, , @t{sample-drawing-host}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨308❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨93❩, , @t{static-page-mixin}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨348❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%message-source%} ((+self-arg+ @ref{❨106❩, , @t{static-landing-page}}) +message-arg+ &optional +depth-arg+)
+@anchor{❨385❩}@c
+@methodsubindex{%message-source%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%parameters%} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::viewport)}) child)
+@anchor{❨167❩}@c
+@methodsubindex{%parameters%}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%parameters%} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::sample)}) child)
+@anchor{❨169❩}@c
+@methodsubindex{%parameters%}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%parameters%} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::package-choice)}) child)
+@anchor{❨175❩}@c
+@methodsubindex{%parameters%}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%parameters%} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::drawing)}) child)
+@anchor{❨316❩}@c
+@methodsubindex{%parameters%}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%parameters%} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::sample)}) child)
+@anchor{❨318❩}@c
+@methodsubindex{%parameters%}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨238❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨29❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨239❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨29❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨273❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨56❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨274❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨56❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨295❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨72❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨296❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨72❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨340❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨81❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨341❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨81❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨377❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨96❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨378❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨96❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %root%)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨399❩}@c
+@methodsubindex{(setf %root%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨109❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%root%} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨400❩}@c
+@methodsubindex{%root%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨109❩, , @t{%root%}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨26❩, , @t{browser}}))
+@anchor{❨162❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨249❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨283❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨310❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨350❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slot-list%} ((+self-arg+ @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨387❩}@c
+@methodsubindex{%settable-slot-list%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨26❩, , @t{browser}}))
+@anchor{❨161❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨248❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨282❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨309❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨349❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {%settable-slots%} ((+self-arg+ @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨386❩}@c
+@methodsubindex{%settable-slots%}@c
+@table @strong
+@item Package
+@t{gdl-rule}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨240❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨28❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨241❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨28❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨275❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨55❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨276❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨55❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨297❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨71❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨298❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨71❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨342❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨80❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨343❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨80❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨379❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨95❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨380❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨95❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %toplevel-inputs%)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨401❩}@c
+@methodsubindex{(setf %toplevel-inputs%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨108❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%toplevel-inputs%} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨402❩}@c
+@methodsubindex{%toplevel-inputs%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨108❩, , @t{%toplevel-inputs%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨242❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨27❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨243❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨27❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨277❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨54❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨278❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨54❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨299❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨70❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨300❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨70❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨344❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨79❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨345❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨79❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨381❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨94❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨382❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨94❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf %version-tree%)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨403❩}@c
+@methodsubindex{(setf %version-tree%)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨107❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Reader Method} {%version-tree%} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨404❩}@c
+@methodsubindex{%version-tree%}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨107❩, , @t{%version-tree%}}.
+@end table
+@end deffn
+@deffn {Method} {additional-header-content} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨180❩}@c
+@methodsubindex{additional-header-content}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf additional-header-content)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨210❩}@c
+@methodsubindex{(setf additional-header-content)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨43❩, , @t{additional-header-content}}.
+@end table
+@end deffn
+@deffn {Reader Method} {additional-header-content} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨211❩}@c
+@methodsubindex{additional-header-content}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨43❩, , @t{additional-header-content}}.
+@end table
+@end deffn
+@deffn {Method} {ajax-submit-on-change?} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::package-choice)}) child)
+@anchor{❨172❩}@c
+@methodsubindex{ajax-submit-on-change?}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {bare-sample-ok?} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨184❩}@c
+@methodsubindex{bare-sample-ok?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf bare-sample-ok?)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨218❩}@c
+@methodsubindex{(setf bare-sample-ok?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨39❩, , @t{bare-sample-ok?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {bare-sample-ok?} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨219❩}@c
+@methodsubindex{bare-sample-ok?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨39❩, , @t{bare-sample-ok?}}.
+@end table
+@end deffn
+@deffn {Method} {body} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨178❩}@c
+@methodsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨206❩}@c
+@methodsubindex{(setf body)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨45❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨207❩}@c
+@methodsubindex{body}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨45❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Method} {body} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨250❩}@c
+@methodsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨267❩}@c
+@methodsubindex{(setf body)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨59❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨268❩}@c
+@methodsubindex{body}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨59❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Method} {body} ((self @ref{❨69❩, , @t{static-package-index-page}}) &rest +args-arg+)
+@anchor{❨284❩}@c
+@methodsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨289❩}@c
+@methodsubindex{(setf body)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨75❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨290❩}@c
+@methodsubindex{body}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨75❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Method} {body} ((self @ref{❨106❩, , @t{static-landing-page}}) &rest +args-arg+)
+@anchor{❨388❩}@c
+@methodsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨393❩}@c
+@methodsubindex{(setf body)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨112❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨394❩}@c
+@methodsubindex{body}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨112❩, , @t{body}}.
+@end table
+@end deffn
+@deffn {Method} {body-class} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨181❩}@c
+@methodsubindex{body-class}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body-class)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨212❩}@c
+@methodsubindex{(setf body-class)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨42❩, , @t{body-class}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body-class} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨213❩}@c
+@methodsubindex{body-class}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨42❩, , @t{body-class}}.
+@end table
+@end deffn
+@deffn {Method} {body-class} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨352❩}@c
+@methodsubindex{body-class}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf body-class)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨365❩}@c
+@methodsubindex{(setf body-class)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨102❩, , @t{body-class}}.
+@end table
+@end deffn
+@deffn {Reader Method} {body-class} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨366❩}@c
+@methodsubindex{body-class}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨102❩, , @t{body-class}}.
+@end table
+@end deffn
+@deffn {Method} {choice-plist} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::package-choice)}) child)
+@anchor{❨171❩}@c
+@methodsubindex{choice-plist}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {current-class} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨187❩}@c
+@methodsubindex{current-class}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf current-class)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨224❩}@c
+@methodsubindex{(setf current-class)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨36❩, , @t{current-class}}.
+@end table
+@end deffn
+@deffn {Reader Method} {current-class} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨225❩}@c
+@methodsubindex{current-class}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨36❩, , @t{current-class}}.
+@end table
+@end deffn
+@deffn {Method} {current-package} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨190❩}@c
+@methodsubindex{current-package}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf current-package)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨230❩}@c
+@methodsubindex{(setf current-package)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨33❩, , @t{current-package}}.
+@end table
+@end deffn
+@deffn {Reader Method} {current-package} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨231❩}@c
+@methodsubindex{current-package}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨33❩, , @t{current-package}}.
+@end table
+@end deffn
+@deffn {Method} {current-plist} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨188❩}@c
+@methodsubindex{current-plist}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf current-plist)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨226❩}@c
+@methodsubindex{(setf current-plist)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨35❩, , @t{current-plist}}.
+@end table
+@end deffn
+@deffn {Reader Method} {current-plist} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨227❩}@c
+@methodsubindex{current-plist}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨35❩, , @t{current-plist}}.
+@end table
+@end deffn
+@deffn {Method} {current-symbol} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨176❩}@c
+@methodsubindex{current-symbol}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf current-symbol)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨202❩}@c
+@methodsubindex{(setf current-symbol)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨47❩, , @t{current-symbol}}.
+@end table
+@end deffn
+@deffn {Reader Method} {current-symbol} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨203❩}@c
+@methodsubindex{current-symbol}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨47❩, , @t{current-symbol}}.
+@end table
+@end deffn
+@deffn {Method} {default} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::package-choice)}) child)
+@anchor{❨173❩}@c
+@methodsubindex{default}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {detail-html} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨177❩}@c
+@methodsubindex{detail-html}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf detail-html)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨204❩}@c
+@methodsubindex{(setf detail-html)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨46❩, , @t{detail-html}}.
+@end table
+@end deffn
+@deffn {Reader Method} {detail-html} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨205❩}@c
+@methodsubindex{detail-html}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨46❩, , @t{detail-html}}.
+@end table
+@end deffn
+@deffn {Method} {display-list-object-roots} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::viewport)}) child)
+@anchor{❨165❩}@c
+@methodsubindex{display-list-object-roots}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {drawing} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨311❩}@c
+@methodsubindex{drawing}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf drawing)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨332❩}@c
+@methodsubindex{(setf drawing)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨85❩, , @t{drawing}}.
+@end table
+@end deffn
+@deffn {Reader Method} {drawing} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨333❩}@c
+@methodsubindex{drawing}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨85❩, , @t{drawing}}.
+@end table
+@end deffn
+@deffn {Method} {example-sample-class} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨185❩}@c
+@methodsubindex{example-sample-class}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf example-sample-class)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨220❩}@c
+@methodsubindex{(setf example-sample-class)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨38❩, , @t{example-sample-class}}.
+@end table
+@end deffn
+@deffn {Reader Method} {example-sample-class} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨221❩}@c
+@methodsubindex{example-sample-class}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨38❩, , @t{example-sample-class}}.
+@end table
+@end deffn
+@deffn {Method} {filter-js} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨179❩}@c
+@methodsubindex{filter-js}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf filter-js)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨208❩}@c
+@methodsubindex{(setf filter-js)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨44❩, , @t{filter-js}}.
+@end table
+@end deffn
+@deffn {Reader Method} {filter-js} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨209❩}@c
+@methodsubindex{filter-js}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨44❩, , @t{filter-js}}.
+@end table
+@end deffn
+@deffn {Method} {geometric?} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨186❩}@c
+@methodsubindex{geometric?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf geometric?)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨222❩}@c
+@methodsubindex{(setf geometric?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨37❩, , @t{geometric?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {geometric?} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨223❩}@c
+@methodsubindex{geometric?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨37❩, , @t{geometric?}}.
+@end table
+@end deffn
+@deffn {Method} {header-html} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨351❩}@c
+@methodsubindex{header-html}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf header-html)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨363❩}@c
+@methodsubindex{(setf header-html)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨103❩, , @t{header-html}}.
+@end table
+@end deffn
+@deffn {Reader Method} {header-html} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨364❩}@c
+@methodsubindex{header-html}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨103❩, , @t{header-html}}.
+@end table
+@end deffn
+@deffn {Method} {image-format} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::viewport)}) child)
+@anchor{❨166❩}@c
+@methodsubindex{image-format}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {object-roots} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::drawing)}) child)
+@anchor{❨315❩}@c
+@methodsubindex{object-roots}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {package-choice} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨170❩}@c
+@methodsubindex{package-choice}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf package-choice)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨200❩}@c
+@methodsubindex{(setf package-choice)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨48❩, , @t{package-choice}}.
+@end table
+@end deffn
+@deffn {Reader Method} {package-choice} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨201❩}@c
+@methodsubindex{package-choice}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨48❩, , @t{package-choice}}.
+@end table
+@end deffn
+@deffn {Method} {package-counts} ((self @ref{❨106❩, , @t{static-landing-page}}) &rest +args-arg+)
+@anchor{❨390❩}@c
+@methodsubindex{package-counts}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf package-counts)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨391❩}@c
+@methodsubindex{(setf package-counts)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨113❩, , @t{package-counts}}.
+@end table
+@end deffn
+@deffn {Reader Method} {package-counts} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨392❩}@c
+@methodsubindex{package-counts}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨113❩, , @t{package-counts}}.
+@end table
+@end deffn
+@deffn {Method} {package-key} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨357❩}@c
+@methodsubindex{package-key}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf package-key)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨359❩}@c
+@methodsubindex{(setf package-key)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨105❩, , @t{package-key}}.
+@end table
+@end deffn
+@deffn {Reader Method} {package-key} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨360❩}@c
+@methodsubindex{package-key}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨105❩, , @t{package-key}}.
+@end table
+@end deffn
+@deffn {Method} {packages} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨193❩}@c
+@methodsubindex{packages}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf packages)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨194❩}@c
+@methodsubindex{(setf packages)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨51❩, , @t{packages}}.
+@end table
+@end deffn
+@deffn {Reader Method} {packages} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨195❩}@c
+@methodsubindex{packages}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨51❩, , @t{packages}}.
+@end table
+@end deffn
+@deffn {Method} {packages} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨358❩}@c
+@methodsubindex{packages}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf packages)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨361❩}@c
+@methodsubindex{(setf packages)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨104❩, , @t{packages}}.
+@end table
+@end deffn
+@deffn {Reader Method} {packages} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨362❩}@c
+@methodsubindex{packages}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨104❩, , @t{packages}}.
+@end table
+@end deffn
+@deffn {Method} {page-length} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::drawing)}) child)
+@anchor{❨313❩}@c
+@methodsubindex{page-length}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {page-length} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨321❩}@c
+@methodsubindex{page-length}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf page-length)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨326❩}@c
+@methodsubindex{(setf page-length)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨88❩, , @t{page-length}}.
+@end table
+@end deffn
+@deffn {Reader Method} {page-length} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨327❩}@c
+@methodsubindex{page-length}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨88❩, , @t{page-length}}.
+@end table
+@end deffn
+@deffn {Method} {page-width} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::drawing)}) child)
+@anchor{❨314❩}@c
+@methodsubindex{page-width}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {page-width} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨322❩}@c
+@methodsubindex{page-width}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf page-width)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨328❩}@c
+@methodsubindex{(setf page-width)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨87❩, , @t{page-width}}.
+@end table
+@end deffn
+@deffn {Reader Method} {page-width} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨329❩}@c
+@methodsubindex{page-width}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨87❩, , @t{page-width}}.
+@end table
+@end deffn
+@deffn {Method} {projection-vector} ((self @ref{❨78❩, , @t{sample-drawing-host}}) (+part-arg+ @t{(eql gdl-acc::drawing)}) child)
+@anchor{❨312❩}@c
+@methodsubindex{projection-vector}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {projection-vector} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨320❩}@c
+@methodsubindex{projection-vector}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf projection-vector)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨324❩}@c
+@methodsubindex{(setf projection-vector)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨89❩, , @t{projection-vector}}.
+@end table
+@end deffn
+@deffn {Reader Method} {projection-vector} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨325❩}@c
+@methodsubindex{projection-vector}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨89❩, , @t{projection-vector}}.
+@end table
+@end deffn
+@deffn {Method} {sample} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨168❩}@c
+@methodsubindex{sample}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨198❩}@c
+@methodsubindex{(setf sample)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨49❩, , @t{sample}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨199❩}@c
+@methodsubindex{sample}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨49❩, , @t{sample}}.
+@end table
+@end deffn
+@deffn {Method} {sample} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨317❩}@c
+@methodsubindex{sample}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨334❩}@c
+@methodsubindex{(setf sample)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨84❩, , @t{sample}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨335❩}@c
+@methodsubindex{sample}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨84❩, , @t{sample}}.
+@end table
+@end deffn
+@deffn {Method} {sample-caption} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨252❩}@c
+@methodsubindex{sample-caption}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample-caption)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨257❩}@c
+@methodsubindex{(setf sample-caption)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨64❩, , @t{sample-caption}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample-caption} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨258❩}@c
+@methodsubindex{sample-caption}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨64❩, , @t{sample-caption}}.
+@end table
+@end deffn
+@deffn {Method} {sample-html} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨253❩}@c
+@methodsubindex{sample-html}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample-html)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨259❩}@c
+@methodsubindex{(setf sample-html)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨63❩, , @t{sample-html}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample-html} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨260❩}@c
+@methodsubindex{sample-html}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨63❩, , @t{sample-html}}.
+@end table
+@end deffn
+@deffn {Method} {sample-ok?} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨183❩}@c
+@methodsubindex{sample-ok?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample-ok?)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨216❩}@c
+@methodsubindex{(setf sample-ok?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨40❩, , @t{sample-ok?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample-ok?} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨217❩}@c
+@methodsubindex{sample-ok?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨40❩, , @t{sample-ok?}}.
+@end table
+@end deffn
+@deffn {Method} {sample-type} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨182❩}@c
+@methodsubindex{sample-type}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample-type)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨214❩}@c
+@methodsubindex{(setf sample-type)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨41❩, , @t{sample-type}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample-type} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨215❩}@c
+@methodsubindex{sample-type}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨41❩, , @t{sample-type}}.
+@end table
+@end deffn
+@deffn {Method} {sample-type} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨323❩}@c
+@methodsubindex{sample-type}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf sample-type)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨330❩}@c
+@methodsubindex{(setf sample-type)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨86❩, , @t{sample-type}}.
+@end table
+@end deffn
+@deffn {Reader Method} {sample-type} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨331❩}@c
+@methodsubindex{sample-type}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨86❩, , @t{sample-type}}.
+@end table
+@end deffn
+@deffn {Method} {set-current-symbol!} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨163❩}@c
+@methodsubindex{set-current-symbol!}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {size} ((self @ref{❨26❩, , @t{browser}}) (+part-arg+ @t{(eql gdl-acc::package-choice)}) child)
+@anchor{❨174❩}@c
+@methodsubindex{size}@c
+@table @strong
+@item Package
+@t{gdl-inputs}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Method} {subject-plist} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨255❩}@c
+@methodsubindex{subject-plist}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf subject-plist)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨263❩}@c
+@methodsubindex{(setf subject-plist)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨61❩, , @t{subject-plist}}.
+@end table
+@end deffn
+@deffn {Reader Method} {subject-plist} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨264❩}@c
+@methodsubindex{subject-plist}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨61❩, , @t{subject-plist}}.
+@end table
+@end deffn
+@deffn {Method} {subject-symbol} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨256❩}@c
+@methodsubindex{subject-symbol}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf subject-symbol)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨265❩}@c
+@methodsubindex{(setf subject-symbol)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨60❩, , @t{subject-symbol}}.
+@end table
+@end deffn
+@deffn {Reader Method} {subject-symbol} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨266❩}@c
+@methodsubindex{subject-symbol}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨60❩, , @t{subject-symbol}}.
+@end table
+@end deffn
+@deffn {Method} {symbol-index} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨189❩}@c
+@methodsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf symbol-index)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨228❩}@c
+@methodsubindex{(setf symbol-index)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨34❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Reader Method} {symbol-index} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨229❩}@c
+@methodsubindex{symbol-index}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨34❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Method} {symbol-index} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨254❩}@c
+@methodsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf symbol-index)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨261❩}@c
+@methodsubindex{(setf symbol-index)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨62❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Reader Method} {symbol-index} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨262❩}@c
+@methodsubindex{symbol-index}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨62❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Method} {symbol-index} ((self @ref{❨69❩, , @t{static-package-index-page}}) &rest +args-arg+)
+@anchor{❨286❩}@c
+@methodsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf symbol-index)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨287❩}@c
+@methodsubindex{(setf symbol-index)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨76❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Reader Method} {symbol-index} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨288❩}@c
+@methodsubindex{symbol-index}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨76❩, , @t{symbol-index}}.
+@end table
+@end deffn
+@deffn {Method} {tailwind-css-ref} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨191❩}@c
+@methodsubindex{tailwind-css-ref}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf tailwind-css-ref)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨232❩}@c
+@methodsubindex{(setf tailwind-css-ref)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨32❩, , @t{tailwind-css-ref}}.
+@end table
+@end deffn
+@deffn {Reader Method} {tailwind-css-ref} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨233❩}@c
+@methodsubindex{tailwind-css-ref}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨32❩, , @t{tailwind-css-ref}}.
+@end table
+@end deffn
+@deffn {Method} {tailwind-css-ref} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨353❩}@c
+@methodsubindex{tailwind-css-ref}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf tailwind-css-ref)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨367❩}@c
+@methodsubindex{(setf tailwind-css-ref)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨101❩, , @t{tailwind-css-ref}}.
+@end table
+@end deffn
+@deffn {Reader Method} {tailwind-css-ref} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨368❩}@c
+@methodsubindex{tailwind-css-ref}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨101❩, , @t{tailwind-css-ref}}.
+@end table
+@end deffn
+@deffn {Method} {title} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨192❩}@c
+@methodsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf title)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨234❩}@c
+@methodsubindex{(setf title)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨31❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Reader Method} {title} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨235❩}@c
+@methodsubindex{title}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨31❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Method} {title} ((self @ref{❨53❩, , @t{static-symbol-page}}) &rest +args-arg+)
+@anchor{❨251❩}@c
+@methodsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf title)} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨269❩}@c
+@methodsubindex{(setf title)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨58❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Reader Method} {title} ((static-symbol-page @ref{❨53❩, , @t{static-symbol-page}}))
+@anchor{❨270❩}@c
+@methodsubindex{title}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨58❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Method} {title} ((self @ref{❨69❩, , @t{static-package-index-page}}) &rest +args-arg+)
+@anchor{❨285❩}@c
+@methodsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf title)} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨291❩}@c
+@methodsubindex{(setf title)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨74❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Reader Method} {title} ((static-package-index-page @ref{❨69❩, , @t{static-package-index-page}}))
+@anchor{❨292❩}@c
+@methodsubindex{title}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨74❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Method} {title} ((self @ref{❨106❩, , @t{static-landing-page}}) &rest +args-arg+)
+@anchor{❨389❩}@c
+@methodsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf title)} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨395❩}@c
+@methodsubindex{(setf title)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨111❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Reader Method} {title} ((static-landing-page @ref{❨106❩, , @t{static-landing-page}}))
+@anchor{❨396❩}@c
+@methodsubindex{title}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨111❩, , @t{title}}.
+@end table
+@end deffn
+@deffn {Method} {use-ajax?} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨356❩}@c
+@methodsubindex{use-ajax?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf use-ajax?)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨373❩}@c
+@methodsubindex{(setf use-ajax?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨98❩, , @t{use-ajax?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {use-ajax?} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨374❩}@c
+@methodsubindex{use-ajax?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨98❩, , @t{use-ajax?}}.
+@end table
+@end deffn
+@deffn {Method} {use-svgpanzoom?} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨354❩}@c
+@methodsubindex{use-svgpanzoom?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf use-svgpanzoom?)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨369❩}@c
+@methodsubindex{(setf use-svgpanzoom?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨100❩, , @t{use-svgpanzoom?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {use-svgpanzoom?} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨370❩}@c
+@methodsubindex{use-svgpanzoom?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨100❩, , @t{use-svgpanzoom?}}.
+@end table
+@end deffn
+@deffn {Method} {use-x3dom?} ((self @ref{❨93❩, , @t{static-page-mixin}}) &rest +args-arg+)
+@anchor{❨355❩}@c
+@methodsubindex{use-x3dom?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf use-x3dom?)} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨371❩}@c
+@methodsubindex{(setf use-x3dom?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨99❩, , @t{use-x3dom?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {use-x3dom?} ((static-page-mixin @ref{❨93❩, , @t{static-page-mixin}}))
+@anchor{❨372❩}@c
+@methodsubindex{use-x3dom?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Target Slot
+@ref{❨99❩, , @t{use-x3dom?}}.
+@end table
+@end deffn
+@deffn {Method} {vector-graphics-onclick?} ((self @ref{❨78❩, , @t{sample-drawing-host}}) &rest +args-arg+)
+@anchor{❨319❩}@c
+@methodsubindex{vector-graphics-onclick?}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf vector-graphics-onclick?)} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨336❩}@c
+@methodsubindex{(setf vector-graphics-onclick?)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨83❩, , @t{vector-graphics-onclick?}}.
+@end table
+@end deffn
+@deffn {Reader Method} {vector-graphics-onclick?} ((sample-drawing-host @ref{❨78❩, , @t{sample-drawing-host}}))
+@anchor{❨337❩}@c
+@methodsubindex{vector-graphics-onclick?}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Target Slot
+@ref{❨83❩, , @t{vector-graphics-onclick?}}.
+@end table
+@end deffn
+@deffn {Method} {viewport} ((self @ref{❨26❩, , @t{browser}}) &rest +args-arg+)
+@anchor{❨164❩}@c
+@methodsubindex{viewport}@c
+@table @strong
+@item Package
+@t{gdl-slots}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@end table
+@end deffn
+@deffn {Writer Method} {(setf viewport)} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨196❩}@c
+@methodsubindex{(setf viewport)}@c
+automatically generated writer method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨50❩, , @t{viewport}}.
+@end table
+@end deffn
+@deffn {Reader Method} {viewport} ((browser @ref{❨26❩, , @t{browser}}))
+@anchor{❨197❩}@c
+@methodsubindex{viewport}@c
+automatically generated reader method
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Target Slot
+@ref{❨50❩, , @t{viewport}}.
+@end table
+@end deffn
+
+@node Private classes, , Private standalone methods, Internals
+@subsection Classes
+@deftp {Class} {browser}
+@anchor{❨26❩}@c
+@classsubindex{browser}@c
+Experimental yayao documentation browser. Phase-4 prototype of the yadd
+replacement: package/symbol navigation over the yayao data layer,
+markdown docstring rendering, and live sample geometry via
+viewport-html-div for instantiable geometric objects.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨7❩, , @t{source/ui.lisp}}.
+@item Direct superclasses
+@t{base-html-page}.
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨236❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨237❩, , @t{%god-parents%}}.
+@item
+@ref{❨158❩, , @t{%message-list%}}.
+@item
+@ref{❨159❩, , @t{%message-remarks%}}.
+@item
+@ref{❨160❩, , @t{%message-source%}}.
+@item
+@ref{❨167❩, , @t{%parameters%}}.
+@item
+@ref{❨169❩, , @t{%parameters%}}.
+@item
+@ref{❨175❩, , @t{%parameters%}}.
+@item
+@ref{❨238❩, , @t{(setf %root%)}}.
+@item
+@ref{❨239❩, , @t{%root%}}.
+@item
+@ref{❨162❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨161❩, , @t{%settable-slots%}}.
+@item
+@ref{❨240❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨241❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨242❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨243❩, , @t{%version-tree%}}.
+@item
+@ref{❨180❩, , @t{additional-header-content}}.
+@item
+@ref{❨210❩, , @t{(setf additional-header-content)}}.
+@item
+@ref{❨211❩, , @t{additional-header-content}}.
+@item
+@ref{❨172❩, , @t{ajax-submit-on-change?}}.
+@item
+@ref{❨184❩, , @t{bare-sample-ok?}}.
+@item
+@ref{❨218❩, , @t{(setf bare-sample-ok?)}}.
+@item
+@ref{❨219❩, , @t{bare-sample-ok?}}.
+@item
+@ref{❨178❩, , @t{body}}.
+@item
+@ref{❨206❩, , @t{(setf body)}}.
+@item
+@ref{❨207❩, , @t{body}}.
+@item
+@ref{❨181❩, , @t{body-class}}.
+@item
+@ref{❨212❩, , @t{(setf body-class)}}.
+@item
+@ref{❨213❩, , @t{body-class}}.
+@item
+@ref{❨171❩, , @t{choice-plist}}.
+@item
+@ref{❨187❩, , @t{current-class}}.
+@item
+@ref{❨224❩, , @t{(setf current-class)}}.
+@item
+@ref{❨225❩, , @t{current-class}}.
+@item
+@ref{❨190❩, , @t{current-package}}.
+@item
+@ref{❨230❩, , @t{(setf current-package)}}.
+@item
+@ref{❨231❩, , @t{current-package}}.
+@item
+@ref{❨188❩, , @t{current-plist}}.
+@item
+@ref{❨226❩, , @t{(setf current-plist)}}.
+@item
+@ref{❨227❩, , @t{current-plist}}.
+@item
+@ref{❨176❩, , @t{current-symbol}}.
+@item
+@ref{❨202❩, , @t{(setf current-symbol)}}.
+@item
+@ref{❨203❩, , @t{current-symbol}}.
+@item
+@ref{❨173❩, , @t{default}}.
+@item
+@ref{❨177❩, , @t{detail-html}}.
+@item
+@ref{❨204❩, , @t{(setf detail-html)}}.
+@item
+@ref{❨205❩, , @t{detail-html}}.
+@item
+@ref{❨165❩, , @t{display-list-object-roots}}.
+@item
+@ref{❨185❩, , @t{example-sample-class}}.
+@item
+@ref{❨220❩, , @t{(setf example-sample-class)}}.
+@item
+@ref{❨221❩, , @t{example-sample-class}}.
+@item
+@ref{❨179❩, , @t{filter-js}}.
+@item
+@ref{❨208❩, , @t{(setf filter-js)}}.
+@item
+@ref{❨209❩, , @t{filter-js}}.
+@item
+@ref{❨186❩, , @t{geometric?}}.
+@item
+@ref{❨222❩, , @t{(setf geometric?)}}.
+@item
+@ref{❨223❩, , @t{geometric?}}.
+@item
+@ref{❨166❩, , @t{image-format}}.
+@item
+@ref{❨170❩, , @t{package-choice}}.
+@item
+@ref{❨200❩, , @t{(setf package-choice)}}.
+@item
+@ref{❨201❩, , @t{package-choice}}.
+@item
+@ref{❨193❩, , @t{packages}}.
+@item
+@ref{❨194❩, , @t{(setf packages)}}.
+@item
+@ref{❨195❩, , @t{packages}}.
+@item
+@ref{❨168❩, , @t{sample}}.
+@item
+@ref{❨198❩, , @t{(setf sample)}}.
+@item
+@ref{❨199❩, , @t{sample}}.
+@item
+@ref{❨183❩, , @t{sample-ok?}}.
+@item
+@ref{❨216❩, , @t{(setf sample-ok?)}}.
+@item
+@ref{❨217❩, , @t{sample-ok?}}.
+@item
+@ref{❨182❩, , @t{sample-type}}.
+@item
+@ref{❨214❩, , @t{(setf sample-type)}}.
+@item
+@ref{❨215❩, , @t{sample-type}}.
+@item
+@ref{❨163❩, , @t{set-current-symbol!}}.
+@item
+@ref{❨174❩, , @t{size}}.
+@item
+@ref{❨189❩, , @t{symbol-index}}.
+@item
+@ref{❨228❩, , @t{(setf symbol-index)}}.
+@item
+@ref{❨229❩, , @t{symbol-index}}.
+@item
+@ref{❨191❩, , @t{tailwind-css-ref}}.
+@item
+@ref{❨232❩, , @t{(setf tailwind-css-ref)}}.
+@item
+@ref{❨233❩, , @t{tailwind-css-ref}}.
+@item
+@ref{❨192❩, , @t{title}}.
+@item
+@ref{❨234❩, , @t{(setf title)}}.
+@item
+@ref{❨235❩, , @t{title}}.
+@item
+@ref{❨164❩, , @t{viewport}}.
+@item
+@ref{❨196❩, , @t{(setf viewport)}}.
+@item
+@ref{❨197❩, , @t{viewport}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨27❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨243❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨242❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨28❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨241❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨240❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨29❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨239❩, , @t{%root%}}.
+@item Writers
+@ref{❨238❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨30❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨237❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨236❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {title}
+@anchor{❨31❩}@c
+@slotsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨235❩, , @t{title}}.
+@item Writers
+@ref{❨234❩, , @t{(setf title)}}.
+@end table
+@end defvr
+@defvr {Slot} {tailwind-css-ref}
+@anchor{❨32❩}@c
+@slotsubindex{tailwind-css-ref}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨233❩, , @t{tailwind-css-ref}}.
+@item Writers
+@ref{❨232❩, , @t{(setf tailwind-css-ref)}}.
+@end table
+@end defvr
+@defvr {Slot} {current-package}
+@anchor{❨33❩}@c
+@slotsubindex{current-package}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨231❩, , @t{current-package}}.
+@item Writers
+@ref{❨230❩, , @t{(setf current-package)}}.
+@end table
+@end defvr
+@defvr {Slot} {symbol-index}
+@anchor{❨34❩}@c
+@slotsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨229❩, , @t{symbol-index}}.
+@item Writers
+@ref{❨228❩, , @t{(setf symbol-index)}}.
+@end table
+@end defvr
+@defvr {Slot} {current-plist}
+@anchor{❨35❩}@c
+@slotsubindex{current-plist}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨227❩, , @t{current-plist}}.
+@item Writers
+@ref{❨226❩, , @t{(setf current-plist)}}.
+@end table
+@end defvr
+@defvr {Slot} {current-class}
+@anchor{❨36❩}@c
+@slotsubindex{current-class}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨225❩, , @t{current-class}}.
+@item Writers
+@ref{❨224❩, , @t{(setf current-class)}}.
+@end table
+@end defvr
+@defvr {Slot} {geometric?}
+@anchor{❨37❩}@c
+@slotsubindex{geometric?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨223❩, , @t{geometric?}}.
+@item Writers
+@ref{❨222❩, , @t{(setf geometric?)}}.
+@end table
+@end defvr
+@defvr {Slot} {example-sample-class}
+@anchor{❨38❩}@c
+@slotsubindex{example-sample-class}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨221❩, , @t{example-sample-class}}.
+@item Writers
+@ref{❨220❩, , @t{(setf example-sample-class)}}.
+@end table
+@end defvr
+@defvr {Slot} {bare-sample-ok?}
+@anchor{❨39❩}@c
+@slotsubindex{bare-sample-ok?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨219❩, , @t{bare-sample-ok?}}.
+@item Writers
+@ref{❨218❩, , @t{(setf bare-sample-ok?)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample-ok?}
+@anchor{❨40❩}@c
+@slotsubindex{sample-ok?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨217❩, , @t{sample-ok?}}.
+@item Writers
+@ref{❨216❩, , @t{(setf sample-ok?)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample-type}
+@anchor{❨41❩}@c
+@slotsubindex{sample-type}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨215❩, , @t{sample-type}}.
+@item Writers
+@ref{❨214❩, , @t{(setf sample-type)}}.
+@end table
+@end defvr
+@defvr {Slot} {body-class}
+@anchor{❨42❩}@c
+@slotsubindex{body-class}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨213❩, , @t{body-class}}.
+@item Writers
+@ref{❨212❩, , @t{(setf body-class)}}.
+@end table
+@end defvr
+@defvr {Slot} {additional-header-content}
+@anchor{❨43❩}@c
+@slotsubindex{additional-header-content}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨211❩, , @t{additional-header-content}}.
+@item Writers
+@ref{❨210❩, , @t{(setf additional-header-content)}}.
+@end table
+@end defvr
+@defvr {Slot} {filter-js}
+@anchor{❨44❩}@c
+@slotsubindex{filter-js}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨209❩, , @t{filter-js}}.
+@item Writers
+@ref{❨208❩, , @t{(setf filter-js)}}.
+@end table
+@end defvr
+@defvr {Slot} {body}
+@anchor{❨45❩}@c
+@slotsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨207❩, , @t{body}}.
+@item Writers
+@ref{❨206❩, , @t{(setf body)}}.
+@end table
+@end defvr
+@defvr {Slot} {detail-html}
+@anchor{❨46❩}@c
+@slotsubindex{detail-html}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨205❩, , @t{detail-html}}.
+@item Writers
+@ref{❨204❩, , @t{(setf detail-html)}}.
+@end table
+@end defvr
+@defvr {Slot} {current-symbol}
+@anchor{❨47❩}@c
+@slotsubindex{current-symbol}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨203❩, , @t{current-symbol}}.
+@item Writers
+@ref{❨202❩, , @t{(setf current-symbol)}}.
+@end table
+@end defvr
+@defvr {Slot} {package-choice}
+@anchor{❨48❩}@c
+@slotsubindex{package-choice}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨201❩, , @t{package-choice}}.
+@item Writers
+@ref{❨200❩, , @t{(setf package-choice)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample}
+@anchor{❨49❩}@c
+@slotsubindex{sample}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨199❩, , @t{sample}}.
+@item Writers
+@ref{❨198❩, , @t{(setf sample)}}.
+@end table
+@end defvr
+@defvr {Slot} {viewport}
+@anchor{❨50❩}@c
+@slotsubindex{viewport}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨197❩, , @t{viewport}}.
+@item Writers
+@ref{❨196❩, , @t{(setf viewport)}}.
+@end table
+@end defvr
+@defvr {Slot} {packages}
+@anchor{❨51❩}@c
+@slotsubindex{packages}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:packages}
+@item Readers
+@ref{❨195❩, , @t{packages}}.
+@item Writers
+@ref{❨194❩, , @t{(setf packages)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+@deftp {Class} {sample-drawing-host}
+@anchor{❨78❩}@c
+@classsubindex{sample-drawing-host}@c
+Minimal declarative host for server-side sample rendering: supplies the
+inputs a gwl:web-drawing expects from its containing viewport (the svg
+lens consults (the parent vector-graphics-onclick?)), without any page
+or HTTP context.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨6❩, , @t{source/samples.lisp}}.
+@item Direct superclasses
+@t{vanilla-mixin}.
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨338❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨339❩, , @t{%god-parents%}}.
+@item
+@ref{❨306❩, , @t{%message-list%}}.
+@item
+@ref{❨307❩, , @t{%message-remarks%}}.
+@item
+@ref{❨308❩, , @t{%message-source%}}.
+@item
+@ref{❨316❩, , @t{%parameters%}}.
+@item
+@ref{❨318❩, , @t{%parameters%}}.
+@item
+@ref{❨340❩, , @t{(setf %root%)}}.
+@item
+@ref{❨341❩, , @t{%root%}}.
+@item
+@ref{❨310❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨309❩, , @t{%settable-slots%}}.
+@item
+@ref{❨342❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨343❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨344❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨345❩, , @t{%version-tree%}}.
+@item
+@ref{❨311❩, , @t{drawing}}.
+@item
+@ref{❨332❩, , @t{(setf drawing)}}.
+@item
+@ref{❨333❩, , @t{drawing}}.
+@item
+@ref{❨315❩, , @t{object-roots}}.
+@item
+@ref{❨313❩, , @t{page-length}}.
+@item
+@ref{❨321❩, , @t{page-length}}.
+@item
+@ref{❨326❩, , @t{(setf page-length)}}.
+@item
+@ref{❨327❩, , @t{page-length}}.
+@item
+@ref{❨314❩, , @t{page-width}}.
+@item
+@ref{❨322❩, , @t{page-width}}.
+@item
+@ref{❨328❩, , @t{(setf page-width)}}.
+@item
+@ref{❨329❩, , @t{page-width}}.
+@item
+@ref{❨312❩, , @t{projection-vector}}.
+@item
+@ref{❨320❩, , @t{projection-vector}}.
+@item
+@ref{❨324❩, , @t{(setf projection-vector)}}.
+@item
+@ref{❨325❩, , @t{projection-vector}}.
+@item
+@ref{❨317❩, , @t{sample}}.
+@item
+@ref{❨334❩, , @t{(setf sample)}}.
+@item
+@ref{❨335❩, , @t{sample}}.
+@item
+@ref{❨323❩, , @t{sample-type}}.
+@item
+@ref{❨330❩, , @t{(setf sample-type)}}.
+@item
+@ref{❨331❩, , @t{sample-type}}.
+@item
+@ref{❨319❩, , @t{vector-graphics-onclick?}}.
+@item
+@ref{❨336❩, , @t{(setf vector-graphics-onclick?)}}.
+@item
+@ref{❨337❩, , @t{vector-graphics-onclick?}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨79❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨345❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨344❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨80❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨343❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨342❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨81❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨341❩, , @t{%root%}}.
+@item Writers
+@ref{❨340❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨82❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨339❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨338❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {vector-graphics-onclick?}
+@anchor{❨83❩}@c
+@slotsubindex{vector-graphics-onclick?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨337❩, , @t{vector-graphics-onclick?}}.
+@item Writers
+@ref{❨336❩, , @t{(setf vector-graphics-onclick?)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample}
+@anchor{❨84❩}@c
+@slotsubindex{sample}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨335❩, , @t{sample}}.
+@item Writers
+@ref{❨334❩, , @t{(setf sample)}}.
+@end table
+@end defvr
+@defvr {Slot} {drawing}
+@anchor{❨85❩}@c
+@slotsubindex{drawing}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨333❩, , @t{drawing}}.
+@item Writers
+@ref{❨332❩, , @t{(setf drawing)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample-type}
+@anchor{❨86❩}@c
+@slotsubindex{sample-type}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:sample-type}
+@item Readers
+@ref{❨331❩, , @t{sample-type}}.
+@item Writers
+@ref{❨330❩, , @t{(setf sample-type)}}.
+@end table
+@end defvr
+@defvr {Slot} {page-width}
+@anchor{❨87❩}@c
+@slotsubindex{page-width}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:page-width}
+@item Readers
+@ref{❨329❩, , @t{page-width}}.
+@item Writers
+@ref{❨328❩, , @t{(setf page-width)}}.
+@end table
+@end defvr
+@defvr {Slot} {page-length}
+@anchor{❨88❩}@c
+@slotsubindex{page-length}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:page-length}
+@item Readers
+@ref{❨327❩, , @t{page-length}}.
+@item Writers
+@ref{❨326❩, , @t{(setf page-length)}}.
+@end table
+@end defvr
+@defvr {Slot} {projection-vector}
+@anchor{❨89❩}@c
+@slotsubindex{projection-vector}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:projection-vector}
+@item Readers
+@ref{❨325❩, , @t{projection-vector}}.
+@item Writers
+@ref{❨324❩, , @t{(setf projection-vector)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+@deftp {Class} {static-landing-page}
+@anchor{❨106❩}@c
+@classsubindex{static-landing-page}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Direct superclasses
+@ref{❨93❩, , @t{static-page-mixin}}.
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨397❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨398❩, , @t{%god-parents%}}.
+@item
+@ref{❨383❩, , @t{%message-list%}}.
+@item
+@ref{❨384❩, , @t{%message-remarks%}}.
+@item
+@ref{❨385❩, , @t{%message-source%}}.
+@item
+@ref{❨399❩, , @t{(setf %root%)}}.
+@item
+@ref{❨400❩, , @t{%root%}}.
+@item
+@ref{❨387❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨386❩, , @t{%settable-slots%}}.
+@item
+@ref{❨401❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨402❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨403❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨404❩, , @t{%version-tree%}}.
+@item
+@ref{❨388❩, , @t{body}}.
+@item
+@ref{❨393❩, , @t{(setf body)}}.
+@item
+@ref{❨394❩, , @t{body}}.
+@item
+@ref{❨390❩, , @t{package-counts}}.
+@item
+@ref{❨391❩, , @t{(setf package-counts)}}.
+@item
+@ref{❨392❩, , @t{package-counts}}.
+@item
+@ref{❨389❩, , @t{title}}.
+@item
+@ref{❨395❩, , @t{(setf title)}}.
+@item
+@ref{❨396❩, , @t{title}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨107❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨404❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨403❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨108❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨402❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨401❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨109❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨400❩, , @t{%root%}}.
+@item Writers
+@ref{❨399❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨110❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨398❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨397❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {title}
+@anchor{❨111❩}@c
+@slotsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨396❩, , @t{title}}.
+@item Writers
+@ref{❨395❩, , @t{(setf title)}}.
+@end table
+@end defvr
+@defvr {Slot} {body}
+@anchor{❨112❩}@c
+@slotsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨394❩, , @t{body}}.
+@item Writers
+@ref{❨393❩, , @t{(setf body)}}.
+@end table
+@end defvr
+@defvr {Slot} {package-counts}
+@anchor{❨113❩}@c
+@slotsubindex{package-counts}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:package-counts}
+@item Readers
+@ref{❨392❩, , @t{package-counts}}.
+@item Writers
+@ref{❨391❩, , @t{(setf package-counts)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+@deftp {Class} {static-package-index-page}
+@anchor{❨69❩}@c
+@classsubindex{static-package-index-page}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Direct superclasses
+@ref{❨93❩, , @t{static-page-mixin}}.
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨293❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨294❩, , @t{%god-parents%}}.
+@item
+@ref{❨279❩, , @t{%message-list%}}.
+@item
+@ref{❨280❩, , @t{%message-remarks%}}.
+@item
+@ref{❨281❩, , @t{%message-source%}}.
+@item
+@ref{❨295❩, , @t{(setf %root%)}}.
+@item
+@ref{❨296❩, , @t{%root%}}.
+@item
+@ref{❨283❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨282❩, , @t{%settable-slots%}}.
+@item
+@ref{❨297❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨298❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨299❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨300❩, , @t{%version-tree%}}.
+@item
+@ref{❨284❩, , @t{body}}.
+@item
+@ref{❨289❩, , @t{(setf body)}}.
+@item
+@ref{❨290❩, , @t{body}}.
+@item
+@ref{❨286❩, , @t{symbol-index}}.
+@item
+@ref{❨287❩, , @t{(setf symbol-index)}}.
+@item
+@ref{❨288❩, , @t{symbol-index}}.
+@item
+@ref{❨285❩, , @t{title}}.
+@item
+@ref{❨291❩, , @t{(setf title)}}.
+@item
+@ref{❨292❩, , @t{title}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨70❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨300❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨299❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨71❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨298❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨297❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨72❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨296❩, , @t{%root%}}.
+@item Writers
+@ref{❨295❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨73❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨294❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨293❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {title}
+@anchor{❨74❩}@c
+@slotsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨292❩, , @t{title}}.
+@item Writers
+@ref{❨291❩, , @t{(setf title)}}.
+@end table
+@end defvr
+@defvr {Slot} {body}
+@anchor{❨75❩}@c
+@slotsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨290❩, , @t{body}}.
+@item Writers
+@ref{❨289❩, , @t{(setf body)}}.
+@end table
+@end defvr
+@defvr {Slot} {symbol-index}
+@anchor{❨76❩}@c
+@slotsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:symbol-index}
+@item Readers
+@ref{❨288❩, , @t{symbol-index}}.
+@item Writers
+@ref{❨287❩, , @t{(setf symbol-index)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+@deftp {Class} {static-page-mixin}
+@anchor{❨93❩}@c
+@classsubindex{static-page-mixin}@c
+Base for static documentation pages: every client-side mechanism off,
+Tailwind via CDN fallback until the shared pipeline has a yayao entry.
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Direct superclasses
+@t{base-html-page}.
+@item Direct subclasses
+@itemize @bullet
+@item
+@ref{❨106❩, , @t{static-landing-page}}.
+@item
+@ref{❨69❩, , @t{static-package-index-page}}.
+@item
+@ref{❨53❩, , @t{static-symbol-page}}.
+@end itemize
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨375❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨376❩, , @t{%god-parents%}}.
+@item
+@ref{❨346❩, , @t{%message-list%}}.
+@item
+@ref{❨347❩, , @t{%message-remarks%}}.
+@item
+@ref{❨348❩, , @t{%message-source%}}.
+@item
+@ref{❨377❩, , @t{(setf %root%)}}.
+@item
+@ref{❨378❩, , @t{%root%}}.
+@item
+@ref{❨350❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨349❩, , @t{%settable-slots%}}.
+@item
+@ref{❨379❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨380❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨381❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨382❩, , @t{%version-tree%}}.
+@item
+@ref{❨352❩, , @t{body-class}}.
+@item
+@ref{❨365❩, , @t{(setf body-class)}}.
+@item
+@ref{❨366❩, , @t{body-class}}.
+@item
+@ref{❨351❩, , @t{header-html}}.
+@item
+@ref{❨363❩, , @t{(setf header-html)}}.
+@item
+@ref{❨364❩, , @t{header-html}}.
+@item
+@ref{❨357❩, , @t{package-key}}.
+@item
+@ref{❨359❩, , @t{(setf package-key)}}.
+@item
+@ref{❨360❩, , @t{package-key}}.
+@item
+@ref{❨358❩, , @t{packages}}.
+@item
+@ref{❨361❩, , @t{(setf packages)}}.
+@item
+@ref{❨362❩, , @t{packages}}.
+@item
+@ref{❨353❩, , @t{tailwind-css-ref}}.
+@item
+@ref{❨367❩, , @t{(setf tailwind-css-ref)}}.
+@item
+@ref{❨368❩, , @t{tailwind-css-ref}}.
+@item
+@ref{❨356❩, , @t{use-ajax?}}.
+@item
+@ref{❨373❩, , @t{(setf use-ajax?)}}.
+@item
+@ref{❨374❩, , @t{use-ajax?}}.
+@item
+@ref{❨354❩, , @t{use-svgpanzoom?}}.
+@item
+@ref{❨369❩, , @t{(setf use-svgpanzoom?)}}.
+@item
+@ref{❨370❩, , @t{use-svgpanzoom?}}.
+@item
+@ref{❨355❩, , @t{use-x3dom?}}.
+@item
+@ref{❨371❩, , @t{(setf use-x3dom?)}}.
+@item
+@ref{❨372❩, , @t{use-x3dom?}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨94❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨382❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨381❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨95❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨380❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨379❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨96❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨378❩, , @t{%root%}}.
+@item Writers
+@ref{❨377❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨97❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨376❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨375❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {use-ajax?}
+@anchor{❨98❩}@c
+@slotsubindex{use-ajax?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨374❩, , @t{use-ajax?}}.
+@item Writers
+@ref{❨373❩, , @t{(setf use-ajax?)}}.
+@end table
+@end defvr
+@defvr {Slot} {use-x3dom?}
+@anchor{❨99❩}@c
+@slotsubindex{use-x3dom?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨372❩, , @t{use-x3dom?}}.
+@item Writers
+@ref{❨371❩, , @t{(setf use-x3dom?)}}.
+@end table
+@end defvr
+@defvr {Slot} {use-svgpanzoom?}
+@anchor{❨100❩}@c
+@slotsubindex{use-svgpanzoom?}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨370❩, , @t{use-svgpanzoom?}}.
+@item Writers
+@ref{❨369❩, , @t{(setf use-svgpanzoom?)}}.
+@end table
+@end defvr
+@defvr {Slot} {tailwind-css-ref}
+@anchor{❨101❩}@c
+@slotsubindex{tailwind-css-ref}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨368❩, , @t{tailwind-css-ref}}.
+@item Writers
+@ref{❨367❩, , @t{(setf tailwind-css-ref)}}.
+@end table
+@end defvr
+@defvr {Slot} {body-class}
+@anchor{❨102❩}@c
+@slotsubindex{body-class}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨366❩, , @t{body-class}}.
+@item Writers
+@ref{❨365❩, , @t{(setf body-class)}}.
+@end table
+@end defvr
+@defvr {Slot} {header-html}
+@anchor{❨103❩}@c
+@slotsubindex{header-html}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨364❩, , @t{header-html}}.
+@item Writers
+@ref{❨363❩, , @t{(setf header-html)}}.
+@end table
+@end defvr
+@defvr {Slot} {packages}
+@anchor{❨104❩}@c
+@slotsubindex{packages}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:packages}
+@item Readers
+@ref{❨362❩, , @t{packages}}.
+@item Writers
+@ref{❨361❩, , @t{(setf packages)}}.
+@end table
+@end defvr
+@defvr {Slot} {package-key}
+@anchor{❨105❩}@c
+@slotsubindex{package-key}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:package-key}
+@item Readers
+@ref{❨360❩, , @t{package-key}}.
+@item Writers
+@ref{❨359❩, , @t{(setf package-key)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+@deftp {Class} {static-symbol-page}
+@anchor{❨53❩}@c
+@classsubindex{static-symbol-page}@c
+@table @strong
+@item Package
+@ref{❨9❩, , @t{yayao}}.
+@item Source
+@ref{❨8❩, , @t{source/static.lisp}}.
+@item Direct superclasses
+@ref{❨93❩, , @t{static-page-mixin}}.
+@item Direct methods
+@itemize @bullet
+@item
+@ref{❨271❩, , @t{(setf %god-parents%)}}.
+@item
+@ref{❨272❩, , @t{%god-parents%}}.
+@item
+@ref{❨245❩, , @t{%message-list%}}.
+@item
+@ref{❨246❩, , @t{%message-remarks%}}.
+@item
+@ref{❨247❩, , @t{%message-source%}}.
+@item
+@ref{❨273❩, , @t{(setf %root%)}}.
+@item
+@ref{❨274❩, , @t{%root%}}.
+@item
+@ref{❨249❩, , @t{%settable-slot-list%}}.
+@item
+@ref{❨248❩, , @t{%settable-slots%}}.
+@item
+@ref{❨275❩, , @t{(setf %toplevel-inputs%)}}.
+@item
+@ref{❨276❩, , @t{%toplevel-inputs%}}.
+@item
+@ref{❨277❩, , @t{(setf %version-tree%)}}.
+@item
+@ref{❨278❩, , @t{%version-tree%}}.
+@item
+@ref{❨250❩, , @t{body}}.
+@item
+@ref{❨267❩, , @t{(setf body)}}.
+@item
+@ref{❨268❩, , @t{body}}.
+@item
+@ref{❨252❩, , @t{sample-caption}}.
+@item
+@ref{❨257❩, , @t{(setf sample-caption)}}.
+@item
+@ref{❨258❩, , @t{sample-caption}}.
+@item
+@ref{❨253❩, , @t{sample-html}}.
+@item
+@ref{❨259❩, , @t{(setf sample-html)}}.
+@item
+@ref{❨260❩, , @t{sample-html}}.
+@item
+@ref{❨255❩, , @t{subject-plist}}.
+@item
+@ref{❨263❩, , @t{(setf subject-plist)}}.
+@item
+@ref{❨264❩, , @t{subject-plist}}.
+@item
+@ref{❨256❩, , @t{subject-symbol}}.
+@item
+@ref{❨265❩, , @t{(setf subject-symbol)}}.
+@item
+@ref{❨266❩, , @t{subject-symbol}}.
+@item
+@ref{❨254❩, , @t{symbol-index}}.
+@item
+@ref{❨261❩, , @t{(setf symbol-index)}}.
+@item
+@ref{❨262❩, , @t{symbol-index}}.
+@item
+@ref{❨251❩, , @t{title}}.
+@item
+@ref{❨269❩, , @t{(setf title)}}.
+@item
+@ref{❨270❩, , @t{title}}.
+@end itemize
+@item Direct slots
+@defvr {Slot} {%version-tree%}
+@anchor{❨54❩}@c
+@slotsubindex{%version-tree%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Readers
+@ref{❨278❩, , @t{%version-tree%}}.
+@item Writers
+@ref{❨277❩, , @t{(setf %version-tree%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%toplevel-inputs%}
+@anchor{❨55❩}@c
+@slotsubindex{%toplevel-inputs%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%toplevel-inputs%}
+@item Readers
+@ref{❨276❩, , @t{%toplevel-inputs%}}.
+@item Writers
+@ref{❨275❩, , @t{(setf %toplevel-inputs%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%root%}
+@anchor{❨56❩}@c
+@slotsubindex{%root%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%root%}
+@item Readers
+@ref{❨274❩, , @t{%root%}}.
+@item Writers
+@ref{❨273❩, , @t{(setf %root%)}}.
+@end table
+@end defvr
+@defvr {Slot} {%god-parents%}
+@anchor{❨57❩}@c
+@slotsubindex{%god-parents%}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initargs
+@t{:%god-parents%}
+@item Readers
+@ref{❨272❩, , @t{%god-parents%}}.
+@item Writers
+@ref{❨271❩, , @t{(setf %god-parents%)}}.
+@end table
+@end defvr
+@defvr {Slot} {title}
+@anchor{❨58❩}@c
+@slotsubindex{title}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨270❩, , @t{title}}.
+@item Writers
+@ref{❨269❩, , @t{(setf title)}}.
+@end table
+@end defvr
+@defvr {Slot} {body}
+@anchor{❨59❩}@c
+@slotsubindex{body}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Readers
+@ref{❨268❩, , @t{body}}.
+@item Writers
+@ref{❨267❩, , @t{(setf body)}}.
+@end table
+@end defvr
+@defvr {Slot} {subject-symbol}
+@anchor{❨60❩}@c
+@slotsubindex{subject-symbol}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:subject-symbol}
+@item Readers
+@ref{❨266❩, , @t{subject-symbol}}.
+@item Writers
+@ref{❨265❩, , @t{(setf subject-symbol)}}.
+@end table
+@end defvr
+@defvr {Slot} {subject-plist}
+@anchor{❨61❩}@c
+@slotsubindex{subject-plist}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:subject-plist}
+@item Readers
+@ref{❨264❩, , @t{subject-plist}}.
+@item Writers
+@ref{❨263❩, , @t{(setf subject-plist)}}.
+@end table
+@end defvr
+@defvr {Slot} {symbol-index}
+@anchor{❨62❩}@c
+@slotsubindex{symbol-index}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:symbol-index}
+@item Readers
+@ref{❨262❩, , @t{symbol-index}}.
+@item Writers
+@ref{❨261❩, , @t{(setf symbol-index)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample-html}
+@anchor{❨63❩}@c
+@slotsubindex{sample-html}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:sample-html}
+@item Readers
+@ref{❨260❩, , @t{sample-html}}.
+@item Writers
+@ref{❨259❩, , @t{(setf sample-html)}}.
+@end table
+@end defvr
+@defvr {Slot} {sample-caption}
+@anchor{❨64❩}@c
+@slotsubindex{sample-caption}@c
+@table @strong
+@item Package
+@t{gdl-acc}.
+@item Initform
+@t{(quote gdl-rule:%unbound%)}
+@item Initargs
+@t{:sample-caption}
+@item Readers
+@ref{❨258❩, , @t{sample-caption}}.
+@item Writers
+@ref{❨257❩, , @t{(setf sample-caption)}}.
+@end table
+@end defvr
+@end table
+@end deftp
+
+
+
+@c ====================================================================
+@c Indexes
+@c ====================================================================
+@node Indexes, , Definitions, Top
+@appendix Indexes
+@menu
+* Concept index::
+* Function index::
+* Variable index::
+* Data type index::
+@end menu
+
+
+@c -------------
+@c Concept index
+@c -------------
+@node Concept index, Function index, Indexes, Indexes
+@appendixsec Concepts
+@printindex cp
+
+@page
+
+
+@c --------------
+@c Function index
+@c --------------
+@node Function index, Variable index, Concept index, Indexes
+@appendixsec Functions
+@printindex fn
+
+@page
+
+
+@c --------------
+@c Variable index
+@c --------------
+@node Variable index, Data type index, Function index, Indexes
+@appendixsec Variables
+@printindex vr
+
+@page
+
+
+@c ---------------
+@c Data type index
+@c ---------------
+@node Data type index, , Variable index, Indexes
+@appendixsec Data types
+@printindex tp
+
+@bye
+
+@c yayao.texi ends here

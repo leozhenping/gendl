@@ -28,7 +28,10 @@
   :documentation (:description "Creates a dimension annotation along the horizontal axis."
                   
                   
-                        :examples "<pre>          
+                        :examples "
+
+```lisp
+          
  (in-package :gdl-user)
 
  (define-object  box-view (base-object)
@@ -44,7 +47,10 @@
                      :start-point (the box (vertex :top :left :rear))
                      :end-point (the box (vertex :top :right :rear)))))
 
- (generate-sample-drawing :object-roots (make-object 'box-view)) </pre>")
+ (generate-sample-drawing :object-roots (make-object 'box-view)) 
+```
+
+")
 
   
   

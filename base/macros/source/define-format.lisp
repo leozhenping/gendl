@@ -84,11 +84,11 @@ a symbol, this is the name of the slot and there will be no default value.\"
   "Void [Macro]. Defines output-functions for the combination of the given output-format and GDL object. 
 
 :arguments (format-and-object \"List of two symbols. The first should name an output-format previously 
-defined with <tt>define-format</tt>, and the second should name a GDL object previously defined with <tt>define-object</tt>.\"
+defined with `define-format`, and the second should name a GDL object previously defined with `define-object`.\"
             mixin-list \"NIL. This is not supported and should be left as NIL or an empty list for now.\")
 :&key ((skin t) \"Name of a skin defined with define-skin. This allows a class hierarchy of look and feel for each view combination. Defaults to T, a generic skin.\")
       (output-functions \"List of format-function definitions. Each definition is made up of a symbol, an argument-list, and a body. The
-code in the body may refer to the dynamically bound variable <tt>stream</tt> for writing output.\")"
+code in the body may refer to the dynamically bound variable `stream` for writing output.\")"
   (declare (ignore mixin-lists)) ;; FLAG -- might use mixins for new derived (name-mangled) class for holding attributes
   
   ;;

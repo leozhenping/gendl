@@ -97,7 +97,7 @@ emacs when the setSelf link is pressed. Defaults to nil.")
 
 (defvar *jump-to-toplevel-on-set-self?* nil
   "Boolean. Set this to non-nil if you want to jump to the toplevel interaction buffer
-in emacs when setSelf link is pressed and <tt>*break-on-set-self?*</t> is nil. 
+in emacs when setSelf link is pressed and `*break-on-set-self?*` is nil. 
 Defaults to t.")
 
 

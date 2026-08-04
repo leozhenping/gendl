@@ -50,7 +50,7 @@ Typically this would be used as a mixin into a more sophisticated rule-object, b
     :suppress-display? nil)
    
    ("String. Determines the rule's default name in various internal GDL contexts. Defaults to 
-the <tt>rule-title</tt>, or \"Unnamed Rule\" if <tt>rule-title</tt> is NIL."
+the `rule-title`, or \"Unnamed Rule\" if `rule-title` is NIL."
    strings-for-display (or (the :rule-title) "Unnamed Rule"))))
 
 

@@ -28,10 +28,10 @@ literal quotes inside an argument description) can still READ successfully -- ju
 into the wrong shape, with description text getting split across several bogus
 key/value pairs -- so a plain shape check on its own is not enough (a stray symbol
 like `/' reading out of a mis-split description still looks like a legal key). This
-additionally requires each description, once trimmed, to start with a letter rather
+additionally requires each description, once trimmed, to start with a letter or digit rather
 than leftover punctuation from a mis-split string literal -- true of every real
 docstring in this codebase, including ones that start mid-sentence in lower case,
-but not of the fragments a quote-corrupted parse produces (e.g. \".\" or \". The
+and of type-first descriptions like \"3D Point. ...\" or \"2D Vector. ...\" (which a letters-only check wrongly rejected -- 40 live corpus sites, all in geom-base), but not of the fragments a quote-corrupted parse produces (e.g. \".\" or \". The
 URI path...\")."
   (and (consp form)
        (evenp (length form))
@@ -41,7 +41,7 @@ URI path...\")."
                           (stringp val)
                           (let ((trimmed (string-trim '(#\Space #\Tab #\Newline #\Return) val)))
                             (and (plusp (length trimmed))
-                                 (alpha-char-p (char trimmed 0))))))))
+                                 (alphanumericp (char trimmed 0))))))))
 
 (define-object base-yadd-sheet (base-ajax-sheet)
    :documentation
@@ -346,11 +346,15 @@ additional-header-js (with-cl-who-string ()
    package)
 
   :computed-slots
-  ((string-lines (let (in-pre?)
+  ((string-lines (let (in-pre? in-fence?)
                    (mapcar #'(lambda (string)
                                (when (search "<pre>" string) (setq in-pre? t))
                                (when (search "</pre>" string) (setq in-pre? nil))
-                               (if in-pre?
+                               (let ((tl (string-left-trim (list #\Space #\Tab) string)))
+                                 (when (and (>= (length tl) 3)
+                                            (string-equal (subseq tl 0 3) "```"))
+                                   (setq in-fence? (not in-fence?))))
+                               (if (or in-pre? in-fence?)
                                    string
                                  (string-trim (list #\Space #\Tab) string)))
                            (remove :newline
@@ -378,11 +382,16 @@ additional-header-js (with-cl-who-string ()
                                 (rest (the :string-lines)))
                         (the :string-lines)))
    
-   (section-start-positions (let ((count -1) result in-pre?)
+   (section-start-positions (let ((count -1) result in-pre? in-fence?)
                               (dolist (line (the :string-lines-rest)
                                         (nreverse result))
                                 (incf count)
+                                (let ((tl (string-left-trim (list #\Space #\Tab) line)))
+                                  (when (and (>= (length tl) 3)
+                                             (string-equal (subseq tl 0 3) "```"))
+                                    (setq in-fence? (not in-fence?))))
                                 (when (and (not in-pre?)
+                                           (not in-fence?)
                                            (not (zerop (length line)))
                                            (or
                                             (eql

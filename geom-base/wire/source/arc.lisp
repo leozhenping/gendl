@@ -27,16 +27,18 @@
   :documentation (:description "A segment of a circle.
 The start point is at the 3 o'clock position, and positive
 angles are measured anti-clockwise."
-                  :examples  "<pre>
+                  :examples  "
 
+```lisp
  (in-package :gdl-user)
 
  (define-object arc-sample (arc) 
    :computed-slots ((radius 30) (end-angle (half pi/2))))
 
  (generate-sample-drawing :objects (make-object 'arc-sample))
+```
 
-</pre>")
+")
  
    :input-slots
   ("Number. Distance from center to any point on the arc."

@@ -53,19 +53,23 @@
 
     "Form. Sets up body to be evaluated with cl-who and output the resulting string to the default *stream*
 
-Note that the args are spliced into cl-who:with-html-output after *stream* nil, so for example you can do <pre>
+Note that the args are spliced into cl-who:with-html-output after `*stream*` nil, so for example you can do 
 
+```lisp
     (with-cl-who (:indent t) ...)
+```
 
-</pre>
+
 
 and it will expand into:
 
-<pre>
 
+
+```lisp
     (with-html-output (*stream* nil :indent t) ...)
+```
 
-</pre>
+
 
 ."
 
@@ -108,8 +112,8 @@ re-acquires the same lock (e.g. present-part) inside BODY.
 
   :documentation
   (:description "This mixin allows a part to be displayed as a web page in GWL. 
-The main output can be specified either in a <tt>write-html-sheet</tt> function in the object which
-mixes  this in, or in a <tt>main-sheet</tt> output-function in an html-format view of the 
+The main output can be specified either in a `write-html-sheet` function in the object which
+mixes  this in, or in a `main-sheet` output-function in an html-format view of the 
 object.")
 
   :input-slots
@@ -165,7 +169,7 @@ against Updates to the model (e.g. calls to the update! function or hitting the 
 the browser in development mode). Defaults to NIL (the empty list)."
     transitory-slots nil)
    
-   ("Boolean. Determines whether a a sanity check is done (with the <tt>check-sanity</tt> function) before
+   ("Boolean. Determines whether a a sanity check is done (with the `check-sanity` function) before
  presenting the response page if this page is a respondent. Default is NIL."
     check-sanity? nil)
    
@@ -284,20 +288,20 @@ header-plist is evaluated and before the HTTP response is actually initiated."
    
    ("Void. This is an empty function by default, but can be overridden in
 the respondent of a form, to do some processing before the respondent's 
-<tt>write-html-sheet</tt> function runs to present the object. This can be
+`write-html-sheet` function runs to present the object. This can be
 useful especially for objects which are subclasses of higher-level mixins such as 
-<tt>application-mixin</tt> and <tt>node-mixin</tt>, where you do not have
-direct access to the <tt>write-html-sheet</tt> function and typically only define
-the <tt>model-inputs</tt> function. It is not always reliable to do processing
-in the <tt>model-inputs</tt> function, since some slots which depend on your
+`application-mixin` and `node-mixin`, where you do not have
+direct access to the `write-html-sheet` function and typically only define
+the `model-inputs` function. It is not always reliable to do processing
+in the `model-inputs` function, since some slots which depend on your
 intended modifications may already have been evaluated by the time the
-<tt>model-inputs</tt> function runs."
+`model-inputs` function runs."
     before-present! nil)
 
    
    ("Void. This is an empty function by default, but can be overridden in
 the respondent of a form, to do some processing after the respondent's 
-<tt>write-html-sheet</tt> function runs to present the object."
+`write-html-sheet` function runs to present the object."
     after-present! nil)
    
    
@@ -485,7 +489,7 @@ if check-sanity? is set to T and the check-sanity throws an error. You may overr
 do what you wish. By default a minimal error message is displayed and a link to the root object
 is presented.
 
-:arguments (error \"an error object, presumably from the <tt>check-sanity</tt> function.\")"
+:arguments (error \"an error object, presumably from the `check-sanity` function.\")"
     sanity-error 
     (error)
     (html (:html (:head (:title "Error computing response page"))
@@ -626,7 +630,7 @@ of an update (Refresh!) link, a Break link, and a ta2 link."
 
 
    ("Void. Writes some standard footer information. Defaults to writing Genworks and Franz 
-copyright and product links. Note that VAR agreements often require that you include a ``powered by'' 
+copyright and product links. Note that VAR agreements often require that you include a \"powered by\" 
 link to the vendor on public web pages."
     write-standard-footer
     (&key (include-copyright? t) (copyright-only? nil))
@@ -658,19 +662,23 @@ link to the vendor on public web pages."
                    " GDL.")))))
 
    ("Void. This GDL function should be redefined to generate the HTML page corresponding to this object.
-It can be specified here, or as the <tt>main-sheet</tt> output-function in an html-format lens for this
-object's type. This <tt>write-html-sheet</tt> function, if defined,  will override any <tt>main-sheet</tt>
-function defined in the lens. Typically a <tt>write-html-sheet</tt> function would look as follows:
+It can be specified here, or as the `main-sheet` output-function in an html-format lens for this
+object's type. This `write-html-sheet` function, if defined,  will override any `main-sheet`
+function defined in the lens. Typically a `write-html-sheet` function would look as follows:
 
 :example
-<pre>
+
+
+```lisp
  (write-html-sheet
   ()
   (html (:html (:head (:title (:princ (the :page-title))))
                (:body ;;; fill in your body here
 
                ))))
-</pre>"
+```
+
+"
     write-html-sheet
     ()
     (with-format (html-format *html-stream* )

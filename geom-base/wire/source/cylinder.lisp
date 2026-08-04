@@ -28,8 +28,9 @@
 centers of the circles all lie on a single line (i.e., a right circular cylinder).
 Partial cylinders and hollow cylinders are supported."
                   
-                  :examples "<pre>
+                  :examples "
 
+```lisp
  (in-package :gdl-user)
 
  (define-object cylinder-sample (cylinder)
@@ -43,8 +44,9 @@ Partial cylinders and hollow cylinders are supported."
  (generate-sample-drawing :objects (make-object 'cylinder-sample)
                           :projection-direction (getf *standard-views* :trimetric))
    
+```
 
-</pre>")
+")
 
   
   :input-slots ("Number. Distance from center of start cap to center of end cap."

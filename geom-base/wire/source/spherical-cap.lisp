@@ -27,7 +27,9 @@
 could be created with a partial sphere using the sphere primitive, the spherical cap allows for more convenient
 construction and positioning since the actual center of the spherical cap is the center of its reference box."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   
  (in-package :gdl-user)
 
@@ -46,7 +48,9 @@ construction and positioning since the actual center of the spherical cap is the
  (generate-sample-drawing :objects (make-object 'spherical-cap-sample) 
                           :projection-direction :trimetric)
                   
-</pre>")
+```
+
+")
 
 
   :input-slots ("Number. The distance from the center of the base to the center of the dome."

@@ -24,7 +24,9 @@
 (define-object sphere (ifs-output-mixin arcoid-mixin base-object)
   :documentation (:description "The set of points equidistant from a given center point."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   
   (in-package :gdl-user)
   
@@ -45,7 +47,9 @@
 
 
                   
-</pre>")                  
+```
+
+")                  
 
   
   :input-slots ("Number. Distance from center to any point on the sphere." radius

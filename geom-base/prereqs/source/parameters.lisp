@@ -133,8 +133,7 @@ this will be included and documented in a future version of the GDL PDF output f
 (defparameter *hash-transforms?* t
   "Boolean. Controls whether the transformations of points from three-dimensional world coordinates
 to two-dimensional display coordinates are cached in memory. Set this to NIL to save memory at the
-expense of some execution speed. <i>Note: in the current GDL release, transform caching is temporarily
-disabled, so this parameter will have no effect.</i> Defaults to T.")
+expense of some execution speed. *Note: in the current GDL release, transform caching is temporarily disabled, so this parameter will have no effect.* Defaults to T.")
 
 
 (defparameter *view-transform-inverses-hash* (make-hash-table :test #'equalp))

@@ -173,9 +173,9 @@ compared to applications compiled with it set to T. Defaults to NIL.")
 (defparameter *stream* nil)
 
 (defparameter *colors-default* (list :foreground :black :background :white)
-  "Plist. Should contain keys of at least <tt>:foreground</tt> and <tt>:background</tt>, whose
+  "Plist. Should contain keys of at least `:foreground` and `:background`, whose
 values are a color indicator for the default foreground and background of graphics viewports. The
- default is <tt>:black</tt> for foreground, and <tt>:white</tt> for background.")
+ default is `:black` for foreground, and `:white` for background.")
 
 
 (defparameter *%format%* nil)

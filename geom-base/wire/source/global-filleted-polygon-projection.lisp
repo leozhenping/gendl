@@ -25,7 +25,9 @@
 
   :documentation (:description "Similar to a global-polygon-projection, but the polygon is filleted
 as with global-filleted-polygon."
-                  :examples "<pre>
+                  :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object global-filleted-polygon-projection-sample 
@@ -48,15 +50,12 @@ as with global-filleted-polygon."
  (generate-sample-drawing :objects 
                           (make-object 'global-filleted-polygon-projection-sample)
                           :projection-direction :trimetric)
+```
 
-
-
-
-
-</pre>")
+")
   
   :input-slots
-  (("List of Numbers. Specifies the radius for each vertex (``corner'') of the filleted-polyline."
+  (("List of Numbers. Specifies the radius for each vertex (\"corner\") of the filleted-polyline."
     radius-list nil)
    
    ("Number. Specifies a radius to use for all vertices. Radius-list will take precedence over this."

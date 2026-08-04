@@ -23,7 +23,7 @@
 
 (define-object null-object ()
   :documentation (:description "A part with no geometric representation and no children. Use this in a 
-conditional <tt>:type</tt> expression if you want to turn off a branch of the tree conditionally.")
+conditional `:type` expression if you want to turn off a branch of the tree conditionally.")
   
   
   :computed-slots

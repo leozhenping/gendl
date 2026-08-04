@@ -27,8 +27,8 @@
                                      (timeout-body 
                                       `(warn "Timed Out after ~a Seconds" ,timeout))) 
                                &body body)
-  "[Macro]. Wraps the <b>body</b> of code with error-trapping and system timeout. 
-A warning is given if an error condition occurs with <b>body</b>. 
+  "[Macro]. Wraps the **body** of code with error-trapping and system timeout. 
+A warning is given if an error condition occurs with **body**. 
 
 :&key ((timeout 2) \"Timeout in Seconds.\"
           timeout-body \"Body of code to evaluate if timeout occurs. 
@@ -79,8 +79,8 @@ the `#.' reader macro. Throws an error if evaluation would have occured.
 
 
 (defun replace-substring (string old new)
-  "String. Replaces all substring occurrences of <b>old</b> with <b>new</b>
-in <b>string</b>.
+  "String. Replaces all substring occurrences of **old** with **new**
+in **string**.
 
 Note: In a full GDL system, you will have glisp:replace-regexp, which
       is more powerful and probably more efficient than this.
@@ -89,7 +89,7 @@ Note: In a full GDL system, you will have glisp:replace-regexp, which
             old \"String. The substring to be replaced.\"
             new \"String. The substring to replace it with.\")
 
-:see-also <tt>excl:replace-regexp</tt>
+:see-also `excl:replace-regexp`
 
 "
   
@@ -101,7 +101,7 @@ Note: In a full GDL system, you will have glisp:replace-regexp, which
       string)))
 
 (defun lastcar (list)
-  "Lisp Object. Returns the last element of <b>list</b>.
+  "Lisp Object. Returns the last element of **list**.
 
 :arguments (list \"List\")"
   
@@ -109,8 +109,8 @@ Note: In a full GDL system, you will have glisp:replace-regexp, which
 
 
 (defun mapsend (object-list message &rest args)
-  "List. Returns a new list which is the result of sending <b>message</b> to each GDL 
-object in <b>object-list</b>.
+  "List. Returns a new list which is the result of sending **message** to each GDL 
+object in **object-list**.
 
 :arguments (object-list \"List of GDL objects.\"
             message \"Keyword symbol.\")"
@@ -134,7 +134,7 @@ object in <b>object-list</b>.
 
 (defun list-of-numbers (num1 num2 &optional (increment 1))
   "List of Numbers. Returns a list of incrementing numbers starting from 
-<b>num1</b> and ending with <b>num2</b>, inclusive.
+**num1** and ending with **num2**, inclusive.
 
 :arguments (num1 \"Number\"
             num2 \"Number\")
@@ -146,16 +146,16 @@ object in <b>object-list</b>.
 
 
 (defun half (num)
-  "Number. Returns the result of dividing <b>num</b> by the integer <tt>2</tt>.
-The type of the returned number will depend on the type of <b>num</b>.
+  "Number. Returns the result of dividing **num** by the integer `2`.
+The type of the returned number will depend on the type of **num**.
 
 :arguments (num \"Number\")"
   (let ((result (/ num 2)))
     (if *bias-to-double-float?* (to-double-float result) result)))
 
 (defun twice (num)
-  "Number. Returns the result of multiplying <b>num</b> by the integer <tt>2</tt>.
-The type of the returned number will depend on the type of <b>num</b>.
+  "Number. Returns the result of multiplying **num** by the integer `2`.
+The type of the returned number will depend on the type of **num**.
 
 :arguments (num \"Number\")"
   
@@ -164,8 +164,8 @@ The type of the returned number will depend on the type of <b>num</b>.
 
 
 (defun index-filter (fn list)
-  "List. Returns all elements of <b>list</b> for whose index (starting at zero) the 
-function <b>fn</b> returns non-NIL.
+  "List. Returns all elements of **list** for whose index (starting at zero) the 
+function **fn** returns non-NIL.
 
 :arguments (fn \"Function object (e.g. a lambda expression)\"
             list \"List\")"
@@ -178,16 +178,18 @@ function <b>fn</b> returns non-NIL.
 
 
 (defun flatten (tree &aux result)
-  "List. Returns a new list consisting of only the leaf-level atoms from <b>list</b>. 
-Since nil is technically a list, <tt>flatten</tt> also has the effect of removing 
-nils from <b>list</b>, but may be inefficient if used only for this purpose. For 
-removing nil values from a list, consider using <tt>remove nil ...</tt> instead.
+  "List. Returns a new list consisting of only the leaf-level atoms from **list**. 
+Since nil is technically a list, `flatten` also has the effect of removing 
+nils from **list**, but may be inefficient if used only for this purpose. For 
+removing nil values from a list, consider using `remove nil ...` instead.
 
 :note from Stack Overflow forum:  http://stackoverflow.com/questions/25866292/flatten-a-list-using-common-lisp
 
 :note Creative Commons license
 
-<pre>
+
+
+```lisp
  (defun flatten (lst &aux (result '()))
    (labels ((rflatten (lst1)
               (dolist (el lst1 result)
@@ -195,23 +197,29 @@ removing nil values from a list, consider using <tt>remove nil ...</tt> instead.
                   (rflatten el)
                   (push el result)))))
        (nreverse (rflatten lst))))
-  </pre>
+  
+```
+
+
 
 :note This will not work with dotted lists, only with actual lists. If
 you need dotted lists, use the old definition of flatten, from Paul
 Graham On Lisp:
 
-<pre>
 
+
+```lisp
   (defun flatten (tree)
    (if (atom tree)
        (ensure-list tree)
        (nconc (flatten (car tree))
               (if (cdr tree) (flatten (cdr tree))))))
-</pre>
+```
+
+
 
 :arguments (list \"List\")
-:see-also <tt>remove</tt>"
+:see-also `remove`"
 
   (labels ((rflatten (tree1)
 	     (dolist (el tree1 result)
@@ -223,13 +231,13 @@ Graham On Lisp:
 
 (defun split (string &optional (split-chars (list #\space #\newline #\return #\tab)))
   
-  "List of Strings. Returns a list containing the elements of <b>string</b> after having
-been split according to <b>split-chars</b> as delimiting characters.
+  "List of Strings. Returns a list containing the elements of **string** after having
+been split according to **split-chars** as delimiting characters.
 
 :arguments (string \"String\")
 :&optional ((split-chars (list #\\space #\\newline #\\return #\\tab)) \"List of characters\")
 
-:see-also <tt>glisp:split-regexp</tt>"
+:see-also `glisp:split-regexp`"
   
   (let ((split-chars (if (atom split-chars) (list split-chars) split-chars)))
     (let ((non-white
@@ -249,14 +257,14 @@ been split according to <b>split-chars</b> as delimiting characters.
 
 
 (defun always (arg)
-  "T. Always returns the value <tt>T</tt> regardless of <b>arg</b>.
+  "T. Always returns the value `T` regardless of **arg**.
 
 :arguments (arg \"Lisp object. Ignored\")"
   
   (declare (ignore arg)) t)
 
 (defun never (arg)
-  "NIL. Always returns the value <tt>NIL</tt> regardless of <b>arg</b>.
+  "NIL. Always returns the value `NIL` regardless of **arg**.
 
 :arguments (arg \"Lisp object. Ignored\")"
   (declare (ignore arg)))
@@ -271,8 +279,8 @@ been split according to <b>split-chars</b> as delimiting characters.
 (defun maptree (node fn &optional (accept? #'always)
                                   (prune?  #'never)
                                   (get-children :children))
-  "List. Returns the results of applying <b>fn</b> to each GDL object in the object 
-tree rooted at <b>node</b> in a ``depth-first'' tree traversal.
+  "List. Returns the results of applying **fn** to each GDL object in the object 
+tree rooted at **node** in a \"depth-first\" tree traversal.
 
 :arguments (node \"GDL object\"
             fn \"Function. Operates on a single argument which is a GDL object\")
@@ -331,7 +339,7 @@ Get-Children arg of ~s Not Handled by traverse-tree" node)))))))
 
 
 (defun undefine-object (object-name-symbol)
-  "NIL. Clears all definitions associated with <b>object-name</b> from the 
+  "NIL. Clears all definitions associated with **object-name** from the 
 currently running GDL session.
 
 :arguments (object-name \"Non-keyword Symbol naming a GDL object type\")"
@@ -352,11 +360,11 @@ currently running GDL session.
 
 
 (defun safe-sort (list &rest args)
-  "List. Nondestructive analog of the Common Lisp <tt>sort</tt> function. 
+  "List. Nondestructive analog of the Common Lisp `sort` function. 
 Returns a freshly created list.
 
 :arguments (list \"List. The list to be sorted.\")
-:&rest (args \"Argument list. Identical to the arguments for Common Lisp <tt>sort</tt>.\")"
+:&rest (args \"Argument list. Identical to the arguments for Common Lisp `sort`.\")"
     
   (let ((copy (copy-list list)))
     (apply #'sort copy args)))
@@ -402,9 +410,9 @@ a loaded GDL objectdefinition."
 ;; From Paul Graham ACL
 ;;
 (defun most (function list)
-  "List. Returns the member of <b>list</b> which returns the maximum numerical value
-when <b>function</b> is applied to it. As second value is returned which is the
-actual maximum value (the return-value of <b>function</b> as applied). This function 
+  "List. Returns the member of **list** which returns the maximum numerical value
+when **function** is applied to it. As second value is returned which is the
+actual maximum value (the return-value of **function** as applied). This function 
 comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 :arguments (function \"Function\"
@@ -423,9 +431,9 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 
 (defun least (function list)
-  "List. Returns the member of <b>list</b> which returns the minimum numerical value
-when <b>function</b> is applied to it. As second value is returned which is the
-actual minimum value (the return-value of <b>function</b> as applied). This function 
+  "List. Returns the member of **list** which returns the minimum numerical value
+when **function** is applied to it. As second value is returned which is the
+actual minimum value (the return-value of **function** as applied). This function 
 comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 :arguments (function \"Function\"
@@ -443,7 +451,7 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 
 (defun ^2  (number)
-  "Number. Return <b>number</b> raised to the power two (2).
+  "Number. Return **number** raised to the power two (2).
 
 :arguments (number \"Number\")"
   
@@ -451,7 +459,7 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 
 (defun number-round (number &optional decimal-places)
-  "Number. Returns <b>number</b> rounded to <b>decimal-places</b> decimal places.
+  "Number. Returns **number** rounded to **decimal-places** decimal places.
 
 :arguments (number \"Number\"
             decimal-places \"Integer\")"
@@ -461,7 +469,7 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
     (coerce (/ (round (* number (expt 10 decimal-places))) (expt 10 decimal-places)) 'double-float)))
 
 (defun number-format (number &optional decimal-places)
-  "String. Returns a string displaying <b>number</b> rounded to <b>decimal-places</b> decimal places.
+  "String. Returns a string displaying **number** rounded to **decimal-places** decimal places.
 
 :arguments (number \"Number\"
             decimal-places \"Integer\")"
@@ -477,8 +485,8 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
 
 (defun near-to? (number near-to &optional (tolerance *zero-epsilon*))
   "Boolean. Predicate to test if number is within tolerance of 
-<b>near-to</b>. The default tolerance is the value of the parameter 
-<tt>*zero-epsilon*</tt>.
+**near-to**. The default tolerance is the value of the parameter 
+`*zero-epsilon*`.
 
 :arguments (number \"Number\"
             near-to \"Number\")
@@ -487,18 +495,18 @@ comes from the Paul Graham book <u>ANSI Common Lisp</u>.
   (< (abs (- number near-to)) tolerance))
 
 (defun near-zero? (number &optional (tolerance *zero-epsilon*))
-  "Boolean. Returns non-NIL iff <b>number</b> is greater than <b>tolerance</b> different
+  "Boolean. Returns non-NIL iff **number** is greater than **tolerance** different
 from zero.
 
 :arguments (number \"Number\")
 :&optional ((tolerance *zero-epsilon*) \"Number\")
-:see-also <tt>zerop</tt> (Common Lisp function)"
+:see-also `zerop` (Common Lisp function)"
              
   (near-to? number 0 tolerance))
 
 
 (defun status-message (string)
-  "NIL. Prints <b>string</b>, followed by a newline, to <tt>*trace-output*</tt>, 
+  "NIL. Prints **string**, followed by a newline, to `*trace-output*`, 
 which is generally the system console.
 
 :arguments (string \"String\")"
@@ -509,8 +517,8 @@ which is generally the system console.
 
 
 (defun safe-float (number)
-  "Double-float Number. Coerces <b>number</b> to a double-precision floating-point
-number if possible. If this is not possible, returns <tt>0.0d0</tt> (i.e. zero in the form
+  "Double-float Number. Coerces **number** to a double-precision floating-point
+number if possible. If this is not possible, returns `0.0d0` (i.e. zero in the form
 of a double-precision floating-point number).
 
 :arguments (number \"Number\")"
@@ -521,7 +529,7 @@ of a double-precision floating-point number).
 
 
 (defun round-to-nearest (number interval)
-  "Number. Rounds <b>number</b> to the nearest <b>interval</b>.
+  "Number. Rounds **number** to the nearest **interval**.
 
 :arguments (number \"Number\"
             interval \"Number\")"
@@ -532,7 +540,7 @@ of a double-precision floating-point number).
 
 
 (defun fround-to-nearest (number interval)
-  "Number. Rounds <b>number</b> to the nearest <b>interval</b>,
+  "Number. Rounds **number** to the nearest **interval**,
 using type contagion rules for floating-point similar to the 
 CL \"fround\" function.
 
@@ -749,8 +757,8 @@ an iso-8601 date, optionally with time, e.g. 2012-07-08 or 2012-07-08T13:33 or 2
     
   "GDL Instance. Reads the snapshot data from stream, from the string,
 or from file indicated by filename. If no optional keyword
-<tt>object</tt> argument is given, a new GDL instance based on the
-data in the snapshot file is returned. If an <tt>object</tt> is given,
+`object` argument is given, a new GDL instance based on the
+data in the snapshot file is returned. If an `object` is given,
 the object should be compatible in type to that specified in the
 snapshot file, and this existing object will be modified to contain
 the set slot values and toplevel inputs as specified in the snapshot

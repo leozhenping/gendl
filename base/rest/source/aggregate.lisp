@@ -22,9 +22,9 @@
 (in-package :gdl)
 
 (defmacro the-element (&rest args)
-  "Lisp Object [Macro]. Acts similarly to <tt>the-object</tt> for each element of an aggregate,
-within the context of a <tt>list-elements</tt>, <tt>append-elements</tt>, <tt>max-of-elements</tt>,
-<tt>min-of-elements</tt>, <tt>sum-elements</tt>, or a query operator (query operators are not
+  "Lisp Object [Macro]. Acts similarly to `the-object` for each element of an aggregate,
+within the context of a `list-elements`, `append-elements`, `max-of-elements`,
+`min-of-elements`, `sum-elements`, or a query operator (query operators are not
 yet documented).
 
 :arguments (args \"(&rest). Standard reference chain applicable to the element.\")"
@@ -32,12 +32,12 @@ yet documented).
 
 (defmacro list-elements (aggregate &optional expression filter)
   "List of GDL Objects [Macro]. Returns a listing of the elements of an aggregate, 
-with an optional <tt>the-element</tt> expression and filter. If an expression is given,
+with an optional `the-element` expression and filter. If an expression is given,
 the list of results from the expressions is returned. If no expression is given, a list
 of the objects themselves is returned.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference.\"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference.\"
             filter     \"Function of one argument. Can be used to filter the result list.\")"
   (cond ((and expression filter)
          `(let ((%objects% (if (typep ,aggregate 'quantification) (the-object ,aggregate :list-elements)
@@ -62,11 +62,11 @@ of the objects themselves is returned.
 
 
 (defmacro append-elements (aggregate &optional expression filter)
-  "List of Objects [Macro]. Returns an appended list of <tt>expression</tt> from each element of an aggregate, 
+  "List of Objects [Macro]. Returns an appended list of `expression` from each element of an aggregate, 
 with an optional filter.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference, which should return a list.\")"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference, which should return a list.\")"
   (unless expression (error "append-elements requires an expression keyword argument, using the-element.~%"))
   (let ((result '+result+ #+nil (gensym))  (value '+value+ #+nil (gensym)))
     `(let ((,result nil))
@@ -81,11 +81,11 @@ with an optional filter.
 
 #+nil
 (defmacro append-elements (aggregate &optional expression filter)
-  "List of Objects [Macro]. Returns an appended list of <tt>expression</tt> from each element of an aggregate, 
+  "List of Objects [Macro]. Returns an appended list of `expression` from each element of an aggregate, 
 with an optional filter.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference, which should return a list.\")"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference, which should return a list.\")"
   (cond ((and expression filter)
          `(let ((%objects% (the-object ,aggregate :list-elements)))
             (apply #'append
@@ -100,11 +100,11 @@ with an optional filter.
 
 
 (defmacro max-of-elements (aggregate &optional expression filter)
-  "Number [Macro]. Returns the maximum of <tt>expression</tt> from each element of an aggregate, 
+  "Number [Macro]. Returns the maximum of `expression` from each element of an aggregate, 
 with an optional filter.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference, which should return a number.\")"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference, which should return a number.\")"
   (cond ((and expression filter)
          `(let ((%objects% (the-object ,aggregate :list-elements)))
             (apply #'max
@@ -118,11 +118,11 @@ with an optional filter.
         (t (error "Macro max-of-elements requires an expression."))))  
 
 (defmacro min-of-elements (aggregate &optional expression filter)
-  "Number [Macro]. Returns the minimum of <tt>expression</tt> from each element of an aggregate, 
+  "Number [Macro]. Returns the minimum of `expression` from each element of an aggregate, 
 with an optional filter.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference, which should return a number.\")"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference, which should return a number.\")"
   (cond ((and expression filter)
          `(let ((%objects% (the-object ,aggregate :list-elements)))
             (apply #'min
@@ -136,11 +136,11 @@ with an optional filter.
         (t (error "Macro max-of-elements requires an expression."))))
 
 (defmacro sum-elements (aggregate &optional expression filter)
-  "Number [Macro]. Returns the sum of <tt>expression</tt> from each element of an aggregate, 
+  "Number [Macro]. Returns the sum of `expression` from each element of an aggregate, 
 with an optional filter.
 
-:arguments (aggregate \"GDL aggregate object. (e.g. from a <tt>:sequence (:size ..)</tt> <tt>:object</tt> specification).\")
-:&optional (expression \"Expression using <tt>the-element</tt>. Similar to a <tt>the-object</tt> reference, which should return a number.\")"
+:arguments (aggregate \"GDL aggregate object. (e.g. from a `:sequence (:size ..)` `:object` specification).\")
+:&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference, which should return a number.\")"
   (cond ((and expression filter)
          `(let ((%objects% (the-object ,aggregate :list-elements)))
             (apply #'+

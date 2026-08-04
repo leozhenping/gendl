@@ -43,10 +43,16 @@
 
 (defparameter *bias-to-double-float?* nil 
   "Boolean. Indicates whether the following functions should always return double-floats: 
-<ul>
-<li><tt>half</tt>
-<li><tt>twice</tt>
-</ul>.
+
+
+
+
+- `half`
+
+- `twice`
+
+
+.
 
 Defaults to nil.
 ")
@@ -317,7 +323,7 @@ e.g. \"#FFFFFF\" for pure white.")
     (let ((ht (make-hash-table)))
       (mapc #'(lambda(key val)
                 (setf (gethash key ht) val)) (plist-keys *color-plist-sorted*) (plist-values *color-plist-sorted*)) ht)
-  "Hash Table. Built from the <tt>*color-plist*</tt>, this hash table is keyed on the same keys.")
+  "Hash Table. Built from the `*color-plist*`, this hash table is keyed on the same keys.")
 
 
 
@@ -400,7 +406,7 @@ to a floating-point number.
                                              (to-single-float (div (glisp:hex-string-to-integer (subseq key 5 7)) 255)))))
             (coerce *rgb-cube-colors* 'list))
       ht)
-  "Hash table. Same as <tt>*color-table*</tt> except the results are returned as a list of three 
+  "Hash table. Same as `*color-table*` except the results are returned as a list of three 
 decimal integers (for Red, Green, Blue) in the range of 0-254.")
 
 

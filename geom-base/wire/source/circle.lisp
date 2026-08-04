@@ -27,8 +27,9 @@
 The distance from the center is called the radius, and the point is called 
 the center. The start point of the circle is at the 3 o'clock position, and positive
 angles are measured anti-clockwise."
-                  :examples "<pre>
+                  :examples "
 
+```lisp
   (in-package :gdl-user)
                   
   (define-object circle-sample (circle)
@@ -38,7 +39,9 @@ angles are measured anti-clockwise."
   (generate-sample-drawing :objects (make-object 'circle-sample))
 
                   
-</pre>")                  
+```
+
+")                  
                   
   :computed-slots
   ((%renderer-info% (list :vrml? t :view-default :top))

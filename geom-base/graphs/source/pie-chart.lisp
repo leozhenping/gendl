@@ -30,8 +30,9 @@ cl-pdf, with contributions from Carlos Ungil (Carlos.Ungil(at)cern.ch)."
                   
                   :examples "
 
- <pre>
+ 
 
+```lisp
  (in-package :gdl-user)
  
  (define-object pie-sample (pie-chart)
@@ -46,7 +47,10 @@ cl-pdf, with contributions from Carlos Ungil (Carlos.Ungil(at)cern.ch)."
 
  (generate-sample-drawing :objects (make-object 'pie-sample))
 
- </pre>")
+ 
+```
+
+")
 
   :input-slots 
   (("String. Currently this must be a PDF font name. Defaults to \"Helvetica.\""
@@ -57,11 +61,11 @@ Defaults to NIL, must be specified as non-NIL to get a result."
     data nil) 
    
    ("List of lists, each containing a string and a keyword symbol. This list should be the same
-length as <tt>data</tt>. These colors and labels will be assigned to each pie piece and to the legend.
+length as `data`. These colors and labels will be assigned to each pie piece and to the legend.
 Defaults to NIL, must be specified as non-NIL to get a result."
     labels&colors nil)
    
-   ("Number. The radius of the pie. Defaults to 0.35 times the <tt>width</tt>."
+   ("Number. The radius of the pie. Defaults to 0.35 times the `width`."
     radius (half (* (the width) 0.7)))
    
    (background-color :white)
@@ -72,15 +76,15 @@ Defaults to NIL, must be specified as non-NIL to get a result."
    ("Number. Size in points of title font. Defaults to 12."
     title-font-size 12)
    
-   ("Keyword symbol naming color from <tt>*color-table*</tt>. 
+   ("Keyword symbol naming color from `*color-table*`. 
 Color of title text. Defaults to :black."
     title-color :black)
    
-   ("Keyword symbol naming color from <tt>*color-table*</tt>. 
+   ("Keyword symbol naming color from `*color-table*`. 
 Color of the outline of the pie. Defaults to :black."
     line-color :black)
    
-   ("Boolean. Determines whether the Legend is included in standard output formats. Defaults to <tt>t</tt>."
+   ("Boolean. Determines whether the Legend is included in standard output formats. Defaults to `t`."
     include-legend? t)
    
    (title-width (twice (the radius))))

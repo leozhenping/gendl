@@ -23,7 +23,7 @@
 
 (defmacro define-object (name mixin-list &rest spec-plist)
   "Defines a standard GDL object. Please see the document USAGE.TXT for an 
-overview of <tt>define-object</tt> syntax."
+overview of `define-object` syntax."
   `(%define-object% ,name ,mixin-list ,@(merge-common-keys spec-plist)))
 
 
@@ -403,6 +403,8 @@ overview of <tt>define-object</tt> syntax."
 
        
 	 (clear-metaclass-caches)
+
+	 (%install-standard-documentation ',name)
 	 
 	 (find-class ',name)))))
 

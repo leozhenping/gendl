@@ -38,7 +38,7 @@
   "GDL Object. Instantiates an object with specified initial values for input-slots.
 
 :arguments (object-name \"Symbol. Should name a GDL object type.\"
-            arguments \"spliced-in plist. A plist of keyword symbols and values for initial <tt>input-slots</tt>.\")"
+            arguments \"spliced-in plist. A plist of keyword symbols and values for initial `input-slots`.\")"
   (let (*notify-cons*
         (keys (plist-keys args))
         (vals (plist-values args)))
@@ -73,7 +73,7 @@ The argument ~s, and its value ~s, have been ignored
   "GDL Object. Instantiates an object with specified initial values for input-slots.
 
 :arguments (object-name \"Symbol. Should name a GDL object type.\"
-            arguments \"spliced-in plist. A plist of keyword symbols and values for initial <tt>input-slots</tt>.\")"
+            arguments \"spliced-in plist. A plist of keyword symbols and values for initial `input-slots`.\")"
 
   
   (let (*notify-cons*

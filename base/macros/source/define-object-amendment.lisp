@@ -22,7 +22,7 @@
 (in-package :gdl)
 
 (defmacro define-object-amendment (name mixin-list &rest spec-plist)
-  "Supplements or alters an existing GDL object definition. Syntax is similar to that for <tt>define-object</tt>.
+  "Supplements or alters an existing GDL object definition. Syntax is similar to that for `define-object`.
 Note that there is currently no way to undefine messages defined with this macro, other than redefining the 
 original object or restarting the GDL session. Support for surgically removing messages will be added in a
 future GenDL release."  

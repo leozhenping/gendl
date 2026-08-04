@@ -231,3 +231,29 @@ identically from any package.
         (*print-readably* nil)
         (*package* (find-package :keyword)))
     (prin1-to-string plist)))
+
+
+(defun install-standard-documentation (&key (packages nil packages-supplied?))
+  "Sweep every gdl object class and copy its metaclass documentation
+into the standard CL documentation locations via
+gdl::%install-standard-documentation (which the define-object
+expansion also calls for newly-compiled classes).  With :packages,
+sweep only classes named by symbols of those packages; the default
+sweeps all packages.  Returns the number of classes swept.  This is
+the retroactive path for images whose classes were compiled before the
+expansion-time hook existed."
+  (let ((count 0)
+        (seen (make-hash-table)))
+    (dolist (pkg (if packages-supplied?
+                     (mapcar #'find-package packages)
+                     (list-all-packages)))
+      (when pkg
+        (do-symbols (sym pkg)
+          (let ((class (find-class sym nil)))
+            (when (and class
+                       (typep class 'gdl:gdl-class)
+                       (not (gethash class seen)))
+              (setf (gethash class seen) t)
+              (gdl::%install-standard-documentation (class-name class))
+              (incf count))))))
+    count))

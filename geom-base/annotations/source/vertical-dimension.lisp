@@ -27,7 +27,10 @@
   :documentation (:description "Creates a dimension annotation along the vertical axis."
                   
                   
-                  :examples "<pre>        
+                  :examples "
+
+```lisp
+        
 
  (in-package :gdl-user)
                    
@@ -46,8 +49,9 @@
                       :end-point (the box (vertex :top :left :rear)))))
 
  (generate-sample-drawing :object-roots (make-object 'vertical-dimension-sample))
+```
 
-</pre>")
+")
 
   :input-slots
 

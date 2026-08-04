@@ -348,6 +348,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:basic-command-line-arguments
    #:begin-redefinitions-ok
    #:class-precedence-list
+   #:generic-function-methods
    #:current-directory
    #:define-constant
    #:direct-superclasses

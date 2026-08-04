@@ -43,8 +43,9 @@
   (:description "Defines an alternating set of cylinders and torus sections for the elbows"
                   
                   
-                  :examples "<pre>
+                  :examples "
 
+```lisp
  (in-package :gdl-user)  
 
  (define-object route-pipe-sample (base-object)
@@ -70,9 +71,9 @@
  (generate-sample-drawing :objects (the-object (make-object 'route-pipe-sample) pipe)
                           :projection-direction (getf *standard-views* :trimetric))
   
+```
 
-
-</pre>")
+")
   
   :input-slots
   (("Number. Radius of the inner hollow part of the piping. NIL for a solid pipe."

@@ -30,8 +30,9 @@
   (:description "Provides a simple way to create a cylinder, by specifying a start point and an end point."
    
    
-   :examples "<pre>
+   :examples "
 
+```lisp
  (in-package :gdl-user)
 
  (define-object c-cylinder-sample (c-cylinder)
@@ -45,8 +46,9 @@
    (generate-sample-drawing :objects (make-object 'c-cylinder-sample)
                             :projection-direction (getf *standard-views* :trimetric))
    
+```
 
-</pre>")
+")
   
   :input-slots ("3D Point. Center of the start cap." start 
                 "3D Point. Center of the end cap." end)

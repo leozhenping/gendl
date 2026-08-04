@@ -28,4 +28,11 @@
            #:list-symbols
            #:search-docs
            #:docs-plist-string
-           #:render-markdown))
+           #:render-markdown
+           #:install-standard-documentation
+           #:ensure-sample-class
+           #:sample-svg
+           #:render-sample-svgs
+           #:sample-class
+           #:symbol-detail-html
+           #:render-static-site))

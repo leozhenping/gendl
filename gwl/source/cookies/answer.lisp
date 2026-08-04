@@ -345,12 +345,17 @@ with a redirect to a URI representing the instance.
 package-qualified object name\")
 
 :&key ((make-object-args nil) \"Plist of keys and values. These are passed to the object upon instantiation.\"
-       (share? nil) \"Boolean. If non-nil, the instance ID will be the constant string ``share'' rather than a real instance id.\")
+       (share? nil) \"Boolean. If non-nil, the instance ID will be the constant string \"share\" rather than a real instance id.\")
 
-:example <pre>
+:example 
+
+```lisp
   (publish :path \"/calendar\"
            :function #'(lambda(req ent) (gwl-make-object req ent \"calendar:assembly\")))
-  </pre>"
+  
+```
+
+"
   (let ((query (request-query req)))
     (let* ((part (or part (rest (assoc "part" query :test #'string-equal))))
 	   (part-type (read-safe-string part))

@@ -363,12 +363,17 @@ with a redirect to a URI representing the instance.
 package-qualified object name\")
 
 :&key ((make-object-args nil) \"Plist of keys and values. These are passed to the object upon instantiation.\"
-       (share? nil) \"Boolean. If non-nil, the instance ID will be the constant string ``share'' rather than a real instance id.\")
+       (share? nil) \"Boolean. If non-nil, the instance ID will be the constant string \"share\" rather than a real instance id.\")
 
-:example <pre>
+:example 
+
+```lisp
   (publish :path \"/calendar\"
            :function #'(lambda(req ent) (gwl-make-object req ent \"calendar:assembly\")))
-  </pre>"
+  
+```
+
+"
 
   (unless instance-id (setq instance-id (make-new-instance-id)))
 
@@ -498,7 +503,7 @@ being generated dynamically.
 :&key ((path \"/\") \"String. Must start with a leading slash character. The URI path to be published. Defaults to a single slash.\"
        (paths (ensure-list path)) \"If you want to give multiple paths. Overrides path.\"
        (server *http-server*) \"Allegroserve server object. If you have additional servers other than the default
-                            <tt>*http-server*</tt> (e.g. an SSL server) then you may want to call this function for each server.\"
+                            `*http-server*` (e.g. an SSL server) then you may want to call this function for each server.\"
        (host nil) \"Hostname for URI. Must be a valid hostname. By default comes from the object instance.\"
        (hosts nil) \"Hostnames for URI. Must be valid hostnames. Overrides host.\"
        (key nil) \"Key for the *instance-hash-table*. Defaults to someting reasonable. \"
@@ -524,10 +529,15 @@ being generated dynamically.
                               error policy for the body-rendering phase.\")
 
 
-:example <pre>
+:example 
+
+```lisp
   (publish-shared 'site:assembly 
                   :host (list \"www.genworks.com\" \"ww2.genworks.com\" \"mccarthy.genworks.com\"))
-  </pre>"
+  
+```
+
+"
 
   (assert (consp paths))
   (assert (every  #'(lambda(path) (and (stringp path)

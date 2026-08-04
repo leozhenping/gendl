@@ -24,7 +24,9 @@
 (define-object angular-dimension (linear-dimension)
   
   :documentation (:description "This dimensional object produces a clear and concise arc dimensional annotation."
-                  :examples  "<pre>
+                  :examples  "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object angular-dimension-test (base-object) 
@@ -52,7 +54,10 @@
             (the-object (make-object 'angular-dimension-test) explicit-dimension))
   :projection-direction (getf *standard-views* :top))
  
-  </pre>")
+  
+```
+
+")
 
   :input-slots
   ("GDL object. The arc being measured."

@@ -44,15 +44,17 @@
   
   :documentation (:description "Generic container object for displaying one or more scaled
 transformed views of geometric or text-based entities. The contained views are generally 
-of type <tt>base-view</tt>. In a GWL application-mixin, you can include one 
+of type `base-view`. In a GWL application-mixin, you can include one 
 object of this type in the ui-display-list-leaves.
 
 For the PDF output-format, you can also use the cad-output output-function to write the 
 drawing as a PDF document. 
 
-Since base-drawing is inherently a 2D object, only the top view (getf *standard-views* :top) 
+Since base-drawing is inherently a 2D object, only the top view (getf `*standard-views*` :top) 
 makes sense for viewing it."
-                  :examples "<pre>
+                  :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object cylinder-sample (cylinder)
@@ -74,7 +76,10 @@ makes sense for viewing it."
 
  (generate-sample-drawing :objects (make-object 'base-drawing-sample))                
 
- </pre>")
+ 
+```
+
+")
   
   :input-slots
   (
@@ -118,16 +123,18 @@ letter-size paper."
 
 (define-object base-view (base-object)
   :documentation (:description "Generic container object for displaying a scaled transformed view of geometric or 
-text-based objects. <tt>Base-view</tt> can be used by itself or as a child of a <tt>base-drawing</tt>
+text-based objects. `Base-view` can be used by itself or as a child of a `base-drawing`
 
 In a GWL application-mixin, you can include an object of this type in the ui-display-list-leaves.
 
 For the PDF output-format, you can also use the cad-output output-function to write the 
 view as a PDF document. 
 
-Since base-view is inherently a 2D object, only the top view (getf *standard-views* :top) 
+Since base-view is inherently a 2D object, only the top view (getf `*standard-views*` :top) 
 makes sense for viewing it."
-                  :examples  "<pre>
+                  :examples  "
+
+```lisp
                  
  (in-package :gdl-user)
 
@@ -167,7 +174,10 @@ makes sense for viewing it."
    (generate-sample-drawing :objects 
     (the-object (make-object 'box-with-two-viewed-drawing) drawing top-view))
  
- </pre>")
+ 
+```
+
+")
 
   :input-slots 
   (
@@ -215,19 +225,19 @@ to the view-scale, view-center, and other view information for self-scaling view
    
    
    ("3D Unitized Vector. Direction of camera pointing to model (the object-roots and/or the objects) to create 
-this view. The view is automatically ``twisted''about this vector to result in ``up'' being as close as 
-possible to the Z vector, unless this vector is parallel to the Z vector in which case ``up'' is taken 
-to be the Y (rear) vector. This vector is normally taken from the <tt>*standard-views*</tt> built-in GDL 
-parameter. Defaults to <tt>(getf *standard-views* :top)</tt>, which is the vector [0, 0, 1]."
+this view. The view is automatically \"twisted\"about this vector to result in \"up\" being as close as 
+possible to the Z vector, unless this vector is parallel to the Z vector in which case \"up\" is taken 
+to be the Y (rear) vector. This vector is normally taken from the `*standard-views*` built-in GDL 
+parameter. Defaults to `(getf *standard-views* :top)`, which is the vector [0, 0, 1]."
     projection-vector (getf *standard-views* :top))
    
    
    ("Number in Drawing scale (e.g. points). Amount of margin on left and right 
-of page when <tt>view-scale</tt> is to be computed automatically. Defaults to 25."
+of page when `view-scale` is to be computed automatically. Defaults to 25."
     left-margin (* (the width) 25/612)) 
    
    ("Number in Drawing scale (e.g. points). Amount of margin on front and rear 
-of page when <tt>view-scale</tt> is to be computed automatically. Defaults to 25."
+of page when `view-scale` is to be computed automatically. Defaults to 25."
     front-margin (* (the length) 25/792))
    
    
@@ -238,7 +248,7 @@ with the view's length and width. Defaults to nil."
    (user-scale nil :settable :defaulting)
    
    ("3D Vector. For a top view, this vector specifies the direction that the rear of
-the box should be facing. Defaults to <tt>*nominal-y-vector*</tt>." 
+the box should be facing. Defaults to `*nominal-y-vector*`." 
     snap-to *nominal-y-vector*))
 
   

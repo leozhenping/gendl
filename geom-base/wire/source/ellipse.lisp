@@ -28,7 +28,9 @@ the sum of whose distances from two fixed points (the foci) is a given positive 
 This is a simplified 3D ellipse which will snap to the nearest quarter if you make it a 
 partial ellipse. For a full ellipse, do not specify start-angle or end-angle."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   
   (in-package :gdl-user)
 
@@ -41,7 +43,10 @@ partial ellipse. For a full ellipse, do not specify start-angle or end-angle."
 
   (generate-sample-drawing :objects (make-object 'ellipse-sample))
   
-  </pre>")
+  
+```
+
+")
 
   
   :input-slots

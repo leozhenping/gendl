@@ -123,6 +123,25 @@ re-read as fresh objects that CL:EQUAL compares by identity."
       (let ((html (yayao:render-markdown (format nil "# Heading~%~%*emphasis*"))))
         (and (search "<h1" html) (search "<em>" html))))
 
+    ;; Standard CL doc hooks (step 3): after installation, class and
+    ;; type documentation come from the gdl :description, and message
+    ;; methods carry their message docstrings.  Idempotent; on images
+    ;; built after 2026-08-04 the define-object expansion installs
+    ;; these at load time.
+    (yayao-check :standard-doc-hooks-installed
+      (progn
+        (yayao:install-standard-documentation :packages (list :geom-base))
+        (and (stringp (documentation (find-class 'geom-base:box) t))
+             (search "base-object" (documentation 'geom-base:box 'type))
+             (let* ((gf (symbol-function (find-symbol (string '#:volume) :gdl-slots)))
+                    (m (find-if (lambda (m)
+                                  (member (find-class 'geom-base:box)
+                                          (glisp:gl-method-specializers m)))
+                                (funcall (find-symbol (string '#:generic-function-methods)
+                                                      :glisp)
+                                         gf))))
+               (equal (documentation m t) "Number. Total volume of the box.")))))
+
     (yayao-check :markdown-html-passthrough
       (search "<tt>legacy</tt>"
               (yayao:render-markdown "Some <tt>legacy</tt> markup.")))

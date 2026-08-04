@@ -57,7 +57,7 @@
   :documentation (:description "Vanilla-Mixin is automatically
 inherited by every object created in GDL. It provides basic messages
 which are common to all GDL objects defined with the define-object
-macro, unless <tt>:no-vanilla-mixin t</tt> is specified at the
+macro, unless `:no-vanilla-mixin t` is specified at the
 toplevel of the define-object form.")
   
   :input-slots
@@ -93,7 +93,7 @@ sequence."  strings-for-display (format
    
    
    
-   ("GDL Instance. The root-level node in this object's ``tree'' (instance hierarchy)."
+   ("GDL Instance. The root-level node in this object's \"tree\" (instance hierarchy)."
     root (if (the :parent) (the :parent :root) self))
    
    ("Boolean. Indicates whether the object should effectively be a hidden-object even if specified in :objects. Default is nil." 
@@ -301,7 +301,7 @@ sequence."  strings-for-display (format
    
    ("List of Symbols or of Pairs of Symbol and Integer. Indicates the path through
 the instance hierarchy from the root to this object. Can be used in conjunction with
-the <tt>follow-root-path</tt> GDL function to return the actual instance."
+the `follow-root-path` GDL function to return the actual instance."
     root-path (when (the :parent)
                 (cons (if (the :index)
                           (cons (the :%name-for-display%) (ensure-list (the :index)))
@@ -310,7 +310,7 @@ the <tt>follow-root-path</tt> GDL function to return the actual instance."
    
    ("List of Symbols or of Pairs of Symbol and Integer. Indicates the path through
 the instance hierarchy from the local root to this object. Can be used in conjunction with
-the <tt>follow-root-path</tt> GDL function to return the actual instance."
+the `follow-root-path` GDL function to return the actual instance."
     root-path-local (unless (eql self (the root))
                       (cons (if (the :index)
                                 (cons (the :%name-for-display%) (ensure-list (the :index)))
@@ -468,9 +468,9 @@ or all mixins from the entire inheritance hierarchy.\")"
     (mapcar #'class-name (find-all-superclasses (class-of self) local?)))
       
 
-   ("NIL. Restores the value of the given slot to its default, thus ``undoing'' any forcibly set value
+   ("NIL. Restores the value of the given slot to its default, thus \"undoing\" any forcibly set value
  in the slot. Any dependent slots in the tree will respond accordingly when they are next demanded. 
- Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (``:'')), 
+ Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (\":\")), 
  otherwise it will be evaluated as a variable according to normal Lisp functional evaluation rules.
  :arguments (slot \"Keyword Symbol\")
  :key (force? \"Boolean. Specify as t if you want to force non-settable slots to recompute (e.g. 
@@ -515,9 +515,9 @@ reading from databases or external files). Defaults to nil.\")"
    
    (restore-attribute-default! (attribute) (the (restore-slot-default! attribute)))
 
-   ("nil. Restores the value of the given slots to their defaults, thus ``undoing'' any forcibly set values
+   ("nil. Restores the value of the given slots to their defaults, thus \"undoing\" any forcibly set values
  in the slots. Any dependent slots in the tree will respond accordingly when they are next demanded. 
- Note that the slots must be specified as keyword symbols (i.e. prepended with colons (``:'')), 
+ Note that the slots must be specified as keyword symbols (i.e. prepended with colons (\":\")), 
  otherwise they will be evaluated as variables according to normal Lisp functional evaluation rules.
 
 :arguments (slots \"List of Keyword Symbols\")
@@ -583,9 +583,9 @@ reading from databases or external files). Defaults to nil.\")"
 
 
    ("NIL. Forcibly sets the value of the given slot to the given value. The slot must be defined
-as <tt>:settable</tt> for this to work properly. Any dependent slots in the tree will 
+as `:settable` for this to work properly. Any dependent slots in the tree will 
 respond accordingly when they are next demanded. Note that the slot must be specified as a keyword 
-symbol (i.e. prepended with a colon (``:'')), otherwise it will be evaluated as a variable according 
+symbol (i.e. prepended with a colon (\":\")), otherwise it will be evaluated as a variable according 
 to normal Lisp functional evaluation rules.
 
 <p>
@@ -711,9 +711,9 @@ make a fresh root-level object, and start again."))
    ;;
    #+nil
    ("NIL. Forcibly sets the value of the given slot to the given value. The slot must be defined
-as <tt>:settable</tt> for this to work properly. Any dependent slots in the tree will 
+as `:settable` for this to work properly. Any dependent slots in the tree will 
 respond accordingly when they are next demanded. Note that the slot must be specified as a keyword 
-symbol (i.e. prepended with a colon (``:'')), otherwise it will be evaluated as a variable according 
+symbol (i.e. prepended with a colon (\":\")), otherwise it will be evaluated as a variable according 
 to normal Lisp functional evaluation rules.
 
 <p>
@@ -832,9 +832,9 @@ make a fresh root-level object, and start again."))
 
    
    ("NIL. Forcibly sets the value of the given slots to the given values. The slots must be defined
-as <tt>:settable</tt> for this to work properly. Any dependent slots in the tree will 
+as `:settable` for this to work properly. Any dependent slots in the tree will 
 respond accordingly when they are next demanded. Note that the slots must be specified as a keyword 
-symbols (i.e. prepended with a colon (``:'')), otherwise they will be evaluated as variables according 
+symbols (i.e. prepended with a colon (\":\")), otherwise they will be evaluated as variables according 
 to normal Lisp functional evaluation rules.
  :arguments (slots-and-values \"Plist. Contains alternating slots and values to which they are to be set.\"
              warn-on-non-toplevel? \"Boolean. Indicates whether a warning should be issued for calling from inside the body of a cached slot. Default is t.\")"
@@ -849,7 +849,7 @@ to normal Lisp functional evaluation rules.
     (the (:set-slots! keys-and-values :remember? remember?)))
 
    
-   ("Plist. Returns the <tt>:documentation</tt> plist which has been specified the 
+   ("Plist. Returns the `:documentation` plist which has been specified the 
 specific part type of this instance."
     documentation () (gdl-documentation (class-of self)))
    
@@ -866,14 +866,14 @@ specific part type of this instance."
    
    ("Plist of Symbols and Strings. Returns the part types and slot documentation which has been
   specified for the given slot, from most specific to least specific in the CLOS inheritance order.
-Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (``:'')), 
+Note that the slot must be specified as a keyword symbol (i.e. prepended with a colon (\":\")), 
 otherwise it will be evaluated as a variable according to normal Lisp functional evaluation rules.
 :arguments (slot \"Keyword Symbol. Names the slot for which documentation is being requested.\")"
     slot-documentation
     (message)
     (gdl-rule::%message-remarks% self message))
    
-   ("String. This is synonymous with <tt>slot-documentation</tt>"
+   ("String. This is synonymous with `slot-documentation`"
     message-documentation (message) (the (slot-documentation message)))
    
    (message-remarks (message) (the (slot-documentation message)))
@@ -885,32 +885,47 @@ otherwise it will be evaluated as a variable according to normal Lisp functional
 
 
    ("List of Keyword Symbols. Returns the messages (slots, objects, and functions) of this object, according to the filtering criteria as specified by the arguments.
-:&key ((category :all) \"Keyword. Either <tt>:all</tt> or the individual category of 
+:&key ((category :all) \"Keyword. Either `:all` or the individual category of 
                          messages to be returned. This can be one of:
-                           <tt><ul>
-                           <li>:computed-slots</li>
-                           <li>:settable-computed-slots</li>
-                           <li>:required-input-slots</li>
-                           <li>:optional-input-slots</li>
-                           <li>:defaulted-input-slots</li>
-                           <li>:query-slots</li>
-                           <li>:functions</li>
-                           <li>:objects</li>
-                           <li>:quantified-objects</li>
-                           <li>:hidden-objects</li>
-                           <li>:quantified-hidden-objects</li></ul></tt>\"
+                           
+
+
+                           
+- :computed-slots
+                           
+- :settable-computed-slots
+                           
+- :required-input-slots
+                           
+- :optional-input-slots
+                           
+- :defaulted-input-slots
+                           
+- :query-slots
+                           
+- :functions
+                           
+- :objects
+                           
+- :quantified-objects
+                           
+- :hidden-objects
+                           
+- :quantified-hidden-objects
+
+\"
              (message-type :global) \"Keyword Symbol, :local or :global. Indicates whether to return messages
 only from the local specific part type, or from all superclasses (mixins) as well.\"
              (return-category? nil) \"Boolean. Indicates whether or not the category of each message should be
 returned before each message in the returned list.\"
-             (base-part-type nil) \"Symbol naming a GDL Part Type. Indicates a ``base'' part from which no messages
+             (base-part-type nil) \"Symbol naming a GDL Part Type. Indicates a \"base\" part from which no messages
 should be returned, nor should messages be returned from superclasses (mixins) of this base part. If NIL (the default),
 messages are considered from all superclasses.\"
-             (sort-order :unsorted) \"Keyword Symbol. One of: <tt>:unsorted</tt>, <tt>:by-category</tt>, or 
-<tt>:by-name</tt>.\"
-             (filter :normal) \"Function Object of two arguments or <tt>:normal</tt>. If a function object,
+             (sort-order :unsorted) \"Keyword Symbol. One of: `:unsorted`, `:by-category`, or 
+`:by-name`.\"
+             (filter :normal) \"Function Object of two arguments or `:normal`. If a function object,
 applies this function to each returned category and message keyword, and filters out all pairs for which
-the function returns NIL. If <tt>:normal</tt> (the default), then no filtering is done.\")"
+the function returns NIL. If `:normal` (the default), then no filtering is done.\")"
     message-list
     (&key (category :all) (message-type :global) return-category? base-part-type
           (sort-order :unsorted) (filter :normal))
@@ -1063,7 +1078,7 @@ by the update."
 
 
    ("Void. Writes a file containing the toplevel inputs and modified settable-slots starting from the root of the 
- current instance. Typically this file can be read back into the system using the <tt>read-snapshot</tt> function.
+ current instance. Typically this file can be read back into the system using the `read-snapshot` function.
 
  :&key ((filename \"/tmp/snap.gdl\") \"String or pathname. The target file to be written.\"
        (root-paths-to-ignore nil) \"List of root-paths or nil. Any objects with matching root-path will be ignored for the snapshot write.\"
@@ -1184,17 +1199,26 @@ current instance. Typically this file can be read back into the system using the
    
    
    ("Keyword symbol. Describes the current status of the requested slot:
-<ol>
-<li><tt>:unbound</tt>: it has never been demanded.</li>
-<li><tt>:invalidated</tt>: it was demanded at some point, but something
+
+
+
+
+- `:unbound`: it has never been demanded.
+
+- `:invalidated`: it was demanded at some point, but something
     it depends on has been modified since; it is currently unbound and
-    will be re-evaluated on next demand.</li>
-<li><tt>:evaluated</tt>: it has been demanded and it is currently bound to the default
-value based on the code.</li>
-<li><tt>:set</tt>: (for :settable slots only, which includes all required :input-slots) 
-it has been modified and is currently bound to the value to which it was explicitly set.</li>
-<li><tt>:toplevel</tt>: (for root-level object only) its value was passed into the root-level 
-object as a toplevel input at the time of object instantiation.</li></ol>"
+    will be re-evaluated on next demand.
+
+- `:evaluated`: it has been demanded and it is currently bound to the default
+value based on the code.
+
+- `:set`: (for :settable slots only, which includes all required :input-slots) 
+it has been modified and is currently bound to the value to which it was explicitly set.
+
+- `:toplevel`: (for root-level object only) its value was passed into the root-level 
+object as a toplevel input at the time of object instantiation.
+
+"
 
     slot-status 
     (slot)

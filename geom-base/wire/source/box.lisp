@@ -23,10 +23,12 @@
 
 (define-object box (base-object)
   
-  :documentation (:description "This represents a ``visible'' base-object -- a six-sided box with all the same
+  :documentation (:description "This represents a \"visible\" base-object -- a six-sided box with all the same
 messages as base-object, which knows how to output itself in various formats."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (define-object box-sample (box)
@@ -37,8 +39,9 @@ messages as base-object, which knows how to output itself in various formats."
 
  (generate-sample-drawing :objects (make-object 'box-sample)
                           :projection-direction (getf *standard-views* :trimetric))
+```
 
-</pre>")
+")
                   
   :computed-slots 
   (("Number. Total volume of the box."

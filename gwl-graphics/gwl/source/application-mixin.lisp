@@ -29,15 +29,15 @@
   (:description "Generates a default GWL user interface with a model-inputs area,
 user-navigable tree with child applications, graphics view with controls, and rule display. 
 
-Child objects should be of type <tt>node-mixin</tt> or <tt>application-mixin</tt>. Child hidden-objects
+Child objects should be of type `node-mixin` or `application-mixin`. Child hidden-objects
 may be of any type.
 
-The <tt>ui-display-list-objects</tt> is appended up automatically from those of the children.")
+The `ui-display-list-objects` is appended up automatically from those of the children.")
 
   :input-slots
   (("Integer. Determines how many descendant levels to show in the tree initially. Default is 1."
     default-tree-depth 1)
-   ("GDL object list. Appends additional objects to the automatically-appended <tt>ui-display-list-objects</tt> 
+   ("GDL object list. Appends additional objects to the automatically-appended `ui-display-list-objects` 
 from the children."
     node-ui-display-list-objects nil))
 
@@ -46,7 +46,7 @@ from the children."
                                (the :children)))
    ("List of GDL object roots. The leaves of these objects will be 
 displayed in the graphics. Defaults to the appended result of children's 
-<tt>ui-display-list-objects</tt>."
+`ui-display-list-objects`."
     ui-display-list-objects (apply #'append (the :node-ui-display-list-objects)
                                    (mapcar #'(lambda (kid)
                                                (when (<= (the-object kid depth) *max-node-depth*)
@@ -82,9 +82,9 @@ displayed in the graphics. Defaults to the appended result of children's
 (define-object application-mixin (layout-mixin)
 
   :documentation
-  (:description "This mixin generates a default GWL user interface, similar to <tt>node-mixin</tt>, but you should use
-<tt>application-mixin</tt> if this is a leaf-level application (i.e. has no children of type <tt>node-mixin</tt>
-or <tt>application-mixin</tt>"))
+  (:description "This mixin generates a default GWL user interface, similar to `node-mixin`, but you should use
+`application-mixin` if this is a leaf-level application (i.e. has no children of type `node-mixin`
+or `application-mixin`"))
 
 
 (define-skin infinite ())
@@ -363,7 +363,7 @@ or <tt>application-mixin</tt>"))
 
   :documentation
   (:description "Used to display a rule as a GWL web page. 
-Mixes together <tt>base-html-sheet</tt> and <tt>base-rule-object</tt>."))
+Mixes together `base-html-sheet` and `base-rule-object`."))
 
 
 

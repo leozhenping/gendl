@@ -12,8 +12,8 @@
 					(timeout-body 
 					 `(warn "Timed Out after ~a Seconds" ,timeout))) 
 				  &body body)
-     "[Macro]. Wraps the <b>body</b> of code with error-trapping and system timeout. 
-A warning is given if an error condition occurs with <b>body</b>. 
+     "[Macro]. Wraps the **body** of code with error-trapping and system timeout. 
+A warning is given if an error condition occurs with **body**. 
 
 :&key ((timeout 2) \"Timeout in Seconds.\"
           timeout-body \"Body of code to evaluate if timeout occurs. 

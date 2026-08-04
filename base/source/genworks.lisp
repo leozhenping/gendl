@@ -232,6 +232,18 @@ error when asked for the precedence list of an unfinalized class)."
    #+(or ecl clasp clisp) clos:class-precedence-list
    class))
 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp)
+(error "Need implementation for generic-function-methods for currently running lisp.~%")
+(defun generic-function-methods (gf)
+  "Return the list of methods of the generic function GF."
+  (#+(or allegro abcl) mop:generic-function-methods
+   #+lispworks clos:generic-function-methods
+   #+sbcl sb-mop:generic-function-methods
+   #+ccl ccl:generic-function-methods
+   #+(or ecl clasp clisp) clos:generic-function-methods
+   gf))
+
+
 
 
 #-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp) 

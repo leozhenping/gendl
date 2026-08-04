@@ -29,8 +29,9 @@ view-object hidden-child of base-html-graphics-sheet. Also, in a GWL application
 application-mixin, you can include one object of this type in the ui-display-list-leaves.
 "
                   
-                  :examples "<pre>
+                  :examples "
 
+```lisp
  (in-package :gwl-user)
 
  (define-object test-html-graphics-sheet (base-html-graphics-sheet)
@@ -121,7 +122,9 @@ application-mixin, you can include one object of this type in the ui-display-lis
             :sequence (:size (length (rest (the control-points))))
             :center (nth (the-child index) (rest (the control-points)))
             :display-controls (list :color :green))))
-</pre>
+```
+
+
 "
 			       )
   

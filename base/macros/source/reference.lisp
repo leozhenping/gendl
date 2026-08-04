@@ -22,40 +22,48 @@
 (in-package :gdl)
 
 (defmacro the (&rest reference-chain)
-  "Lisp object. Sends the <tt>reference-chain</tt> to <tt>self</tt>, which typically means it is 
+  "Lisp object. Sends the `reference-chain` to `self`, which typically means it is 
 used within the context of a define-object where self is automatically lexically bound.
 
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages, which can 
-be slots or objects starting from <tt>self</tt>. For referring to elements of a quantified set,
+be slots or objects starting from `self`. For referring to elements of a quantified set,
 or for passing arguments to GDL functions which take arguments, use parentheses around the
 message name and enclose the quantified element index or function arguments after the message
 name.\")
 
 :example 
-This example sends the <tt>length</tt> message to the ``zeroth'' element of the quantified
+This example sends the `length` message to the \"zeroth\" element of the quantified
 set of arms contained in the body which is contained in the robot which is contained in self:
-<pre>
+
+
+```lisp
  (the robot body (arms 0) length)
-</pre>"
+```
+
+"
   `(the-object self ,@reference-chain))
 
 
 (defmacro the-object (object &rest reference-chain)
-  "Lisp object. Sends the <tt>reference-chain</tt> to <tt>object</tt>, which must be specified
+  "Lisp object. Sends the `reference-chain` to `object`, which must be specified
 as a Lisp expression (e.g. a variable) which evaluates to a GDL object.
 
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages, which can 
-be slots or objects starting from <tt>object</tt>. For referring to elements of a quantified set,
+be slots or objects starting from `object`. For referring to elements of a quantified set,
 or for passing arguments to GDL functions which take arguments, use parentheses around the
 message name and enclose the quantified element index or function arguments after the message
 name.\")
 
 :example 
-This example sends the <tt>length</tt> message to the ``zeroth'' element of the quantified
-set of arms contained in the body which is contained in the robot which is contained in <tt>object</tt>:
-<pre>
+This example sends the `length` message to the \"zeroth\" element of the quantified
+set of arms contained in the body which is contained in the robot which is contained in `object`:
+
+
+```lisp
  (the-object object robot body (arms 0) length)
-</pre>"
+```
+
+"
   (if reference-chain
       (let ((first (first reference-chain)) evaluate? apply?)
         (let ((message (cond ((atom first) (glisp:intern (symbol-name first) :gdl-slots))
@@ -108,8 +116,8 @@ set of arms contained in the body which is contained in the robot which is conta
 
 
 (defmacro the-child (&rest reference-chain)
-  "similar to ``the,'' but used to refer to the child part from within an :objects or :hidden-objects specification.
-This is often used for sending the <tt>index</tt> message to an element of a quantified set.
+  "similar to \"the,\" but used to refer to the child part from within an :objects or :hidden-objects specification.
+This is often used for sending the `index` message to an element of a quantified set.
 
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages relative to the child object.\")"
   `(the-object child ,@reference-chain))
@@ -169,17 +177,21 @@ view transforms, view scales, etc.
 
 
 (defmacro write-env (&rest method-calls)
-  "Void [Macro] (usually used just for outputting). Within the context of a <tt>with-format</tt>, calls functions of
+  "Void [Macro] (usually used just for outputting). Within the context of a `with-format`, calls functions of
 the format object, optionally with arguments. Typically these functions will output data to the 
-<tt>stream</tt> established by the <tt>with-format</tt>.
+`stream` established by the `with-format`.
 
 :arguments (function-calls \"(&rest). Functions on the named output-format to be called.\")
 
 :example
-<pre>
+
+
+```lisp
  (with-format (base-format my-object) (write-env (:a \"Hello World, my object's length is: \")
                                                  (:a (the length))))
-</pre>"
+```
+
+"
 
   `(progn
      ,@(mapcar #'(lambda(method-call)
@@ -196,17 +208,21 @@ the format object, optionally with arguments. Typically these functions will out
 
 #+nil
 (defmacro write-env (&rest method-calls)
-  "Void [Macro] (usually used just for outputting). Within the context of a <tt>with-format</tt>, calls functions of
+  "Void [Macro] (usually used just for outputting). Within the context of a `with-format`, calls functions of
 the format object, optionally with arguments. Typically these functions will output data to the 
-<tt>stream</tt> established by the <tt>with-format</tt>.
+`stream` established by the `with-format`.
 
 :arguments (function-calls \"(&rest). Functions on the named output-format to be called.\")
 
 :example
-<pre>
+
+
+```lisp
  (with-format (base-format my-object) (write-env (:a \"Hello World, my object's length is: \")
                                                  (:a (the length))))
-</pre>"
+```
+
+"
 
   `(progn
      ,@(mapcar #'(lambda(method-call)
@@ -219,16 +235,16 @@ the format object, optionally with arguments. Typically these functions will out
 
 (defmacro write-the (&rest args)
   "Lisp object [Macro]. Typcially used only to send output, not for the return value. This macro
-is used within the body of a <tt>with-format</tt>. It sends the <tt>reference-chain</tt> to 
-<tt>self</tt>, which typically means it is used within the context of a define-object where 
+is used within the body of a `with-format`. It sends the `reference-chain` to 
+`self`, which typically means it is used within the context of a define-object where 
 self is automatically lexically bound.
 
 The reference-chain must terminate with an output-function defined for
 the combination of the output-format specified in the enclosing
-<tt>with-format</tt>, and the object identified by <tt>self</tt>. 
+`with-format`, and the object identified by `self`. 
 
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages, which can 
-be slots or objects starting from <tt>self</tt>, terminating with the name of an output-function. 
+be slots or objects starting from `self`, terminating with the name of an output-function. 
 For referring to elements of a quantified set, or for passing arguments to GDL functions which 
 take arguments, use parentheses around the message name and enclose the quantified element index 
 or function arguments after the message name.\")"
@@ -237,16 +253,16 @@ or function arguments after the message name.\")"
 
 (defmacro write-the-object (object &rest reference-chain)
   "Lisp object [Macro]. Typcially used only to send output, not for the return value. This macro
-is used within the body of a <tt>with-format</tt>. It sends the <tt>reference-chain</tt> to 
-<tt>object</tt>, which must be specified as a Lisp expression (e.g. a variable) which 
+is used within the body of a `with-format`. It sends the `reference-chain` to 
+`object`, which must be specified as a Lisp expression (e.g. a variable) which 
 evaluates to a GDL object.
 
 The reference-chain must terminate with an output-function defined for the combination of 
-the output-format specified in the enclosing <tt>with-format</tt>, and the object 
-identified by <tt>object</tt>. 
+the output-format specified in the enclosing `with-format`, and the object 
+identified by `object`. 
 
 :arguments (reference-chain \"(&rest). A spliced-in list of symbols naming messages, which can 
-be slots or objects starting from <tt>object</tt>, terminating with the name of an output-function. 
+be slots or objects starting from `object`, terminating with the name of an output-function. 
 For referring to elements of a quantified set, or for passing arguments to GDL functions which 
 take arguments, use parentheses around the message name and enclose the quantified element index 
 or function arguments after the message name.\")"
@@ -265,21 +281,21 @@ or function arguments after the message name.\")"
 
 (defmacro format-slot (slot-name)
   "Lisp object [Macro]. Returns the value of the given slot within the context of the current 
-<tt>with-format</tt> output format object.
+`with-format` output format object.
 :arguments (slot-name \"Symbol.\")"
   `(slot-value *%format%* ',(glisp:intern (symbol-name slot-name) :gdl-acc)))
 
 
 (defmacro set-format-slot (slot-name value)
   "Void [Macro]. Sets the value of the given slot within the context of the current
-<tt>with-format</tt> output format object.
+`with-format` output format object.
 :arguments (slot-name \"Symbol.\" value \"Lisp Value\")"  
   `(setf (slot-value *%format%* ',(glisp:intern (symbol-name slot-name) :gdl-acc)) ,value))
 
 
 (defmacro with-format-slots ((&rest slots) &body body)
   "Void [Macro]. Wrap this around a body of code which should have access to multiple slots from the context
-of the current <tt>with-format</tt> output format object.
+of the current `with-format` output format object.
 :arguments (slots \"List of Symbols.\")"
   `(let (,@(mapcar #'(lambda(slot)
                        `(,slot (format-slot ,slot))) slots))

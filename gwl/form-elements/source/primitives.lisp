@@ -92,30 +92,45 @@ This facility and its documentation is expected to undergo significant and frequ
 
 Current to-do list:
 
-<ol>
 
-<li>
-Currently this works with normal HTTP form submission and full page reloading. 
+
+
+
+
+- Currently this works with normal HTTP form submission and full page reloading. 
 We intend to make it work with AJAX and surgical page update as well.
 
-<li>
-We intend to provide inputs for all the standard tag attributes for the accompanying LABEL tag for the form control.
 
-<li>
-Additional form control elements to be included, to cover all types of form elements specified in current HTML standard from
+- We intend to provide inputs for all the standard tag attributes for the accompanying LABEL tag for the form control.
+
+
+- Additional form control elements to be included, to cover all types of form elements specified in current HTML standard from
 
     http://www.w3.org/TR/html401/interact/forms.html#h-17.2.1
 
-    <ul>
-      <li>button-form-control: submit buttons, reset buttons, push buttons.
-      <li>checkbox-form-control: checkboxes, radio buttons (multiple of these must be able to have same name)
-      <li>menu-form-control: select, along with optgroup and option.
-      <li>text-form-control: single-line text input (including masked passwords) and multi-line (TEXTAREA) text input.
-      <li>file-form-control: file select for submittal with a form.
-      <li>hidden-form-control: input of type hidden.
-      <li>object-form-control: (not sure how this is supposed to work yet).
-    </ul>
-</ol>
+    
+
+
+      
+- button-form-control: submit buttons, reset buttons, push buttons.
+      
+- checkbox-form-control: checkboxes, radio buttons (multiple of these must be able to have same name)
+      
+- menu-form-control: select, along with optgroup and option.
+      
+- text-form-control: single-line text input (including masked passwords) and multi-line (TEXTAREA) text input.
+      
+- file-form-control: file select for submittal with a form.
+      
+- hidden-form-control: input of type hidden.
+      
+- object-form-control: (not sure how this is supposed to work yet).
+    
+
+
+
+
+
 
 
 Also, we have to study and clarify the issue of under what conditions values can possibly take on nil values, 
@@ -128,8 +143,9 @@ Note that checkbox-form-control and menu-form-control currently get automaticall
 "
 
                   :examples "
-<pre>
 
+
+```lisp
  (in-package :gwl-user)
 
  (define-object test-form (base-html-sheet)
@@ -221,7 +237,9 @@ Capitol Hill.\")
  (publish :path \"/fe\"
           :function #'(lambda(req ent)
                         (gwl-make-object req ent \"gwl-user::test-form\")))
-</pre>
+```
+
+
 "
                   )
   
@@ -289,13 +307,20 @@ Default is :as-div"
    ("Function of one argument. The argument will be the submitted form value converted to the proper type. 
 The return value from this function can be nil, any non-nil value, or a plist with keys :validated-value 
 and :error. The following behavior applies:
- <ul>
- <li> If the function returns nil, error is set to  :unspecified-validation-fail.</li>
- <li> If the function returns a plist with keys :validated-value and :error, and if :error is non-nil, 
+ 
+
+
+ 
+-  If the function returns nil, error is set to  :unspecified-validation-fail.
+ 
+-  If the function returns a plist with keys :validated-value and :error, and if :error is non-nil, 
 it means the value is not acceptable, the form-controls error message is set to this error (usually a keyword symbol),
-and the error string will be appended to the html-string by default. </li>
- <li> If the function returns any other value, then the properly typed submitted form value is considered valid and is used. 
- </ul>
+and the error string will be appended to the html-string by default. 
+ 
+-  If the function returns any other value, then the properly typed submitted form value is considered valid and is used. 
+ 
+
+
 
  In the case of an error, the form-control's failed-value message is set to the properly typed submitted form value. If
  allow-invalid? is non-nil, then the form-control's value message is also set to this value (i.e. the invalid value is
@@ -608,8 +633,9 @@ Defaults to nil. Use number-form-control to get a default of t."
                   :description "This represents a SELECT form control tag wrapping some OPTION tags.
 OPTIONGROUP is not yet implemented, but will be."
                   
-                  :examples "<pre>
+                  :examples "
 
+```
  ...
  
  :objects
@@ -617,8 +643,9 @@ OPTIONGROUP is not yet implemented, but will be."
           :choice-plist (list 1 \"one\" 2 \"two\")))
 
  ...
+```
 
-</pre>
+
 
 
 
@@ -743,18 +770,32 @@ eql for keywords, string-equal for strings, and equalp otherwise."
   (("Keyword symbol or nil. Specifies where the description for each radio goes, if any. 
 Can be:
 
-<dl>
-<dt><strong>:paragraph-prepend (or :p-prepend or :p)</strong></dt>
-<dd>Description goes in a paragraph tag before the input tag.</dd>
-<dt><strong>:paragraph-append (or :p-append)</strong></dt>
-<dd>Description goes in a paragraph tag after the input tag</dd>
-<dt><strong>:table-row-prepend (or :table-tr or :table-tr-prepend)</strong></dt>
-<dd>Description goes in a table cell wrapped in a table row before the input tag table cell</dd>
-<dt><strong>:table-row-append (or :table-tr-append)</strong></dt>
-<dd>Description goes in a table cell wrapped in a table row after the input tag table cell</dd>
-<dt><strong>nil (or any other value)</strong></dt>
-<dd>No description, only the bare input tag for the radio</dd>
-</dl>
+
+
+
+
+**:paragraph-prepend (or :p-prepend or :p)**
+
+: Description goes in a paragraph tag before the input tag.
+
+**:paragraph-append (or :p-append)**
+
+: Description goes in a paragraph tag after the input tag
+
+**:table-row-prepend (or :table-tr or :table-tr-prepend)**
+
+: Description goes in a table cell wrapped in a table row before the input tag table cell
+
+**:table-row-append (or :table-tr-append)**
+
+: Description goes in a table cell wrapped in a table row after the input tag table cell
+
+**nil (or any other value)**
+
+: No description, only the bare input tag for the radio
+
+
+
 
 Default is :paragraph-append."
     description-position :paragraph-append)

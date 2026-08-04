@@ -86,3 +86,34 @@
 	(hidden-objects-cache class) nil))
   
   
+
+
+(defun %install-standard-documentation (class-name)
+  "Copy this class's gdl metaclass documentation into standard CL
+documentation locations: (documentation class t) gets the :description
+from the object-level documentation plist (which also serves
+(documentation name 'type)), and each locally-documented message's
+method specialized on this class gets the message docstring.  Purely
+additive -- never clobbers anything with nil -- and harmless to call
+repeatedly.  Called from the tail of the define-object expansion so
+standard tools (describe, Declt, SLIME) see gdl documentation."
+  (let ((class (find-class class-name nil)))
+    (when (typep class 'gdl-class)
+      (let* ((plist (gdl-documentation class))
+             (description (and (consp plist) (getf plist :description))))
+        (when (stringp description)
+          (setf (documentation class t) description)))
+      (let ((ht (message-documentation class)))
+        (when (hash-table-p ht)
+          (maphash
+           #'(lambda (message doc)
+               (when (stringp doc)
+                 (let ((gf-sym (find-symbol (symbol-name message) :gdl-slots)))
+                   (when (and gf-sym (fboundp gf-sym))
+                     (let ((gf (symbol-function gf-sym)))
+                       (when (typep gf 'generic-function)
+                         (dolist (method (glisp:generic-function-methods gf))
+                           (when (member class (glisp:gl-method-specializers method))
+                             (setf (documentation method t) doc)))))))))
+           ht))))
+    class-name))

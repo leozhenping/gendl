@@ -46,7 +46,9 @@ main-sheet-body, which produces a \"No Body has been defined\" message by defaul
 but which you can fill in your own specific lens to do something useful for the body."
 
 			       
-		  :examples "<pre>
+		  :examples "
+
+```lisp
  (in-package :gdl-user)
 
  (gwl:define-package :ajax-test (:export #:assembly))
@@ -151,8 +153,9 @@ but which you can fill in your own specific lens to do something useful for the 
                   :display-controls (list :color (the box-color)))))
    
  (publish-gwl-app \"/ajax-test\" \"ajax-test:assembly\")
+```
 
-</pre>")
+")
 
   :input-slots ((local-assets? t)
 

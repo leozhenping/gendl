@@ -80,9 +80,14 @@ as the \"instance-id\" message within each GWL object which inherit from base-ht
 Clearing all the instances makes available for garbage collection all memory used by
 the object hierarchies rooted at the instances, as well as all associated published URIs.
 
-:example <pre>
+:example 
+
+```lisp
   (clear-all-instance)
-  </pre>"
+  
+```
+
+"
   (maphash #'(lambda(key val)
                (declare (ignore val))
                (unless (member key *keys-to-preserve*)
@@ -109,9 +114,14 @@ the object hierarchy rooted at the instance, as well as all associated published
 
 :arguments (id \"Integer or Keyword Symbol. The key whose entry you wish to clear from the *instance-hash-table*.\")
 
-:example <pre>
+:example 
+
+```lisp
   (clear-instance 639)
-  </pre>"
+  
+```
+
+"
   
   (when (not (keywordp id)) (setq id (make-keyword id)))
   (clear-instance-from-hash id)

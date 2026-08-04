@@ -25,7 +25,9 @@
   :documentation (:description "A pyramid with a circular cross section, with its vertex above 
 the center of its base. Partial cones and hollow cones are supported."
                   
-                  :examples "<pre>
+                  :examples "
+
+```lisp
   (in-package :gdl-user)
 
    (define-object cone-sample (cone)
@@ -40,7 +42,10 @@ the center of its base. Partial cones and hollow cones are supported."
   
  (generate-sample-drawing :objects (make-object 'cone-sample) 
                           :projection-direction :trimetric) 
-  </pre>")
+  
+```
+
+")
   
   :input-slots
   (

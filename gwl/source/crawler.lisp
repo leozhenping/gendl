@@ -40,20 +40,24 @@
                 (visited-urls (make-hash-table :test #'equalp))
                 make-part-args)
   
-  "Void. Instantiates and ``Crawls'' a given object instance and creates static HTML pages reflecting 
+  "Void. Instantiates and \"Crawls\" a given object instance and creates static HTML pages reflecting 
 the instance tree. This means it will recursively follow all the links for the object. By default 
 the files are written into \"/tmp/sites/\".
 
-:arguments (part \"String. Names a package-qualified part which should mix in <tt>base-html-sheet</tt>.\")
+:arguments (part \"String. Names a package-qualified part which should mix in `base-html-sheet`.\")
 :&key ((host \"localhost\") \"String. Host on which the server is running.\"
        (port 9000) \"Integer. Port on which the server is running.\"
        (output-root \"/tmp/sites/[non-package-qualified-part-name]/\") \"String or pathname. Directory where filfes will be written\"
        make-part-args \"Plist. Other make-instance arguments to use to initialize the object.\")
 
 :example 
-<pre>
+
+
+```lisp
     (gwl:crawl \"yadd:assembly\")
-</pre>"
+```
+
+"
 
   (let ((developing? *developing?*))
     (setq *developing?* nil)

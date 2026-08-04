@@ -37,8 +37,9 @@ provides an imaginary geometric reference box with a length, width, height, cent
 and orientation."
    
 :examples 
-   "<pre>
+   "
 
+```lisp
  (in-package :gdl-user)
 
  (define-object tower (base-object)
@@ -92,8 +93,9 @@ gdl-user(53):
 ;;
 ;;
 ;;
+```
 
-</pre>" )
+" )
   
   :input-slots
   (("Lambda function of zero arguments, or nil. If non-nil, this
@@ -120,7 +122,7 @@ box of this object should be located."
    ("3x3 Matrix of Double-Float Numbers. Indicates the absolute Rotation Matrix used to create 
 the coordinate system of this object. This matrix is given in absolute terms (i.e. with 
 respect to the root's orientation), and is generally created with the alignment function. 
-It should be an <i>orthonormal</i> matrix, meaning each row is a vector with a magnitude 
+It should be an `*orthonormal*` matrix, meaning each row is a vector with a magnitude 
 of one (1.0).
 "
     orientation nil :defaulting)
@@ -139,7 +141,7 @@ of one (1.0).
    
    
    
-   ("3x3 Orthonormal Matrix of Double-Float Numbers. This is synonymous with the <tt>orientation</tt>."
+   ("3x3 Orthonormal Matrix of Double-Float Numbers. This is synonymous with the `orientation`."
     obliqueness (the orientation))
    
    
@@ -147,18 +149,28 @@ of one (1.0).
    ("Plist. May contain keywords and values indicating display characteristics for
  this object. The following keywords are recognized currently:
  
-<dl>
-<dt>:color</dt>
-<dd> color keyword from the *color-table* parameter, or an HTML-style hexidecimal
-RGB string value, e.g. \"#FFFFFF\" for pure white. Defaults to :black.</dd>
-<dt>:line-thickness</dt>
- <dd> an integer, defaulting to 1, indicating relative line thickness for wireframe
-representations of this object.</dd>
-<dt>:dash-pattern</dt>
-<dd>(currently PDF/PNG/JPEG only). This is a list of two or three numbers which indicate the length,
+
+
+
+
+:color
+
+:  color keyword from the *color-table* parameter, or an HTML-style hexidecimal
+RGB string value, e.g. \"#FFFFFF\" for pure white. Defaults to :black.
+
+:line-thickness
+ 
+:  an integer, defaulting to 1, indicating relative line thickness for wireframe
+representations of this object.
+
+:dash-pattern
+
+: (currently PDF/PNG/JPEG only). This is a list of two or three numbers which indicate the length,
  in pixels, of the dashes and blank spaces in a dashed line. The optional third number
- indicates how far into the line or curve to start the dash pattern.</dd>
-</dl>"
+ indicates how far into the line or curve to start the dash pattern.
+
+
+"
     display-controls nil :defaulting)
    
    
@@ -235,7 +247,7 @@ of this object.
     
    
    ("3x3 Matrix of Double-Float Numbers. Indicates the local Rotation Matrix used 
-to create the coordinate system of this object. This is the ``local'' 
+to create the coordinate system of this object. This is the \"local\" 
 orientation with respect to the parent. Multiplying the parent's orientation 
 with this matrix will always result in the absolute orientation for this part.
 
@@ -299,7 +311,7 @@ with this matrix will always result in the absolute orientation for this part.
 
 
    ("Vector of three real numbers. The RBG color of this object specified in :display-controls. 
-Defaults to the foreground color specified in <tt>*colors-default*</tt>. This message should not normally be overridden in user application code."
+Defaults to the foreground color specified in `*colors-default*`. This message should not normally be overridden in user application code."
     color-decimal (lookup-color (getf (the display-controls) :color)))
    
    ;;
@@ -307,7 +319,7 @@ Defaults to the foreground color specified in <tt>*colors-default*</tt>. This me
    ;;
    #+nil
    ("Vector of three real numbers. The RBG color of this object specified in :display-controls. 
-Defaults to the foreground color specified in <tt>*colors-default*</tt>. This message should not normally be overridden in user application code."
+Defaults to the foreground color specified in `*colors-default*`. This message should not normally be overridden in user application code."
     color-decimal (multiple-value-bind (result found?) 
                       (lookup-color (getf (the display-controls) :color))
                     (when found? result)))

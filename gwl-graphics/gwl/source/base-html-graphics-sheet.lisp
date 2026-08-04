@@ -245,9 +245,9 @@
   (:description "This mixin allows a part to be displayed as a web page in GWL, and
 to contain one graphics area. It requires the geom-base module to be loaded. This will 
 probably be extended to allow more than one graphics area. This mixin inherits from 
-base-html-sheet, so just like with <tt>base-html-sheet</tt> you can prepare the output 
-with the <tt>write-html-sheet</tt> function  in a the object which mixes  this in, or 
-in a <tt>main-sheet</tt> output-function in an html-format view of the object.
+base-html-sheet, so just like with `base-html-sheet` you can prepare the output 
+with the `write-html-sheet` function  in a the object which mixes  this in, or 
+in a `main-sheet` output-function in an html-format view of the object.
 
 
 ")
@@ -267,7 +267,7 @@ Indicates the views to show in the graphics controls."
     use-bsplines? nil )
    
    
-   ("Keyword symbol. Determines the default view from the <tt>standard-views</tt>. Defaults to :trimetric."
+   ("Keyword symbol. Determines the default view from the `standard-views`. Defaults to :trimetric."
     view :trimetric :settable)
 
    ("Keyword symbol, one of :in, :out, or :none, or nil. If :in, then clicks
@@ -281,18 +281,25 @@ will have no effect."
    ("Number. The factor used for zooming in or out." zoom-factor 2 :settable)
    
    
-   ("Keyword symbol, one of <tt>:zoom-and-center</tt>, <tt>:report-point</tt>, or <tt>:measure-distance</tt>.
-<ul>
-<li>If <tt>:zoom-and-center</tt>, sets the user-center and user-scale accordingly when graphics
-    area is clicked.</li>
+   ("Keyword symbol, one of `:zoom-and-center`, `:report-point`, or `:measure-distance`.
 
-<li>If <tt>:report-point</tt>, the slot <tt>digitized-point</tt> is set with the x y value. </li>
 
-<li>If <tt>measure-distance</tt>, the slot <tt>:digitized-distance</tt> is set with the resultant distance.</li>
 
-</ul>
 
-Default is <tt>:zoom-and-center</tt>"
+- If `:zoom-and-center`, sets the user-center and user-scale accordingly when graphics
+    area is clicked.
+
+
+- If `:report-point`, the slot `digitized-point` is set with the x y value. 
+
+
+- If `measure-distance`, the slot `:digitized-distance` is set with the resultant distance.
+
+
+
+
+
+Default is `:zoom-and-center`"
     digitation-mode :zoom-and-center :settable)
    
    (zoom-factor-renderer 1 :settable)
@@ -427,15 +434,15 @@ function to do your own processing. By default, it prints the information to the
    
    
    ("Keyword symbol, string, list, or vector. Default background for the graphics viewport. Can be specified 
-as a name (keyword or string) in *color-table*, an html-style hex string (starting with #), or a decimal RGB
-triplet in a list or vector. The default comes from the :background entry in <tt>*colors-default*</tt>."
+as a name (keyword or string) in `*color-table*`, an html-style hex string (starting with #), or a decimal RGB
+triplet in a list or vector. The default comes from the :background entry in `*colors-default*`."
     background-color 
     ()
     (lookup-color (getf *colors-default* :background) :format :decimal))
 
    ("Keyword symbol, string, list, or vector. Default foreground for the graphics viewport. Can be specified 
-as a name (keyword or string) in *color-table*, an html-style hex string (starting with #), or a decimal RGB
-triplet in a list or vector. The default comes from the :foreground entry in <tt>*colors-default*</tt>."
+as a name (keyword or string) in `*color-table*`, an html-style hex string (starting with #), or a decimal RGB
+triplet in a list or vector. The default comes from the :foreground entry in `*colors-default*`."
     foreground-color 
     ()
     (lookup-color (getf *colors-default* :foreground) :format :decimal))
@@ -447,12 +454,12 @@ triplet in a list or vector. The default comes from the :foreground entry in <tt
     (write-the (geometry-links :include-view-controls? include-view-controls?)))
    
    
-   ("Void. Writes an image tag and publishes an image for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.
+   ("Void. Writes an image tag and publishes an image for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`.
 
-For objects of type <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt>, this is done automatically.
+For objects of type `gwl:application-mixin` or `gwl:node-mixin`, this is done automatically.
 
-For the time being, we recommend that you use <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt> if you want to
+For the time being, we recommend that you use `gwl:application-mixin` or `gwl:node-mixin` if you want to
 display geometric parts in a GWL application.
 
 :&key ((include-view-controls? t) \"Boolean. Determines whether the standard view controls are displayed below the image.\")"
@@ -468,8 +475,8 @@ display geometric parts in a GWL application.
    
    
       
-   ("Void. Writes an OBJECT tag and publishes an X3D world for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+   ("Void. Writes an OBJECT tag and publishes an X3D world for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`."
 
     write-embedded-x3d-world
     (&key (include-view-controls? nil))
@@ -477,8 +484,8 @@ The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.
 
    
    
-   ("Void. Writes an EMBED tag and publishes a VRML world for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+   ("Void. Writes an EMBED tag and publishes a VRML world for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`."
 
     write-embedded-vrml-world
     (&key (include-view-controls? t))
@@ -513,12 +520,12 @@ The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.
 
    
 
-   ("Void. Writes an image tag and publishes an image for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>.
+   ("Void. Writes an image tag and publishes an image for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`.
 
-For objects of type <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt>, this is done automatically.
+For objects of type `gwl:application-mixin` or `gwl:node-mixin`, this is done automatically.
 
-For the time being, we recommend that you use <tt>gwl:application-mixin</tt> or <tt>gwl:node-mixin</tt> if you want to
+For the time being, we recommend that you use `gwl:application-mixin` or `gwl:node-mixin` if you want to
 display geometric parts in a GWL application.
 
 :&key ((include-view-controls? t) \"Boolean. Determines whether the standard view controls are displayed below the image.\")"
@@ -726,8 +733,8 @@ display geometric parts in a GWL application.
    
    
       
-   ("Void. Writes an OBJECT tag and publishes an X3D world for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+   ("Void. Writes an OBJECT tag and publishes an X3D world for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`."
 
     embedded-x3d-world
     (&key (include-view-controls? nil))
@@ -763,8 +770,8 @@ to call the :write-embedded-x3d-world function."))
 
    
    
-   ("Void. Writes an EMBED tag and publishes a VRML world for the <tt>view-object</tt> child of this object. 
-The <tt>view-object</tt> child should exist and be of type <tt>web-drawing</tt>."
+   ("Void. Writes an EMBED tag and publishes a VRML world for the `view-object` child of this object. 
+The `view-object` child should exist and be of type `web-drawing`."
 
     embedded-vrml-world
     (&key (include-view-controls? t))

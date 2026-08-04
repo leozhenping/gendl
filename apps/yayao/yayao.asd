@@ -10,4 +10,5 @@
  (:gwl-graphics :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists)
  :components
  ((:file "source/package") (:file "source/markdown")
-  (:file "source/data")))
+  (:file "source/data") (:file "source/samples") (:file "source/ui")
+  (:file "source/static")))

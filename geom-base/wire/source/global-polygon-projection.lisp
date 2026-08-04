@@ -23,14 +23,15 @@
 
 (define-object global-polygon-projection (ifs-output-mixin base-object)
   
-  :documentation (:description "A polygon ``extruded'' for a given distance along a single vector.
+  :documentation (:description "A polygon \"extruded\" for a given distance along a single vector.
 For planar polygons, the projection vector must not be orthogonal to the normal of the plane of
 the polygon. The vertices and projection-vector are given in the global coordinate system, so
 the local center and orientation do not affect the positioning or orientation of this part."
                   
                   
-                               :examples "<pre>
+                               :examples "
 
+```lisp
   (in-package :gdl-user)
 
   (define-object global-polygon-projection-sample (global-polygon-projection)
@@ -48,7 +49,10 @@ the local center and orientation do not affect the positioning or orientation of
   (generate-sample-drawing :objects (make-object 'global-polygon-projection-sample)
                            :projection-direction (getf *standard-views* :trimetric))  
 
-  </pre>")
+  
+```
+
+")
 
   
   :input-slots
@@ -59,15 +63,22 @@ the local center and orientation do not affect the positioning or orientation of
    vertex-list
    
    ("Keyword symbol. The direction of extrusion with respect to the vertices in vertex-list and the projection-vector:
-<ul>
-<li><tt>:up</tt> Indicates to start from current location of vertices and move in the direction of 
-the projection-vector.</li>
-<li><tt>:down</tt> Indicates to start from current location of vertices and move in the direction opposite
-the projection-vector.</li>
-<li><tt>:center</tt> Indicates to start from current location of vertices and move in the direction of 
-the projection-vector <i>and</i> opposite the projection-vector, going half the projection-depth in
-each direction.</li>
-</ul>"
+
+
+
+
+- `:up` Indicates to start from current location of vertices and move in the direction of 
+the projection-vector.
+
+- `:down` Indicates to start from current location of vertices and move in the direction opposite
+the projection-vector.
+
+- `:center` Indicates to start from current location of vertices and move in the direction of 
+the projection-vector `*and*` opposite the projection-vector, going half the projection-depth in
+each direction.
+
+
+"
     offset :up)
    
    ("3D Vector. Indicates the straight path along which the extrusion should occur."
