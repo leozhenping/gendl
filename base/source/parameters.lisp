@@ -24,6 +24,12 @@
 
 
 
+;;
+;; Versioning convention: EVEN numbers are official stable releases
+;; (master branch, e.g. 1598); ODD numbers are unstable development
+;; HEAD builds on the devo branch between releases (e.g. 1599).
+;; Bump to the next even number when cutting an official release.
+;;
 (defparameter *gendl-version* "1599")
 
 (defparameter *gendl-patch-level* "001")
