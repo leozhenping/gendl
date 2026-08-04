@@ -6,7 +6,8 @@
  "The Gendl® Yet Another Yet Another One (yayao) -- documentation data layer"
  :author "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260803" :depends-on
- (:gwl-graphics) :components
- ((:file "source/package") (:file "source/prepare-markdown")
-  (:file "source/markdown") (:file "source/data")))
+ :version "20260804" :depends-on
+ (:gwl-graphics :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists)
+ :components
+ ((:file "source/package") (:file "source/markdown")
+  (:file "source/data")))

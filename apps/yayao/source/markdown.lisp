@@ -38,18 +38,19 @@
 ;;
 
 ;;
-;; TWO SHIMS, TWO PHASES -- both interim, pending upstream fixes.
+;; ONE SHIM, RENDER time -- interim, pending upstream fix in colorize:
+;; the clhs-lookup case mismatch, which only bites on fenced code
+;; blocks tagged as lisp. Handled by ENSURE-MARKDOWN-SHIMS below.
 ;;
-;;   1. LOAD time: the 3bmd uppercase-NIL problem. Handled in
-;;      source/prepare-markdown.lisp, which must run before 3bmd is
-;;      loaded at all. See that file for the full explanation.
+;; (A second, LOAD-time shim for 3bmd's uppercase-NIL bug formerly
+;; lived in source/prepare-markdown.lisp. Retired 2026-08-03: we now
+;; carry a patched 3bmd in quicklisp/local-projects/3bmd-20260626-git/
+;; -- see LOCAL-PATCHES.md there -- so :3bmd is a normal member of
+;; depends-on.isc. Remove the vendored copy once fixed upstream and
+;; the quicklisp dist is refreshed.)
 ;;
-;;   2. RENDER time: the clhs-lookup case mismatch, which only bites
-;;      on fenced code blocks tagged as lisp. Handled by
-;;      ENSURE-MARKDOWN-SHIMS below.
-;;
-;; Both verified cold on genworks-gdl-enterprise-non-smp (Allegro,
-;; :case-sensitive-lower). Neither is needed on CCL or SBCL, whose
+;; Verified cold on genworks-gdl-enterprise-non-smp (Allegro,
+;; :case-sensitive-lower). Not needed on CCL or SBCL, whose
 ;; readtable-case is :upcase.
 ;;
 

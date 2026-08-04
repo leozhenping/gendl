@@ -19,4 +19,4 @@
 ;; <http://www.gnu.org/licenses/>.
 ;;
 
-("package" "prepare-markdown" "markdown" "data")
+("package" "markdown" "data")
