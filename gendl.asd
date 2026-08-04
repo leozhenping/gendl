@@ -4,4 +4,4 @@
  "The Gendl® gendl Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
  :serial t :version "20220911" :depends-on
- (:gwl-graphics :geysr :robot :yadd :cl-lite) :components nil)
+ (:gwl-graphics :geysr :robot :yadd :yayao :cl-lite) :components nil)

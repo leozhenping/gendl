@@ -11,4 +11,4 @@
  :components
  ((:file "source/package") (:file "source/markdown")
   (:file "source/data") (:file "source/samples") (:file "source/ui")
-  (:file "source/static")))
+  (:file "source/publish") (:file "source/static")))

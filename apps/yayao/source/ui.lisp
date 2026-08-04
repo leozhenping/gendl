@@ -29,7 +29,19 @@
 ;;; base-html-page falls back to the Tailwind CDN, which is fine for
 ;;; development).
 ;;;
-;;; Publish: (yayao::publish-browser!) then visit /yayao
+;;; Published at /yayao by publish.lisp's publish-yayao, which rides
+;;; on gwl:*publishers* and so comes up automatically with any image
+;;; that has :yayao loaded.
+
+(defparameter *static-directory*
+  (merge-pathnames "../static/"
+                   (make-pathname :name nil :type nil
+                                  :defaults (glisp:source-pathname)))
+  "Pathname. Directory holding yayao's compiled Tailwind css (and any
+other static assets), published at /yayao-static/ by publish-yayao.
+Derived from this file's own location rather than hardcoded, so it
+resolves correctly in a BUILT IMAGE (where the gendl tree is not at
+/projects/gendl) as well as in a source checkout.")
 
 (defun symbol-detail-html (plist sym &key sample-html sample-caption)
   "HTML for SYM's detail pane, rendered from its describe-symbol PLIST.
@@ -114,7 +126,8 @@ geometry via viewport-html-div for instantiable geometric objects.")
    ;; file exists, nil makes base-html-page fall back to the Tailwind
    ;; CDN, so development keeps working either way.  The static dir is
    ;; published by publish-browser! below.
-   (tailwind-css-ref (when (probe-file "/projects/gendl/apps/yayao/static/css/yayao.css")
+   (tailwind-css-ref (when (probe-file (merge-pathnames "css/yayao.css"
+                                                        *static-directory*))
                        "/yayao-static/css/yayao.css"))
 
    (current-symbol nil :settable)
@@ -183,6 +196,30 @@ function yayaoFilter (q) {
   });
 }")
 
+   ;; Sidebar and detail pane are rendered as toplevel ajax FRAGMENTS.
+   ;; This is load-bearing: browser is a plain base-html-page with no
+   ;; base-html-div child sections, so (the html-sections) is nil and a
+   ;; gdlAjax response would have nothing to replace -- the server ran
+   ;; set-current-symbol! correctly but answered <document></document>
+   ;; and the page never changed.  fragment-div self-registers each key
+   ;; it renders, so any key whose slot-status is :invalidated at
+   ;; response time gets recomputed and shipped.  See the
+   ;; html-fragments / fragment-div docstrings in
+   ;; gwl/ajax/source/skeleton-ui-element.lisp.
+   (sidebar-html
+    (with-lhtml-string ()
+      (dolist (entry (the symbol-index))
+        (let ((sym (getf entry :symbol)))
+          (htm (:a :class (string-append
+                           "block cursor-pointer rounded px-2 py-1 text-sm hover:bg-blue-50 "
+                           (if (eql sym (the current-symbol))
+                               "bg-blue-100 font-medium"
+                               ""))
+                   :onclick (the (gdl-ajax-call
+                                  :function-key :set-current-symbol!
+                                  :arguments (list sym)))
+                   (str (string-downcase (symbol-name sym)))))))))
+
    (body
     (with-lhtml-string ()
       (:div :class "flex h-dvh flex-col"
@@ -196,19 +233,9 @@ function yayaoFilter (q) {
             (:div :class "flex min-h-0 flex-1"
                   (:nav :id "yayao-symbol-list"
                         :class "w-72 shrink-0 overflow-y-auto border-r border-gray-200 bg-gray-50 p-2"
-                        (dolist (entry (the symbol-index))
-                          (let ((sym (getf entry :symbol)))
-                            (htm (:a :class (string-append
-                                             "block cursor-pointer rounded px-2 py-1 text-sm hover:bg-blue-50 "
-                                             (if (eql sym (the current-symbol))
-                                                 "bg-blue-100 font-medium"
-                                                 ""))
-                                     :onclick (the (gdl-ajax-call
-                                                    :function-key :set-current-symbol!
-                                                    :arguments (list sym)))
-                                     (str (string-downcase (symbol-name sym))))))))
+                        (str (the (fragment-div :sidebar-html))))
                   (:main :class "min-h-0 flex-1 overflow-y-auto p-6"
-                         (str (the detail-html)))))
+                         (str (the (fragment-div :detail-html))))))
       (:script (str (the filter-js)))))
 
    (detail-html
@@ -250,15 +277,6 @@ function yayaoFilter (q) {
     (sym)
     (the (set-slot! :current-symbol sym)))))
 
-(defun publish-browser! (&key (path "/yayao"))
-  "Publish the yayao documentation browser at PATH on all servers,
-along with the yayao static directory (compiled Tailwind css) at
-/yayao-static/ when present."
-  (gwl:with-all-servers (server)
-    (gwl:publish-gwl-app path 'browser :server server)
-    (when (probe-file "/projects/gendl/apps/yayao/static/")
-      (publish-directory :prefix "/yayao-static/"
-                         :server server
-                         :destination (namestring
-                                       (probe-file "/projects/gendl/apps/yayao/static/")))))
-  path)
+;;; publish-yayao / publish-browser! now live in publish.lisp, which
+;;; registers the publisher on gwl:*publishers* so /yayao comes up with
+;;; the image (the yadd pattern) instead of needing a hand publish.
