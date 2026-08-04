@@ -28,5 +28,4 @@
            #:list-symbols
            #:search-docs
            #:docs-plist-string
-           #:render-markdown
-           #:ensure-markdown-shims))
+           #:render-markdown))
