@@ -74,10 +74,17 @@
    (width (twice (the radius)))
    (height (twice (the radius)))
    
-   (volume (let ((outer-volume (* 4/3 pi (expt (the radius) 3))))
-             (if (the inner-radius)
-                 (- outer-volume (* 4/3 pi (expt (the inner-radius) 3)))
-                 outer-volume)))
+   (volume
+    ;; Ball zone between the vertical-arc latitudes, scaled by the
+    ;; horizontal arc fraction, minus the inner zone when hollow.
+    ;; Full arcs give the familiar 4/3 pi r^3.
+    (flet ((zone (zone-radius)
+	     (flet ((slab (z) (- (* (expt zone-radius 2) z) (/ (expt z 3) 3))))
+	       (* pi (- (slab (* zone-radius (sin (the end-vertical-arc))))
+			(slab (* zone-radius (sin (the start-vertical-arc)))))))))
+      (* (/ (the horizontal-start-to-end-angle) 2pi)
+	 (- (zone (the radius))
+	    (if (the inner-radius) (zone (the inner-radius)) 0)))))
 
    
    (%renderer-info% (list :vrml? t :view-default :trimetric))
@@ -156,12 +163,11 @@
 
    (horizontal-increment-angle (/ (the horizontal-start-to-end-angle) (the number-of-horizontal-sections)))
 
-   (simple? nil #+nil
-	    (and (not (the inner-radius))
-		 (near-to? (the start-horizontal-arc) 0)
-		 (near-to? (the end-horizontal-arc) 2pi)
-		 (near-to? (the start-vertical-arc) (- pi/2))
-		 (near-to? (the end-vertical-arc) pi/2)))
+   (simple? (and (not (the inner-radius))
+		    (near-to? (the start-horizontal-arc) 0)
+		    (near-to? (the end-horizontal-arc) 2pi)
+		    (near-to? (the start-vertical-arc) (- pi/2))
+		    (near-to? (the end-vertical-arc) pi/2)))
 
    
    (polygon-points (let ((right-vector (the (face-normal-vector :right)))
@@ -183,7 +189,7 @@
 			 (push inner-result result)))))
 								 
 
-   (polygons-for-ifs (unless nil ;;(the simple?)
+   (polygons-for-ifs (unless (the simple?)
 		       (append
 			(apply #'append
 			       (mapcar #'(lambda(list1 list2)

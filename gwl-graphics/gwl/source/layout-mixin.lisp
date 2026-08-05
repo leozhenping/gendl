@@ -118,8 +118,8 @@ The default value is NIL."
     use-standard-saved-slots? nil :defaulting)
    
    
-   ("List of keyword symbols. Determines which formats are available in the Preferences. Defaults to :png, :jpeg, and :vrml."
-    available-image-formats (list :png :jpeg :vrml :links))
+   ("List of keyword symbols. Determines which formats are available in the Preferences. Defaults to :png, :jpeg, and :links."
+    available-image-formats (list :png :jpeg :links))
    
    
    (image-format :png)

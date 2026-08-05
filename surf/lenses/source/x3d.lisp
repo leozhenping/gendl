@@ -113,3 +113,41 @@
     (setq strings-list (append strings-list (list (format nil "~{~a ~}" 
                                                           (nreverse triplet)))))))
 
+
+
+;;
+;; Primitive solids: when the underlying analytic primitive is
+;; unmolested (simple? -- full arcs, no inner radii, equal end radii
+;; for cylinders, zero top radius for cones), emit the compact native
+;; X3D primitive node via the *-geometry output-functions in
+;; geom-base/lenses/source/x3d.lisp.  Cut, hollow, partial, and
+;; truncated cases fall through to the tessellated brep faces via
+;; call-next-method (the (x3d brep) lens; brep precedes the wire
+;; primitive in each solid's class precedence list, which is why
+;; these lenses are needed at all).  torus-solid has no native X3D
+;; node and keeps its tessellated output.
+;;
+
+(define-lens (x3d box-solid)()
+  :output-functions
+  ((shape
+    ()
+    (write-the box-geometry))))
+
+
+(define-lens (x3d cylinder-solid)()
+  :output-functions
+  ((shape
+    ()
+    (if (the simple?)
+	(write-the cylinder-geometry)
+	(call-next-method)))))
+
+
+(define-lens (x3d cone-solid)()
+  :output-functions
+  ((shape
+    ()
+    (if (the simple?)
+	(write-the cone-geometry)
+	(call-next-method)))))

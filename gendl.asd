@@ -6,7 +6,7 @@
  "The Gendl® gendl Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
  :serial t :version "20260804" :depends-on
- (:gwl-graphics :geysr :robot :yadd :yayao :cl-lite) :components
+ (:gwl-graphics :geysr :robot :yayao :cl-lite) :components
  ((:file "gendl-asdf/source/gendl-asdf")
   (:file "skel/source/package") (:file "skel/source/assembly")
   (:file "skel/source/file-base")))

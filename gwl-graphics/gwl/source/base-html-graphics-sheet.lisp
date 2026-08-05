@@ -109,42 +109,7 @@
                (push url (gethash (make-keyword (the instance-id)) *url-hash-table*)) url) :uncached)
    
    
-   (vrml-url (let ((url 
-                    (format nil "~a~a"
-                            (let ((url (the url)))(subseq url 0 (- (length url) (length "index.html"))))
-                            (make-pathname :name "model" :type "wrl"))))
-               
-               ;;
-               ;; Pre-demand the output in order to set up dependency tracking.
-               
-               (with-format (vrml (make-broadcast-stream)) (write-the view-object cad-output))
-
-	       ;;
-	       ;; FLAG - find a more lightweight method to pre-demand the output. 
-	       ;;
-               
-               (publish :path url :host (the host) :content-type "x-world/x-vrml"
-                        :function 
-                        (lambda (req ent)
-                          (let ((*display-controls* (the display-controls-hash)))
-                            (with-http-response (req ent)
-                              ;;(setf (reply-header-slot-value req :cache-control) "no-cache")
-                              ;;(setf (reply-header-slot-value req :cache-control) "max-age=2")
-                              
-                              (setf (reply-header-slot-value req :cache-control) "max-age=1")
-
-                              (with-http-body (req ent)
-                                (let ((reply-stream (request-reply-stream req))
-                                      (*req* req) (*ent* ent))
-                                  (when *debug?* 
-                                    (let ((*onclick-function* (the onclick-function)))
-                                      (with-format (vrml "/tmp/try.wrl") 
-                                        (write-the view-object cad-output))))
-                                  (let ((*onclick-function* (the onclick-function)))
-                                    (with-format (vrml reply-stream :use-bsplines? (the use-bsplines?))
-                                      (write-the view-object cad-output)))))))))
-
-               (push url (gethash (make-keyword (the instance-id)) *url-hash-table*)) url))
+   
    
    
    
@@ -484,12 +449,7 @@ The `view-object` child should exist and be of type `web-drawing`."
 
    
    
-   ("Void. Writes an EMBED tag and publishes a VRML world for the `view-object` child of this object. 
-The `view-object` child should exist and be of type `web-drawing`."
-
-    write-embedded-vrml-world
-    (&key (include-view-controls? t))
-    (write-the (embedded-vrml-world :include-view-controls? include-view-controls?)))
+   
 
    
    (write-image-format-selector
@@ -589,8 +549,7 @@ display geometric parts in a GWL application.
              
              (:ul
               (:li ((:a :href (the pdf-url)) "View PDF File of Geometry"))
-              (:li ((:a :href (the vrml-url)) "View VRML File of Geometry")))))
-
+              )))
            ;; FLAG!: the following is untested but working in the  vrml-world part of the code
            (if include-view-controls? 
                (html (:tr
@@ -770,39 +729,7 @@ to call the :write-embedded-x3d-world function."))
 
    
    
-   ("Void. Writes an EMBED tag and publishes a VRML world for the `view-object` child of this object. 
-The `view-object` child should exist and be of type `web-drawing`."
-
-    embedded-vrml-world
-    (&key (include-view-controls? t))
-    (when (typep (the :view-object) 'null-part)
-      (error "A valid :view-object of type web-drawing is required in the sheet 
-to call the :write-embedded-vrml-world function."))
-    (cond ((and (null (the :view-object :object-roots))
-                (null (the :view-object :objects)))
-           (html-stream *stream* 
-                        ((:table :cellspacing 0 :cellpadding 0 :bgcolor :white)
-                         (:tr
-                          ((:td :width (the :view-object :width) :height
-                                (the :view-object :height) :align :center :valign :center)
-                           (:big (:b "No Graphics Object Specified")))))))
-          (t
-           (let ((vrml-url (the vrml-url)))
-             (html-stream *stream* 
-                          ((:table :cellspacing 0 :cellpadding 0)
-                           (:tr
-                            (:td
-                             ((:embed :type "model/vrml"
-                                      :src vrml-url :width (the view-object page-width) 
-                                      :vrml_dashboard "false"
-                                      :height (the view-object page-length)))
-                      
-                             ))
-                           (if include-view-controls?
-                               (html (:tr
-                                      ((:td :width (the :view-object :width) :height 100)
-                                       (the (write-vrml-view-controls :width (the :view-object :width))) 
-                                       (html :br)))))))))))
+   
    
    
    (image-format-selector

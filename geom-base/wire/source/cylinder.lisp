@@ -82,7 +82,19 @@ Partial cylinders and hollow cylinders are supported."
                 (height (the width)))
 
   :computed-slots
-  ((volume (/  (* pi (expt (the radius) 2) (the start-to-end-angle) (the length)) 2pi))
+  (;; General frustum formula: degenerates to the right cylinder
+   ;; when radius-1 = radius-2 and to the pointed cone when one end
+   ;; radius is zero, scaled for partial arcs, minus the inner
+   ;; frustum for hollow cases.  cone inherits this.
+   (volume (flet ((frustum (end-radius-1 end-radius-2)
+		    (* (/ pi 3) (the length)
+		       (+ (expt end-radius-1 2)
+			  (* end-radius-1 end-radius-2)
+			  (expt end-radius-2 2)))))
+	     (* (/ (the start-to-end-angle) 2pi)
+		(- (frustum (the radius-1) (the radius-2))
+		   (frustum (or (the inner-radius-1) 0)
+			    (or (the inner-radius-2) 0))))))
 
    (%renderer-info% (list :vrml? t :view-default :trimetric))
    
@@ -232,6 +244,9 @@ Partial cylinders and hollow cylinders are supported."
 
 
    (simple? (and (not (the inner-radius))
+		 (not (the inner-radius-1))
+		 (not (the inner-radius-2))
+		 (near-to? (the radius-1) (the radius-2))
 		 (near-to? (the arc) 2pi)))
 
 

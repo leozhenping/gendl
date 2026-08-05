@@ -33,7 +33,7 @@
 (defparameter *start-http?* t)
 (defparameter *start-https?* nil)
 
-(defparameter *keys-to-preserve* (list :/yadd))
+(defparameter *keys-to-preserve* (list :/yayao))
 
 (defparameter *bypass-security-check?* nil
   "Boolean. Indicates whether security check for same IP address is bypassed. Defaults to nil.")

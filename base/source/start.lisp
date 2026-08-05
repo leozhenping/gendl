@@ -23,7 +23,7 @@
 
 (defparameter *features-to-initialize* (list :base :glisp :geom-base :gwl
 					     :gwl-graphics 
-						   :yadd :robot :cl-lite :geysr))
+						   :robot :cl-lite :geysr))
 
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 

@@ -1506,7 +1506,7 @@ to the context provided by RAW-FORM."
 ;; might be redundant with something we already have defined
 (defparameter *internal-packages*
   (loop for designator in
-        '(:gendl :geom-base :surf :gwl :yadd )
+        '(:gendl :geom-base :surf :gwl :yayao)
         collect
         (find-package designator)))
 

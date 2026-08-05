@@ -62,12 +62,14 @@ the center of its base. Partial cones and hollow cones are supported."
   
   
   :computed-slots
-  ((volume (* (/ pi 3) (abs (- (expt (the radius-1) 2) (expt (the radius-2) 2))) (the  length)))
+  (;; volume: inherited from cylinder's general frustum formula.
 
    (width (twice (max (the radius-1) (the radius-2))))
    (height (the width))
 
    (simple? (and (not (the inner-radius))
+		 (not (the inner-radius-1))
+		 (not (the inner-radius-2))
 		 (zerop (the radius-2))
 		 (near-to? (the arc) 2pi)))
    

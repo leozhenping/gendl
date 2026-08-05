@@ -27,6 +27,4 @@
   (:file "threads/source/box-solid")
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
-  (:file "threads/source/kb-throughput-ab")
-  (:file "yayao/source/yadd-parser-regression")
-  (:file "yayao/source/yayao-regression")))
+  (:file "threads/source/kb-throughput-ab") (:file "yayao/source/yayao-regression")))

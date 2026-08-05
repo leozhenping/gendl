@@ -357,60 +357,84 @@
 
 (define-lens (x3d cone)()
   :output-functions
-  (
+  (;; The native primitive emission, shared with the solid
+   ;; counterpart's lens (surf (x3d cone-solid)).  Note :|bottom|
+   ;; must be written explicitly: omitting the attribute would leave
+   ;; it at X3D's default of TRUE.
+   (cone-geometry
+    ()
+    (cl-who:with-html-output (*stream* nil :indent nil)
+      (:|Shape|
+	(:|Appearance| (write-the material-properties))
+	(:|Cone| :|bottomRadius| (to-double-float (the radius-1))
+	  :|topRadius| (to-double-float (the radius-2))
+	  :|height| (to-double-float (the length))
+	  :|bottom| (if (the bottom-cap?) "TRUE" "FALSE")))))
+
    (shape
     ()
     (if (the simple?)
-	(cl-who:with-html-output (*stream* nil :indent nil) 
-	    (:|Shape|
-	      (:|Appearance| (write-the material-properties))
-	      (:|Cone| :|bottomRadius| (to-double-float (the radius-1))
-		:|topRadius| (to-double-float (the radius-2))
-		:|height| (to-double-float (the length))
-		:|bottom| (when (the bottom-cap?) "TRUE"))))
+	(write-the cone-geometry)
 	(call-next-method)))))
 	
 
 (define-lens (x3d sphere)()
   :output-functions
-  (
+  ((sphere-geometry
+    ()
+    (cl-who:with-html-output (*stream* nil :indent nil)
+      (:|Shape|
+       (:|Appearance| (if (getf (the display-controls) :pixel-texture)
+			  (write-the pixel-texture)
+			  (write-the material-properties)))
+       (:|Sphere| :|radius| (to-double-float (the radius))))))
+
    (shape
     ()
     (if (the simple?)
-	(cl-who:with-html-output (*stream* nil :indent nil)
-	  (:|Shape|
-	   (:|Appearance| (if (getf (the display-controls) :pixel-texture)
-			    (write-the pixel-texture)
-			    (write-the material-properties)))
-	   (:|Sphere| :|radius| (the radius))))
+	(write-the sphere-geometry)
 	(call-next-method)))))
 
 (define-lens (x3d cylinder)()
   :output-functions
-  (
+  (;; radius-1 rather than radius: for the plain cylinder they are
+   ;; the same (simple? requires radius-1 = radius-2), and the solid
+   ;; counterpart (surf cylinder-solid) may be given only
+   ;; radius-1/radius-2.  Caps are written explicitly; X3D defaults
+   ;; both to TRUE.
+   (cylinder-geometry
+    ()
+    (cl-who:with-html-output (*stream* nil :indent nil)
+      (:|Shape|
+	(:|Appearance| (write-the material-properties))
+	(:|Cylinder| :|radius| (to-double-float (the radius-1))
+	  :|height| (to-double-float (the length))
+	  :|top| (if (the top-cap?) "TRUE" "FALSE")
+	  :|bottom| (if (the bottom-cap?) "TRUE" "FALSE")))))
+
    (shape
     ()
     (if (the simple?)
-	(cl-who:with-html-output (*stream* nil :indent nil)
-	  (:|Shape|
-	    (:|Appearance| (write-the material-properties))
-	    (:|Cylinder| :|radius| (to-double-float (the radius))
-	      :|height| (to-double-float (the length)))))
+	(write-the cylinder-geometry)
 	(call-next-method)))))
 
 
 (define-lens (x3d box)()
   :output-functions
-  ((shape
+  ((box-geometry
     ()
     (cl-who:with-html-output (*stream* nil :indent nil)
 	(:|Shape|
 	  (:|Appearance| (write-the material-properties))
-	  ((:|Box| 
-	     :|size| (format nil "~a ~a ~a" 
+	  ((:|Box|
+	     :|size| (format nil "~a ~a ~a"
 			     (to-double-float (the width))
 			     (to-double-float (the length))
-			     (to-double-float (the height))))))))))
+			     (to-double-float (the height))))))))
+
+   (shape
+    ()
+    (write-the box-geometry))))
 
 
 (define-lens (x3d global-filleted-polyline)()

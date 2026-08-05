@@ -137,8 +137,7 @@ or `application-mixin`"))
     ()
     (ecase (the image-format) 
       (:links (the (write-geometry-links)))
-      ((:png :jpeg) (the write-geometry)) 
-      (:vrml (the write-embedded-vrml-world))))
+      ((:png :jpeg) (the write-geometry)) ))
    
    
 
@@ -234,8 +233,7 @@ or `application-mixin`"))
     ()
     (ecase (the image-format) 
       (:links (the (write-geometry-links)))
-      ((:png :jpeg) (the write-geometry)) 
-      (:vrml (the write-embedded-vrml-world))))
+      ((:png :jpeg) (the write-geometry)) ))
    
    (main-sheet
     ()
