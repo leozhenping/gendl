@@ -27,7 +27,27 @@
   :documentation (:description "Creates a dimension along either the
 horizontal, vertical, or an arbitray axis. Use
 `horizontal-dimension`, `vertical-dimension`, or
-`parallel-dimension`, respectively, to achieve these.")
+`parallel-dimension`, respectively, to achieve these."
+                  :examples "
+
+```lisp
+
+ (in-package :gdl-user)
+
+ (define-object linear-dimension-sample (linear-dimension)
+   :input-slots
+   ((start-point (make-point 0 0 0))
+    (end-point (make-point 10 0 0))
+    (base-plane-normal (the (face-normal-vector :rear)))
+    (witness-direction-vector (the (face-normal-vector :rear)))
+    (leader-direction-1-vector (the (face-normal-vector :left)))
+    (leader-direction-2-vector (the (face-normal-vector :right)))))
+
+ (generate-sample-drawing :objects (make-object 'linear-dimension-sample))
+
+```
+
+")
   
   :input-slots
   (

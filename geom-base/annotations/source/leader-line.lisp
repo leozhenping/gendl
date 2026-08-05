@@ -24,7 +24,22 @@
 
 (define-object leader-line (base-object)
   
-  :documentation (:description "Creates a leader line with arrows on zero, one, or both ends")
+  :documentation (:description "Creates a leader line with arrows on zero, one, or both ends"
+                  :examples "
+
+```lisp
+
+ (in-package :gdl-user)
+
+ (define-object leader-line-sample (leader-line)
+   :input-slots
+   ((path-points (list (make-point 0 0 0) (make-point 5 4 0) (make-point 10 0 0)))))
+
+ (generate-sample-drawing :objects (make-object 'leader-line-sample))
+
+```
+
+")
   
   :input-slots
   ("List of 3D Points. Leader-line is rendered as a polyline going through these points."

@@ -25,7 +25,23 @@
 
   :documentation
   (:description "Product a list of hidden-children which are GDL point objects, which 
-will be displayed in normal renderings using the `outline-specialization-mixin` mechanism.")
+will be displayed in normal renderings using the `outline-specialization-mixin` mechanism."
+   :examples "
+
+```lisp
+
+ (in-package :gdl-user)
+
+ (define-object points-display-sample (points-display)
+   :input-slots
+   ((points (list (make-point 0 0 0) (make-point 5 0 0)
+                  (make-point 5 5 0) (make-point 0 5 0)))))
+
+ (generate-sample-drawing :objects (make-object 'points-display-sample))
+
+```
+
+")
 
   :input-slots ("List of 3D points (i.e. vectors). The points to be displayed." points)
   

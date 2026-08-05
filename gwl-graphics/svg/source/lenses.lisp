@@ -337,18 +337,65 @@ Returns (values family weight style)."
                (esc (the %text-to-draw%)))))))))))
 
 
+;; Zero-length path + stroke-linecap round + vector-effect
+;; non-scaling-stroke: the marker's entire visible size comes from
+;; stroke-width alone, the one SVG quantity exempt from the ambient
+;; transform, so it stays a constant number of screen pixels through
+;; any interactive zoom/pan (svg-pan-zoom included) -- not just across
+;; GDL's own per-view scale differences, which is all the legacy pdf
+;; lens above addresses. This is deliberately a round dot rather than
+;; a literal plus-shaped crosshair: real path geometry (the arms of a
+;; plus) has no such exemption and would still grow or shrink with
+;; zoom -- a true fixed-length crosshair under live zoom would need
+;; JS-side counter-scaling, not attempted here. When scaled? is T the
+;; marker instead grows/shrinks with the view like ordinary geometry,
+;; via a plain scaled circle.
 (define-lens (svg point)()
   :output-functions
   ((cad-output
     ()
-    (format t "~&Fill in svg point!!~%"))))
+    (with-format-slots (view)
+      (let* ((center (if view (the-object view (view-point (the center))) (the center)))
+             (flip-height (or geom-base::*svg-view-length* 500))
+             (screen-point (add-vectors (subseq center 0 2) geom-base:*svg-translation*))
+             (x (number-round (get-x screen-point) 4))
+             (y (number-round (- flip-height (get-y screen-point)) 4))
+             (color (lookup-color (the color-key) :format :hex)))
+        (if (the scaled?)
+            (let ((view-scale (if view (the-object view view-scale-total) 1)))
+              (with-html-output (*stream*)
+                ((:circle :cx x :cy y
+                          :r (number-round (max 0.1 (* (the crosshair-length) view-scale)) 4)
+                          :fill color :stroke "none"))))
+            (with-html-output (*stream*)
+              ((:path :d (format nil "M ~a ~a L ~a ~a" x y x y)
+                      :vector-effect "non-scaling-stroke"
+                      :stroke-linecap "round"
+                      :stroke color
+                      :stroke-width (number-round (twice (the crosshair-length)) 4))))))))))
 
 
+;; Bare 3D vector/point (as returned by make-point or make-vector --
+;; a plain array, not a point instance): rendered the same
+;; view-independent way as (svg point) above, with default size and
+;; color since a raw vector carries no crosshair-length / color-key /
+;; scaled? slots of its own to read.
 (define-lens (svg vector)()
   :output-functions
   ((cad-output
     ()
-    (format t "~&Fill in svg vector!!~%"))))
+    (with-format-slots (view)
+      (let* ((center (if view (the-object view (view-point self)) self))
+             (flip-height (or geom-base::*svg-view-length* 500))
+             (screen-point (add-vectors (subseq center 0 2) geom-base:*svg-translation*))
+             (x (number-round (get-x screen-point) 4))
+             (y (number-round (- flip-height (get-y screen-point)) 4)))
+        (with-html-output (*stream*)
+          ((:path :d (format nil "M ~a ~a L ~a ~a" x y x y)
+                  :vector-effect "non-scaling-stroke"
+                  :stroke-linecap "round"
+                  :stroke (lookup-color :grey-light-very :format :hex)
+                  :stroke-width 6))))))))
 
 
 

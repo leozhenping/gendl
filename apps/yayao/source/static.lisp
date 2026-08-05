@@ -147,15 +147,13 @@ a yayao entry.")
             (str (the header-html))
             (:div :class "flex flex-1"
                   (:nav :class "sticky top-0 max-h-dvh w-72 shrink-0 self-start overflow-y-auto border-r border-gray-200 bg-gray-50 p-2"
-                        (dolist (entry (the symbol-index))
-                          (let ((sym (getf entry :symbol)))
-                            (htm (:a :class (string-append
-                                             "block rounded px-2 py-1 text-sm hover:bg-blue-50 "
-                                             (if (eql sym (the subject-symbol))
-                                                 "bg-blue-100 font-medium"
-                                                 ""))
-                                     :href (%static-file-name (the package-key) sym)
-                                     (str (string-downcase (symbol-name sym))))))))
+                        (str (symbol-sidebar-html
+                              (the symbol-index) (the subject-symbol)
+                              (lambda (sym current?)
+                                (with-lhtml-string ()
+                                  (:a :class (symbol-sidebar-link-class current?)
+                                      :href (%static-file-name (the package-key) sym)
+                                      (str (string-downcase (symbol-name sym)))))))))
                   (:main :class "min-h-0 flex-1 p-6"
                          (str (symbol-detail-html (the subject-plist)
                                                   (the subject-symbol)

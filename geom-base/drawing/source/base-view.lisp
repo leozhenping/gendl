@@ -177,6 +177,29 @@ makes sense for viewing it."
  
 ```
 
+
+This form of the example wraps `base-view` in a helper class
+(`two-viewed-drawing`) that requires its `objects-to-draw` to be
+supplied by a parent. `base-view` can also be used directly, since
+its `object-roots` and `objects` inputs both default to nil:
+
+```lisp
+
+ (in-package :gdl-user)
+
+ (define-object base-view-sample (base-view)
+   :objects
+   ((box :type 'box :length 5 :width 8 :height 3))
+
+   :computed-slots
+   ((object-roots (list (the box)))
+    (center (make-point 0 0 0))
+    (projection-vector (getf *standard-views* :trimetric))))
+
+ (generate-sample-drawing :objects (make-object 'base-view-sample))
+
+```
+
 ")
 
   :input-slots 

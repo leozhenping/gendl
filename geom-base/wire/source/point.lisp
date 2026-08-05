@@ -23,7 +23,8 @@
 
 
 ;;
-;; FLAG -- change the rendering of this to scale-independent crosshairs.
+;; Scale-independent rendering implemented [2026-08-04]: see
+;; (svg point) / (svg vector) in gwl-graphics/svg/source/lenses.lisp.
 ;;
 (define-object point (sphere)
   

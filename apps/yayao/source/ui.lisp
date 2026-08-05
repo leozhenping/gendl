@@ -89,6 +89,30 @@ primitives require Genworks GDL Enterprise.  Underlying error: "
           (:pre :class "mt-1 overflow-x-auto whitespace-pre-wrap text-xs text-gray-700"
                 (esc (princ-to-string condition))))))
 
+(defun symbol-sidebar-link-class (current?)
+  "CSS classes for one sidebar <a>, shared by the live browser and the
+static-site generator so the two navigations render identically.
+cursor-pointer is needed unconditionally: the live browser's <a> has
+no href (it navigates via onclick), so without it no pointer cursor
+would show; it is harmless on the static site's href-based <a>."
+  (string-append "block cursor-pointer rounded px-2 py-1 text-sm hover:bg-blue-50 "
+                 (if current? "bg-blue-100 font-medium" "")))
+
+(defun symbol-sidebar-html (symbol-index current-sym link-fn)
+  "Sidebar symbol link list for SYMBOL-INDEX, highlighting CURRENT-SYM.
+Shared by the live browser (ui.lisp) and the static-site generator
+(static.lisp): they differ only in navigation mechanism (ajax
+set-current-symbol! vs a plain href), and previously duplicated the
+dolist/class logic in both places, free to drift.  LINK-FN is called
+with (sym current?) and must return one rendered <a> tag as an HTML
+string -- typically a with-lhtml-string call to a :a element using
+symbol-sidebar-link-class plus whichever navigation attribute it
+needs."
+  (with-lhtml-string ()
+    (dolist (entry symbol-index)
+      (let ((sym (getf entry :symbol)))
+        (str (funcall link-fn sym (eql sym current-sym)))))))
+
 (defun symbol-detail-html (plist sym &key sample-html sample-caption)
   "HTML for SYM's detail pane, rendered from its describe-symbol PLIST.
 Shared by the live browser and the static-site generator.  SAMPLE-HTML,
@@ -266,18 +290,15 @@ function yayaoFilter (q) {
    ;; html-fragments / fragment-div docstrings in
    ;; gwl/ajax/source/skeleton-ui-element.lisp.
    (sidebar-html
-    (with-lhtml-string ()
-      (dolist (entry (the symbol-index))
-        (let ((sym (getf entry :symbol)))
-          (htm (:a :class (string-append
-                           "block cursor-pointer rounded px-2 py-1 text-sm hover:bg-blue-50 "
-                           (if (eql sym (the current-symbol))
-                               "bg-blue-100 font-medium"
-                               ""))
-                   :onclick (the (gdl-ajax-call
-                                  :function-key :set-current-symbol!
-                                  :arguments (list sym)))
-                   (str (string-downcase (symbol-name sym)))))))))
+    (symbol-sidebar-html
+     (the symbol-index) (the current-symbol)
+     (lambda (sym current?)
+       (with-lhtml-string ()
+         (:a :class (symbol-sidebar-link-class current?)
+             :onclick (the (gdl-ajax-call
+                            :function-key :set-current-symbol!
+                            :arguments (list sym)))
+             (str (string-downcase (symbol-name sym))))))))
 
    (body
     (with-lhtml-string ()
