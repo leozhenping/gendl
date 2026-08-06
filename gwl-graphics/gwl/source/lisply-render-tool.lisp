@@ -15,6 +15,27 @@
       (read-sequence bytes in)
       (uiop:symbol-call :cl-base64 :usb8-array-to-base64-string bytes))))
 
+(defun lisply-image-case (string)
+  "Fold STRING to the symbol-name case convention of the running image.
+Modern-mode Lisps (Allegro modern mode, readtable-case :preserve) name
+standard symbols in lower case; ANSI-mode Lisps up-case them.  Without
+this, keywords built here would come out as :TRIMETRIC on a modern-mode
+image while the drawing code was read with :trimetric, and never match."
+  (if (eq (readtable-case *readtable*) :preserve)
+      (string-downcase string)
+      (string-upcase string)))
+
+(defun lisply-find-package (name)
+  "Find the package called NAME, tolerating case convention.
+Tries NAME exactly as given first, so a modern-mode caller can pass the
+literal lower-case name, then the running image's own convention, then
+the other one.  Signals an error if none of those names a package."
+  (or (find-package name)
+      (find-package (lisply-image-case name))
+      (find-package (string-upcase name))
+      (find-package (string-downcase name))
+      (error "Package ~a not found." name)))
+
 (defun render-png-handler (arguments)
   (let* ((expression (rest (assoc :EXPRESSION arguments)))
          (package-name (or (rest (assoc :PACKAGE arguments)) "GDL-USER"))
@@ -26,8 +47,7 @@
          (page-length (rest (assoc :PAGE-LENGTH arguments))))
     (unless expression
       (error "render_png requires an 'expression' argument."))
-    (let* ((*package* (or (find-package (string-upcase package-name))
-                          (error "Package ~a not found." package-name)))
+    (let* ((*package* (lisply-find-package package-name))
            (value (eval (read-from-string expression)))
            (objects (if (listp value) value (list value)))
            (output-file (merge-pathnames
@@ -43,8 +63,8 @@
                   (list :object-roots objects)
                   (list :objects objects))
               (if layout
-                  (list :views-config (make-keyword (string-upcase layout)))
-                  (list :projection-vector (make-keyword (string-upcase projection))))
+                  (list :views-config (make-keyword (lisply-image-case layout)))
+                  (list :projection-vector (make-keyword (lisply-image-case projection))))
               (when page-width (list :width page-width))
               (when page-length (list :length page-length))))
       (let ((data (base64-encode-file output-file)))
