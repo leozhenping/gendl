@@ -942,6 +942,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:skeleton-ui-element
      #:sheet-section
      #:session-control-mixin
+     #:start-session-reaper
+     #:*reap-expired-sessions?*
      #:base-html-graphics-sheet
      #:color-palette
      #:crawl

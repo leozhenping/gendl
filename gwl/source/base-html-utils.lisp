@@ -126,13 +126,14 @@ by user application code.")
 
 
 
-(defun publish-gwl-app (path string-or-symbol &key publish-args make-object-args (server *http-server*))
+(defun publish-gwl-app (path string-or-symbol &key host publish-args make-object-args (server *http-server*))
   "Void. Publishes an application, optionally with some initial arguments to be passed in as input-slots.
 
 :arguments (path \"String. The URL pathname component to be published.\"
             string-or-symbol \"String or symbol. The object type to insantiate.\")
 
-:&key (make-object-args \"Plist. Extra arguments to pass to make-object.\")
+:&key (host \"String, list of strings, or nil. Optional virtual host(s) to scope the publish to, as with the :host argument to publish. Defaults to nil, meaning respond on any host.\")
+       (make-object-args \"Plist. Extra arguments to pass to make-object.\")
 "
 
   (apply #'publish
@@ -143,7 +144,7 @@ by user application code.")
 					(format nil (if (stringp string-or-symbol) "~a" "~s")
 						string-or-symbol)
 					:make-object-args make-object-args))
-	 publish-args))
+	 (append (when host (list :host host)) publish-args)))
 
 
 (defun publish-string-content (url string &rest publish-args &key (server *http-server*) &allow-other-keys)

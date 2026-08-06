@@ -180,6 +180,100 @@ Use `gwl:clear-all-instances` instead of operating on `gwl:*instance-hash-table*
 - **Legacy**: `gwl:base-ajax-sheet` - Older AJAX-enabled base class  
 - **Custom**: Applications often define their own base classes (e.g., `base-site-sheet` in modern-site)
 
+### Warm/Shared Multi-Host Instances (`warm-shared-instances!`)
+
+Some applications (e.g. per-domain marketing/content sites serving several
+virtual hosts from one shared instance per page-type) use
+`gwl:warm-shared-instances!` + `gwl:virtual-host-instance` instead of, or
+alongside, `publish-shared`. This uses a **different key shape** in
+`gwl:*instance-hash-table*` than the `:|hostname/path|` keys shown above:
+the key is a keyword derived from the **object type name**, e.g.
+`:name-assembly`, not a host/path string. If
+`(gethash :|localhost//| gwl:*instance-hash-table*)` comes back empty for
+such an app, look for the type-name key instead — enumerate all keys with
+`(maphash (lambda (k v) (print k)) gwl:*instance-hash-table*)` if unsure.
+(Aserve host-scoped publishes take precedence over host-nil/default
+publishes for the same path, which is how these apps route different
+content per hostname from one shared Lisp image.)
+
+Otherwise the same rules from above apply:
+- `(the update!)` after `setq`-ing `gdl:self` (or the type-keyed instance)
+  is still the surgical fix — it unbinds all cached computed-slot content
+  in that instance's whole tree so it recomputes on next demand.
+- `(gwl:clear-all-instances)` remains the correct brute-force reset (not
+  manual `gwl:*instance-hash-table*` manipulation) if `update!` doesn't
+  take, e.g. after a major tree-topology change. Follow with a fresh
+  `(gwl:warm-shared-instances! :host-map ...)` call to repopulate.
+
+**Finding an instance-id from a live page, without a REPL:** if the page
+has `use-ajax? t`, its instance-id is embedded in `<head>` as
+`var gdliid = '<instance-id>';` (see `gwl/ajax/source/base-ajax-sheet.lisp`,
+classes `base-ajax-sheet` and `base-html-page`). Without ajax, it's still
+present via the non-ajax form fallback: hidden `<input name="iid"
+value="<instance-id>">` plus `action="/answer?iid=..."` on the page's
+form (`with-form-string`, same file). Either way, printing a keyword with
+`~a` drops the leading colon, so e.g. `:ABC123` appears in HTML/JS as bare
+`ABC123` — re-add the colon before using it as a hash-table key.
+
+### GWL Viewport Gotcha: `display-list-object-roots`
+
+`viewport-html-div` renders anything passed via `:display-list-objects`
+as LEAVES of the scene graph — pass assembly ROOTS via
+`:display-list-object-roots` instead, or the rendered scene comes out
+empty even though the objects exist.
+
+### Tailwind CSS Fallback
+
+`gwl:base-html-page` falls back to loading the Tailwind CDN
+(`<script src="https://cdn.tailwindcss.com">`) whenever `use-tailwind?`
+is true and `tailwind-css-ref` is nil — fine for quick dev, but a
+production app should ship its own compiled `tailwind-css-ref`
+stylesheet and set `use-tailwind? nil` once it does, to avoid a
+CDN-vs-static-stylesheet race/FOUC in production.
+
+### Multi-Backend Compatibility (CCL / SBCL / Enterprise Allegro)
+
+When developing against more than one Gendl backend flavor at once
+(open-source `gendl-ccl`/`gendl-sbcl` vs. commercial Enterprise Allegro
+images) — verify changes on ALL of them, not just one:
+
+- Modern Enterprise Allegro images run in modern (lowercase) package
+  mode too — e.g. package `gdl-user`, not `GDL-USER`. Write
+  case-portable code (`string-equal` on symbol-names) rather than
+  assuming a case convention.
+- **Enterprise images have package locks.** Defining a helper that
+  collides with an existing symbol in a `gendl`-owned package **errors**
+  on Enterprise but **silently redefines** it on open-source CCL/SBCL —
+  a bug that only surfaces on Enterprise. Before defining helpers inside
+  `gdl`-family packages, check `(find-symbol "NAME" :gendl)` first.
+
+### Building Public Web UIs: `session-control-mixin`
+
+Any object published as a public-facing web UI (via `publish-shared`,
+`warm-shared-instances!`, or similar) **must** mix in
+`gwl:session-control-mixin`, or every visitor mints and leaks a new
+immortal server-side instance with no expiry.
+
+The mixin only marks instances as expirable (default: 20 idle
+minutes, `session-duration`); nothing collects them unless the reaper
+thread is also running.  Call `(gwl:start-session-reaper :debug? nil)`
+(exported since 2026-08-06; older images need `gwl::`) once at
+service-init time — the
+stack init files (`*-services-init.cl` in elsie-stack/balaram-stack)
+do this; a bare image does NOT start it by itself.
+
+### Authoring "Demos"-Style Projects
+
+Convention used across `/projects/demos/` and similar sample/demo trees:
+system-per-directory layout — `name.asd` (serial), `depends-on.isc`,
+`source/` containing `package.lisp` + `.gdl` files + `file-ordering.isc`
+— with AGPL license headers, and `gwl:define-package` for any web-facing
+package. See "Building Public Web UIs" above for the
+`session-control-mixin` requirement that applies to any of these with a
+public web front-end. Static X3DOM snapshots (pre-rendered 3D scenes, no
+live server needed): `x3dom-page:write-x3dom-page`, example usage in
+`/projects/demos/x3dom-page/`.
+
 ## Environment-Specific Usage
 
 ### MCP Environment (Claude Desktop, etc.)
