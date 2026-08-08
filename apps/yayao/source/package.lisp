@@ -28,6 +28,8 @@
            #:list-symbols
            #:search-docs
            #:docs-plist-string
+           #:definition-source
+           #:definition-source-string
            #:render-markdown
            #:install-standard-documentation
            #:ensure-sample-class

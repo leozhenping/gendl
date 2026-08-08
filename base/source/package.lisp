@@ -157,6 +157,8 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:define-package
            #:define-skin
            #:define-view
+           #:definition-source
+           #:definition-source-string
            #:definition-tree
            ;;#:defpart
            ;;#:defwriter
@@ -1065,6 +1067,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:publish-gwl-app
      #:publish-string-content
 
+     #:*markdown-extensions*
+     #:render-markdown
      #:wmd
      #:renew-wserver
      )))

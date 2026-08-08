@@ -6,12 +6,12 @@
  "The Gendl® Base Core Kernel Engine" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260804" :depends-on (:uiop) :components
+ :version "20260808" :depends-on (:uiop) :components
  ((:file "source/package") (:file "source/genworks")
   (:file "source/presets") (:file "source/parameters")
   (:file "source/metaclasses") (:file "source/utilities")
-  (:file "source/start") (:file "source/syntax-checker")
-  (:file "expanders/source/inputs")
+  (:file "source/reconstitute") (:file "source/start")
+  (:file "source/syntax-checker") (:file "expanders/source/inputs")
   (:file "expanders/source/computed-slots")
   (:file "expanders/source/functions")
   (:file "expanders/source/methods")
