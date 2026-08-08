@@ -19,4 +19,4 @@
 ;; <http://www.gnu.org/licenses/>.
 ;;
 
-("package" "markdown" "data" "samples" "ui" "publish" "static")
+("package" "data" "samples" "ui" "publish" "static")

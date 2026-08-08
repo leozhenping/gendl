@@ -19,10 +19,10 @@
 ;; <http://www.gnu.org/licenses/>.
 ;;
 
-(in-package :yayao)
+(in-package :gwl)
 
 ;;
-;; Markdown rendering for yayao.
+;; Markdown rendering for GWL: gwl:render-markdown, the engine behind the gwl:wmd macro.
 ;;
 ;; We canonicalize on 3bmd rather than cl-markdown.  cl-markdown (Gary
 ;; King) is effectively unmaintained and supports neither fenced code
