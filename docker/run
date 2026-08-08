@@ -125,7 +125,7 @@ if ! [ "${gendl_container}" = "" ]; then
     fi
 fi
 
-DOCKER_CONFIG=~/.docker-dockerhub-genworks docker pull genworks/gendl:${branch}-${impl} 2> /dev/null || true
+docker pull gornskew/gendl:${branch}-${impl} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
@@ -182,7 +182,7 @@ DOCKER_GENDL_CID=$(docker run -id  -u root --rm -h gendl --name gendl-${branch}-
                           ${DOCKER_SOCKET_OPTIONS} \
                           ${X11_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          genworks/gendl:${branch}-${impl})
+                          gornskew/gendl:${branch}-${impl})
 
 if [ -z "$DOCKER_GENDL_CID" ]; then
     echo ""

@@ -16,7 +16,7 @@ for impl in ccl sbcl; do
     docker run -i --rm -h gendl-pipeline-test --name gendl-pipeline-test \
            -e START_HTTP -e START_HTTPS -e START_SWANK \
            --mount type=bind,src="$(pwd)",dst=/src/gendl/ \
-           genworks/gendl:${CI_COMMIT_REF_NAME//\//--}-${impl} \
+           gornskew/gendl:${CI_COMMIT_REF_NAME//\//--}-${impl} \
            /opt/gendl/run-gendl-services < ./docker/build-build/pipeline-tests.lisp
 done
 

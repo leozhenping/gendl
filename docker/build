@@ -86,19 +86,19 @@ do
     ls -l ./Dockerfile || { echo "Dockerfile not found"; exit 1; }
     cat  ./Dockerfile || { echo "Failed to read Dockerfile"; exit 1; }
 	
-    echo "About to do: docker build -t genworks/gendl:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
+    echo "About to do: docker build -t gornskew/gendl:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
     echo "From: $(pwd)"
     echo ""
 	
     # export DOCKER_BUILDKIT=0
     
-    docker build --progress=plain -t genworks/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
+    docker build --progress=plain -t gornskew/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
     
     rm -rf gendl
     
     # echo tagging and pushing gendl:${newtag} to the Genworks container registry...
-    docker image tag genworks/gendl:${newtag} genworks/gendl:${newtag}
-    DOCKER_CONFIG=~/.docker-dockerhub-genworks docker push genworks/gendl:${newtag}
+    docker image tag gornskew/gendl:${newtag} gornskew/gendl:${newtag}
+    DOCKER_CONFIG=~/.docker-hub-gornskew docker push gornskew/gendl:${newtag}
 done
 
 #
