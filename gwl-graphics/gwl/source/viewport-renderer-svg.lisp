@@ -78,7 +78,7 @@
 	 (ps:var svg-options
                  (ps:create
                   zoom-enabled t
-                  control-icons-enabled t
+                  control-icons-enabled ,(if (the containing-viewport svgpanzoom-control-icons?) t 'ps:false)
                   prevent-mouse-events-default nil
                   min-zoom 0.01 max-zoom 100
                   fit null contain null center null

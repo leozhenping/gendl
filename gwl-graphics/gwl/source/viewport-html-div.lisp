@@ -38,6 +38,8 @@
    (vector-graphics-onclick? nil)
    (projection-key :trimetric)
    (projection-vector (getf *standard-views* (the projection-key)))
+   (zoom-factor-renderer 1)
+   (svgpanzoom-control-icons? nil)
    (background-color
     (lookup-color (getf *colors-default* :background) :format :decimal))
    (foreground-color
@@ -116,7 +118,14 @@
                 :objects (the display-list-objects)
                 :object-roots (the display-list-object-roots)
 		:svg-class "block w-full h-full"
-                :pass-down (projection-vector))
+                :view (the projection-key)
+                :view-vectors (append (list (the projection-key) (the projection-vector))
+                                      (mapcan #'(lambda(key val)
+                                                  (unless (eql key (the projection-key))
+                                                    (list key val)))
+                                              (plist-keys *standard-views*)
+                                              (plist-values *standard-views*)))
+                :pass-down (projection-vector zoom-factor-renderer))
 
    (renderer
     :type (ecase (the image-format)
