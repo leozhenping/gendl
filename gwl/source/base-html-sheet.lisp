@@ -404,10 +404,18 @@ values are set into the specified bashee."
                       (the-object respondent root security-check-failed write-html-sheet))))
 		 (t (net.aserve::failed-request req)))))))
 
-   (do-security-check () 
+   (do-security-check ()
      (or *bypass-security-check?*
          (the plain-url?)
-         (eql (the remote-host) (the remote-host-original))))
+         (eql (the remote-host) (the remote-host-original))
+         ;; Allegro returns ipv6-address structs whose :text slot fills
+         ;; lazily on first print, so eql/equalp on them is unreliable --
+         ;; compare addresses with ipaddr-equalp instead.
+         #+allegro
+         (and (the remote-host) (the remote-host-original)
+              (socket:ipaddr-equalp (the remote-host) (the remote-host-original)))
+         #-allegro
+         (equalp (the remote-host) (the remote-host-original))))
    
    (descriptive-url () (string-append (the descriptive-url-base) ".html"))
    
