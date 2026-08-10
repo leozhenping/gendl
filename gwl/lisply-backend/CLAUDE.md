@@ -282,6 +282,11 @@ live server needed): `x3dom-page:write-x3dom-page`, example usage in
 - Execute Lisp expressions directly through the `lisp_eval` tool
 - No need to construct JSON payloads or handle escaping
 - Access to additional tools like `http_request` for testing endpoints
+- The `render_png` tool renders GDL geometry to an inline wireframe PNG
+  (single projections or multi-view layouts) so vision-capable agents can
+  see what they are modeling -- see "Geometry & Image Output Channels" in
+  the main Gendl CLAUDE.md (doc id `claude-gendl-md`) for the full picture
+  of native emitters (PDF/PNG/JPEG/SVG/DXF files) vs. chromium page snapshots
 - Structured error handling and debugging support
 
 **Usage:**

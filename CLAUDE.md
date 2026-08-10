@@ -73,3 +73,65 @@ NOT:
 3. **Use incremental edits** with search/kill-sexp/insert pattern
 4. **When stuck**: Ask Dave to create placeholder comment for balanced insertion
 
+
+## Geometry & Image Output Channels
+
+Two distinct channels exist for getting pictures out of a running
+Gendl / Genworks GDL session.  Guidance applies identically to free
+Gendl and enterprise GDL images.
+
+### 1. Native emitters (runtime / API channel -- no browser involved)
+
+**`render_png` MCP tool** -- fastest feedback while modeling.  Renders
+any expression yielding GDL object(s) as a wireframe technical drawing
+and returns it inline as an MCP image block, so vision-capable agents
+see geometry immediately.  Arguments: `expression` (required),
+`projection` (top/bottom/left/right/front/rear/trimetric), `layout`
+(multi-view presets: orthographic-3view, standard-4view,
+isometric-plus-ortho, six-view-standard, comparison-views), `leaves`,
+`package`, `page-width`/`page-length`.  Implementation:
+`gwl-graphics/gwl/source/lisply-render-tool.lisp`.
+
+**Standalone drawing system** -- image/drawing FILES on disk; the
+original "drawings inline in academic papers" tool.  In `gdl-user`:
+`generate-single-view-drawing`, `generate-two-view-drawing`,
+`generate-multi-view-drawing`, each taking `:format :pdf`, `:png`,
+`:jpeg`, or `:svg` (SVG is a complete standalone document via the
+`(svg base-drawing)` lens).  Full API, multi-view presets, and status:
+`geom-base/drawing/README-drawing-system.md`.  Raster formats shell
+out to Ghostscript (`gdl:*gs-path*`, auto-detected in the images).
+
+```lisp
+;; verified 2026-08-09 (CCL)
+(generate-single-view-drawing
+ :objects (list (make-object 'box :width 4 :length 6 :height 2))
+ :format :svg :projection-vector :trimetric
+ :output-file "/tmp/box.svg")
+```
+
+**`with-format` lens layer** -- the general mechanism underneath, for
+custom sheets and streaming:
+
+```lisp
+(gdl:with-format (pdf "/tmp/drawing.pdf")
+  (gdl:write-the my-drawing cad-output))
+```
+
+2D file formats: `pdf`, `pdf-multipage`, `dxf`, `svg`, `png`, `jpeg`
+(raster renders PDF then converts via Ghostscript).  3D/scene formats:
+`x3d`, `obj`, `scad`, `a-frame`.  Document formats (`apps/dom`):
+`html-write`, `plain-text`, `latex`.
+
+### 2. Chromium page snapshots (web-app development channel)
+
+For captures of full running GWL pages -- styling, layout, live
+x3dom/WebGL viewport state -- use `webshot` (whole page) and
+`webshot-clip` (single CSS-selected element) in the skewed-emacs
+container; see skewed-emacs/CLAUDE.md.  That channel is
+framework-agnostic: it snapshots ANY web page, not just Gendl's.
+
+Rule of thumb: iterating on geometry or model definitions ->
+`render_png` (inline, instant).  Producing deliverable image/drawing
+files at runtime (reports, papers, exports) -> standalone drawing
+system or `with-format`.  Iterating on web UI -> `webshot` /
+`webshot-clip`.
