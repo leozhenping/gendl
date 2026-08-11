@@ -150,27 +150,31 @@ the object hierarchy rooted at the instance, as well as all associated published
                   (progn
                     (when *debug?* (format t "found one~%"))
                     ;;
+                    ;; The urls computed-slot in base-html-sheet
+                    ;; publishes through with-all-servers, so the
+                    ;; entity (whose response function closes over the
+                    ;; session object tree) lands in every server's
+                    ;; locator -- including a dormant *https-server*
+                    ;; created on the fly as a publish target.
+                    ;; Unpublish from all of them, or the session
+                    ;; heap is pinned forever.
+                    ;;
                     ;; FLAG figure out what to do for proxy locators
                     ;;
-                    (unless (typep (first (wserver-locators *http-server*)) 'net.aserve::locator-proxy)
-		      
-		      ;;
-		      ;;FLAG DEBUG
-		      ;;
-		      (when *debug?* (let ((url-to-unpub url)) (print-variables url-to-unpub)))
+                    (dolist (server (list *http-server* *https-server*))
+                      (when server
+                        (unless (typep (first (wserver-locators server)) 'net.aserve::locator-proxy)
 
-                      (net.aserve::unpublish-entity (first (wserver-locators *http-server*))
-                                                    url nil nil)))
+                          (when *debug?* (let ((url-to-unpub url)) (print-variables url-to-unpub)))
+
+                          (net.aserve::unpublish-entity (first (wserver-locators server))
+                                                        url nil nil))))
+                    (remhash url *descriptive-url-hash*))
                 (push url remaining-urls))) urls)
     (if remaining-urls (setf (gethash id *url-hash-table*) (nreverse remaining-urls))
       (remhash id *url-hash-table*))))
-   
 
-;;
-;; !!!!
-;; !!!! FLAG -- also remove all urls from *descriptive-url-hash* and *url-hash-table*
-;; !!!!
-;;
+
 (defun clear-instance-from-hash (id)
   (when (not (keywordp id))
     (setq id (make-keyword id)))
