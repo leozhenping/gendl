@@ -169,9 +169,147 @@ true when the definition was compiled, as in the standard images).
          ,@(when methods `(:methods ,methods))
          ,@(when trickle-downs `(:trickle-down-slots ,trickle-downs))))))
 
+;;
+;; Emitting the reconstituted form.  Blind pretty-printing loses the
+;; define-object shape (the scaffolding wants a fixed newline pattern,
+;; and body indentation should read like the form does in an editor),
+;; so the skeleton -- header line, section keywords on their own
+;; lines, one spec per line -- is formatted by hand here, and the
+;; pretty printer is applied only WITHIN specs, indented relative to
+;; where each spec sits via a per-line prefix.  The prefix applies
+;; only at printer-generated breaks, so multi-line documentation
+;; strings keep their content untouched.
+;;
+
+(defun %indentation (column)
+  (make-string column :initial-element #\Space))
+
+(defun %pprint-at (expr column)
+  "EXPR pretty-printed as if starting at COLUMN: continuation lines
+carry COLUMN spaces of indentation, the first line none.  Strings
+print outside the prefix machinery -- the pretty stream would indent
+their interior lines, silently changing the string's content."
+  (if (stringp expr)
+      (let ((*print-pretty* nil))
+        (write-to-string expr))
+      (let ((text (with-output-to-string (stream)
+                    (pprint-logical-block
+                        (stream nil :per-line-prefix (%indentation column))
+                      (write expr :stream stream)))))
+        (subseq text column))))
+
+(defun %one-line? (text)
+  (not (find #\Newline text)))
+
+(defun %render-plist-pairs (plist column stream)
+  "Print PLIST as keyword/value pairs, one pair per line, aligned at
+COLUMN; the caller has already positioned the stream at COLUMN."
+  (loop for (key value) on plist by #'cddr
+        for first = t then nil
+        do (unless first
+             (format stream "~%~a" (%indentation column)))
+           (let ((key-text (format nil "~w " key)))
+             (write-string key-text stream)
+             (write-string (%pprint-at value (+ column (length key-text)))
+                           stream))))
+
+(defun %render-spec (spec column style)
+  "Render one section spec starting at COLUMN as a string: whole spec
+on one line when it fits, otherwise shaped by STYLE -- :slot aligns
+the expression after the name, :object stacks the input plist pairwise
+after the name, :function puts the lambda-list and body on their own
+lines under the name.  A leading documentation string always gets its
+own line(s)."
+  (when (atom spec)                     ; bare required-input name
+    (return-from %render-spec (%pprint-at spec column)))
+  (let ((one-line (%pprint-at spec column)))
+    (when (%one-line? one-line)
+      (return-from %render-spec one-line)))
+  (with-output-to-string (stream)
+    (multiple-value-bind (doc name rest)
+        (if (stringp (first spec))
+            (values (first spec) (second spec) (cddr spec))
+            (values nil (first spec) (rest spec)))
+      (write-char #\( stream)
+      (when doc
+        (write-string (%pprint-at doc (1+ column)) stream)
+        (format stream "~%~a" (%indentation (1+ column))))
+      (let* ((name-text (%pprint-at name (1+ column)))
+             (align-column (+ column 1 (length name-text) 1)))
+        (write-string name-text stream)
+        (ecase style
+          (:object
+           (write-char #\Space stream)
+           (%render-plist-pairs rest align-column stream))
+          (:slot
+           ;; expression (and any modifier keywords) aligned after the
+           ;; name when there is room to breathe, hanging below it
+           ;; otherwise
+           (let ((element-column (if (<= align-column
+                                         (- (or *print-right-margin* 80) 30))
+                                     align-column
+                                     (1+ column))))
+             (loop for element in rest
+                   for first = t then nil
+                   do (if (and first (eql element-column align-column))
+                          (write-char #\Space stream)
+                          (format stream "~%~a" (%indentation element-column)))
+                      (write-string (%pprint-at element element-column)
+                                    stream))))
+          (:function
+           ;; ([:cached] lambda-list . body), each on its own line
+           (dolist (element rest)
+             (format stream "~%~a" (%indentation (1+ column)))
+             (write-string (%pprint-at element (1+ column)) stream)))))
+      (write-char #\) stream))))
+
+(defun %write-section (keyword specs style stream)
+  "Write a define-object section: KEYWORD on its own line, then the
+spec list with one spec per line, multi-line specs set off by blank
+lines."
+  (format stream "~2%  ~w~%  (" keyword)
+  (let ((previous-multi-line? nil))
+    (loop for spec in specs
+          for first = t then nil
+          for text = (%render-spec spec 3 style)
+          for multi-line? = (not (%one-line? text))
+          do (unless first
+               (format stream (if (or multi-line? previous-multi-line?)
+                                  "~2%   "
+                                  "~%   ")))
+             (write-string text stream)
+             (setq previous-multi-line? multi-line?)))
+  (write-string ")" stream))
+
+(defun %write-define-object (form stream)
+  (destructuring-bind (definer name mixins &rest sections) form
+    (let ((header (format nil "(~w ~w " definer name)))
+      (write-string header stream)
+      (write-string (%pprint-at mixins (length header)) stream))
+    (loop for (keyword value) on sections by #'cddr
+          do (case keyword
+               (:documentation
+                (format stream "~2%  ~w~%  (" keyword)
+                (%render-plist-pairs value 3 stream)
+                (write-string ")" stream))
+               ((:input-slots :computed-slots :query-slots)
+                (%write-section keyword value :slot stream))
+               ((:objects :hidden-objects)
+                (%write-section keyword value :object stream))
+               ((:functions :methods)
+                (%write-section keyword value :function stream))
+               (otherwise                ; :trickle-down-slots and friends
+                (format stream "~2%  ~w~%  " keyword)
+                (write-string (%pprint-at value 2) stream))))
+    (write-string ")" stream)
+    (terpri stream)))
+
 (defun definition-source-string (symbol &key (right-margin 80) in-package?)
-  "String. The define-object form for SYMBOL pretty-printed, printed
-in SYMBOL's home package so local references come out unqualified.
+  "String. The define-object form for SYMBOL, formatted the way the
+form reads in an editor: header on one line, section keywords on their
+own lines, one spec per line with bodies pretty-printed relative to
+their own indentation.  Printed in SYMBOL's home package so local
+references come out unqualified.
 
 :arguments (symbol \"Symbol. Names a GDL object definition.\")
 
@@ -184,7 +322,7 @@ in SYMBOL's home package so local references come out unqualified.
         (*print-level* nil) (*print-length* nil)
         (*print-circle* nil) (*print-readably* nil)
         (*print-pretty* t))
-    (if in-package?
-        (format nil "(in-package :~(~a~))~%~%~w~%"
-                (package-name *package*) form)
-        (format nil "~w~%" form))))
+    (with-output-to-string (stream)
+      (when in-package?
+        (format stream "(in-package :~(~a~))~2%" (package-name *package*)))
+      (%write-define-object form stream))))
