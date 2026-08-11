@@ -23,6 +23,7 @@
 
 (defvar *session-local-published-directories* (make-hash-table :test #'equal))
 (defvar *session-local-published-files* (make-hash-table :test #'equal))
+(defvar *instances-cleared-since-flush* 0)
 
 (eval-when (compile load eval) (export 'clear-old-timers))
 
@@ -190,8 +191,6 @@ the object hierarchy rooted at the instance, as well as all associated published
     (setq id (make-keyword id)))
   (remhash id *instance-hash-table*))
 
-
-(defvar *instances-cleared-since-flush* 0)
 
 (defun flush-session-registries ()
   "Void. Swaps each session registry table for a compacted copy so
