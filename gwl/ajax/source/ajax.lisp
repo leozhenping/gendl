@@ -119,6 +119,14 @@
 
 	 (self (or self (restore-from-snap iid)))
 
+	 ;; Session gone (expired, reaped, or lost to a server
+	 ;; restart): answer with the standard reload directive
+	 ;; instead of erroring on a nil instance.  The browser's
+	 ;; reload then lands on the /sessions/ prefix fallback
+	 ;; (see unknown-session below).
+	 (%session-alive% (or self (return-from gdlAjax
+				     (respond-session-expired req ent iid))))
+
 	 (plist-raw plist)
          (plist (decode-from-ajax plist self))
          (bashee (getf plist :|bashee|))
@@ -129,6 +137,7 @@
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
 		    (when jsvals (read-from-string jsvals))))
          (arguments (getf plist :|arguments|)))
+    (declare (ignorable %session-alive%))
     (when *debug?* (print-variables query))
 
 
@@ -181,6 +190,36 @@
 				      )))))
 
 
+
+(defun respond-session-expired (req ent iid)
+  "Answer a gdlAjax request naming a session that no longer exists
+\(expired, reaped, or lost to a server restart): send the standard
+reload directive rather than erroring on a nil instance.  The
+browser's reload then lands on the /sessions/ prefix fallback, which
+redirects to *recovery-url-default*."
+  (format t "~&gdlAjax: unknown session ~a; directing browser to reload.~%" iid)
+  (with-http-response (req ent :content-type "text/xml")
+    (with-http-body (req ent)
+      (with-html-output (*html-stream* nil)
+        (:document (:html-section (:|replaceId| nil)
+                                  (:|newHTML| nil)
+                                  (:|jsToEval| "location.reload(true);")))))))
+
+(defun unknown-session (req ent)
+  "Prefix fallback for /sessions/.  Live sessions are served by their
+per-instance exact publishes, and aserve's exact locator runs before
+its prefix locator, so any request landing here names a session with
+no live instance -- expired, reaped, or lost to a server restart.
+Redirect to *recovery-url-default* instead of a raw 404."
+  (with-http-response (req ent :response *response-found*)
+    (setf (reply-header-slot-value req :location) *recovery-url-default*)
+    (setf (reply-header-slot-value req :cache-control) "no-cache")
+    (with-http-body (req ent))))
+
+(defun publish-session-fallback (server)
+  (publish-prefix :prefix "/sessions/" :function 'unknown-session :server server))
+
+(pushnew 'publish-session-fallback *publishers*)
 
 (defun publish-gdlajax (server)
   (publish :path "/gdlAjax" :function 'gdlAjax :server server))
