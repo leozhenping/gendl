@@ -113,10 +113,16 @@
 			  (enc (or (ps:aref window "encode64")
 				   (ps:aref window "btoa")))
 			  (ajax (ps:aref window "gdlAjax"))
-			  (payload (+ "(:iid \"" iid "\""
-				      " :bashee (:%rp% " bashee-rp ")"
-				      " :respondent (:%rp% " respondent-rp ")"
-				      " :function " fn
-				      " :arguments " args-plist ")")))
+			  ;; Case-preserving pipes on the payload keywords:
+			  ;; the gdlAjax handler getfs :|iid| :|bashee| etc.
+			  ;; (matching what the form-control path emits).
+			  ;; Unpiped :iid reads as :IID on ANSI-upcasing
+			  ;; lisps (CCL) and only happened to work on
+			  ;; modern-mode Allegro.
+			  (payload (+ "(:|iid| \"" iid "\""
+				      " :|bashee| (:%rp% " bashee-rp ")"
+				      " :|respondent| (:%rp% " respondent-rp ")"
+				      " :|function| " fn
+				      " :|arguments| " args-plist ")")))
 		     (ajax nil (+ "args=" (enc payload)) true quiet?)))))
            (setf (ps:aref window "GWL_CALL_KV") gwl-call-kv)))))))
