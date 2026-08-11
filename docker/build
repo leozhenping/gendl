@@ -63,9 +63,8 @@ do
 	    || { echo "Error: No .zip file found matching ${impl} in ${distro_dir}"; exit 1; }
     fi
 
-    echo pipeline: ${pipeline}, branch: ${branch}
-    echo tag: ${tag}, echo impl: ${impl},
-    echo impl_suffix: ${impl_suffix}
+    echo "pipeline: ${pipeline}, branch: ${branch}"
+    echo "tag: ${tag}, impl: ${impl}, impl_suffix: ${impl_suffix}"
     
     echo Copying ${distro_dir}${dist_zip} into place...
     cp ${distro_dir}${dist_zip} ./
@@ -75,9 +74,14 @@ do
 
     echo dist_dir is ${dist_dir}
 
-    # Version digits for the Dockerfile quicklisp pre-warm fallback
-    # (e.g. gendl1598-beta-linux-ccl.zip -> 1598); empty if unparseable.
-    gendl_version=$(echo ${dist_zip} | grep -o 'gendl[0-9]\+' | head -1 | sed 's/gendl//')
+    # Version for the Dockerfile quicklisp pre-warm fallback.  load-ql.lisp
+    # names the home quicklisp dir quicklisp-gendl-${*gendl-version*}, so read
+    # the same value from the source tree; fall back to zip-name digits for
+    # older gendl<NNNN>-*.zip naming (current names are gendl-buildNNNNL-*).
+    gendl_version=$(grep -o '\*gendl-version\* *"[0-9.]*"' ./gendl-src/base/source/parameters.lisp | grep -o '[0-9.]\+' | head -1)
+    if [ -z "${gendl_version}" ]; then
+	gendl_version=$(echo ${dist_zip} | grep -o 'gendl[0-9]\+' | head -1 | sed 's/gendl//')
+    fi
     echo gendl_version: ${gendl_version}
     echo "Moving ${dist_dir} to \"gendl\" in the docker build context area..."
     mv ${dist_dir} gendl

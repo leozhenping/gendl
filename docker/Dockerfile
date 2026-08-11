@@ -57,10 +57,10 @@ RUN cd /opt/gendl && \
     if [ -f ./gdl/program/gdl-ccl ]; then gdlexe=gdl-ccl; else gdlexe=gdl-sbcl; fi && \
     prewarm_ok=false && \
     for attempt in 1 2 3; do \
-        if timeout -k 30 600 ./gdl/program/${gdlexe} --load ./prewarm-quicklisp.lisp </dev/null; then \
+        if timeout -k 15 180 ./gdl/program/${gdlexe} --load ./prewarm-quicklisp.lisp </dev/null; then \
             prewarm_ok=true; break; \
         else \
-            echo "prewarm attempt ${attempt} failed (intermittent CCL rt_sigreturn crash, Clozure/ccl#85); cleaning up and retrying..."; \
+            echo "prewarm attempt ${attempt} failed (CCL crash or silent hang in build context, Clozure/ccl#85; success normally takes ~5s so 180s is ample); cleaning up and retrying..."; \
             rm -rf "$HOME"/quicklisp-gendl-*; \
         fi; \
     done && \
