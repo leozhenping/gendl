@@ -374,6 +374,25 @@ error when asked for the precedence list of an unfinalized class)."
            (remove-plist-key args :weakness))))
 
 
+(defun compact-hash-table (table)
+  "Hash table. On implementations whose remhash leaves removed entries
+strongly referenced in the table's backing storage until the next
+rehash -- observed on Allegro CL 11.0 SMP, where removed keys and
+values survive repeated global gcs while hash-table-count and maphash
+already exclude them -- returns a fresh table with the same test and
+live contents, leaving the old storage to the garbage collector.  On
+other implementations returns TABLE unchanged.  Not for use on weak
+hash tables.
+
+:arguments (table \"Hash table.\")"
+  #-allegro table
+  #+allegro
+  (let ((new (make-hash-table :test (hash-table-test table)
+                              :size (max 64 (ceiling (* 1.3 (hash-table-count table)))))))
+    (maphash #'(lambda (key val) (setf (gethash key new) val)) table)
+    new))
+
+
 #-(or allegro lispworks sbcl ccl clasp clisp abcl) 
 (error "Need implementation for package-documentation for the currently running Lisp.~%")
 (defun package-documentation (package)

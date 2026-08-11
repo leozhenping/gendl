@@ -41,11 +41,12 @@
 
          ;;(clear-nil-sessions)
          
-         (when *reap-expired-sessions?* 
+         (when *reap-expired-sessions?*
            (maphash #'(lambda(key val) (declare (ignore key))
                              (when (typep (first val) 'session-control-mixin)
                                (the-object (first val) (clear-expired-session :debug? debug?))))
-                    *instance-hash-table*))
+                    *instance-hash-table*)
+           (flush-session-registries))
          (when restart-server?
            (glisp:w-o-interrupts
              (let ((port (server-port)))

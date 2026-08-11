@@ -124,8 +124,18 @@ the object hierarchy rooted at the instance, as well as all associated published
 "
   
   (when (not (keywordp id)) (setq id (make-keyword id)))
+  ;;
+  ;; Remove the object from the *weak-objects* registry explicitly
+  ;; rather than trusting its key-weakness: on Allegro 11 SMP a
+  ;; long-lived weak table has been observed to stop collecting dead
+  ;; keys in production use (fresh identical tables behave), which
+  ;; pins the entire session tree.
+  ;;
+  (let ((object (first (gethash id *instance-hash-table*))))
+    (when object (remhash object *weak-objects*)))
   (clear-instance-from-hash id)
   (unpublish-instance-urls id)
+  (incf *instances-cleared-since-flush*)
 
   (dolist (finalizer *instance-finalizers*)
     (funcall finalizer id)))
@@ -179,3 +189,46 @@ the object hierarchy rooted at the instance, as well as all associated published
   (when (not (keywordp id))
     (setq id (make-keyword id)))
   (remhash id *instance-hash-table*))
+
+
+(defvar *instances-cleared-since-flush* 0)
+
+(defun flush-session-registries ()
+  "Void. Swaps each session registry table for a compacted copy so
+storage retained by remhash tombstones (Allegro CL 11 SMP lock-free
+hash tables keep removed keys and values reachable in the backing
+vectors until a rehash) is released; a no-op swap on implementations
+where remhash releases immediately.  An entry added by another thread
+between copy and swap would be lost, so this belongs at session-reaper
+cadence, not in hot paths.  Does nothing unless clear-instance has run
+since the last flush."
+  (when (plusp *instances-cleared-since-flush*)
+    (setq *instances-cleared-since-flush* 0)
+    (setq *instance-hash-table* (glisp:compact-hash-table *instance-hash-table*))
+    (setq *url-hash-table* (glisp:compact-hash-table *url-hash-table*))
+    (setq *descriptive-url-hash* (glisp:compact-hash-table *descriptive-url-hash*))
+    (setq *session-local-published-directories*
+          (glisp:compact-hash-table *session-local-published-directories*))
+    (setq *session-local-published-files*
+          (glisp:compact-hash-table *session-local-published-files*))
+    (dolist (server (list *http-server* *https-server*))
+      (when server
+        (dolist (locator (wserver-locators server))
+          (let ((info (net.aserve::locator-info locator)))
+            (when (hash-table-p info)
+              (setf (net.aserve::locator-info locator)
+                    (glisp:compact-hash-table info)))))))
+    ;;
+    ;; *weak-objects* accumulates remhash tombstones like any other
+    ;; table, and its key-weakness cannot be relied on here (see
+    ;; clear-instance), so give it the same treatment with a
+    ;; weakness-preserving copy.  The swapped-out table can itself
+    ;; linger in a gc-internal weak-structure registry, but once its
+    ;; session entries have been remhash'd it retains only table
+    ;; shells, not session trees.
+    ;;
+    #+allegro
+    (setq *weak-objects*
+          (let ((new (glisp:make-weak-hash-table)))
+            (maphash #'(lambda (key val) (setf (gethash key new) val)) *weak-objects*)
+            new))))

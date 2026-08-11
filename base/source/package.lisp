@@ -351,6 +351,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:begin-redefinitions-ok
    #:class-precedence-list
    #:generic-function-methods
+   #:compact-hash-table
    #:current-directory
    #:define-constant
    #:direct-superclasses
