@@ -1,18 +1,11 @@
 (in-package :gwl)
-;;--------------------------------------------------
-;; Author : Brian Sorg, Liberating Insight
-;; ;;
-;; Date : created April 3rd, 2005
+;; Copyright © 2026 Genworks International
 ;;
-;; Copyright April 2005 Liberating Insight LLC
-;;
-;; License:  Users of this file are granted the rights to distribute
-;;           and use this software as governed by the terms of the
-;;           Lisp Lesser GNU Public License
-;;           (http://opensource.franz.com/preamble.html), also known
-;;           as the LLGPL.
-;;-------------------------------------------------
-
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
 (defun session-report () 
   "Returns list of instances in a runtime environment. Those that are of type session-control-mixin, it provides more detailed information, that can be useful in tracking the session life. Currently, this is intended to run from the lisp command prompt."

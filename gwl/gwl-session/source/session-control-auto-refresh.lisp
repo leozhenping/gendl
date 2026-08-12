@@ -1,19 +1,12 @@
 (in-package :gwl)
 
-;;--------------------------------------------------
-;; Author : Brian Sorg, Liberating Insight
+;; Copyright © 2026 Genworks International
 ;;
-;; Date : created Nov 30, 2004
-;;
-;; Copyright November 2004 Liberating Insight LLC
-;;
-;;  License:  Users of this file are granted the rights to distribute
-;;            and use this software as governed by the terms of the
-;;            Lisp Lesser GNU Public License
-;;           (http://opensource.franz.com/preamble.html), also known
-;;            as the LLGPL.
-;;-------------------------------------------------
-
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
 (defun session-control-auto-refresh (timeout &optional (html-stream *html-stream*))
   "Adding this javascript function into the header of a web page will cause the page to timeout and reload repeatedly. This is intended to be used such that when 
