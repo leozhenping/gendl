@@ -1,49 +1,10 @@
+;; Copyright (C) 2026 Genworks International
 ;;
-;; Copyright 2026 Genworks International
-;;
-;; This source file is part of the General-purpose Declarative
-;; Language project (GDL).
-;;
-;; This source file contains free software: you can redistribute it
-;; and/or modify it under the terms of the GNU Affero General Public
-;; License as published by the Free Software Foundation, either
-;; version 3 of the License, or (at your option) any later version.
-;;
-;; This source file is distributed in the hope that it will be useful,
-;; but WITHOUT ANY WARRANTY; without even the implied warranty of
-;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-;; Affero General Public License for more details.
-;;
-;; You should have received a copy of the GNU Affero General Public
-;; License along with this source file.  If not, see
-;; <http://www.gnu.org/licenses/>.
-;;
-
-;;; yayao <-> Declt bridge: render markdown docstrings as proper
-;;; Texinfo in Declt-generated manuals.
-;;;
-;;; Deliberately NOT part of the yayao asdf system: Declt is SBCL-only
-;;; and this file redefines one Declt function.  Load it on demand,
-;;; after Declt itself:
-;;;
-;;;   (ql:quickload :net.didierverna.declt)
-;;;   (load "/projects/gendl/apps/yayao/declt-bridge.lisp")
-;;;   (yayao::generate-reference-manual :yayao)
-;;;
-;;; Conversion is delegated to pandoc (a solved problem -- also covers
-;;; the future markdown->LaTeX path) rather than a hand-written
-;;; emitter.  Default binary: /projects/tools/pandoc (static release,
-;;; shared across containers).  The quickref batch job on
-;;; gitlab.common-lisp.net CI can carry its own pandoc when this
-;;; bridge travels there.
-;;;
-;;; SEAM: Declt's render-docstring (core/src/doc/doc.lisp) is a plain
-;;; 4-line function -- (render-text (docstring item)) -- whose
-;;; render-text escapes @/{/} for Texinfo.  We redefine it to write
-;;; pandoc-converted Texinfo raw, falling back to the stock escaping
-;;; path if pandoc is unavailable or fails.  UPSTREAM CANDIDATE:
-;;; propose making docstring rendering an exported hook/generic in
-;;; Declt so this needs no redefinition.
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (unless (find-package :net.didierverna.declt)
