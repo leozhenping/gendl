@@ -613,8 +613,30 @@ in the applicable lens for html-format."
   :functions
   ((write-html-sheet
     ()
+    ;; The sheet itself is a cached computed-slot -- deliberately, it is
+    ;; the whole page -- so anything that varies per REQUEST cannot be
+    ;; written into it.  For a shared instance the cache typically dates
+    ;; from the publish-time warm crawl, which has no request at all.
+    ;;
+    ;; gdlBackend is exactly such a value: the Cyclops backend chain this
+    ;; particular request arrived under.  Emitting it lets gdlAjax calls
+    ;; carry the chain, which is how a shared instance establishes proxy
+    ;; affinity -- a minted session gets the same thing from its redirect,
+    ;; and a shared instance has no redirect to carry it.
+    ;;
+    ;; So it rides in here, spliced into the head of the cached sheet on
+    ;; the way out.  No chain (a direct, unproxied hit) means no search
+    ;; and no splice: byte-identical to writing the sheet straight out.
     (with-format (html-format *html-stream*)
-      (write-string (the main-sheet) *html-stream*)))
+      (let* ((sheet (the main-sheet))
+             (chain (and (the use-ajax?) (safe-cyclops-backend-chain)))
+             (position (and chain (search "</head>" sheet :test #'char-equal))))
+        (if position
+            (progn
+              (write-string sheet *html-stream* :end position)
+              (format *html-stream* "<script>var gdlBackend = '~a';</script>" chain)
+              (write-string sheet *html-stream* :start position))
+            (write-string sheet *html-stream*)))))
 
 
 

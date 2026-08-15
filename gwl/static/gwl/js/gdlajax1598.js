@@ -135,6 +135,14 @@ function gdlAjax (evt, params, asynch)
     if (typeof gdliid !== 'undefined' && gdliid) {
       ajaxQuery.push('iid=' + encodeURIComponent(gdliid));
     }
+    // Cyclops backend chain, emitted by the page when it was served
+    // through a proxy that annotated the request.  Carrying it here is
+    // what lets a shared instance establish affinity: the first gdlAjax
+    // call arrives with the hint, Cyclops resolves it and stores the
+    // record, and later calls hit that record like any session call.
+    if (typeof gdlBackend !== 'undefined' && gdlBackend) {
+      ajaxQuery.push('backend=' + encodeURIComponent(gdlBackend));
+    }
     if (ajaxQuery.length) {
       url = url + '?' + ajaxQuery.join('&');
     }

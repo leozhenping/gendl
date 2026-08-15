@@ -338,6 +338,35 @@ case differences for non-standard headers."
             (ignore-errors (header-slot-value req header-key)))
           (%request-header-keyword-candidates header-name))))
 
+(defun cyclops-backend-chain (&optional (req *req*))
+  "The Cyclops backend chain riding REQ, from the backend= query
+parameter or the X-Cyclops-Backend header, or NIL.  Cyclops annotates
+requests it routes to affinity-bearing rules with this chain; echoing it
+back into the URLs a page emits is how a client's follow-up requests
+find the same backend.  Sessions do it through the mint redirect below;
+shared instances do it through their gdlAjax url, since they have no
+redirect to carry it."
+  (when req
+    (let ((qry (ignore-errors
+                (rest (assoc "backend" (request-query req) :test #'string-equal))))
+          (hdr (%request-header-value-ci req "X-Cyclops-Backend")))
+      (or (and qry (plusp (length qry)) qry)
+          (and hdr (plusp (length hdr)) hdr)))))
+
+(defun safe-cyclops-backend-chain (&optional (req *req*))
+  "CYCLOPS-BACKEND-CHAIN restricted to the characters a backend chain can
+legitimately contain -- alias names, host:port pairs, comma separators --
+or NIL.  The chain arrives from a request header or query parameter and
+gets written into a <script> block, so anything outside that set is
+dropped whole rather than escaped."
+  (let ((chain (cyclops-backend-chain req)))
+    (when (and chain
+               (<= (length chain) 256)
+               (every (lambda (char)
+                        (or (alphanumericp char) (find char ".-_:,")))
+                      chain))
+      chain)))
+
 (defun gwl-make-object (req ent part &key make-object-args share? skin (instance-id (when share? "share")))
   "Void. Used within the context of the body of a :function argument to Allegroserve's 
 publish function, makes an instance of the specified part and responds to the request 
@@ -390,10 +419,7 @@ package-qualified object name\")
         (with-http-response (req ent :response *response-found*)
           (setf (reply-header-slot-value req :location)
             (let ((url (format nil "~a" (the-object (first root-part-and-version) url)))
-                    (cyclops-backend (let ((hdr (%request-header-value-ci req "X-Cyclops-Backend"))
-                                          (qry (rest (assoc "backend" (request-query req) :test #'string-equal))))
-                                       (or (and qry (plusp (length qry)) qry)
-                                           (and hdr (plusp (length hdr)) hdr)))))
+                    (cyclops-backend (cyclops-backend-chain req)))
                 (if cyclops-backend
                     (format nil "~a~abackend=~a"
                             url
