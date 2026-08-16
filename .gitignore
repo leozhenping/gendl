@@ -1,5 +1,24 @@
-# Lines starting with '#' are considered comments.
-# Ignore any file named foo.txt.
+# Compiled Lisp output
+#
+# bin/ is cl-lite's doing, not a stray: `cl-lite' compiles each source/
+# subdirectory into a bin/source/ SIBLING, at any depth.  It creates
+# nothing until you run it, so a `find . -name bin' on a clean tree
+# reports nothing and the rule looks dead.  It is dormant, not dead --
+# this rule was briefly removed on that reasoning 2026-08-16 and put
+# straight back.  Anchored with a trailing slash now (directories only);
+# it used to be a bare `bin', which would also have swallowed any FILE
+# called bin anywhere in the tree.
+bin/
+#
+# The fasl extensions below are NOT a workaround for a misconfigured
+# ASDF, and removing them will not be fixed by "configuring output
+# translations properly".  Checked empirically 2026-08-16 on both
+# backends: ASDF is already correct -- ql:quickload output goes to
+# ~/.cache/common-lisp/<impl>/ and never lands here.  What lands here is
+# INTERACTIVE compilation: SLIME's C-c C-k calls swank-compile-file*,
+# which calls plain compile-file, which by definition writes beside the
+# source.  That is standard CL behaviour, not a defect, and it is why a
+# file can have both an in-tree fasl and a cache twin.
 *.elc
 *.fasl
 *.fas
@@ -8,12 +27,25 @@
 *.*x32fsl
 *.64xfasl
 *.lib
-bin
 *~
-*/#*#
-#*#
+# Emacs autosave (#foo#) and lock (.#foo) files.  Two lines used to sit
+# here: `*/#*#', which works but only ONE directory deep, and `#*#',
+# which git read as a COMMENT because of the leading #.  Between them
+# they missed every autosave outside a top-level subdirectory.  `**/' is
+# the house form -- no leading-# problem, any depth.  Audit 2026-08-16.
+**/#*#
+.#*
 .DS_Store
 
+# LaTeX build junk.  Repo-wide, deliberately: LaTeX only actually runs in
+# attic/documentation/training/legacy/gdl/pdf and the vendored
+# docker/slime*/doc today, but these extensions are worthless as source
+# anywhere, so the broad form is cheap insurance rather than precision.
+#
+# TWO OF THEM WERE NOT CHEAP.  `*.out' and `*.pdf' are only LaTeX junk in
+# a LaTeX directory; elsewhere in this repo they are deliverables, and
+# both collided with a real one.  The re-includes below are the whole
+# point of this block -- do not drop them when tidying.
 *.aux
 *.idx
 *.log
@@ -21,21 +53,26 @@ bin
 *.ilg
 *.ind
 *.out
-
-configure.el
-systems.txt
-system-index.txt
-
 *.pdf
 
-# Ignore (generated) html files,
-# *.html
-# except foo.html which is maintained by hand.
-# !foo.html
-# Ignore objects and archives.
-# *.[oa]
+# Regression results are .out files and are MEANT to be committed --
+# `*.out' above had been silently blocking them, so the two tracked ones
+# (2010-07-11T113709.out, autoloads.out) could never be updated and a new
+# run's results could not be added at all without `git add -f'.
+!regression/results/*.out
 
-documentation/tutorial/images/example*
-documentation/tutorial/pdf
-gwl/mcp/gendl_kb
-dev.lisp
+# Shipped documentation PDFs.  blt.pdf and gdl-tutorial.pdf are tracked
+# here; `*.pdf' above could never remove them, but it would have silently
+# swallowed any new one.
+!documentation/historical/doc/*.pdf
+
+system-index.txt
+
+# Removed 2026-08-16, all matching nothing in the tree: configure.el,
+# systems.txt, dev.lisp, gwl/mcp/gendl_kb, documentation/tutorial/pdf,
+# and documentation/tutorial/images/example* (documentation/tutorial/ is
+# gone entirely).
+#
+# `bin' was removed with them and immediately restored -- see the note at
+# the top.  Absence from the working tree is NOT evidence a rule is dead
+# when the thing that produces it is a build step nobody has run today.

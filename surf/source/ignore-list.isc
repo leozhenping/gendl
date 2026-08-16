@@ -19,4 +19,12 @@
 ;; <http://www.gnu.org/licenses/>.
 ;;
 
-("tests" "box-intersection")
+;; "box-intersection" was listed here alongside "tests" -- an experiment
+;; cl-lite was told to skip.  It is gone entirely as of 2026-08-16: no
+;; callers anywhere under /projects, nothing exported from :surf, no
+;; documentation, and absent from both the delivered Allegro image and
+;; free Gendl on CCL.  It also existed TWICE, as box-intersection.lisp
+;; and "box-intersection .lisp" (trailing space), with surf.asd loading
+;; the spaced one -- so the two copies had quietly diverged.  Recoverable
+;; from git history if the experiment is ever resumed.
+("tests")

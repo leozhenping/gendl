@@ -6,7 +6,7 @@
  "The Gendl® NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260804" :depends-on (:geom-base) :components
+ :version "20260816" :depends-on (:geom-base) :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")
@@ -17,11 +17,10 @@
   (:file "source/approximated-subsurface")
   (:file "source/b-spline-curve") (:file "source/b-spline-surface")
   (:file "source/basic-surface") (:file "source/blended-solid")
-  (:file "source/boolean") (:file "source/box-intersection ")
-  (:file "source/box-solid") (:file "source/brep-reader")
-  (:file "source/breps-display") (:file "source/cad-assembly")
-  (:file "source/cardinal-spline") (:file "source/circular-curve")
-  (:file "source/circular-surface")
+  (:file "source/boolean") (:file "source/box-solid")
+  (:file "source/brep-reader") (:file "source/breps-display")
+  (:file "source/cad-assembly") (:file "source/cardinal-spline")
+  (:file "source/circular-curve") (:file "source/circular-surface")
   (:file "source/compatible-curves") (:file "source/composed-curve")
   (:file "source/cone-solid") (:file "source/conic-curve")
   (:file "source/coons-surface") (:file "source/csets")
