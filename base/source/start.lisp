@@ -106,11 +106,11 @@ respective authors:
   (format stream
 	  "
 
-Gendl® Free Software (AGPL) Edition, version ~a~a
+Gendl™ Free Software (AGPL) Edition, version ~a~a
 Within ~a ~a 
 ~a
 
-Welcome to Gendl®
+Welcome to Gendl™
 Copyright© 2024, Genworks® International, Bloomfield Hills, MI, USA.
 All Rights Reserved.
 

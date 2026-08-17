@@ -454,7 +454,7 @@ hash tables.
 #-allegro(warn "Find out how to retitle relevant windows in currently running lisp.~%")
 #+(and allegro mswindows)
 (defun set-window-titles ()
-  (excl:console-control :title "Genworks Gendl® Console")
+  (excl:console-control :title "Genworks Gendl™ Console")
   ;;(retitle-emacs)
   )
 

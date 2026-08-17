@@ -22,7 +22,7 @@ That's it! You're ready to start exploring Gendl's capabilities.
 See the [Docker section](#docker-continuous-integration-builds) below for more details on running Gendl in Docker.
 
 
-Gendl® is a Generative Programming and Knowledge Based Engineering
+Gendl™ is a Generative Programming and Knowledge Based Engineering
 framework, implementing concepts which date back to the 1980s and
 which cutting-edge companies have been quietly using to gain
 competitive advantage with mission-critical engineering
@@ -293,7 +293,7 @@ distributed at all).
 
 ### Proprietary Distribution
 
-For proprietary (closed-source) development and distribution, the commercial Genworks® GDL system (including Gendl® technology, commercial CL engines, technical support, and commercial solid modeling engine) is available from [Genworks](http://genworks.com).
+For proprietary (closed-source) development and distribution, the commercial Genworks® GDL system (including Gendl™ technology, commercial CL engines, technical support, and commercial solid modeling engine) is available from [Genworks](http://genworks.com).
 
 Genworks offers an "AGPL escape clause" for applications which need to keep closed-source code, in the form of a 5% self-reported quarterly royalty. More information and payment gateway for this option will be available at [payments.genworks.com](https://payments.genworks.com).
 
