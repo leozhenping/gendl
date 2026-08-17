@@ -68,16 +68,22 @@ bin/
 
 system-index.txt
 
-# tmp/ is scratch space and was never meant to be committed (Dave,
-# 2026-08-16).  179 files, 6.1MB of it, were tracked until then: a
-# generated yayao-site (5.4MB, 94 files), declt output, yayao sample
-# SVGs, hot-patch experiments, and a handful of genuinely useful notes.
+# tmp/ was scratch space and was never meant to be committed (Dave,
+# 2026-08-16).  179 files, 6.1MB, were tracked until then.  The
+# directory is now GONE, not merely untracked: the 5.4MB generated
+# yayao-site and a stray try.html were deleted, and everything with a
+# reason to survive moved into the org repo, where working notes live:
 #
-# Untracked with --cached rather than deleted, because FOUR OPEN ORG
-# ITEMS point into this directory -- the aserve host-header upstream
-# writeup, the canonicalize-docstrings corpus behind the yayao audit,
-# the yayao sample SVGs and the declt test output.  Everything here
-# also remains in history at 3555bccb for as long as that is wanted.
+#   org/upstream/        the aserve Host-header patch + its submission
+#                        writeup -- work owed to franzinc/aserve and
+#                        zaserve, which must outlive any scratch dir
+#   org/gendl-scratch/   canonicalize-docstrings.lisp (the yayao audit
+#                        corpus), yayao-samples/, declt-test/, the
+#                        structural/thread-safety hot-patch
+#                        experiments, and the Franz support report
+#
+# Five open org items referenced these by path and were repointed in
+# the same pass.  History still has everything at 3555bccb.
 tmp/
 
 # npm dependency trees.  There is no npm build in this repo any more --
