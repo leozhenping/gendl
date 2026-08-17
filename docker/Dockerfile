@@ -1,5 +1,13 @@
 FROM debian:latest
 
+# What this species can DO, readable off the image manifest -- the SSoT
+# for image capabilities.  Basilisk postings state requirements
+# (:ships-engineer requires "gendl"); the crew muster verifies the
+# match at up-time.  Gornskew builds these free gendl images, so the
+# label (like the tags) is Gornskew's to stamp even though Gendl
+# itself is not a Gornskew product per se.
+LABEL basilisk.capabilities="gendl"
+
 ARG DEBIAN_FRONTEND=noninteractive
 ARG CONT_USER=gendl-user
 ARG DOCKER_CLI_VERSION=29.0.2
