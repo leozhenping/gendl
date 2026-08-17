@@ -68,6 +68,18 @@ bin/
 
 system-index.txt
 
+# tmp/ is scratch space and was never meant to be committed (Dave,
+# 2026-08-16).  179 files, 6.1MB of it, were tracked until then: a
+# generated yayao-site (5.4MB, 94 files), declt output, yayao sample
+# SVGs, hot-patch experiments, and a handful of genuinely useful notes.
+#
+# Untracked with --cached rather than deleted, because FOUR OPEN ORG
+# ITEMS point into this directory -- the aserve host-header upstream
+# writeup, the canonicalize-docstrings corpus behind the yayao audit,
+# the yayao sample SVGs and the declt test output.  Everything here
+# also remains in history at 3555bccb for as long as that is wanted.
+tmp/
+
 # npm dependency trees.  There is no npm build in this repo any more --
 # gwl-graphics/tailwind/ was removed 2026-08-16 and Tailwind builds are
 # centralized in /projects/apps/tailwind/.  This rule stays as a guard
