@@ -68,6 +68,22 @@ bin/
 
 system-index.txt
 
+# npm dependency trees.  909 files under gwl-graphics/tailwind/node_modules
+# were TRACKED from 2025-09-29 (dc558f55) until 2026-08-16 -- 35MB, of which
+# ~24MB was prebuilt native .node binaries (lightningcss, @tailwindcss/oxide,
+# @parcel/watcher), each in BOTH glibc and musl builds and all linux-x64
+# only.  A public repo redistributing other people's compiled binaries, one
+# of them MPL-2.0, with nothing in the tree acknowledging their terms.
+#
+# Nothing needed them.  That package.json is `"private": true` with only
+# devDependencies; its scripts compile gwl-graphics.css into
+# gwl/static/gwl/style/gwl-graphics-style.css, and THAT OUTPUT IS TRACKED.
+# No CI job and no Lisp code references node_modules -- the runtime serves
+# the built stylesheet by URL.  So this tree is a developer's local install
+# for regenerating the CSS, and `npm install` in that directory restores it.
+# package-lock.json stays tracked, which is what makes the restore faithful.
+node_modules/
+
 # Removed 2026-08-16, all matching nothing in the tree: configure.el,
 # systems.txt, dev.lisp, gwl/mcp/gendl_kb, documentation/tutorial/pdf,
 # and documentation/tutorial/images/example* (documentation/tutorial/ is
