@@ -418,14 +418,29 @@ package-qualified object name\")
         
         (with-http-response (req ent :response *response-found*)
           (setf (reply-header-slot-value req :location)
-            (let ((url (format nil "~a" (the-object (first root-part-and-version) url)))
-                    (cyclops-backend (cyclops-backend-chain req)))
-                (if cyclops-backend
-                    (format nil "~a~abackend=~a"
-                            url
-                            (if (find #\? url) "&" "?")
-                            (net.aserve:uriencode-string cyclops-backend))
-                    url)))
+            ;; The redirect carries the mint request's own query
+            ;; parameters forward, minus the ones this hop consumes:
+            ;; part picks the object, backend is re-appended fresh
+            ;; from the live chain, iid would collide with the
+            ;; session machinery.  This hop used to eat deep-link
+            ;; and client-side-flag parameters whole.
+            (let* ((url (format nil "~a" (the-object (first root-part-and-version) url)))
+                   (cyclops-backend (cyclops-backend-chain req))
+                   (params
+                    (append
+                     (loop for (key . val) in query
+                           unless (member key (list "part" "backend" "iid")
+                                          :test #'string-equal)
+                             collect (format nil "~a=~a"
+                                             (net.aserve:uriencode-string key)
+                                             (net.aserve:uriencode-string (or val ""))))
+                     (when cyclops-backend
+                       (list (format nil "backend=~a"
+                                     (net.aserve:uriencode-string cyclops-backend)))))))
+              (if params
+                  (format nil "~a~a~{~a~^&~}"
+                          url (if (find #\? url) "&" "?") params)
+                  url)))
           (setf (reply-header-slot-value req :cache-control) "no-cache")
           (setf (reply-header-slot-value req :pragma) "no-cache")
           (with-http-body (req ent)))))))
