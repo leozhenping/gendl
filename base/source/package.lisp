@@ -993,6 +993,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:publish-virtual-hosts
      #:virtual-host-instance
      #:warm-shared-instances!
+     #:*virtual-host-registry*
+     #:*virtual-path-registry*
      #:*publishers*
      #:publish-uris
      #:with-all-servers

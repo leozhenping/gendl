@@ -645,6 +645,35 @@ comma-separated entry, trimmed, lowercased, port stripped."
       (loop for (key . value) in map append (list key value))
       map))
 
+(defvar *virtual-host-registry* nil
+  "Plist of hostname string -> assembly type symbol, merged across all
+publish-virtual-hosts calls. The request-time dispatch closure reads
+this registry rather than any one call's host-map, so several site
+systems may each publish only their own hosts at init and load order
+does not matter.")
+
+(defvar *virtual-path-registry* nil
+  "Plist of URI prefix string -> assembly type symbol, merged across
+all publish-virtual-hosts calls; the vhost-free development access
+companion to *virtual-host-registry*.")
+
+(defun %merge-registry-plist (registry additions &key label)
+  "Return REGISTRY (a plist with string keys) with ADDITIONS merged
+in, matching keys with string-equal. A key already present with a
+different value is remapped to the new value with a warning; an
+identical mapping is a no-op, so reloading a system is idempotent."
+  (loop for (key value) on additions by #'cddr
+        do (let ((tail (loop for tail on registry by #'cddr
+                             when (string-equal (first tail) key)
+                               return tail)))
+             (cond ((null tail)
+                    (setq registry (append registry (list key value))))
+                   ((eq (second tail) value))
+                   (t (warn "publish-virtual-hosts: ~@[~a ~]~s remapped from ~s to ~s"
+                            label key (second tail) value)
+                      (setf (second tail) value)))))
+  registry)
+
 (defun virtual-host-instance (object-type host-map &key (compute-urls (list "/")))
   "Return the shared toplevel instance for OBJECT-TYPE, creating and
 registering it in gwl:*instance-hash-table* if needed. The instance's
@@ -682,9 +711,24 @@ assembly type appearing in HOST-MAP.
                        vhost-free development access.\"
        (aserve-args nil) \"Extra aserve publish arguments.\")
 
-Elevated from krishna-iast (2026-07-31); see also warm-shared-instances!."
+HOST-MAP and PATH-MAP are merged into *virtual-host-registry* and
+*virtual-path-registry*, and the request-time dispatch reads those
+registries rather than this call's arguments — so several site
+systems may each call this with only their own hosts at init, in any
+load order, and every published path dispatches across the union.
+Republishing a path already published by an earlier call is harmless
+for the same reason.
+
+Elevated from krishna-iast (2026-07-31); registry merge added
+2026-09-02. See also warm-shared-instances!."
   (let ((host-map (%map-to-plist host-map))
         (path-map (%map-to-plist path-map)))
+    (setq *virtual-host-registry*
+          (%merge-registry-plist *virtual-host-registry* host-map
+                                 :label "host"))
+    (setq *virtual-path-registry*
+          (%merge-registry-plist *virtual-path-registry* path-map
+                                 :label "path prefix"))
     (unless paths
       (setq paths (cons "/" (loop for (prefix) on path-map by #'cddr
                                   collect prefix))))
@@ -699,13 +743,13 @@ Elevated from krishna-iast (2026-07-31); see also warm-shared-instances!."
                (let* ((effective-host
                         (%normalize-host-header (header-slot-value req :host)))
                       (path-based-type
-                        (loop for (prefix type) on path-map by #'cddr
+                        (loop for (prefix type) on *virtual-path-registry* by #'cddr
                               when (and (> (length path) 1)
                                         (search prefix path :test #'char-equal))
                                 return type))
                       (object-type
                         (or path-based-type
-                            (loop for (host type) on host-map by #'cddr
+                            (loop for (host type) on *virtual-host-registry* by #'cddr
                                   when (string-equal host effective-host)
                                     return type))))
                  (when *debug?*
@@ -718,7 +762,8 @@ Elevated from krishna-iast (2026-07-31); see also warm-shared-instances!."
                                              "Host: "
                                              (:princ-safe (or effective-host "(none)")))))))
                      (let ((self (virtual-host-instance
-                                  object-type host-map :compute-urls (list path))))
+                                  object-type *virtual-host-registry*
+                                  :compute-urls (list path))))
                        (the-object self (before-response!))
                        (the-object self (present-part req ent))))))
              aserve-args))))
@@ -735,11 +780,13 @@ after any remhash during development. Shares %warm-descendant-urls!
 with publish-shared (which warms its own tree by default); descendant
 errors are warned loudly rather than swallowed, RENDER-BODIES?
 pre-renders base-html-page bodies with its own RENDER-ON-ERROR
-policy. Elevated from krishna-iast (2026-07-31)."
-  (let* ((host-map (%map-to-plist host-map))
+policy. HOST-MAP defaults to *virtual-host-registry*, so a caller
+that has already gone through publish-virtual-hosts may omit it.
+Elevated from krishna-iast (2026-07-31)."
+  (let* ((host-map (or (%map-to-plist host-map) *virtual-host-registry*))
          (types (or types
                     (remove-duplicates
-                     (loop for (host type) on host-map by #'cddr
+                     (loop for (nil type) on host-map by #'cddr
                            collect type)))))
     (dolist (type types)
       (%warm-descendant-urls! (virtual-host-instance type host-map)
