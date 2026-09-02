@@ -681,6 +681,15 @@ host is scoped to all hosts mapping to OBJECT-TYPE in HOST-MAP."
   (let* ((host-map (%map-to-plist host-map))
          (key (make-keyword (symbol-name object-type)))
          (existing (first (gethash key *instance-hash-table*))))
+    ;; Same-named types from different packages hash to the same key
+    ;; (e.g. two site systems each defining a GORNSKEW-ASSEMBLY during
+    ;; a migration): an existing instance only satisfies the request
+    ;; if it actually is one of the requested type, matching
+    ;; publish-shared's check.  Otherwise replace it, loudly.
+    (when (and existing (not (typep existing object-type)))
+      (warn "virtual-host-instance: replacing ~s instance of type ~s with a new ~s"
+            key (type-of existing) object-type)
+      (setq existing nil))
     (or existing
         (let ((self (make-object object-type
                                  :compute-urls compute-urls
