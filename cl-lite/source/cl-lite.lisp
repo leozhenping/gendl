@@ -226,8 +226,14 @@ the built concatenated fasls are written. Defaults to <tt>(glisp:temporary-folde
    
    (fasl-output-directory (pathname-directory (the fasl-output-path)))
    
-   ("String. Names the built concatenated fasl when <tt>(the create-fasl?)</tt> is non-nil. 
-Defaults to <tt>(the local-name)</tt>
+   ("String. Names the built concatenated fasl when <tt>(the create-fasl?)</tt> is non-nil,
+AND the generated .asd file -- and therefore the ASDF system name -- when
+<tt>(the create-asd-file?)</tt> is non-nil. Defaults to <tt>(the local-name)</tt>,
+i.e. the codebase directory's basename. Override it (passable as a keyword
+argument to the cl-lite function) when a codebase needs a system name
+different from its directory name -- e.g. two same-named fork directories
+(gs/dot-com and gw/dot-com) whose systems must coexist in one image and
+one quicklisp local-projects registry.
 "
     fasl-output-name (the local-name))
    
