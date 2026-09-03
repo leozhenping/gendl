@@ -192,16 +192,46 @@ redirects to *recovery-url-default*."
                                   (:|newHTML| nil)
                                   (:|jsToEval| "location.reload(true);")))))))
 
+(defun session-iid-from-path (uri-path)
+  "The instance-id segment of a /sessions/<iid>/... URI-PATH, or nil if
+URI-PATH doesn't have that shape.  Shares the split-and-drop-empties
+idiom crawler.lisp already uses for the same kind of path."
+  (let ((segments (remove "" (glisp:split-regexp "/" uri-path) :test #'string=)))
+    (when (and (>= (length segments) 2) (string-equal (first segments) "sessions"))
+      (second segments))))
+
 (defun unknown-session (req ent)
   "Prefix fallback for /sessions/.  Live sessions are served by their
 per-instance exact publishes, and aserve's exact locator runs before
 its prefix locator, so any request landing here names a session with
 no live instance -- expired, reaped, or lost to a server restart.
-Redirect to *recovery-url-default* instead of a raw 404."
-  (with-http-response (req ent :response *response-found*)
-    (setf (reply-header-slot-value req :location) *recovery-url-default*)
-    (setf (reply-header-slot-value req :cache-control) "no-cache")
-    (with-http-body (req ent))))
+
+When *ajax-snap-restore?* is on (default off -- see quick-save and
+restore-from-snap above, which this reuses rather than duplicates),
+try restoring the named session from its snapshot before giving up:
+a bookmarked or reloaded URL for a session that only LOOKS dead (the
+process restarted, or the reaper collected it) gets its state back
+and is served the real page, exactly as if its exact publish had
+still been there.  restore-from-snap already does all of the
+session-control-mixin bookkeeping a fresh gwl-make-object would.
+
+Falls through to the original behavior -- redirect to
+*recovery-url-default* instead of a raw 404 -- whenever the flag is
+off, the path isn't a /sessions/<iid>/... shape, or no snapshot
+exists for that iid: apps that never call write-snapshot see no
+change here at all."
+  (let* ((uri-path (net.aserve::uri-path (net.aserve::request-uri req)))
+         (iid (session-iid-from-path uri-path))
+         (restored (and iid *ajax-snap-restore?* (restore-from-snap iid))))
+    (if restored
+        (progn
+          (format t "~&unknown-session: restored ~a from snapshot for a fresh request (~a).~%"
+                  iid uri-path)
+          (the-object restored (present-part req ent)))
+        (with-http-response (req ent :response *response-found*)
+          (setf (reply-header-slot-value req :location) *recovery-url-default*)
+          (setf (reply-header-slot-value req :cache-control) "no-cache")
+          (with-http-body (req ent))))))
 
 (defun publish-session-fallback (server)
   (publish-prefix :prefix "/sessions/" :function 'unknown-session :server server))
