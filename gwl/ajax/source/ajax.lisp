@@ -69,10 +69,19 @@
         )
     
       ;;
-      ;; FLAG for testing only. 
-      ;; return error object instead of just throwing an error here. 
+      ;; No snapshot is the ORDINARY case for a dead session that never
+      ;; posted ajax (a probe, a crawler, a page only ever GET-ed), and
+      ;; every caller `or`s this result with its own fallback --
+      ;; respond-session-expired in gdlAjax, the /sessions/ redirect in
+      ;; unknown-session, the root lookup in answer.lisp.  Signalling
+      ;; here handed them an error where they expected nil: with the
+      ;; flag on, a dead /sessions/ URL without a snapshot dropped the
+      ;; connection instead of redirecting (2026-09-04; seen as a proxy
+      ;; 404 on every genworks.com demo the status board had cached).
+      ;; Say so on stdout and answer nil.
       ;;
-      (unless new-self (error "Restoring of session ~a was not possible.~%" iid))
+      (unless new-self
+        (format t "~&restore-from-snap: no usable snapshot for session ~a; not restored.~%" iid))
 
       new-self)))
 
@@ -222,7 +231,16 @@ exists for that iid: apps that never call write-snapshot see no
 change here at all."
   (let* ((uri-path (net.aserve::uri-path (net.aserve::request-uri req)))
          (iid (session-iid-from-path uri-path))
-         (restored (and iid *ajax-snap-restore?* (restore-from-snap iid))))
+         ;; A restore that fails for any reason -- corrupt snapshot,
+         ;; a class that no longer exists -- must still end in the
+         ;; redirect below: this is the last handler on the path, and
+         ;; an error here drops the connection.
+         (restored (and iid *ajax-snap-restore?*
+                        (handler-case (restore-from-snap iid)
+                          (error (e)
+                            (format t "~&unknown-session: restore of ~a failed (~a); redirecting.~%"
+                                    iid e)
+                            nil)))))
     (if restored
         (progn
           (format t "~&unknown-session: restored ~a from snapshot for a fresh request (~a).~%"
