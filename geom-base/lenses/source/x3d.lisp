@@ -15,9 +15,111 @@
 
 (defparameter *onclick* nil)
 
+;;
+;; Helpers for authoring a scene Y-UP, the way X3D and WebXR expect
+;; it, from geometry that Gendl authors Z-UP.  Promoted from the
+;; Galaxy World cockpit (2026-09-05), where a z-up scene under a
+;; headset pose lost its roll at every viewpoint bind: X_ITE
+;; straightens every bound eye's horizon to +Y while a pose stands,
+;; so the cure is to hand it a document whose up already IS +Y --
+;; the world wrapped in a quarter turn about +x, and the eyes
+;; turned by the same quarter turn, standing outside the wrapper.
+;;
+
+(defparameter *z-up->y-up-rotation-string* "1 0 0 -1.5707963"
+  "String. The X3D rotation (axis-angle) of the wrapper Transform that turns a z-up
+world into y-up: a quarter turn about +x, taking (x y z) to (x z -y).  Matches
+z-up->y-up, which applies the same turn to points and vectors.")
+
+(defun z-up->y-up (v)
+  "3D point or vector. V turned a quarter about +x: (x y z) -> (x z -y).  The
+same turn *z-up->y-up-rotation-string* gives a wrapper Transform, so a
+Viewpoint authored with this function stands correctly OUTSIDE that wrapper."
+  (make-vector (get-x v) (get-z v) (- (get-y v))))
+
+(defun look-at-rotation (gaze up)
+  "4D vector, an X3D axis-angle rotation for a camera looking along GAZE with its
+screen-up as near UP as the gaze allows.  Built through alignment and
+matrix-to-rotation, so the 180-degree singularity is handled.  Don't point it
+along UP.  The identity view (gaze 0 0 -1, up 0 1 0) gives a zero-angle rotation."
+  (let ((rotation (matrix-to-rotation
+                   (alignment :top (reverse-vector (unitize-vector gaze))
+                              :rear (unitize-vector up)))))
+    (or rotation (make-vector 1 0 0 0))))
+
+(defun x3d-rotation-string (rotation)
+  "String. ROTATION (a 4D axis-angle vector) formatted for an X3D rotation or
+orientation attribute."
+  (format nil "~,5f ~,5f ~,5f ~,5f"
+          (get-x rotation) (get-y rotation) (get-z rotation) (get-w rotation)))
+
+(defun x3d-point-string (point)
+  "String. POINT formatted for an X3D position or translation attribute, with
+enough decimals for a meter-scale scene (millimeters)."
+  (format nil "~,4f ~,4f ~,4f" (get-x point) (get-y point) (get-z point)))
+
+
 (define-lens (x3d base-drawing)()
   :output-functions
-  ((cad-output
+  (;; The eyes of the drawing, standalone: one X3D Viewpoint per entry
+   ;; in (the viewpoints), and one standards-conformant NavigationInfo.
+   ;; With :y-up? t every eye is turned by z-up->y-up, for a document
+   ;; whose geometry stands inside a *z-up->y-up-rotation-string*
+   ;; wrapper Transform (see scene-contents); the eyes themselves go
+   ;; OUTSIDE that wrapper.  cad-output below is the legacy shape
+   ;; (viewpoints and geometry interleaved, kept byte-for-byte for the
+   ;; x3dom renderers); new renderers compose viewpoints + scene-contents.
+   (viewpoints
+    (&key y-up? (navigation-info? t) (id-prefix "view-") nav-def)
+    ;; Written with format, not cl-who: DEF must stay upper-case (cl-who
+    ;; downcases an all-caps attribute keyword) and the MFString type
+    ;; field needs single-quoted attribute syntax around its strings.
+    (progn
+      (when navigation-info?
+        (format *stream* "<NavigationInfo~@[ DEF=\"~a\"~] type='\"EXAMINE\" \"ANY\"' headlight=\"true\" transitionTime=\"0\"></NavigationInfo>"
+                nav-def))
+      (mapc #'(lambda(key viewpoint)
+                (let* ((position (getf viewpoint :point))
+                       (center (the 3d-box-center))
+                       (gaze (subtract-vectors center position))
+                       (up (let ((vector (getf (the view-vectors) key)))
+                             (if (or (same-direction-vectors? vector *nominal-z-vector*)
+                                     (same-direction-vectors? vector *nominal-z-vector-r*))
+                                 *nominal-y-vector* *nominal-z-vector*)))
+                       (position (if y-up? (z-up->y-up position) position))
+                       (rotation (if y-up?
+                                     (look-at-rotation (z-up->y-up gaze) (z-up->y-up up))
+                                     (matrix-to-rotation (getf viewpoint :orientation))))
+                       (field-of-view (degree (getf viewpoint :field-of-view)))
+                       (id (format nil "~a~(~a~)" id-prefix key)))
+                  (format *stream* "<Viewpoint DEF=\"~a\" id=\"~a\" position=\"~a\" orientation=\"~a\" fieldOfView=\"~a\" description=\"~a\"></Viewpoint>"
+                          id id
+                          (x3d-point-string position)
+                          (x3d-rotation-string rotation)
+                          field-of-view
+                          (string-capitalize key))))
+            (plist-keys (the viewpoints))
+            (plist-values (the viewpoints)))))
+
+   ;; The scene without its eyes: the background and the geometry of
+   ;; every view, as cad-output writes them.  Wrap this in a Transform
+   ;; carrying *z-up->y-up-rotation-string* for a y-up document.
+   (scene-contents
+    ()
+    (cl-who:with-html-output (*stream* nil)
+      (let ((background (lookup-color (the background-color))))
+	(cl-who:htm (:|Background| :|skyColor| (format nil "~a ~a ~a"
+						       (to-double-float (get-x background))
+						       (to-double-float (get-y background))
+						       (to-double-float (get-z background))))))
+      (mapc #'(lambda(view)
+		(let ((object-roots (ensure-list (the-object view object-roots)))
+		      (objects (ensure-list (the-object view  objects))))
+		  (mapc #'(lambda(root) (write-the-object root (cad-output-tree :header? nil))) object-roots)
+		  (mapc #'(lambda(leaf) (write-the-object leaf (cad-output :header? nil))) objects)))
+	    (the views))))
+
+   (cad-output
     ()
     (write-the header)
     ;;
@@ -341,6 +443,32 @@
 									  (get-x point) 
 									  (get-y point) 
 									  (get-z point))) points))))))))))))
+
+;; Promoted from the Galaxy World patches (2026-09-05): without this
+;; lens a bezier-curve silently emits NOTHING in an x3d scene.  The
+;; gap was masked on surf-capable images, whose curves ride surf's
+;; (x3d curve) lens instead.  Sampled chords of the cubic, the same
+;; emission shape as global-polyline; sixteen chords keep a single
+;; cubic segment below pixel scale at any sane zoom.
+(define-lens (x3d bezier-curve)()
+  :output-functions
+  ((shape
+    ()
+    (let ((points (the (equi-spaced-points 17))))
+      (cl-who:with-html-output (*stream* nil :indent nil)
+        (:|Shape|
+         (:|Appearance| (progn (when (getf (the display-controls) :linetype)
+                                 (write-the line-properties))
+                               (write-the material-properties)))
+         (:|IndexedLineSet| :|coordIndex| (format nil "~{~a ~}-1" (list-of-numbers 0 (1- (length points))))
+                            (:|Coordinate| :|point| (format nil "~{~a~^ ~}"
+                                                            (let ((*read-default-float-format* 'single-float))
+                                                              (mapcar #'(lambda(point) (format nil "~a ~a ~a"
+                                                                                               (coerce (get-x point) 'single-float)
+                                                                                               (coerce (get-y point) 'single-float)
+                                                                                               (coerce (get-z point) 'single-float)))
+                                                                      (mapcar #'(lambda(point) (the (global-to-local* point)))
+                                                                              points))))))))))))
 
 (define-lens (x3d cone)()
   :output-functions

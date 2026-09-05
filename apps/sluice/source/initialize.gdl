@@ -1,0 +1,91 @@
+;;
+;; Copyright 2026 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :sluice)
+
+;;
+;; A small part to browse while developing sluice itself, and the
+;; page that opens on it (/sluice-demo).
+;;
+
+(define-object demo-part (base-object)
+  :input-slots ((length 20) (width 30) (height 10))
+  :objects
+  ((deck :type 'box
+	 :display-controls (list :color :blue)
+	 :height 1)
+   (posts :type 'cylinder
+	  :sequence (:size 4)
+	  :radius 1
+	  :length (the height)
+	  :display-controls (list :color :goldenrod)
+	  :center (translate (the center)
+			     (if (member (the-child index) '(0 1)) :left :right) (half (- (the width) 4))
+			     (if (evenp (the-child index)) :front :rear) (half (- (the length) 4))
+			     :up (half (the height)))
+	  :orientation (alignment :top (the (face-normal-vector :top))))
+   (roof :type 'sphere
+	 :radius (* 0.4 (the width))
+	 :display-controls (list :color :red)
+	 :center (translate (the center) :up (the height)))))
+
+(define-object demo (assembly)
+  :computed-slots ((root-object-type 'demo-part)))
+
+
+(defun win-pathname-string-to-ux (string)
+  (let ((result (glisp:replace-regexp string "\\" "/")))
+    (subseq result 0 (1- (length result)))))
+
+(defparameter *static* nil
+  "String or nil. The directory holding sluice's stylesheets, found at initialize.")
+
+(defun static-directory ()
+  "The static/ directory: beside the source when running from a checkout (the
+system definition or *gendl-source-home*), else the sluice-static/ tree a
+built image carries beside its gdl home."
+  (let ((pathname
+          (or (ignore-errors
+               (let ((home (asdf:system-source-directory :sluice)))
+                 (and home (probe-file (merge-pathnames "static/" home)))))
+              (and glisp:*gendl-source-home*
+                   (probe-file (merge-pathnames "apps/sluice/static/"
+                                                glisp:*gendl-source-home*)))
+              (and glisp:*gdl-home*
+                   (probe-file (merge-pathnames "sluice-static/" glisp:*gdl-home*)))
+              (and glisp:*gdl-program-home*
+                   (probe-file (merge-pathnames "sluice-static/"
+                                                glisp:*gdl-program-home*))))))
+    (if pathname
+        (win-pathname-string-to-ux (namestring pathname))
+        (warn "~%Sluice static directory not found beside the source or the program home.~%"))))
+
+(defun initialize ()
+  (setq *static* (static-directory)))
+
+(defun publish-sluice (server)
+  (unless *static* (initialize))
+  (when (and *static* (probe-file *static*))
+    (publish-directory :prefix "/sluice-static" :server server :destination *static*))
+  (publish-gwl-app "/sluice" 'assembly :server server)
+  (publish-gwl-app "/sluice-demo" 'demo :server server))
+
+(pushnew 'publish-sluice *publishers*)

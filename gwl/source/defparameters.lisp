@@ -130,6 +130,13 @@ Defaults to t.")
 
 (defparameter *publishers* nil "List of functions which accept server argument to do any aserve publishings.")
 
+(defparameter *x-ite-url* "https://cdn.jsdelivr.net/npm/x_ite@16.2.0/dist/x_ite.min.js"
+  "String. URL of the X_ITE X3D browser script, loaded into the head of a
+base-html-page whose use-x-ite? is true.  The CDN build is the default because
+X_ITE loads its components (WebXR among them), fonts and shaders on demand
+relative to this URL, so a vendored copy needs the whole dist/ tree beside it,
+not the one file; point this at such a copy to serve it locally.")
+
 (defparameter *default-ports* (list :http 80 :https 443))
 
 (defparameter *publish-directory-headers* (list (cons :cache-control "public, max-age=3600")))

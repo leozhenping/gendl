@@ -210,7 +210,7 @@ function gdlUpdate (request) {
 		}
 
 
-		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != ''))
+		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != '') && myelem) // a section absent from this page's DOM has nothing to eval against [gornskew 2026-09-05]
 		{
 		    var codes = myelem.getElementsByTagName("script");
 

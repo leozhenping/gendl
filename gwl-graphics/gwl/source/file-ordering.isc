@@ -20,4 +20,4 @@
 ;; 
 
 
-("parameters" "viewport-renderer-mixin" "viewport-renderer-svg" "viewport-renderer-x3dom"))
+("parameters" "viewport-renderer-mixin" "viewport-renderer-svg" "viewport-renderer-x3dom" "viewport-renderer-x-ite"))

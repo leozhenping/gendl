@@ -1,0 +1,38 @@
+;;
+;; Copyright 2026 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :gdl-user)
+
+;;
+;; Sluice: the Gendl object browser, forked from geysr (2026-09-05)
+;; onto the modern page machinery -- base-html-page, base-html-div,
+;; viewport-html-div -- with one or more viewports on the page, and
+;; the X_ITE renderer (with its WebXR headset seat) beside x3dom.
+;; Same tree, inspector and menus as geysr; a sluice is the gate
+;; that lets the geyser's flow through under control.
+;;
+
+(gwl:define-package :sluice
+    (:documentation #.(gendl-boot:system-description :sluice))
+    (:export #:assembly #:viewport #:tree #:inspector #:menu-section
+             #:demo #:demo-part
+	     #:*internal-keywords* #:*suppress-%%-messages?* #:*suppress-$$-messages?*
+	     #:initialize #:*static*))

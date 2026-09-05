@@ -36,6 +36,16 @@
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
 
+   ("String of HTML or nil. Rendered inside the viewport div ahead of the
+renderer's content -- a pane label, a small toolbar.  Position it yourself
+(the div is relative-positioned and the renderer fills it). Defaults to nil."
+    header-html nil)
+
+   ("String of HTML or nil. Rendered in place of the renderer when there is
+nothing to display (no display-list-objects and no display-list-object-roots).
+Defaults to nil, which leaves the renderer's own empty-viewport notice."
+    empty-message-html nil)
+
    (js-to-eval (the renderer js-to-eval))
 
    ;;(js-to-eval :parse)
@@ -76,24 +86,26 @@
                            (:li (:a :href "#" "Inspect"))
                            (:li (:a :href "#" "Add Leaves"))
                            (:li (:a :href "#" "Set Self"))))))
-      (str (the renderer content))
-      ;;
-      ;; Each renderer needs ot attach its click handlers to this if
-      ;; desired (svg does it now):
-      ;;
-      (:button
-       :id (format nil "~a-reset-size" (the dom-id))
-       :type "button"
-       :aria-label "Reset container size"
-       :title "Reset container size"
-       :class "absolute bottom-2 right-1 z-10 rounded-md border border-gray-300 bg-white/80
+      (when (the header-html) (str (the header-html)))
+      (if (and (the no-graphics?) (the empty-message-html))
+          (str (the empty-message-html))
+          (htm
+           (str (the renderer content))
+           ;;
+           ;; Each renderer needs ot attach its click handlers to this if
+           ;; desired (svg does it now):
+           ;;
+           (:button
+            :id (format nil "~a-reset-size" (the dom-id))
+            :type "button"
+            :aria-label "Reset container size"
+            :title "Reset container size"
+            :class "absolute bottom-2 right-1 z-10 rounded-md border border-gray-300 bg-white/80
             px-2 py-1 text-xs leading-none shadow hover:bg-white backdrop-blur
             pointer-events-auto select-none"
-       "↺")
+            "↺")
 
-      (:script (str (the renderer js-text)))
-
-      ))
+           (:script (str (the renderer js-text)))))))
 
    (no-graphics? (and (null (the display-list-objects))
                       (null (the display-list-object-roots)))))
@@ -118,6 +130,7 @@
     :type (ecase (the image-format)
             (:svg   'viewport-renderer-svg)
             (:x3dom 'viewport-renderer-x3dom)
+            (:x-ite 'viewport-renderer-x-ite)
             ((:png :jpeg :a-frame) 'viewport-renderer-base)) ;; placeholders
     :containing-viewport self
     :pass-down (containing-page debounce-ms))))

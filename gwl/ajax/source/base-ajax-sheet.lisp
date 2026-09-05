@@ -505,6 +505,11 @@ from a saved snapshot file."
 
    (local-assets? t)
    (use-x3dom? t)
+   ("Boolean. When true, the X_ITE X3D browser script (*x-ite-url*) and its
+GWL helper are loaded in the head, so viewport-html-div can render with
+:image-format :x-ite -- the second X3D renderer, and the one with WebXR.
+Defaults to nil."
+    use-x-ite? nil)
    (use-svgpanzoom? t)
    (use-tailwind? t)
    (use-fontawesome? nil)
@@ -560,6 +565,9 @@ in the applicable lens for html-format."
 			  (:link :rel "stylesheet" :href (if (the local-assets?)
 							     "/static/3rdpty/x3dom/x3dom.css"
 							     "https://www.x3dom.org/download/1.8.3/x3dom.css"))))
+                   (when (the use-x-ite?)
+                     (htm (:script :src *x-ite-url* :id "x-ite_script")
+                          (:script (str (gwl-x-ite-helper/script)))))
                    (when (the use-svgpanzoom?)
 	             (htm ((:script
 	                    :id "svg-panzoom"
@@ -754,6 +762,11 @@ in the applicable lens for html-format."
 (unless (fboundp 'gwl-clean-helper/script)
   (defun gwl-clean-helper/script ()
     "Stub, full version defined in gwl-graphics/gwl/source/viewport-javascript-support.lisp."
+    ""))
+
+(unless (fboundp 'gwl-x-ite-helper/script)
+  (defun gwl-x-ite-helper/script ()
+    "Stub, full version defined in gwl-graphics/gwl/source/viewport-renderer-x-ite.lisp."
     ""))
 
 

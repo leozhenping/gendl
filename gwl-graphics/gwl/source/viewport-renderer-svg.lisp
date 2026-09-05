@@ -95,17 +95,19 @@
                         (setq user-pan-fx fx user-pan-fy fy)
                         (post-view-transform-debounced))))))
 
+         ;; both guard for a missing svg element: cleanup runs after an
+         ;; enclosing section has already replaced this one's DOM
          (ps:var mark-resize-begin
                  (lambda ()
                    (setq during-programmatic-pan t)
-                   (setf (ps:chain document (get-element-by-id svg-id)
-				   style visibility) "hidden")))
+                   (let ((el (ps:chain document (get-element-by-id svg-id))))
+                     (when el (setf (ps:@ el style visibility) "hidden")))))
 
          (ps:var mark-resize-end
                  (lambda ()
                    (setq during-programmatic-pan nil)
-                   (setf (ps:chain document (get-element-by-id svg-id)
-				   style visibility) "visible")))
+                   (let ((el (ps:chain document (get-element-by-id svg-id))))
+                     (when el (setf (ps:@ el style visibility) "visible")))))
 
          (ps:var apply-user-transforms
                  (lambda ()

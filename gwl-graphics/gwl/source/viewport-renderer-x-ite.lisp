@@ -1,0 +1,358 @@
+;;
+;; Copyright 2026 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :gwl)
+
+;;
+;; The X_ITE renderer for viewport-html-div: the second X3D browser
+;; beside x3dom, and the one with WebXR.  X3D (ISO/IEC 19775) is the
+;; standard; x3dom and X_ITE are two independent implementations of
+;; it, and the same geom-base x3d lens output feeds both.
+;;
+;; Two things are different here, both learned the hard way in the
+;; Galaxy World cockpit (2026-08-31 .. 2026-09-04):
+;;
+;; 1. THE DOCUMENT IS Y-UP.  WebXR is y-up by decree, and X_ITE
+;;    straightens every bound eye's horizon to +Y while a headset
+;;    pose stands, whatever the StraightenHorizon option says -- a
+;;    z-up scene's eye loses its roll and the world twists a quarter
+;;    turn.  So the geometry (Gendl authors z-up) stands inside a
+;;    wrapper Transform turned a quarter about +x, and the eyes are
+;;    turned by the same quarter and stand OUTSIDE it (x3d lens
+;;    viewpoints :y-up? t).  On the desktop this is invisible: the
+;;    view is the same view.
+;;
+;; 2. THE HEADSET SEAT.  Entering an immersive session, the wrapper
+;;    is scaled and translated so the model's bounding sphere spans
+;;    xr-model-size meters at xr-table-height, xr-stand-off ahead of
+;;    a standing viewer, and a y-up seat viewpoint at xr-eye-height is
+;;    bound.  Leaving the session restores the desktop document and
+;;    the previously bound eye.  The page-side helper also asks WebXR
+;;    for hand-tracking, drives a stand-in gamepad from the pinch,
+;;    lifts X_ITE's 80 fps frame cap, and switches to a lean render
+;;    profile while a session stands -- the same shims the Galaxy
+;;    World cockpit carries, and the same three patches offered to
+;;    X_ITE upstream.
+;;
+
+(define-object viewport-renderer-x-ite (viewport-renderer-mixin)
+
+  :input-slots
+  (("Number. Meters. In an immersive (headset) session the model's bounding sphere
+is scaled to span this many meters. Defaults to 1.0."
+    xr-model-size 1.0)
+   ("Number. Meters. Height of the model's center above the floor in an immersive
+session. Defaults to 1.0."
+    xr-table-height 1.0)
+   ("Number. Meters. Distance of the model's center ahead of the viewer in an
+immersive session. Defaults to 1.5."
+    xr-stand-off 1.5)
+   ("Number. Meters. Eye height of the seat viewpoint bound in an immersive
+session. Defaults to 1.6 (a standing viewer)."
+    xr-eye-height 1.6)
+   ("Boolean. Whether to fit the whole scene into the view (browser.viewAll)
+once the document stands. Defaults to t."
+    view-all? t))
+
+  :computed-slots
+  ((x-ite-id (string-append (the dom-id) "-x-ite-section"))
+   (world-def (string-append (the dom-id) "-world"))
+   (nav-def (string-append (the dom-id) "-nav"))
+   (seat-def (string-append (the dom-id) "-xr-seat"))
+   (view-id-prefix (string-append (the dom-id) "-view-"))
+
+   (empty? (and (null (the display-list-objects))
+                (null (the display-list-object-roots))))
+
+   ;; The model's bounding sphere, z-up model coordinates; the
+   ;; headset fit is computed from it.
+   (bounding-sphere (unless (the empty?) (the view-object bounding-sphere)))
+
+   (xr-scale (let ((radius (and (the bounding-sphere)
+                                (getf (the bounding-sphere) :radius))))
+               (if (and radius (plusp radius))
+                   (/ (the xr-model-size) (* 2 radius))
+                   1.0)))
+
+   ;; A Transform applies scale, then rotation, then translation: a
+   ;; model point p lands at T + R(s p).  We want the model's center to
+   ;; land at the table, ahead of the viewer, so T = target - R(s c).
+   (xr-translation
+    (let* ((center (if (the bounding-sphere)
+                       (getf (the bounding-sphere) :center)
+                       (make-point 0 0 0)))
+           (target (make-point 0 (the xr-table-height) (- (the xr-stand-off))))
+           (scaled (geom-base::z-up->y-up (scalar*vector (the xr-scale) center))))
+      (subtract-vectors target scaled)))
+
+   (xr-seat-position (make-point 0 (the xr-eye-height) 0))
+
+   (xr-seat-rotation
+    (geom-base::look-at-rotation
+     (subtract-vectors (make-point 0 (the xr-table-height) (- (the xr-stand-off)))
+                       (the xr-seat-position))
+     (make-vector 0 1 0)))
+
+   ;; The eyes, y-up, and one NavigationInfo, from the x3d lens.
+   (viewpoints-x3d
+    (with-output-to-string (ss)
+      (with-format (x3d ss)
+        (write-the view-object (viewpoints :y-up? t
+                                           :id-prefix (the view-id-prefix)
+                                           :nav-def (the nav-def))))))
+
+   ;; the headset seat: y-up, at eye height, looking at the table.
+   ;; Bound by the helper on session start.  Written with format so
+   ;; DEF keeps its case (cl-who downcases all-caps attribute names).
+   (seat-x3d
+    (format nil "<Viewpoint DEF=\"~a\" id=\"~a\" description=\"Headset seat\" position=\"~a\" orientation=\"~a\"></Viewpoint>"
+            (the seat-def) (the seat-def)
+            (geom-base::x3d-point-string (the xr-seat-position))
+            (geom-base::x3d-rotation-string (the xr-seat-rotation))))
+
+   (scene-contents-x3d
+    (with-output-to-string (ss)
+      (with-format (x3d ss)
+        (write-the view-object scene-contents))))
+
+   ;; The scene as one standalone X3D XML document.  Profile Full, so
+   ;; whatever the lenses emit (NURBS from surf included) is in scope.
+   (scene-document
+    (string-append
+     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X3D profile=\"Full\" version=\"4.0\"><Scene>"
+     (the viewpoints-x3d)
+     (the seat-x3d)
+     ;; the y-up wrapper: the whole z-up world, turned
+     (format nil "<Transform DEF=\"~a\" rotation=\"~a\">"
+             (the world-def) geom-base::*z-up->y-up-rotation-string*)
+     (the scene-contents-x3d)
+     "</Transform></Scene></X3D>"))
+
+   ;; The canvas stands empty; the document rides on it as an
+   ;; (entity-escaped) data attribute, which the HTML parser leaves
+   ;; alone -- element and attribute case survive, as does the MFString
+   ;; quoting -- and the helper loads it through X_ITE's
+   ;; createX3DFromString + replaceWorld.  Two carriers were tried
+   ;; first (2026-09-05): inline X3D children of the canvas, which
+   ;; X_ITE's DOM integration parses through the HTML-parsed DOM where
+   ;; every node name arrives upper-cased (nothing rendered); and a
+   ;; script element of type model/x3d+xml, which gdlAjax's section
+   ;; update evals along with every other script tag (SyntaxError,
+   ;; and the sections after it went unprocessed).
+   (content
+    (with-lhtml-string ()
+      (if (the empty?)
+          (htm
+           ((:div :id "empty-viewport" :class "empty-viewport")
+            (:p "No graphics objects specified")))
+          (htm
+           ;; cl-who writes attribute values raw, so the document is
+           ;; escaped here by hand (quotes, angle brackets, ampersands)
+           ((:|x3d-canvas| :id (the x-ite-id)
+             :|splashScreen| "false"
+             :data-gwl-scene (cl-who:escape-string-minimal-plus-quotes (the scene-document))
+             :style "width:100%;height:100%;display:block;"))))))
+
+   (renderer-specific-ps
+    `(let* ((x-ite-id ,(the x-ite-id))
+            (renderer-specific-cleanup
+              (lambda ()
+                (let ((helper (ps:aref window "GWL_XITE")))
+                  (when helper (ps:chain helper (dispose x-ite-id)))))))
+
+       ((ps:@ GDL register-cleanup) dom-id (lambda ()
+                                             (cleanup-viewport renderer-specific-cleanup)))
+
+       (ps:var check-tmr nil)
+
+       (ps:var initialize
+               (lambda ()
+                 (let ((helper (ps:aref window "GWL_XITE")))
+                   (if helper
+                       (progn
+                         (ps:chain helper
+                                   (init x-ite-id
+                                         (ps:create
+                                          "worldDef" ,(the world-def)
+                                          "navDef" ,(the nav-def)
+                                          "seatDef" ,(the seat-def)
+                                          "firstView" ,(format nil "~a~(~a~)"
+                                                               (the view-id-prefix)
+                                                               (the containing-viewport projection-key))
+                                          "viewAll" ,(if (the view-all?) t 'ps:false)
+                                          "xrScale" ,(the xr-scale)
+                                          "xrTranslation" (array ,(get-x (the xr-translation))
+                                                                 ,(get-y (the xr-translation))
+                                                                 ,(get-z (the xr-translation))))))
+                         (observe-resize resize-callback)
+                         (observe-reset reset-callback))
+                       (setq check-tmr (ps:chain window (set-timeout initialize 200)))))))
+
+       (on-ready initialize)))))
+
+
+;;
+;; The page-side helper, emitted once into the head of a base-html-page
+;; whose use-x-ite? is true, right after the X_ITE script.  Plain
+;; JavaScript: it talks to X_ITE's Scene Access Interface (named nodes,
+;; fields), and to WebXR.  Everything is best-effort and guarded; a
+;; miss leaves the canvas rendering as X_ITE would on its own.
+;;
+(defparameter *x-ite-helper-js* "
+(function () {
+  if (window.GWL_XITE) return;
+  var X = { viewports: {}, active: false };
+  function canvasOf (id) { return document.getElementById(id); }
+  function each (fn) { Object.keys(X.viewports).forEach(function (k) { try { fn(X.viewports[k]); } catch (e) {} }); }
+  function named (browser, def) { try { return browser.currentScene.getNamedNode(def); } catch (e) { return null; } }
+  function setVec3 (node, field, x, y, z) {
+    try { node.getField(field).setValue(new X3D.SFVec3f(x, y, z)); } catch (e) {
+      try { node[field] = new X3D.SFVec3f(x, y, z); } catch (e2) {} }
+  }
+  function setMFString (node, field, s) {
+    try { node.getField(field).setValue(new X3D.MFString(s)); } catch (e) {
+      try { node[field] = new X3D.MFString(s); } catch (e2) {} }
+  }
+  function bind (node) {
+    // set_bind TRUE on a node already marked bound is a no-op by
+    // spec; toggling FALSE first clears a stale entry
+    try { var f = node.getField('set_bind'); f.setValue(false); f.setValue(true); } catch (e) {
+      try { node.set_bind = false; node.set_bind = true; } catch (e2) {} }
+  }
+  function option (browser, name, value) { try { browser.setBrowserOption(name, value); } catch (e) {} }
+  // THE LEAN PROFILE and THE FRAME CAP: X_ITE skips any frame within
+  // 1/MaximumFrameRate (default 80) of the last, so a 90 Hz headset
+  // sees every other frame dropped; and it draws each eye into a
+  // multisampled framebuffer at HIGH quality, double work on a
+  // mobile GPU.  Uncapped and lean while a session stands.
+  function xrProfile (browser, on) {
+    option(browser, 'MaximumFrameRate', on ? 1000 : 80);
+    option(browser, 'Multisampling', on ? 0 : 4);
+    option(browser, 'PrimitiveQuality', on ? 'MEDIUM' : 'HIGH');
+    option(browser, 'TextureQuality', on ? 'MEDIUM' : 'HIGH');
+  }
+  // THE HANDS: X_ITE asks WebXR for a bare session and presses by
+  // gamepad button 0, which a hand does not carry.  Any input source
+  // arriving without a gamepad gets a stand-in one driven by the
+  // session's own selectstart/selectend (the pinch), so X_ITE's ray,
+  // hit and press logic run unchanged.
+  function armHands (session) {
+    var fake = new Map();
+    function fakeFor (src) {
+      if (src.gamepad) return null;
+      var g = { buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], hapticActuators: [] };
+      try { Object.defineProperty(src, 'gamepad', { value: g, configurable: true }); } catch (e) { return null; }
+      return g;
+    }
+    session.addEventListener('inputsourceschange', function (ev) {
+      Array.prototype.forEach.call(ev.added || [], function (src) { var g = fakeFor(src); if (g) fake.set(src, g); });
+      Array.prototype.forEach.call(ev.removed || [], function (src) { fake.delete(src); });
+    });
+    function press (on) {
+      return function (ev) {
+        var g = fake.get(ev.inputSource);
+        if (g) { g.buttons[0].pressed = on; g.buttons[0].touched = on; g.buttons[0].value = on ? 1 : 0; }
+      };
+    }
+    session.addEventListener('selectstart', press(true));
+    session.addEventListener('selectend', press(false));
+  }
+  if (navigator.xr && !navigator.xr.gwlWrapped) {
+    var origRequest = navigator.xr.requestSession.bind(navigator.xr);
+    navigator.xr.gwlWrapped = true;
+    navigator.xr.requestSession = function (mode, opts) {
+      var o = Object.assign({}, opts || {});
+      var feats = (o.optionalFeatures || []).slice();
+      if (feats.indexOf('hand-tracking') < 0) feats.push('hand-tracking');
+      o.optionalFeatures = feats;
+      return origRequest(mode, o).then(function (session) {
+        try { armHands(session); } catch (e) {}
+        X.active = true;
+        each(function (v) { v.enterXR(); });
+        session.addEventListener('end', function () { X.active = false; each(function (v) { v.exitXR(); }); });
+        return session;
+      });
+    };
+  }
+  X.init = function (id, opts) {
+    var v = X.viewports[id] || (X.viewports[id] = { id: id, opts: opts, browser: null, prev: null, tries: 0 });
+    v.opts = opts;
+    v.enterXR = function () {
+      var b = v.browser; if (!b) return;
+      var world = named(b, opts.worldDef), seat = named(b, opts.seatDef), nav = named(b, opts.navDef);
+      try { v.prev = b.activeViewpoint; } catch (e) { v.prev = null; }
+      xrProfile(b, true);
+      if (world) { var s = opts.xrScale, t = opts.xrTranslation; setVec3(world, 'scale', s, s, s); setVec3(world, 'translation', t[0], t[1], t[2]); }
+      // no examine viewer under a pose: a thumbstick would tumble
+      // the model, and any stick drift counts as a live drag
+      if (nav) setMFString(nav, 'type', 'NONE');
+      if (seat) bind(seat);
+    };
+    v.exitXR = function () {
+      var b = v.browser; if (!b) return;
+      var world = named(b, opts.worldDef), nav = named(b, opts.navDef);
+      xrProfile(b, false);
+      if (world) { setVec3(world, 'scale', 1, 1, 1); setVec3(world, 'translation', 0, 0, 0); }
+      if (nav) setMFString(nav, 'type', ['EXAMINE', 'ANY']);
+      var back = v.prev || named(b, opts.firstView);
+      if (back) bind(back);
+      if (opts.viewAll) { try { b.viewAll(0); } catch (e) {} }
+    };
+    v.fit = function () {
+      var b = v.browser; if (!b || X.active) return;
+      try { b.viewAll(0); } catch (e) {}
+    };
+    function wired (b) {
+      v.browser = b;
+      // the twist on the desktop: the examine viewer straightens the
+      // horizon to +Y, and top/bottom eyes carry another up
+      option(b, 'StraightenHorizon', false);
+      option(b, 'Notifications', false);
+      if (X.active) v.enterXR();
+      else if (opts.viewAll) { try { b.viewAll(0); } catch (e) {} }
+    }
+    (function start () {
+      var cv = canvasOf(id);
+      if (!cv) return;               // the section is gone; nothing to wire
+      var b = cv.browser;
+      var doc = cv.getAttribute('data-gwl-scene');
+      if (!b || !doc || typeof window.X3D === 'undefined') { if (v.tries++ < 150) setTimeout(start, 200); return; }
+      if (v.loading) return;
+      v.loading = true;
+      // the document rides on the canvas as an attribute; X_ITE
+      // parses it as XML, not through the HTML DOM
+      b.createX3DFromString(doc)
+        .then(function (scene) { return b.replaceWorld(scene); })
+        .then(function () { v.loading = false; wired(b); })
+        .catch(function (e) { v.loading = false; try { console.error('GWL_XITE ' + id + ': ' + (e && e.message ? e.message : e)); } catch (e2) {} });
+    })();
+    return v;
+  };
+  X.dispose = function (id) { delete X.viewports[id]; };
+  X.fit = function (id) { var v = X.viewports[id]; if (v) v.fit(); };
+  window.GWL_XITE = X;
+})();
+")
+
+(defun gwl-x-ite-helper/script ()
+  "The page-side X_ITE helper (window.GWL_XITE): viewport registration, the
+headset seat, the WebXR shims.  Emitted by base-html-page when use-x-ite? is true."
+  *x-ite-helper-js*)

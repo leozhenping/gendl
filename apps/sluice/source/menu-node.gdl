@@ -1,0 +1,88 @@
+;;;; -*- coding: utf-8 -*-
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :sluice)
+
+(define-object menu-node ()
+  :input-slots ((label "TBD")
+		(title (unless (the %child-nodes) "This operation is not implemented yet..."))
+		(id (glisp:replace-regexp
+		     (glisp:replace-regexp
+		      (glisp:replace-regexp
+		       (glisp:replace-regexp
+			(format nil "~s" (cons 'the (reverse (butlast (butlast (the root-path))))))
+			" " "__") "\\:" "") "\\(" "") "\\)" ""))
+		(onfocus nil)
+		(depth (if (or (not (the parent)) (not (typep (the parent) 'menu-node)))
+			   0
+			   (1+ (the parent depth))))
+
+		(included-children :all))
+				 
+
+  :computed-slots ((%child-nodes
+		    (remove-if-not
+		     #'(lambda(child)
+			 (and 
+			  (typep child 'menu-node)
+			  (or (eql (the included-children) :all)
+			      (member (first (theo child root-path))
+				      (the included-children)))))
+		     (the children)))
+
+		   (html
+		    (with-cl-who-string (:indent t)
+		      (let* ((child-nodes (the %child-nodes)))
+			(cond ((and child-nodes (zerop (the depth)))
+			       (htm ((:nav :id (the id))
+				     (str (the (ul child-nodes))))))
+				 
+			      (child-nodes
+			       (htm (str (the (ul child-nodes)))))
+
+			      (t (htm ((:li :onmouseover "hideMenus(event);")
+				       ((:a :href "#"
+					    :class "inactive" 
+					    :title (the title)) (str (the label))))))))))
+
+
+		   (ul (with-cl-who-string (:indent t)
+			 ((:ul
+			   :id (the id)
+			   :onmouseover
+			   (unless (zerop (the depth))
+			     (format nil "addVisible(event, ~a);" (the depth))))
+			  
+			  (dolist (child (the %child-nodes))
+			    (if (the-object child %child-nodes)
+				(htm ((:li :id (the-object child id)
+					   :tabindex "0"
+					   :onmouseover "hideMenus(event);"
+					   :onclick (when (zerop (the depth))
+						      "makeMenuBarHoverable(event);"))
+				       
+				      ((:a :href "#" :id (format nil "a ~a" (the-object child id))
+					   :title (the-object child title))
+
+				       (str (the-object child label))
+				       
+				       (when (>= (the-object child depth) 2)
+					 (htm ((:span :class "menu-right-icon")
+					       ((:i :class "fas fa-caret-right"))))))
+				      (str (the-object child html))))
+				(str (the-object child html))))))))
+		   
+
+  :functions
+  ((set-new-sluice-object!
+    (object-type)
+    (the menu-object sluice (set-new-sluice-object! object-type)))))
+
+
+

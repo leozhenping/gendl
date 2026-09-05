@@ -1,0 +1,321 @@
+;;
+;; Copyright 2026 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :sluice)
+
+(defvar *developing?* nil)
+
+(defvar *user-mode?* nil)
+
+;;
+;; The page: a base-html-page laid out with Tailwind -- the menu bar
+;; across the top, the tree and the inspector down the left, and one
+;; or more viewport panes filling the rest.  Every pane is a standard
+;; viewport-html-div (see viewport.gdl); the tree and the menus act on
+;; the ACTIVE pane, chosen by clicking a pane's label.
+;;
+
+(define-object assembly (base-html-page)
+
+  :input-slots
+  ((title "Sluice")
+
+   (design-mode? nil :settable)
+
+   (user-mode?-default *user-mode?*)
+
+   (additional-css-links nil)
+
+   ("Integer. Index of the pane the tree and the menus act on. Defaults to 0."
+    active-viewport-index 0 :settable)
+
+   (image-format-plist (list :svg "Wireframe"
+			     :x3dom "Shaded (x3dom)"
+			     :x-ite "Shaded (X_ITE)"))
+
+   (empty-display-list-greeting
+    (with-lhtml-string ()
+      (:h2 :class "mb-4 text-center text-xl font-semibold" "Welcome to Sluice.")
+      (:p :class "mb-3"
+	  "Sluice is for inspecting Gendl models while you're developing them.
+           You can see your model structure in the tree at the upper left.")))
+
+   (menu-div-class nil)
+   (menu-div-style nil)
+   (menu-included-children :all)
+
+   ;; the page loads BOTH X3D browsers, so a pane can switch between
+   ;; them live; the CDN Tailwind compiles our classes on the fly
+   (use-x3dom? t)
+   (use-x-ite? t)
+   (use-svgpanzoom? t)
+   (use-fontawesome? t)
+   (use-tailwind? t)
+   (tailwind-css-ref nil)
+   (local-assets? (not (the design-mode?)))
+   (use-ajax? (not (the design-mode?))))
+
+
+  :computed-slots
+  ((user-mode? (the menu user-mode?))
+
+   (click-mode :add-leaves :settable)
+   (expand-mode :remember :settable)
+
+   (onclick-function
+    #'(lambda(object)
+	(the (gdl-ajax-call :function-key :perform-action!
+			    :arguments (list :root-path (the-object object root-path))))))
+
+   (root-object-type nil :settable)
+
+   (root-object-type-valid? (and (the root-object-type)
+				 (typep (ignore-errors
+					  (find-class
+					   (ignore-errors
+					     (read-safe-string (the root-object-type)))))
+					'gdl-class)))
+
+   (root-object (the root-object-object) :settable)
+
+   (root-object-object
+    (when (the root-object-type-valid?)
+      (make-object (the root-object-type)
+		   :god-parents (list self)
+		   :strings-for-display (format nil "~s" (the root-object-type)))) :settable)
+
+   (ui-object nil :settable)
+
+   ("Integer. How many viewport panes the page shows. Starts at 1; the View
+menu offers 1, 2 and 4, through set-viewport-count!, which adds or removes
+panes without disturbing the ones that stay."
+    viewport-count (length (list-elements (the viewports))))
+
+   ;; the pane the tree and the menus talk to
+   (viewport (the (viewports (min (the active-viewport-index)
+				   (1- (the viewport-count))))))
+
+   (additional-header-content
+    (string-append
+     (with-lhtml-string ()
+       (:meta :name "description" :content "Sluice, the Gendl object browser")
+       (:meta :name "author" :content "Genworks")
+       (:script (str (the viewport-renderers-js-baseline)))
+       (:link :href "/sluice-static/styles.css" :rel "stylesheet")
+       (:link :href "/sluice-static/menu.css" :rel "stylesheet")
+       (dolist (link (ensure-list (the additional-css-links)))
+	 (htm (:link :href link :rel "stylesheet")))
+       (unless (or *developing?* (the design-mode?))
+	 (htm (:script "window.onerror = function(){location.reload()};"))))
+     (call-next-method)))
+
+   (body-class "h-dvh overflow-hidden bg-gray-100 text-gray-900")
+
+   (body
+    (with-lhtml-string ()
+      (:div :class "flex h-dvh flex-col"
+	    (:header :class "z-30 shrink-0 bg-[#dbe6fa] text-[15px]"
+		     (str (the menu main-div)))
+	    (:div :class "flex min-h-0 flex-1"
+		  (:aside :class "flex w-72 shrink-0 flex-col border-r border-gray-300"
+			  (:div :id "tree" :class "min-h-0 flex-1 overflow-auto bg-gray-200 py-1 text-sm"
+				(str (the tree main-div)))
+			  (:div :id "inspector" :class "min-h-0 flex-1 overflow-auto border-t border-gray-300 bg-gray-50 text-[11px]"
+				(str (the inspector-or-inputs-section main-div))))
+		  ;; the pane grid lives in the body, NOT in a section of
+		  ;; its own: a section embedding every pane's main-div
+		  ;; re-renders all of them whenever one changes, and
+		  ;; that re-created the X_ITE canvas at every click.
+		  ;; Here each viewport section updates alone; a change
+		  ;; of viewport-count reloads the page (viewports-menu).
+		  (:main :class (case (the viewport-count)
+				  (1 "grid min-h-0 min-w-0 flex-1 grid-cols-1")
+				  (2 "grid min-h-0 min-w-0 flex-1 grid-cols-2")
+				  (t "grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr"))
+			 (dolist (pane (list-elements (the viewports)))
+			   (htm (:div :class "relative min-h-0 min-w-0 border border-gray-300 bg-[#e8e8e8]"
+				      (str (the-object pane main-div))))))))
+      (str (the menu menu-script))))
+
+   (menu-clear-func #'(lambda()
+			(the (restore-slot-default! :ui-object))
+			(the viewport clear!))))
+
+
+  :hidden-objects
+  ((inspector-or-inputs-section
+    :type 'base-html-div
+    :inner-html (with-lhtml-string ()
+		  (str (if (the user-mode?) (the user-inputs main-div)
+			   (the inspector main-div)))))
+
+   (menu :type 'menu
+	 :div-class (the menu-div-class)
+	 :div-style (the menu-div-style)
+	 :included-children (the menu-included-children)
+   	 :pass-down (design-mode? local-assets? click-mode expand-mode image-format-plist)
+	 :user-mode?    (the user-mode?-default)
+	 :set-click-mode-func #'(lambda(mode) (the (set-slot! :click-mode mode)))
+	 :set-expand-mode-func #'(lambda(mode) (the (set-slot! :expand-mode mode)))
+	 :reset-zoom-func #'(lambda() nil)
+	 :set-image-format-func #'(lambda(format)
+				    (the viewport (set-slot! :image-format format)))
+	 :set-view-func #'(lambda(view) (the viewport (set-slot! :projection-key view)))
+	 :set-viewport-count-func #'(lambda(count) (the (set-viewport-count! count)))
+	 :clear-func (the menu-clear-func)
+	 :update-root-func #'(lambda() (the update-root!))
+	 :set-self-func #'(lambda() (set-self self))
+	 :up-root-func #'(lambda() (let ((parent (the root-object parent)))
+				     (when parent (the (set-slot! :root-object parent)))))
+	 :reset-root-func #'(lambda() (the (set-slot! :root-object (the root-object-object))))
+	 :image-format (the viewport image-format)
+	 :view (the viewport projection-key)
+	 :sluice self
+	 :viewport-js-text "")
+
+   (tree :type 'tree
+	 :pass-down (onclick-function click-mode expand-mode design-mode?)
+	 :display-controls-hash (make-hash-table)
+	 :target-object (the root-object))
+
+   (user-inputs :type 'user-inputs
+		:sluice self
+		:node (the inspector node)
+		:pass-down (root-object))
+
+   (inspector :type 'inspector
+	      :pass-down (root-object onclick-function click-mode design-mode?)
+	      :sluice self
+              :display-controls-hash (the tree display-controls-hash))
+
+   ;; a variable sequence grown and shrunk by insert!/delete! (see
+   ;; set-viewport-count!): the panes that survive a count change keep
+   ;; their format and display list.  A sequence whose size or indices
+   ;; expression changes re-instantiates every element instead.
+   (viewports :type 'viewport
+	      :sequence (:indices (list 0))
+	      :sluice self
+	      :pass-down (root-object root-object-type)
+	      :header-html (the-child pane-label-html)
+	      :empty-message-html
+	      (with-lhtml-string ()
+	       (:div :class "flex h-full w-full items-start justify-center overflow-auto pt-10"
+		(:div :class "max-w-2xl px-8 text-slate-700"
+		(str (the empty-display-list-greeting))
+		(:p :class "mb-3"
+		    "The display list of this viewport is empty. Click a node in the tree to apply the "
+		    (:i (:a :class "menu-show text-blue-700 underline" :href "#"
+			    :onclick (the (menu-control-js "the__mode"))
+			    (fmt "~a" (the click-mode))))
+		    " operation.")
+		(:p :class "mb-3"
+		    "The rendering mode is "
+		    (:i (:a :class "menu-show text-blue-700 underline" :href "#"
+			    :onclick (the (menu-control-js
+					   (list "the__view" "the__view__graphics-format-menu")))
+			    (fmt "~a" (getf (the image-format-plist) (the-child image-format)))))
+		    ". Wireframe is a pannable, zoomable SVG; the shaded modes are navigable X3D
+                     scenes, in either of two X3D browsers. The X_ITE scene offers a headset
+                     button where WebXR is available."))))))
+
+
+  :functions
+  ((set-new-sluice-object!
+    (object-type)
+    (let ((type (ignore-errors (read-safe-string object-type))))
+      ;;
+      ;; FLAG -- throw an error (which gets displayed) if an invalid
+      ;; object type is entered.
+      ;;
+      (when (and type (typep (find-class type nil) 'gdl-class))
+	(the viewport clear!)
+	(the (set-slot! :root-object-type type)))))
+
+   (open-instance-from-expression!
+    (instance-expression)
+    (let ((value (ignore-errors (eval (read-safe-string instance-expression)))))
+      (when (and value (typep (class-of value) 'gdl-class))
+	(the viewport clear!)
+	(the (set-slot! :root-object-object value))
+        (add-godparent (the root-object) self))))
+
+   (open-instance-from-snapshot!
+    (snapshot-file)
+    (let ((value (read-snapshot :filename snapshot-file)))
+      (when (and value (typep (class-of value) 'gdl-class))
+	(the viewport clear!)
+	(the (set-slot! :root-object-object value))
+        (add-godparent (the root-object) self))))
+
+   ;;
+   ;; FLAG -- change this to accept the actual single menu object in
+   ;; question, then compute a list of it and its parents' ids up
+   ;; through (the menu).
+   ;;
+   (menu-control-js
+    (ids)
+    (format nil "
+  hideMenus(event, true);
+  document.querySelector('#menu').classList.add('hoverable');
+  ~{~a~^~%  ~}"
+	    (mapcar #'(lambda(id)
+			(format nil "document.querySelector('#~a').classList.add('visible');" id))
+		    (ensure-list ids))))
+
+   (set-root! (object)
+	      (the (set-slot! :root-object object))
+	      (add-godparent (the root-object) self))
+
+   (set-active-viewport!
+    (index)
+    (when (and (integerp index) (<= 0 index) (< index (the viewport-count)))
+      (the (set-slot! :active-viewport-index index))))
+
+   (set-viewport-count!
+    (count)
+    (when (and (integerp count) (<= 1 count 4))
+      (loop while (< (the viewport-count) count)
+	    do (the viewports (insert! (the viewport-count))))
+      (loop while (> (the viewport-count) count)
+	    do (the viewports (delete! (1- (the viewport-count)))))
+      (when (>= (the active-viewport-index) count)
+	(the (set-slot! :active-viewport-index (1- count))))))
+
+   (:perform-action!
+    (&key root-path)
+    (let ((object (the root-object (follow-root-path root-path))))
+      (ecase (the click-mode)
+	(:inspect (the inspector (set-object! object)))
+	(:set-root (the (set-root! object)))
+	(:update-node (the-object object update!))
+	(:draw-leaves (the viewport (draw-leaves! object)))
+	(:draw-node (the viewport (draw-node! object)))
+	(:add-leaves (the viewport (add-leaves! object)))
+	(:add-leaves* (the viewport (add-leaves*! object)))
+	(:delete-leaves (the viewport (delete-leaves! object)))
+	(:add-node (the viewport (add-node! object)))
+	(:user-interface (the (set-slot!
+			       :ui-object (the root-object (follow-root-path root-path)))))
+	(:set-self
+	 (set-self object)
+	 (let ((*package* (symbol-package (the-object object root type))))
+	   (format t "~&~%Self is now set to ~s, you may use command-line interaction....~%~%"
+		   object))))))))

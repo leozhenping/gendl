@@ -1,0 +1,224 @@
+;;
+;; Copyright 2026 Genworks International
+;;
+;; This source file is part of the General-purpose Declarative
+;; Language project (Gendl).
+;;
+;; This source file contains free software: you can redistribute it
+;; and/or modify it under the terms of the GNU Affero General Public
+;; License as published by the Free Software Foundation, either
+;; version 3 of the License, or (at your option) any later version.
+;;
+;; This source file is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;; Affero General Public License for more details.
+;;
+;; You should have received a copy of the GNU Affero General Public
+;; License along with this source file.  If not, see
+;; <http://www.gnu.org/licenses/>.
+;;
+
+(in-package :sluice)
+
+;;
+;; One viewport pane: a standard viewport-html-div (so the renderer --
+;; svg, x3dom, x-ite -- is the core one, chosen by image-format),
+;; carrying the display-list bookkeeping the tree's click modes drive:
+;; which nodes' leaves are shown, which nodes are shown whole, and the
+;; per-node display controls.  The bookkeeping is kept by root-path,
+;; so it survives an update! of the root object.
+;;
+
+(define-object viewport (viewport-html-div)
+
+  :input-slots
+  (sluice
+   root-object root-object-type
+
+   (color nil)
+   (line-thickness-selected nil)
+   (image-format-default :svg)
+   (containing-page (the sluice))
+   (background-color (lookup-color "#d3d3d3" :format :decimal)))
+
+  :computed-slots
+  ((active? (eql (the index) (the sluice active-viewport-index)))
+
+   (projection-key :trimetric :settable)
+
+   (format-label (getf (the sluice image-format-plist) (the image-format)))
+
+   (empty? (not (or (the display-list-object-roots)
+		    (the display-list-objects))))
+
+   (recompute? nil :settable)
+
+   ;;
+   ;; FLAG -- consider changing back to lists so ordering is preserved.
+   ;;
+   (view-object-roots-root-paths-hash (glisp:make-sans-value-equalp-hash-table) :settable)
+
+   (view-objects-root-paths-hash (glisp:make-sans-value-equalp-hash-table) :settable)
+
+   (display-controls-root-path-hash (make-hash-table :test #'equalp) :settable)
+
+   (display-controls-hash (let ((ht (make-hash-table)))
+                            (maphash #'(lambda(root-path plist)
+                                         (setf (gethash (the root-object (follow-root-path root-path)) ht) plist))
+                                     (the display-controls-root-path-hash)) ht))
+
+   (display-list-object-roots
+    (let (result)
+      (maphash #'(lambda(root-path value)
+		   (declare (ignore value))
+		   (push (if (listp root-path)
+			     (the root-object (follow-root-path root-path))
+			     root-path) result))
+	       (the view-object-roots-root-paths-hash))
+      (when (some #'(lambda(obj)(typep obj 'base-object)) result)
+	(nreverse result))))
+
+   (display-list-objects
+    (let (result)
+      (the recompute?)
+      (maphash #'(lambda(root-path value)
+		   (declare (ignore value))
+		   (push (the root-object (follow-root-path root-path)) result))
+	       (the view-objects-root-paths-hash))
+      (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))
+
+   ;; The pane wears a small label: which viewport it is, its format
+   ;; and its view; clicking the label of an inactive pane makes it
+   ;; the one the menus and the tree talk to.  The assembly hands this
+   ;; in as the viewport-html-div's header-html.
+   (pane-label-html
+    (with-lhtml-string ()
+      (:div :class "absolute left-1 top-1 z-10 flex items-center gap-2 rounded bg-white/80 px-2 py-0.5 text-xs shadow backdrop-blur select-none"
+	    (:span :class (if (the active?)
+			      "font-semibold text-blue-700"
+			      "cursor-pointer text-gray-500 hover:text-blue-700")
+		   :title (if (the active?)
+			      "The active viewport: the tree and the menus act on it"
+			      "Make this the active viewport")
+		   :onclick (unless (the active?)
+			      (the sluice (gdl-ajax-call :function-key :set-active-viewport!
+							 :arguments (list (the index)))))
+		   (fmt "viewport ~a" (1+ (the index))))
+	    (:span :class "text-gray-600"
+		   (fmt "~a &middot; ~(~a~)" (the format-label) (the projection-key)))))))
+
+  :functions
+  (
+   (add-leaves!
+    (object)
+    (the (add-display-controls! object))
+    (let ((hash (the view-object-roots-root-paths-hash))
+	  (root-path (the-object object root-path)))
+      (the (set-slot! :view-object-roots-root-paths-hash
+		      (progn (unless (second (multiple-value-list (gethash root-path hash)))
+			       (setf (gethash root-path hash) t)) hash)))))
+
+   (add-leaves*!
+    (object)
+    (the (add-display-controls! object))
+    (dolist (leaf (the-object object leaves)) (the (add-node! leaf))))
+
+   (leaves-displayed?
+    (object)
+    (gethash (the-object (first (the-object object leaves)) root-path)
+	     (the view-objects-root-paths-hash)))
+
+   (delete-node!
+    (object)
+    (let ((display-controls-hash (the display-controls-root-path-hash))
+          (root-path (the-object object root-path)))
+      (the (clear-from-hash! :view-objects-root-paths-hash root-path))
+      (the (set-slot! :display-controls-root-path-hash
+                      (progn
+                        (maphash #'(lambda(key val)
+                                     (declare (ignore val))
+                                     (when (and (<= (length root-path) (length key))
+                                                (equalp (reverse root-path) (subseq (reverse key) 0
+                                                                                    (length root-path))))
+                                       (remhash key display-controls-hash))) display-controls-hash)
+                        display-controls-hash)))))
+
+   (delete-leaves!
+    (object)
+    (let ((display-controls-hash (the display-controls-root-path-hash))
+          (root-path (the-object object root-path)))
+      (dolist (hash-slot-key (list :view-object-roots-root-paths-hash
+                                   :view-objects-root-paths-hash))
+        (the (clear-from-hash! hash-slot-key root-path)))
+      (the (set-slot! :display-controls-root-path-hash
+                      (progn
+                        (maphash #'(lambda(key val)
+                                     (declare (ignore val))
+                                     (when (and (<= (length root-path) (length key))
+                                                (equalp (reverse root-path) (subseq (reverse key) 0
+                                                                                    (length root-path))))
+                                       (remhash key display-controls-hash))) display-controls-hash)
+                        display-controls-hash)))))
+
+   (clear-from-hash!
+    (slot-key root-path)
+    (let ((hash (the (evaluate slot-key))))
+      (the (set-slot! slot-key
+                      (progn
+                        (maphash #'(lambda(key val)
+                                     (declare (ignore val))
+                                     (when (or (and (<= (length root-path) (length key))
+                                                    (equalp (reverse root-path)
+                                                            (subseq (reverse key) 0 (length root-path)))))
+                                       (remhash key hash))) hash) hash)))))
+
+   (draw-leaves!
+    (object)
+    (the clear!) (the (add-leaves! object)))
+
+   (add-node!
+    (object)
+    (the (add-display-controls! object))
+    (let ((hash (the view-objects-root-paths-hash))
+          (root-path (the-object object root-path)))
+      (the (set-slot! :view-objects-root-paths-hash
+                      (progn (setf (gethash root-path hash) t) hash)))))
+
+   (draw-node!
+    (object)
+    (the clear!) (the (add-node! object)))
+
+   (add-display-controls!
+    (object)
+    (let ((hash (the display-controls-root-path-hash))
+          (root-path (the-object object root-path)))
+      (the (set-slot! :display-controls-root-path-hash
+                      (progn (let ((color (the color))
+                                   (line-thickness (the line-thickness-selected)))
+                               (if (or color line-thickness)
+                                   (setf (gethash root-path hash)
+					 (list :line-thickness line-thickness
+					       :color (the color)))
+				   (when (gethash root-path hash) (remhash root-path hash))))
+                             hash)))))
+
+   (clear! ()
+           (the (clear-display-controls!)) (the (clear-view-object-roots!))
+	   (the (clear-view-objects!)))
+
+   (clear-display-controls!
+    () (let ((hash (the display-controls-root-path-hash)))
+         (the (set-slot! :display-controls-root-path-hash (progn (clrhash hash) hash)))))
+
+   (clear-view-object-roots!
+    () (let ((hash (the view-object-roots-root-paths-hash)))
+         (the (set-slot! :view-object-roots-root-paths-hash (progn (clrhash hash) hash)))))
+
+   (clear-view-objects!
+    () (let ((hash (the view-objects-root-paths-hash)))
+         (the (set-slot! :view-objects-root-paths-hash (progn (clrhash hash) hash)))))
+
+   (set-object-to-inspect!
+    (object)
+    (the sluice inspector (set-object! object)))))
