@@ -63,8 +63,12 @@
 system definition or *gendl-source-home*), else the sluice-static/ tree a
 built image carries beside its gdl home."
   (let ((pathname
+          ;; glisp:system-home, never asdf:... directly: built images
+          ;; carry no asdf (uiop only), and a compiled reference to an
+          ;; asdf symbol fails the bare-image load with "no package
+          ;; named ASDF/SYSTEM" (gendl pipeline 15933).
           (or (ignore-errors
-               (let ((home (asdf:system-source-directory :sluice)))
+               (let ((home (glisp:system-home :sluice nil)))
                  (and home (probe-file (merge-pathnames "static/" home)))))
               (and glisp:*gendl-source-home*
                    (probe-file (merge-pathnames "apps/sluice/static/"
