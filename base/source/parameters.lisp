@@ -241,7 +241,7 @@ values are a color indicator for the default foreground and background of graphi
 
 (defparameter *already-loaded-systems* nil)
 (defparameter *packages-to-lock* (list :gendl :geom-base :cl-lite :gwl :gwl-graphics 
-					      :geysr :robot :tree :yayao :surf :smlib
+					      :geysr :sluice :robot :tree :yayao :surf :smlib
 					      :genworks-gdl))
 
 (defvar *quicklisp-home* nil)

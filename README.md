@@ -235,7 +235,15 @@ Including the base, there are eight modules supported with Gendl:
       kernel middleware or implementation).
 
 * `:geysr` - (gendl/apps/geysr/) web-based testing, tracking, and
-   debugging utility. 
+   debugging utility.  In critical-bugfix-only mode since 2026-09:
+   new work goes into sluice.
+
+* `:sluice` - (gendl/apps/sluice/) the object browser that succeeds
+   geysr, on the modern page machinery (base-html-page,
+   viewport-html-div): one to four viewport panes per page, each
+   rendering as SVG wireframe, x3dom, or X_ITE -- the latter with a
+   WebXR headset seat.  Visit http://localhost:9080/sluice (or
+   /sluice-demo for a sample part).
 
 * `:yadd` - (gendl/apps/yadd/) for self auto-documentation.
 

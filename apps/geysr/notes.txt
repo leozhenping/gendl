@@ -19,6 +19,13 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-- Add ability to visit definition in source code for a node from geysr and from emacs. 
+MODE (2026-09-05): critical-bugfix-only.  geysr stays in the build
+beside its successor, sluice (apps/sluice/ -- the same browser on
+base-html-page + viewport-html-div, with x3dom and X_ITE panes and
+a WebXR headset seat).  New features go to sluice; geysr takes only
+fixes for breakage, until sluice surpasses it on every measure and
+geysr retires.
+
+- Add ability to visit definition in source code for a node from geysr and from emacs.
 
 - Add inspector inserted directly in tree under a node.

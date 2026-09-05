@@ -425,8 +425,17 @@ This function will be run in the initiating image after the build is complete."
 
 
     (when (member (the build-level) (list :pro :runtime :gwl-graphics :gwl))
-      (the (copy-with-warning (merge-pathnames "geysr-static/" glisp:*gdl-home*)
-                              (merge-pathnames "geysr-static/" (the destination-directory))))
+      ;; The browser apps' static trees (geysr, and sluice since
+      ;; 2026-09-05): from the app's own source when its system is
+      ;; loaded from source (a build from a checkout), else from the
+      ;; <app>-static/ folder of the gdl home we are running in.
+      (dolist (app (list :geysr :sluice))
+        (let ((folder (format nil "~(~a~)-static/" app)))
+          (the (copy-with-warning (or (ignore-errors
+                                       (and (find-package :asdf)
+                                            (probe-file (merge-pathnames "static/" (glisp:system-home app)))))
+                                      (merge-pathnames folder glisp:*gdl-home*))
+                                  (merge-pathnames folder (the destination-directory))))))
       (the (copy-with-warning (merge-pathnames "static/" glisp:*gdl-home*)
                               (merge-pathnames "static/" (the destination-directory)))))
 

@@ -5,8 +5,8 @@
 (asdf:defsystem #:gendl :description
  "The Gendl™ gendl Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20260816" :depends-on
- (:gendl-asdf :gwl-graphics :geysr :robot :yayao :cl-lite)
+ :serial t :version "20260905" :depends-on
+ (:gendl-asdf :gwl-graphics :geysr :sluice :robot :yayao :cl-lite)
  :components
  ((:file "skel/source/package") (:file "skel/source/assembly")
   (:file "skel/source/file-base")))

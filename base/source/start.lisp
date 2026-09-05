@@ -10,8 +10,8 @@
 (in-package :gdl)
 
 (defparameter *features-to-initialize* (list :base :glisp :geom-base :gwl
-					     :gwl-graphics 
-						   :robot :cl-lite :geysr))
+					     :gwl-graphics
+						   :robot :cl-lite :geysr :sluice))
 
 (defun start-gendl! (&key (features *features-to-initialize*)
 		       (banner? nil) 
