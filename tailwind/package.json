@@ -1,0 +1,19 @@
+{
+  "name": "gendl-tailwind",
+  "version": "1.0.0",
+  "description": "Tailwind CSS build for the browser apps that ship with Gendl (sluice, yayao) -- see README.md",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build:sluice": "tailwindcss -i ./sluice-input.css -o ../gwl/static/sluice/css/sluice.css --minify",
+    "dev:sluice": "tailwindcss -i ./sluice-input.css -o ../gwl/static/sluice/css/sluice.css --watch",
+    "build:yayao": "tailwindcss -i ./yayao-input.css -o ../gwl/static/yayao/css/yayao.css --minify",
+    "dev:yayao": "tailwindcss -i ./yayao-input.css -o ../gwl/static/yayao/css/yayao.css --watch",
+    "build:all": "npm run build:sluice && npm run build:yayao"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.1.0",
+    "@tailwindcss/cli": "^4.1.0",
+    "@tailwindcss/forms": "^0.5.10"
+  }
+}

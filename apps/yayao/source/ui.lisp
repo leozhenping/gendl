@@ -184,8 +184,8 @@ geometry via viewport-html-div for instantiable geometric objects.")
   :computed-slots
   ((title "Gendl Documentation (yayao)")
 
-   ;; Compiled css from the shared /projects/apps/tailwind v4 pipeline
-   ;; (npm run dev:yayao / build:yayao on elsie).  Until the compiled
+   ;; Compiled css from gendl's own tailwind/ build (npm run
+   ;; dev:yayao / build:yayao in tailwind/).  Until the compiled
    ;; file exists, nil makes base-html-page fall back to the Tailwind
    ;; CDN, so development keeps working either way.  The static dir is
    ;; published by publish-browser! below.
