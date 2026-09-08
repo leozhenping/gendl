@@ -132,10 +132,11 @@ Defaults to t.")
 
 (defparameter *x-ite-url* "https://cdn.jsdelivr.net/npm/x_ite@16.2.0/dist/x_ite.min.js"
   "String. URL of the X_ITE X3D browser script, loaded into the head of a
-base-html-page whose use-x-ite? is true.  The CDN build is the default because
-X_ITE loads its components (WebXR among them), fonts and shaders on demand
-relative to this URL, so a vendored copy needs the whole dist/ tree beside it,
-not the one file; point this at such a copy to serve it locally.")
+base-html-page whose use-x-ite? is true and local-assets? is nil.  With
+local-assets? true (the default) the page loads the vendored copy at
+/static/3rdpty/x_ite/x_ite.min.js instead -- the whole dist/ tree sits beside
+it there, since X_ITE loads its components (WebXR among them), fonts and
+shaders on demand relative to the script's own URL.")
 
 (defparameter *default-ports* (list :http 80 :https 443))
 

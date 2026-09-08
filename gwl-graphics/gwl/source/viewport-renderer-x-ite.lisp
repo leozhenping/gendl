@@ -52,6 +52,16 @@
 ;;    World cockpit carries, and the same three patches offered to
 ;;    X_ITE upstream.
 ;;
+;; 3. THE PASSTHROUGH (2026-09-08).  With xr-session-mode :ar the
+;;    headset button asks for an immersive-ar session instead: the
+;;    helper sets X_ITE's XRSessionMode, asks for a local-floor
+;;    reference space in place of X_ITE's 'local' (so the scene's
+;;    floor is the room's floor and the seat is the origin itself),
+;;    and clears a DEF'd Background while the session stands, so the
+;;    room shows through around the model, which rests on the floor
+;;    xr-stand-off ahead.  Written against the WebXR AR module and
+;;    X_ITE 16.2.0's WebXR component; awaiting its first headset.
+;;
 
 (define-object viewport-renderer-x-ite (viewport-renderer-mixin)
 
@@ -60,8 +70,9 @@
 is scaled to span this many meters. Defaults to 1.0."
     xr-model-size 1.0)
    ("Number. Meters. Height of the model's center above the floor in an immersive
-session. Defaults to 1.0."
-    xr-table-height 1.0)
+session. Defaults to 1.0 (a table), or in :ar mode to xr-floor-height, which
+stands the model's lowest point on the real floor."
+    xr-table-height (if (the ar?) (the xr-floor-height) 1.0))
    ("Number. Meters. Distance of the model's center ahead of the viewer in an
 immersive session. Defaults to 1.5."
     xr-stand-off 1.5)
@@ -70,13 +81,20 @@ session. Defaults to 1.6 (a standing viewer)."
     xr-eye-height 1.6)
    ("Boolean. Whether to fit the whole scene into the view (browser.viewAll)
 once the document stands. Defaults to t."
-    view-all? t))
+    view-all? t)
+   ("Keyword, :vr or :ar. The WebXR session the pane's headset button starts:
+:vr seats the viewer in the scene with the model on a table ahead; :ar asks for
+a passthrough session and stands the model on the floor of the room the viewer
+is in. Defaults to the containing viewport's xr-session-mode."
+    xr-session-mode (the containing-viewport xr-session-mode)))
 
   :computed-slots
   ((x-ite-id (string-append (the dom-id) "-x-ite-section"))
    (world-def (string-append (the dom-id) "-world"))
    (nav-def (string-append (the dom-id) "-nav"))
    (seat-def (string-append (the dom-id) "-xr-seat"))
+   (bg-def (string-append (the dom-id) "-xr-bg"))
+   (ar? (eql (the xr-session-mode) :ar))
    (view-id-prefix (string-append (the dom-id) "-view-"))
 
    (empty? (and (null (the display-list-objects))
@@ -92,6 +110,19 @@ once the document stands. Defaults to t."
                    (/ (the xr-model-size) (* 2 radius))
                    1.0)))
 
+   ;; Meters from the floor up to the model's center when its lowest
+   ;; point (the z-min of the drawing's 3d-box; z is up in the model)
+   ;; rests on the floor at the headset scale.  The bounding sphere's
+   ;; radius stands in when the box is not to be had.
+   (xr-floor-height
+    (let* ((center (if (the bounding-sphere)
+                       (getf (the bounding-sphere) :center)
+                       (make-point 0 0 0)))
+           (radius (or (and (the bounding-sphere) (getf (the bounding-sphere) :radius)) 0))
+           (box (ignore-errors (the view-object 3d-box)))
+           (z-min (if (and box (first box)) (get-z (first box)) (- (get-z center) radius))))
+      (* (the xr-scale) (- (get-z center) z-min))))
+
    ;; A Transform applies scale, then rotation, then translation: a
    ;; model point p lands at T + R(s p).  We want the model's center to
    ;; land at the table, ahead of the viewer, so T = target - R(s c).
@@ -103,12 +134,19 @@ once the document stands. Defaults to t."
            (scaled (geom-base::z-up->y-up (scalar*vector (the xr-scale) center))))
       (subtract-vectors target scaled)))
 
-   (xr-seat-position (make-point 0 (the xr-eye-height) 0))
+   ;; In :ar mode the seat is the reference space's own origin: the
+   ;; helper asks for a local-floor space, so the scene's floor is the
+   ;; room's floor and the headset supplies the eye height itself.
+   (xr-seat-position (if (the ar?)
+                         (make-point 0 0 0)
+                         (make-point 0 (the xr-eye-height) 0)))
 
    (xr-seat-rotation
     (geom-base::look-at-rotation
-     (subtract-vectors (make-point 0 (the xr-table-height) (- (the xr-stand-off)))
-                       (the xr-seat-position))
+     (if (the ar?)
+         (make-vector 0 0 -1)
+         (subtract-vectors (make-point 0 (the xr-table-height) (- (the xr-stand-off)))
+                           (the xr-seat-position)))
      (make-vector 0 1 0)))
 
    ;; The eyes, y-up, and one NavigationInfo, from the x3d lens.
@@ -133,6 +171,18 @@ once the document stands. Defaults to t."
       (with-format (x3d ss)
         (write-the view-object scene-contents))))
 
+   ;; :ar only: a Background of the viewport's own color, DEF'd so the
+   ;; helper can clear it while a passthrough session stands.  It goes
+   ;; first in the file, so it is the one bound; the lens's own
+   ;; Background, inside the wrapper, never reaches the top of the
+   ;; stack.
+   (ar-background-x3d
+    (if (the ar?)
+        (let ((color (lookup-color (the view-object background-color))))
+          (format nil "<Background DEF=\"~a\" skyColor=\"~,4f ~,4f ~,4f\" transparency=\"0\"></Background>"
+                  (the bg-def) (get-x color) (get-y color) (get-z color)))
+        ""))
+
    ;; The scene as one standalone X3D XML document.  Profile Full, so
    ;; whatever the lenses emit (NURBS from surf included) is in scope.
    (scene-document
@@ -140,6 +190,7 @@ once the document stands. Defaults to t."
      "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X3D profile=\"Full\" version=\"4.0\"><Scene>"
      (the viewpoints-x3d)
      (the seat-x3d)
+     (the ar-background-x3d)
      ;; the y-up wrapper: the whole z-up world, turned
      (format nil "<Transform DEF=\"~a\" rotation=\"~a\">"
              (the world-def) geom-base::*z-up->y-up-rotation-string*)
@@ -194,6 +245,8 @@ once the document stands. Defaults to t."
                                           "worldDef" ,(the world-def)
                                           "navDef" ,(the nav-def)
                                           "seatDef" ,(the seat-def)
+                                          "bgDef" ,(the bg-def)
+                                          "xrMode" ,(if (the ar?) "ar" "vr")
                                           "firstView" ,(format nil "~a~(~a~)"
                                                                (the view-id-prefix)
                                                                (the containing-viewport projection-key))
@@ -230,6 +283,10 @@ once the document stands. Defaults to t."
   function setMFString (node, field, s) {
     try { node.getField(field).setValue(new X3D.MFString(s)); } catch (e) {
       try { node[field] = new X3D.MFString(s); } catch (e2) {} }
+  }
+  function setFloat (node, field, x) {
+    try { node.getField(field).setValue(x); } catch (e) {
+      try { node[field] = x; } catch (e2) {} }
   }
   function bind (node) {
     // set_bind TRUE on a node already marked bound is a no-op by
@@ -282,9 +339,22 @@ once the document stands. Defaults to t."
       var o = Object.assign({}, opts || {});
       var feats = (o.optionalFeatures || []).slice();
       if (feats.indexOf('hand-tracking') < 0) feats.push('hand-tracking');
+      // THE FLOOR: a passthrough session wants the room's floor as its
+      // origin, and X_ITE asks only for a 'local' space
+      var ar = (mode === 'immersive-ar');
+      if (ar && feats.indexOf('local-floor') < 0) feats.push('local-floor');
       o.optionalFeatures = feats;
       return origRequest(mode, o).then(function (session) {
         try { armHands(session); } catch (e) {}
+        if (ar) {
+          try {
+            var origRef = session.requestReferenceSpace.bind(session);
+            session.requestReferenceSpace = function (type) {
+              if (type !== 'local') return origRef(type);
+              return origRef('local-floor').catch(function () { return origRef('local'); });
+            };
+          } catch (e) {}
+        }
         X.active = true;
         each(function (v) { v.enterXR(); });
         session.addEventListener('end', function () { X.active = false; each(function (v) { v.exitXR(); }); });
@@ -305,6 +375,8 @@ once the document stands. Defaults to t."
       // the model, and any stick drift counts as a live drag
       if (nav) setMFString(nav, 'type', 'NONE');
       if (seat) bind(seat);
+      // THE PASSTHROUGH: the sky goes clear, and the room shows through
+      if (opts.xrMode === 'ar') { var bg = named(b, opts.bgDef); if (bg) setFloat(bg, 'transparency', 1); }
     };
     v.exitXR = function () {
       var b = v.browser; if (!b) return;
@@ -312,6 +384,7 @@ once the document stands. Defaults to t."
       xrProfile(b, false);
       if (world) { setVec3(world, 'scale', 1, 1, 1); setVec3(world, 'translation', 0, 0, 0); }
       if (nav) setMFString(nav, 'type', ['EXAMINE', 'ANY']);
+      if (opts.xrMode === 'ar') { var bg = named(b, opts.bgDef); if (bg) setFloat(bg, 'transparency', 0); }
       var back = v.prev || named(b, opts.firstView);
       if (back) bind(back);
       if (opts.viewAll) { try { b.viewAll(0); } catch (e) {} }
@@ -326,6 +399,9 @@ once the document stands. Defaults to t."
       // horizon to +Y, and top/bottom eyes carry another up
       option(b, 'StraightenHorizon', false);
       option(b, 'Notifications', false);
+      // which session the headset button asks for (X_ITE re-checks
+      // support and shows or hides the button accordingly)
+      option(b, 'XRSessionMode', opts.xrMode === 'ar' ? 'IMMERSIVE_AR' : 'IMMERSIVE_VR');
       if (X.active) v.enterXR();
       else if (opts.viewAll) { try { b.viewAll(0); } catch (e) {} }
     }

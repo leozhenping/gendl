@@ -39,6 +39,9 @@
    (color nil)
    (line-thickness-selected nil)
    (image-format-default :svg)
+   ("Keyword, :vr or :ar. What the pane's headset button starts (X_ITE): a seat
+in the scene, or a passthrough session with the model on the room's floor."
+    xr-session-mode :vr :settable)
    (containing-page (the sluice))
    (background-color (lookup-color "#d3d3d3" :format :decimal)))
 
@@ -106,7 +109,9 @@
 							 :arguments (list (the index)))))
 		   (fmt "viewport ~a" (1+ (the index))))
 	    (:span :class "text-gray-600"
-		   (fmt "~a &middot; ~(~a~)" (the format-label) (the projection-key)))))))
+		   (fmt "~a~a &middot; ~(~a~)" (the format-label)
+				(if (eql (the xr-session-mode) :ar) " &middot; passthrough" "")
+				(the projection-key)))))))
 
   :functions
   (

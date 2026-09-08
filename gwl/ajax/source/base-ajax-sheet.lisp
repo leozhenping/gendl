@@ -566,7 +566,10 @@ in the applicable lens for html-format."
 							     "/static/3rdpty/x3dom/x3dom.css"
 							     "https://www.x3dom.org/download/1.8.3/x3dom.css"))))
                    (when (the use-x-ite?)
-                     (htm (:script :src *x-ite-url* :id "x-ite_script")
+                     (htm (:script :src (if (the local-assets?)
+                                            "/static/3rdpty/x_ite/x_ite.min.js"
+                                            *x-ite-url*)
+                                   :id "x-ite_script")
                           (:script (str (gwl-x-ite-helper/script)))))
                    (when (the use-svgpanzoom?)
 	             (htm ((:script

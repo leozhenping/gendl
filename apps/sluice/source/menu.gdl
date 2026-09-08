@@ -19,6 +19,7 @@
 		set-expand-mode-func expand-mode
 		reset-zoom-func clear-func
 		set-image-format-func image-format
+		set-xr-session-mode-func xr-session-mode
 		set-view-func view
 		(set-viewport-count-func nil)
 		update-root-func set-self-func
@@ -122,6 +123,7 @@ function addVisible(event, level)
    (reset-zoom! () (funcall (the reset-zoom-func)) (the toggle-force-refresh!))
    (clear! () (funcall (the clear-func)) (the toggle-force-refresh!))
    (set-image-format! (format) (funcall (the set-image-format-func) format))
+   (set-xr-session-mode! (mode) (funcall (the set-xr-session-mode-func) mode))
    (set-view! (view) (funcall (the set-view-func) view))
    (set-viewport-count! (count) (when (the set-viewport-count-func)
 				  (funcall (the set-viewport-count-func) count)))
@@ -466,7 +468,7 @@ non-exported symbols) ")
 					(:svg "panZoomSVG1.reset();")
 					((:x3dom :a-frame) (the menu-object viewport-js-text))))
 	    (clear!-menu)
-	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu)
+	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu) (headset-menu)
 	    (menu-divider-3 :type 'menu-divider) (viewports-menu)))
 
 
@@ -515,6 +517,17 @@ non-exported symbols) ")
 
 	    (x-ite :type 'menu-function-node :label (getf (the image-format-plist) :x-ite)
 		   :function-key :set-image-format! :args (list :x-ite))))
+
+;; The X_ITE pane's headset button starts one of two WebXR sessions.
+(define-object headset-menu (menu-node)
+  :input-slots ((label "Headset ")
+		(title "What the X_ITE pane's headset button starts"))
+  :objects ((vr :type 'menu-function-node :label "Virtual room"
+		:title "An immersive session: you sit in the scene, the model on a table ahead"
+		:function-key :set-xr-session-mode! :args (list :vr))
+	    (ar :type 'menu-function-node :label "Your room (passthrough)"
+		:title "A passthrough session: the model stands on the floor of the room you are in"
+		:function-key :set-xr-session-mode! :args (list :ar))))
 
 (define-object develop-menu (menu-node)
   :input-slots ((label "Develop"))
@@ -585,6 +598,7 @@ non-exported symbols) ")
   ((html (with-cl-who-string ()
 	   (let ((slot (case (the function-key)
 			 (:set-image-format! :image-format)
+				 (:set-xr-session-mode! :xr-session-mode)
 			 (:set-view! :view)
 			 (:set-expand-mode! :expand-mode)))
 		 (value (first (the args))))

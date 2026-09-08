@@ -46,6 +46,12 @@ nothing to display (no display-list-objects and no display-list-object-roots).
 Defaults to nil, which leaves the renderer's own empty-viewport notice."
     empty-message-html nil)
 
+   ("Keyword, :vr or :ar. For the X_ITE renderer: the WebXR session the pane's
+headset button starts. :vr (the default) seats the viewer in the scene with the
+model on a table ahead; :ar asks for a passthrough session and stands the model
+on the floor of the room the viewer is in."
+    xr-session-mode :vr)
+
    (js-to-eval (the renderer js-to-eval))
 
    ;;(js-to-eval :parse)

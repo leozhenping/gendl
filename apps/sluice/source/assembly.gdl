@@ -123,8 +123,18 @@ panes without disturbing the ones that stay."
        (:link :href "/sluice-static/menu.css" :rel "stylesheet")
        (dolist (link (ensure-list (the additional-css-links)))
 	 (htm (:link :href link :rel "stylesheet")))
+       ;; A page whose script state has broken reloads itself -- but
+       ;; at most once every 15 s: an error that recurs on every load
+       ;; (a missing stylesheet collapsing a pane, 2026-09-08) used to
+       ;; reload the page without end, which no user could act on.
        (unless (or *developing?* (the design-mode?))
-	 (htm (:script "window.onerror = function(){location.reload()};"))))
+	 (htm (:script "window.onerror = function (msg) {
+  var now = Date.now(), last = 0;
+  try { last = Number(sessionStorage.getItem('sluice-reload')) || 0; } catch (e) {}
+  if (now - last < 15000) { try { console.error('sluice: not reloading again for ' + msg); } catch (e) {} return; }
+  try { sessionStorage.setItem('sluice-reload', String(now)); } catch (e) {}
+  location.reload();
+};"))))
      (call-next-method)))
 
    (body-class "h-dvh overflow-hidden bg-gray-100 text-gray-900")
@@ -178,6 +188,8 @@ panes without disturbing the ones that stay."
 	 :reset-zoom-func #'(lambda() nil)
 	 :set-image-format-func #'(lambda(format)
 				    (the viewport (set-slot! :image-format format)))
+	 :set-xr-session-mode-func #'(lambda(mode)
+				       (the viewport (set-slot! :xr-session-mode mode)))
 	 :set-view-func #'(lambda(view) (the viewport (set-slot! :projection-key view)))
 	 :set-viewport-count-func #'(lambda(count) (the (set-viewport-count! count)))
 	 :clear-func (the menu-clear-func)
@@ -187,6 +199,7 @@ panes without disturbing the ones that stay."
 				     (when parent (the (set-slot! :root-object parent)))))
 	 :reset-root-func #'(lambda() (the (set-slot! :root-object (the root-object-object))))
 	 :image-format (the viewport image-format)
+	 :xr-session-mode (the viewport xr-session-mode)
 	 :view (the viewport projection-key)
 	 :sluice self
 	 :viewport-js-text "")
