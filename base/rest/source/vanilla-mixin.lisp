@@ -468,12 +468,27 @@ reading from databases or external files). Defaults to nil.\")"
       (let (*leaf-resets*)
         (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
           (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
-            (unbind-dependent-slots self slot) 
-            (unless *run-with-structural-thread-safety?* ;; structural unbind already invalidated in place
-              (setf (slot-value self slot) 
-                  (if (or *remember-previous-slot-values?* (the remember-children?))
-                      (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
-                      'gdl-rule::%unbound%)))))
+            (if *run-with-structural-thread-safety?*
+                ;; The structural walk keeps a settable slot's pinned
+                ;; value in place by design (it is the legacy
+                ;; clear-the-notify-list); a restore must ALSO
+                ;; invalidate the cell itself, on the same cons, under
+                ;; the binding lock -- the setter's discipline with
+                ;; %unbound% published in place of a value.  Until
+                ;; 2026-09-09 this branch skipped the unbind on the
+                ;; strength of a comment, and restore-slot-default! was
+                ;; a no-op for every set slot in structural mode.
+                (glisp:with-recursive-lock-held (*structural-binding-lock*)
+                  (let ((cell (slot-value self slot)))
+                    (if (consp cell)
+                        (%restore-slot-in-cell% self slot cell)
+                        (unbind-dependent-slots self slot))))
+                (progn
+                  (unbind-dependent-slots self slot)
+                  (setf (slot-value self slot)
+                        (if (or *remember-previous-slot-values?* (the remember-children?))
+                            (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
+                            'gdl-rule::%unbound%))))))
         (let ((root (let ((maybe-root (the :root)))
                       (if (the-object maybe-root root?)
                           maybe-root
@@ -1456,6 +1471,35 @@ on ALL exits -- a leaked marker would strand every future demander."
 	   ;; Finalize the settable shape and publish on the same cons.
 	   (setf (cdr cell) (list nil t))
 	   (glisp:cas-car cell marker value)
+	   (setq released? t))
+      (unless released?
+	(glisp:cas-car cell marker 'gdl-rule::%unbound%)))))
+
+
+(defun %restore-slot-in-cell% (self slot cell)
+  "Invalidate a set slot's cell in place (restore-slot-default! in
+structural mode): claim the cell, drain and walk its dependants while it
+is held, then publish the invalidated shape on the SAME cons -- the
+1-element (%unbound%) list, or (%unbound% nil nil old) when previous
+values are remembered.  Runs under *structural-binding-lock*."
+  (let ((marker (%make-computing-marker% (glisp:current-thread)))
+	(captured nil)
+	(released? nil))
+    (loop
+       (setq captured (car cell))
+       (when (glisp:cas-car cell captured marker) (return)))
+    (unwind-protect
+	 (progn
+	   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
+	     (setf (gethash (list self slot) *unbound-slots*) t)
+	     (let ((walked-any? (%drain-and-walk-notify-log% cell nil)))
+	       (when (and *eager-setting-enabled?* (not walked-any?))
+		 (push (list self slot) *leaf-resets*))))
+	   (setf (cdr cell)
+		 (if (or *remember-previous-slot-values?* (%peek-remember-children?% self))
+		     (list nil nil (if (%computing-marker%-p captured) nil captured))
+		     nil))
+	   (glisp:cas-car cell marker 'gdl-rule::%unbound%)
 	   (setq released? t))
       (unless released?
 	(glisp:cas-car cell marker 'gdl-rule::%unbound%)))))
