@@ -71,7 +71,23 @@ NOT:
 1. **Don't use wholesale file replacement** for complex define-object forms
 2. **Always check-parens** before saving
 3. **Use incremental edits** with search/kill-sexp/insert pattern
-4. **When stuck**: Ask Dave to create placeholder comment for balanced insertion
+4. **When stuck**: Ask the user to create a placeholder comment for balanced insertion
+5. **Never reload `gwl/source/defparameters.lisp` or the whole
+   `base-ajax-sheet.lisp` into a running server**: it resets `*server*`
+   and friends and KILLS SESSION MINTING (every `/sessions/` URL 302s to
+   `/`). Restart the backend, then eval only the changed `define-object`
+   form (read the file form by form, eval the one you mean). Reloading a
+   whole app system with `ql:quickload` is fine.
+6. **App code never names an asdf symbol** (`asdf:system-source-directory`
+   and the like): built images carry no asdf (uiop only), and a compiled
+   reference fails the bare-image load with "no package named
+   ASDF/SYSTEM" (gendl pipeline 15933). Go through `glisp:system-home`,
+   or `(when (find-package :asdf) (funcall (read-from-string ...)))`.
+7. **A new static tree an app ships needs a template-maps line**, not
+   only a `gdl-app` staging rule: the built images' `gdl/` folder is
+   assembled by the build manager from `template-maps/*-genworks-map.sexp`
+   (`("gendl/apps/<app>/static/" "gdl/<app>-static/")`). Sluice shipped
+   without its stylesheets until that line existed (2026-09-09).
 
 
 ## Geometry & Image Output Channels
