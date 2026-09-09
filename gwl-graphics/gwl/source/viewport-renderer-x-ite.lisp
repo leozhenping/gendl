@@ -62,6 +62,19 @@
 ;;    xr-stand-off ahead.  Written against the WebXR AR module and
 ;;    X_ITE 16.2.0's WebXR component; awaiting its first headset.
 ;;
+;; 4. THE REMEMBERED VIEW (2026-09-09).  The pose the user navigates
+;;    to is posted quietly to the server once it settles (the examine
+;;    viewer spins on after a release) and bound again on the pane's
+;;    next render -- a reload, a tree click -- in place of the
+;;    projection's eye and its viewAll, the way the x3dom renderer
+;;    remembers its viewpoint.  X_ITE raises no viewpoint-changed
+;;    event; the page listens for the gestures on the canvas and reads
+;;    the navigated pose through the SAI (the internal node behind
+;;    browser.activeViewpoint carries getUserPosition and friends).
+;;    The pose is kept in the y-up document frame, as reported, and
+;;    written back verbatim; it is stamped with the projection it was
+;;    captured under, so View > Top afterwards shows Top.
+;;
 
 (define-object viewport-renderer-x-ite (viewport-renderer-mixin)
 
@@ -99,6 +112,33 @@ is in. Defaults to the containing viewport's xr-session-mode."
 
    (empty? (and (null (the display-list-objects))
                 (null (the display-list-object-roots))))
+
+   ;; THE REMEMBERED VIEW: plists (:x :y :z) and (:x :y :z :angle) as
+   ;; the page posts them, y-up document frame; nil until the user
+   ;; navigates.  user-view-key is the projection they were captured
+   ;; under, stamped by the sync function.
+   (user-position nil :settable)
+   (user-orientation nil :settable)
+   (user-center-of-rotation nil :settable)
+   (user-field-of-view nil :settable)
+   (user-view-key nil :settable)
+   (user-view-def (string-append (the dom-id) "-view-user"))
+   (user-view? (and (the user-position) (the user-orientation)
+                    (eql (the user-view-key) (the containing-viewport projection-key))
+                    t))
+
+   ;; The remembered eye, first in the file so it is the one bound at
+   ;; load; the helper skips viewAll when it stands.
+   (user-view-x3d
+    (if (the user-view?)
+        (format nil "<Viewpoint DEF=\"~a\" id=\"~a\" description=\"Remembered view\" position=\"~a\" orientation=\"~a\"~@[ centerOfRotation=\"~a\"~]~@[ fieldOfView=\"~,6f\"~]></Viewpoint>"
+                (the user-view-def) (the user-view-def)
+                (the (xyz-string (the user-position)))
+                (the (xyz-string (the user-orientation) :angle? t))
+                (and (the user-center-of-rotation)
+                     (the (xyz-string (the user-center-of-rotation))))
+                (and (numberp (the user-field-of-view)) (the user-field-of-view)))
+        ""))
 
    ;; The model's bounding sphere, z-up model coordinates; the
    ;; headset fit is computed from it.
@@ -188,6 +228,7 @@ is in. Defaults to the containing viewport's xr-session-mode."
    (scene-document
     (string-append
      "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X3D profile=\"Full\" version=\"4.0\"><Scene>"
+     (the user-view-x3d)
      (the viewpoints-x3d)
      (the seat-x3d)
      (the ar-background-x3d)
@@ -224,8 +265,10 @@ is in. Defaults to the containing viewport's xr-session-mode."
 
    (renderer-specific-ps
     `(let* ((x-ite-id ,(the x-ite-id))
+            (settle-tmr nil)
             (renderer-specific-cleanup
               (lambda ()
+                (when settle-tmr (ps:chain window (clear-timeout settle-tmr)))
                 (let ((helper (ps:aref window "GWL_XITE")))
                   (when helper (ps:chain helper (dispose x-ite-id)))))))
 
@@ -233,6 +276,44 @@ is in. Defaults to the containing viewport's xr-session-mode."
                                              (cleanup-viewport renderer-specific-cleanup)))
 
        (ps:var check-tmr nil)
+
+       ;; THE REMEMBERED VIEW: after a navigation gesture the pose is
+       ;; sampled every 250 ms until two samples agree (the examine
+       ;; viewer spins on after a release; 4 s cap), then posted
+       ;; quietly -- once per distinct pose, never while a headset
+       ;; session stands (the helper answers null then).
+       (ps:var last-posted nil)
+
+       (ps:var post-pose
+               (lambda (pose)
+                 (let ((args (ps:create
+                              "position"           (ps:@ pose position)
+                              "orientation"        (ps:@ pose orientation)
+                              "center-of-rotation" (ps:@ pose center-of-rotation)
+                              "field-of-view"      (ps:@ pose field-of-view))))
+                   ((ps:aref window "GWL_CALL_KV")
+                    iid rp rprp ":sync-x-ite-viewpoint-quietly!" args t))))
+
+       (ps:var settle
+               (lambda (prev n)
+                 (let* ((helper (ps:aref window "GWL_XITE"))
+                        (pose (when helper (ps:chain helper (pose x-ite-id))))
+                        (key (when pose (ps:chain -j-s-o-n (stringify pose)))))
+                   (when pose
+                     (if (or (eql key prev) (>= n 16))
+                         (unless (eql key last-posted)
+                           (setq last-posted key)
+                           (post-pose pose))
+                         (setq settle-tmr
+                               (ps:chain window
+                                         (set-timeout (lambda () (settle key (+ n 1)))
+                                                      250))))))))
+
+       (ps:var on-navigate
+               (lambda ()
+                 (when settle-tmr (ps:chain window (clear-timeout settle-tmr)))
+                 (setq settle-tmr
+                       (ps:chain window (set-timeout (lambda () (settle nil 0)) 250)))))
 
        (ps:var initialize
                (lambda ()
@@ -247,19 +328,58 @@ is in. Defaults to the containing viewport's xr-session-mode."
                                           "seatDef" ,(the seat-def)
                                           "bgDef" ,(the bg-def)
                                           "xrMode" ,(if (the ar?) "ar" "vr")
-                                          "firstView" ,(format nil "~a~(~a~)"
-                                                               (the view-id-prefix)
-                                                               (the containing-viewport projection-key))
-                                          "viewAll" ,(if (the view-all?) t 'ps:false)
+                                          "firstView" ,(if (the user-view?)
+                                                           (the user-view-def)
+                                                           (format nil "~a~(~a~)"
+                                                                   (the view-id-prefix)
+                                                                   (the containing-viewport projection-key)))
+                                          "viewAll" ,(if (and (the view-all?) (not (the user-view?)))
+                                                         t 'ps:false)
                                           "xrScale" ,(the xr-scale)
                                           "xrTranslation" (array ,(get-x (the xr-translation))
                                                                  ,(get-y (the xr-translation))
                                                                  ,(get-z (the xr-translation))))))
+                         (ps:chain helper (watch x-ite-id on-navigate))
                          (observe-resize resize-callback)
                          (observe-reset reset-callback))
                        (setq check-tmr (ps:chain window (set-timeout initialize 200)))))))
 
-       (on-ready initialize)))))
+       (on-ready initialize))))
+
+  :functions
+  ((sync-x-ite-viewpoint-quietly!
+    (&key position orientation center-of-rotation field-of-view)
+    "Remember the navigated pose the page posts (y-up document frame),
+stamped with the projection now showing; forget it when POSITION or
+ORIENTATION is missing."
+    (if (and position orientation)
+        (progn
+          (the (set-slot! :user-position position))
+          (the (set-slot! :user-orientation orientation))
+          (the (set-slot! :user-center-of-rotation center-of-rotation))
+          (the (set-slot! :user-field-of-view field-of-view))
+          (the (set-slot! :user-view-key (the containing-viewport projection-key))))
+        (the reset-x-ite-viewpoint!))
+    "synced.")
+
+   (reset-x-ite-viewpoint!
+    ()
+    "Forget the remembered view; the next render binds the projection's
+eye and fits the scene again."
+    (dolist (slot '(:user-position :user-orientation :user-center-of-rotation
+                    :user-field-of-view :user-view-key))
+      (the (restore-slot-default! slot)))
+    "reset")
+
+   (xyz-string
+    (plist &key angle?)
+    "String. A posted (:x :y :z) or (:x :y :z :angle) plist as an X3D
+attribute value, or nil when a component is missing."
+    (destructuring-bind (&key x y z angle) plist
+      (when (and (numberp x) (numberp y) (numberp z))
+        (if angle?
+            (when (numberp angle) (format nil "~,6f ~,6f ~,6f ~,6f" x y z angle))
+            (format nil "~,6f ~,6f ~,6f" x y z)))))))
 
 
 ;;
@@ -424,6 +544,37 @@ is in. Defaults to the containing viewport's xr-session-mode."
   };
   X.dispose = function (id) { delete X.viewports[id]; };
   X.fit = function (id) { var v = X.viewports[id]; if (v) v.fit(); };
+  // THE REMEMBERED VIEW: the navigated pose, read through the SAI.
+  // browser.activeViewpoint is the external node; its getValue() is
+  // the internal one, which carries the user offsets (X_ITE 16).
+  function internal (node) {
+    try { if (node && typeof node.getValue === 'function') { var n = node.getValue(); if (n && typeof n.getUserPosition === 'function') return n; } } catch (e) {}
+    return (node && typeof node.getUserPosition === 'function') ? node : null;
+  }
+  function xyz (v) { return (v && typeof v.x === 'number') ? { x: v.x, y: v.y, z: v.z } : null; }
+  X.pose = function (id) {
+    var v = X.viewports[id]; var b = v && v.browser;
+    if (!b || X.active) return null;
+    var ext = null; try { ext = b.activeViewpoint; } catch (e) { return null; }
+    var n = internal(ext); if (!n) return null;
+    try {
+      var p = xyz(n.getUserPosition()), o = n.getUserOrientation(), c = xyz(n.getUserCenterOfRotation());
+      if (!p || !o) return null;
+      var fov = null;
+      try { fov = (typeof n.getUserFieldOfView === 'function') ? n.getUserFieldOfView() : ext.fieldOfView; } catch (e) {}
+      if (typeof fov !== 'number' || !isFinite(fov)) fov = null;
+      return { position: p, orientation: { x: o.x, y: o.y, z: o.z, angle: o.angle }, centerOfRotation: c, fieldOfView: fov };
+    } catch (e) { return null; }
+  };
+  // fn runs after each navigation gesture on the canvas (the events
+  // are composed, so they cross X_ITE's shadow root)
+  X.watch = function (id, fn) {
+    var cv = canvasOf(id); if (!cv) return;
+    var types = ['pointerup', 'wheel', 'keyup', 'touchend'];
+    if (cv.gwlNavHandler) types.forEach(function (t) { cv.removeEventListener(t, cv.gwlNavHandler); });
+    cv.gwlNavHandler = function () { try { fn(); } catch (e) {} };
+    types.forEach(function (t) { cv.addEventListener(t, cv.gwlNavHandler, { passive: true }); });
+  };
   window.GWL_XITE = X;
 })();
 ")

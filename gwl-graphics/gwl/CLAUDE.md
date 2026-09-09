@@ -70,6 +70,22 @@ reusable components.
 "quiet" calls to the server to POST the pan/zoom or viewpoint state on
 user changes.
 
+The remembered view, per renderer (2026-09-09): svg posts pan/zoom
+(`set-view-transform-quietly!`), x3dom posts the viewpoint from x3dom's
+`viewpointChanged` event (`sync-x3dom-viewpoint-quietly!`), and X_ITE
+posts the navigated pose read through the SAI after each canvas
+gesture settles (`sync-x-ite-viewpoint-quietly!`; X_ITE raises no
+viewpoint event, and the user offsets live on the internal node behind
+`browser.activeViewpoint`, reached by `getValue()`).  A nil component
+in any of the three posts FORGETS that component (the svg reset posts
+nils).  The x3dom and X_ITE poses are stamped with the viewport's
+`projection-key` at sync time and are ignored under any other
+projection, so View > Top after a remembered pose shows Top.  Known
+limit, all three renderers: the pose lives on the renderer child,
+whose `:type` follows `image-format`, so switching format and back
+re-instantiates the child and forgets it; a store on
+`viewport-html-div` keyed by format would fix that.
+
 **Menu placeholder proof of concept added** - Simple "Test Menu" div successfully implemented and appears in both SVG and X3DOM rendering modes
 
 ### Next Steps

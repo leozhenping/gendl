@@ -203,12 +203,17 @@
 
    (set-view-transform-quietly!
     (&key user-zoom-relative user-pan-fx user-pan-fy)
-    (when user-zoom-relative
-      (the (set-slot! :user-zoom-relative user-zoom-relative)))
-    (when user-pan-fx
-      (the (set-slot! :user-pan-fx user-pan-fx)))
-    (when user-pan-fy
-      (the (set-slot! :user-pan-fy user-pan-fy)))
+    "Remember the pan and zoom the page posts; a nil component is forgotten,
+so the page's reset (nils all round) clears the remembered transform."
+    (if user-zoom-relative
+	(the (set-slot! :user-zoom-relative user-zoom-relative))
+	(the (restore-slot-default! :user-zoom-relative)))
+    (if user-pan-fx
+	(the (set-slot! :user-pan-fx user-pan-fx))
+	(the (restore-slot-default! :user-pan-fx)))
+    (if user-pan-fy
+	(the (set-slot! :user-pan-fy user-pan-fy))
+	(the (restore-slot-default! :user-pan-fy)))
     "synced.")))
    
 		  

@@ -15,13 +15,20 @@
    (x3dom-orientation nil :settable)
    (x3dom-field-of-view nil :settable)
    (x3dom-center-of-rotation nil :settable)
+   ;; the projection the pose was captured under (stamped by the sync
+   ;; function): a View > Top afterwards shows Top, not the old pose
+   (x3dom-view-key nil :settable)
+   (x3dom-persisted? (and (or (the x3dom-position) (the x3dom-orientation))
+                          (eql (the x3dom-view-key) (the containing-viewport projection-key))
+                          t))
 
    (x3dom-id (string-append (the dom-id) "-x3dom-section")))
 
   :functions
   ((sync-x3dom-viewpoint-quietly!
     (&key position orientation field-of-view center-of-rotation)
-    "Decode JSON payload for X3DOM viewpoint sync."
+    "Remember the viewpoint the page posts, stamped with the projection now
+showing; a nil component is forgotten."
 
     (if position
 	(the (set-slot! :x3dom-position  position))
@@ -39,9 +46,11 @@
 	(the (set-slot! :x3dom-center-of-rotation center-of-rotation))
 	(the (restore-slot-default! :x3dom-center-of-rotation)))
 
-    
+    (the (set-slot! :x3dom-view-key (the containing-viewport projection-key)))
+
     ;;
-    ;; FLAG - also do FoV and CoR
+    ;; FLAG - the page captures position and orientation only; FoV and
+    ;; CoR are accepted here for the day it does.
     ;;
     "synced.")
 
@@ -50,6 +59,7 @@
     (the (set-slot! :x3dom-orientation nil))
     (the (set-slot! :x3dom-field-of-view nil))
     (the (set-slot! :x3dom-center-of-rotation nil))
+    (the (set-slot! :x3dom-view-key nil))
     "reset"))
 
   :computed-slots
@@ -77,12 +87,10 @@
 			      (destructuring-bind (&key axis angle) ori
 				  (destructuring-bind (&key x y z) axis
 				    (format nil "~a ~a ~a ~a"
-					    x y z angle))))))
-                     (fov (the x3dom-field-of-view))
-                     (cor (the x3dom-center-of-rotation)))
+					    x y z angle)))))))
 
 	
-                (when (or pos ori fov cor)
+                (when (the x3dom-persisted?)
 		  
                   (htm
                    ((:|Viewpoint|
@@ -110,21 +118,11 @@
 	    (renderer-specific-cleanup
 	      (lambda ()
 		(let* ((el (ps:chain document (get-element-by-id x3dom-id)))
-		       (rt (when el (ps:@ el runtime))))
-		  (when rt
-		    (let* ((vp (ps:chain el runtime (get-active-bindable "viewpoint")))
-			   (handler (ps:@ vp gdl-viewpoint-handler)))
-		      (when handler
-			(setf (ps:@ vp onviewpoint-changed) nil)
-			(when (ps:getprop vp "removeEventListener")
-			  (ps:chain vp (remove-event-listener viewpoint-changed handler)))
-			(setf (ps:@ vp gdl-viewpoint-handler) nil)))
-		    (let* ((target (ps:or (ps:chain el (query-selector "canvas")) el))
-			   (handler (ps:@ target gdl-interaction-handler)))
-		      (when handler
-			(ps:chain target (remove-event-listener "mouseup" handler))
-			(ps:chain target (remove-event-listener "wheel" handler))
-			(setf (ps:@ target gdl-interaction-handler) nil))))
+		       (myscene (when el (aref (ps:chain el (get-elements-by-tag-name "Scene")) 0)))
+		       (handler (when myscene (ps:@ myscene gdl-viewpoint-handler))))
+		  (when handler
+		    (ps:chain myscene (remove-event-listener "viewpointChanged" handler))
+		    (setf (ps:@ myscene gdl-viewpoint-handler) nil))
 		  (when check-tmr
 		    (ps:chain window (clear-timeout check-tmr)))))))
 
@@ -197,8 +195,7 @@
 
 			     (progn
 
-			       (unless (ps:or ,(not (null (the x3dom-orientation)))
-					      ,(not (null (the x3dom-position))))
+			       (unless ,(the x3dom-persisted?)
 				 (ps:chain rt (reset-view))
 				 (ps:chain rt (fit-all))
 				 )
