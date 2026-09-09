@@ -16,7 +16,9 @@ parameters")
   :input-slots
   ((projection-vector (getf *standard-views* :trimetric))
    (border-box? nil)
-   (display-objects nil) (display-object-roots nil))
+   (display-objects nil) (display-object-roots nil)
+   ("Keyword, :draw, :remove or :dashed. Hidden-line treatment of every view; see base-view."
+    hidden-lines :draw))
 
   
   :objects
@@ -24,13 +26,15 @@ parameters")
               :projection-vector (the projection-vector)
 	      :objects (the display-objects)
 	      :object-roots (the display-object-roots)
-              :border-box? (the border-box?))))
+              :border-box? (the border-box?)
+              :hidden-lines (the hidden-lines))))
 
 (defun generate-single-view-drawing (&key objects object-roots 
 				       (format :pdf)
 				       (output-file nil)
 				       (projection-vector :trimetric)
 				       width length border-box?
+				       (hidden-lines :draw)
 				       (background-color :white))
   "Create a standalone drawing from objects or object-roots with various output formats.
    
@@ -40,6 +44,7 @@ parameters")
    :output-file - File path (if nil, auto-generated for non-SVG)
    :projection-vector - View direction keyword (:top, :front, :trimetric, etc.) or vector
    :border-box? - Draw border around view
+   :hidden-lines - :draw (wireframe, the default), :remove (hidden lines removed), :dashed (hidden lines dashed)
    :background-color - Background color"
   
   (let* ((drawing (apply #'make-object
@@ -50,7 +55,8 @@ parameters")
 				:projection-vector (if (keywordp projection-vector)
                                                        (getf *standard-views* projection-vector)
                                                        projection-vector)
-				:border-box? border-box?)
+				:border-box? border-box?
+				:hidden-lines hidden-lines)
 			  (when width (list :width width))
 			  (when length (list :length length)))))
 	 (output-file (or output-file
@@ -94,6 +100,7 @@ parameters")
    (two-views :type 'base-view
 	      :sequence (:size 2)
 	      :border-box? (the border-box?)
+	      :hidden-lines (the hidden-lines)
 	      :objects (the display-objects)
 	      :object-roots (the display-object-roots)
 	      :width (the width)
@@ -111,6 +118,7 @@ parameters")
                                     (output-file nil)
                                     width length
                                     (border-box? t)
+                                    (hidden-lines :draw)
                                     (background-color :white))
   "Proof of concept of two hardcoded views in a drawing with same objects and object-roots"
 
@@ -119,7 +127,8 @@ parameters")
                          (append
 			  (list :display-objects (ensure-list objects)
 				:display-object-roots (ensure-list object-roots)
-				:border-box? border-box?)
+				:border-box? border-box?
+				:hidden-lines hidden-lines)
 			  (when width (list :width width))
 			  (when length (list :length length)))))
 	 (output-file (or output-file
@@ -307,6 +316,7 @@ unaffected."
     :length (the view-cell-length)
     :center (the (center-for-index (the-child index)))
     :border-box? (the border-box?)
+    :hidden-lines (the hidden-lines)
     :view-scale (if (and (the uniform-scale?)
                          (the (projection-orthogonal? (the-child index)))
                          (the common-ortho-scale))
@@ -363,6 +373,7 @@ unaffected."
                                       (margin 5)
                                       (border-box? nil)
                                       (uniform-scale? t)
+                                      (hidden-lines :draw)
                                       (background-color :white))
   "Create a multi-view technical drawing on a single sheet.
    
@@ -382,6 +393,7 @@ unaffected."
 				:display-object-roots object-roots
 				:views-config actual-views-config
 				:border-box? border-box?
+				:hidden-lines hidden-lines
 				:view-spacing view-spacing
 				:margin margin
 				:uniform-scale? uniform-scale?)

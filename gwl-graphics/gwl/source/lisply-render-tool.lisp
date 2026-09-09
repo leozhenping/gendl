@@ -43,6 +43,7 @@ the other one.  Signals an error if none of those names a package."
          (layout (rest (assoc :LAYOUT arguments)))
          (leaves-entry (assoc :LEAVES arguments))
          (leaves (if leaves-entry (rest leaves-entry) t))
+         (hidden-lines (rest (assoc :HIDDEN-LINES arguments)))
          (page-width (rest (assoc :PAGE-WIDTH arguments)))
          (page-length (rest (assoc :PAGE-LENGTH arguments))))
     (unless expression
@@ -65,6 +66,8 @@ the other one.  Signals an error if none of those names a package."
               (if layout
                   (list :views-config (make-keyword (lisply-image-case layout)))
                   (list :projection-vector (make-keyword (lisply-image-case projection))))
+              (when hidden-lines
+                (list :hidden-lines (make-keyword (lisply-image-case hidden-lines))))
               (when page-width (list :width page-width))
               (when page-length (list :length page-length))))
       (let ((data (base64-encode-file output-file)))
@@ -91,6 +94,9 @@ the other one.  Signals an error if none of those names a package."
     ("leaves"
      . (("type" . "boolean")
         ("description" . "If true (default), draw the leaves of the given object(s); if false, draw the object(s) directly.")))
+    ("hidden-lines"
+     . (("type" . "string")
+        ("description" . "Hidden-line treatment: draw (default, plain wireframe), remove (edges hidden behind solid faces are left out), or dashed (hidden edges drawn dashed).")))
     ("package"
      . (("type" . "string")
         ("description" . "Package in which to evaluate expression (default GDL-USER).")))

@@ -36,10 +36,33 @@ Keyword arguments:
 - `:projection-vector` - `:top`, `:front`, `:trimetric`, etc., or a custom vector (default `:trimetric`)
 - `:width` / `:length` - page size in points (default 612 x 792)
 - `:border-box?` - draw border around the view
+- `:hidden-lines` - `:draw` (default, plain wireframe), `:remove`
+  (edges hidden behind solid faces left out), or `:dashed` (hidden
+  edges drawn dashed). Accepted by all three generate functions.
 - `:background-color` - default `:white`
 
 Returns the output-file pathname. Backed by the `single-view-drawing`
 object (a `base-drawing` subclass) for programmatic use.
+
+### Hidden-line removal
+
+`:hidden-lines :remove` (or `:dashed`) turns on `base-view`'s
+hidden-line remover (`source/hidden-line.lisp`, added 2026-09-09).
+Every solid primitive -- box, cylinder, cone, sphere, torus,
+spherical-cap, polygon projections, anything with `polygons-for-ifs`,
+and breps through their tessellation -- is meshed; its crease,
+silhouette and boundary edges are the candidate lines; everything is
+projected along the view's projection-vector, the lines are split
+where they cross projected triangle edges or pierce triangles, and
+each piece is kept or dropped by casting its midpoint toward the eye
+against the nearer triangles. Curve-only objects are clipped but never
+hide anything. The output is ordinary segment objects drawn through
+the view's object-caches, so SVG, PDF and DXF all get it; no lens
+knows the difference. Tuning: `*hidden-line-sections*` (facets per
+turn for curved primitives, 36), `*hidden-line-crease-angle*` (30
+degrees; ifs objects use their own `crease-angle`),
+`*hidden-line-dash-pattern*`. Roughly a second for a 50-part, 700-
+triangle assembly in CCL.
 
 ### `generate-two-view-drawing`
 

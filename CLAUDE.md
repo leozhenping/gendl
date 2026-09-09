@@ -113,7 +113,12 @@ original "drawings inline in academic papers" tool.  In `gdl-user`:
 `generate-single-view-drawing`, `generate-two-view-drawing`,
 `generate-multi-view-drawing`, each taking `:format :pdf`, `:png`,
 `:jpeg`, or `:svg` (SVG is a complete standalone document via the
-`(svg base-drawing)` lens).  Full API, multi-view presets, and status:
+`(svg base-drawing)` lens), and `:hidden-lines :draw | :remove |
+:dashed` (base-view's hidden-line remover,
+`geom-base/drawing/source/hidden-line.lisp`: solid primitives and
+breps hide what lies behind them; :dashed draws the hidden edges
+dashed).  `render_png` takes the same as `hidden-lines`.  Full API,
+multi-view presets, and status:
 `geom-base/drawing/README-drawing-system.md`.  Raster formats shell
 out to Ghostscript (`gdl:*gs-path*`, auto-detected in the images).
 

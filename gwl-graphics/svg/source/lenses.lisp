@@ -254,6 +254,13 @@
 			  (the-object object fill-color-hex) "transparent"))
 		(stroke-width (let ((value (getf display-controls :line-thickness)))
 				(when value (setq value (number-round value 4))) (or value 1.0)))
+		;; (dash gap), the same shape the pdf lens reads; in
+		;; screen pixels under non-scaling-stroke.
+		(stroke-dasharray (let ((pattern (getf display-controls :dash-pattern)))
+				    (when pattern
+				      (format nil "~a ~a"
+					      (number-round (first pattern) 4)
+					      (number-round (second pattern) 4)))))
 		(onclick (cond ((the object onclick-function)
 				(the parent parent parent  ;; FLAG -- pass this in!
 				     (gdl-ajax-call :function-key :call-onclick-function!
@@ -269,6 +276,7 @@
 			:vector-effect "non-scaling-stroke"
 			:stroke-linejoin stroke-linejoin
 			:stroke stroke :fill fill :stroke-width stroke-width
+			:stroke-dasharray stroke-dasharray
 			:onclick onclick
 			:onmouseover (format nil "this.style.strokeWidth = ~a;" (* stroke-width 3))
 			:onmouseout (format nil "this.style.strokeWidth = ~a;" stroke-width))

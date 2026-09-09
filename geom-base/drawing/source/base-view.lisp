@@ -259,7 +259,16 @@ with the view's length and width. Defaults to nil."
    
    ("3D Vector. For a top view, this vector specifies the direction that the rear of
 the box should be facing. Defaults to `*nominal-y-vector*`." 
-    snap-to *nominal-y-vector*))
+    snap-to *nominal-y-vector*)
+
+   ("Keyword, :draw, :remove or :dashed. Hidden-line treatment of the objects in
+this view.  :draw (the default) draws every edge, wireframe style.  :remove draws
+only the edges visible from the projection-vector, each object's solid faces
+hiding what lies behind them.  :dashed draws the visible edges solid and the
+hidden ones dashed.  Objects with no faces (curves, polylines, arcs) are clipped
+but never hide anything; immune-objects and objects with neither faces nor
+lines pass through untouched.  See hidden-line-remover."
+    hidden-lines :draw))
 
   
   :computed-slots
@@ -363,7 +372,7 @@ the box should be facing. Defaults to `*nominal-y-vector*`."
       'vector)))   
 
    
-   (object-array 
+   (%wire-object-array%
     (remove-duplicates
      (coerce 
       (append (the objects) 
@@ -376,10 +385,21 @@ the box should be facing. Defaults to `*nominal-y-vector*`."
 					    (when (typep object 'outline-specialization-mixin)
 					      (the-object object outline-leaves)))
 					(the objects))))
-	      (the leaf-objects-from-roots)) 'vector))))
+	      (the leaf-objects-from-roots)) 'vector)))
+
+   ;; With hidden-lines on, the view draws the remover's segment
+   ;; bundles in place of the objects themselves.
+   (object-array (if (eql (the hidden-lines) :draw)
+                     (the %wire-object-array%)
+                     (the hidden-line-remover segment-array))))
   
   :hidden-objects
   ((border-box :type 'box)
+
+   (hidden-line-remover :type 'hidden-line-remover
+                        :objects (coerce (the %wire-object-array%) 'list)
+                        :mode (the hidden-lines)
+                        :pass-down (projection-vector view-transform snap-to immune-objects))
    
    (annotation-caches :type 'view-object-cache
                       :sequence (:size (length (the annotation-array)))

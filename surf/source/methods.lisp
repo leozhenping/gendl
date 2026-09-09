@@ -710,6 +710,11 @@
 (define-vanilla-wrapper surface-create-silhouette-curves (&key surface eye-point-or-vector 
                                                              perspective? tolerance angle-tolerance))
 
+;; Whole-brep hidden-line curves for a viewing direction (see
+;; hidden-line-curves.lisp); the SMLib kernel answers through IwHCR.
+(define-vanilla-wrapper brep-hidden-line-curves (&key brep view-vector tolerance angle-tolerance
+                                                      display-seams? display-smooth-edges?))
+
 (define-vanilla-wrapper tooccl (curve &key tolerance))
 (define-vanilla-wrapper  curve-knot-scale (curve &key u-min u-max)) 
 (define-vanilla-wrapper  surf-grid-points (surface &key  u-parameters  v-parameters u-direction  v-direction))

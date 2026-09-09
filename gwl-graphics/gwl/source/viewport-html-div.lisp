@@ -33,6 +33,12 @@
     (lookup-color (getf *colors-default* :foreground) :format :decimal))
    (image-format (the image-format-default) :settable)
 
+   ("Keyword, :draw, :remove or :dashed. Hidden-line treatment for the vector
+renderers (svg): :draw is the plain wireframe, :remove shows only the visible
+edges, :dashed adds the hidden ones dashed.  Handed to the view-object; see
+base-view.  Defaults to :draw."
+    hidden-lines :draw :settable)
+
    (debounce-ms 500) ;; maybe tune this per-viewport based on some
 		     ;; criteria
 
@@ -130,7 +136,7 @@ on the floor of the room the viewer is in."
                                                     (list key val)))
                                               (plist-keys *standard-views*)
                                               (plist-values *standard-views*)))
-                :pass-down (projection-vector zoom-factor-renderer))
+                :pass-down (projection-vector zoom-factor-renderer hidden-lines))
 
    (renderer
     :type (ecase (the image-format)

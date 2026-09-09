@@ -138,6 +138,10 @@ application-mixin, you can include one object of this type in the ui-display-lis
    ("List of GDL objects. These objects are not used in computing the scale or centering for the display list. Defaults to nil."
     immune-objects nil)
 
+   ("Keyword, :draw, :remove or :dashed. Hidden-line treatment of the drawn objects,
+handed to the main-view; see base-view. Defaults to :draw."
+    hidden-lines :draw)
+
    )
 
   :computed-slots
@@ -161,5 +165,5 @@ internally-computed object, this should not be overridden in user code."
     :pass-down (projection-vector object-roots objects view-scale view-center 
 				  user-scale 
 				  ;;user-center  -- FLAG -- probably not needed? 
-				  immune-objects))))
+				  immune-objects hidden-lines))))
 
