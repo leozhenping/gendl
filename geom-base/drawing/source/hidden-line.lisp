@@ -22,11 +22,26 @@
 ;; triangle edge or pierces a triangle, and classifies each piece by
 ;; casting its midpoint toward the eye against the nearer triangles.
 ;; Objects with no faces (curves, polylines, arcs) are clipped but never
-;; occlude.  The result is a set of hidden-line-segments objects, one
-;; visible and (for :dashed) one hidden bundle per source object,
-;; which the view draws through its ordinary object-caches -- so the
-;; SVG, PDF and DXF lenses all get hidden-line output from the same
-;; view-object with no changes of their own.
+;; occlude.
+;;
+;; The analytic primitives get an exact pass on top of that.  For a
+;; full cylinder or cone, a full sphere and a full torus the mesh is
+;; only the coarse filter and the source of split points: "is this
+;; point hidden by that object" is answered by intersecting the ray
+;; from the point toward the eye with the analytic solid, every
+;; visibility transition near such an object is refined by bisection
+;; on the true edge or curve, and the candidates themselves are exact
+;; -- the two silhouette generators of a cylinder or frustum from the
+;; tangency condition, the sphere's limb as a true circle, the cap
+;; circles as the wireframe's own beziers.  Curves are clipped as
+;; curves and emitted as exact sub-beziers (de Casteljau), so the
+;; drawing keeps smooth circles.
+;;
+;; The result is a set of hidden-line-segments objects, one visible and
+;; (for :dashed) one hidden bundle per source object, which the view
+;; draws through its ordinary object-caches -- so the SVG, PDF and DXF
+;; lenses all get hidden-line output from the same view-object with no
+;; changes of their own.
 ;;
 ;; Everything is computed in view space: the 2D point is the view's
 ;; own projection (project-to-plane at scale 1) and the depth is the
@@ -37,7 +52,9 @@
 (defparameter *hidden-line-sections* 36
   "Integer. Facets around a full circle when the hidden-line remover meshes a
 cylinder, cone, sphere or torus.  Independent of the primitives' own
-number-of-sections, which only shape the wireframe.")
+number-of-sections, which only shape the wireframe.  For the full (analytic)
+primitives the mesh only supplies split points, so this sets how finely the
+visibility transitions are bracketed before bisection, not where they land.")
 
 (defparameter *hidden-line-crease-angle* (* 30 (/ pi 180))
   "Angle in radians. Edges between two faces meeting at more than this angle
@@ -46,17 +63,73 @@ crease-angle (the ifs-output-mixin family) use that instead, with X3D's
 sense: edges sharper than the crease angle are creases.")
 
 (defparameter *hidden-line-curve-chords* 12
-  "Integer. Chords per cubic bezier segment when a curve-only object (arc,
-circle, bezier-curve, filleted polyline) is clipped by the hidden-line remover.")
+  "Integer. Chords per cubic bezier segment when the hidden-line remover
+brackets a curve's visibility transitions (they are then refined by bisection
+on the curve itself).")
 
 (defparameter *hidden-line-dash-pattern* (list 4 2)
   "List of two numbers. Dash pattern (dash, gap) given to the hidden edges when
 a view's hidden-lines is :dashed.")
 
+(defparameter *hidden-line-vertex-quantum* 1d-9
+  "Number. Points closer than this (per coordinate) are one mesh vertex to the
+hidden-line remover, so a seam or a pole computed twice with floating-point
+noise between the copies still closes up instead of reading as a boundary.")
+
+(defparameter *hidden-line-bisections* 40
+  "Integer. Bisection steps when refining a visibility transition on the true
+edge or curve against an analytic occluder; 40 halvings of a unit parameter
+reach 1e-12.")
+
 
 ;;
-;; The GDL side: the remover and its segment bundles.
+;; The GDL side: the segment bundles and the remover that holds them.
 ;;
+
+(define-object hidden-line-segments (base-object)
+
+  :documentation
+  (:description "A bundle of straight segments and cubic bezier arcs standing
+in for one source object in a hidden-line view: its visible edges, or (hidden?
+t) its hidden ones, drawn dashed.  Carries the source's display-controls, and
+the source's own wireframe vertices in its vertex array so the view scales
+exactly as it would for the wireframe."
+   :author "Genworks International")
+
+  :input-slots
+  (source
+   ("List of lists of two 3D points." segments nil)
+   ("List of lists of four 3D points, cubic bezier control polygons." curves nil)
+   (hidden? nil))
+
+  :computed-slots
+  ((display-controls
+    (let ((controls (copy-list (the source display-controls))))
+      (remf controls :fill-color)
+      (if (the hidden?)
+          (list* :dash-pattern *hidden-line-dash-pattern* controls)
+          controls)))
+
+   (%vertex-array%
+    (append (flatten-lines (the segments))
+            (flatten-curves (the curves))
+            (coerce (let ((array (the source %vertex-array%)))
+                      (or array (the source %corners%)))
+                    'list)))
+
+   (%line-vertex-indices%
+    (loop for index from 0 below (length (the segments))
+          collect (list (* 2 index) (1+ (* 2 index)))))
+
+   (%curve-vertex-indices%
+    (let ((base (* 2 (length (the segments)))))
+      (loop for index from 0 below (length (the curves))
+            collect (let ((start (+ base (* 4 index))))
+                      (list start (1+ start) (+ start 2) (+ start 3))))))
+
+   (%corners% nil)
+   (fill-color-decimal nil)))
+
 
 (define-object hidden-line-remover ()
 
@@ -92,14 +165,14 @@ directly."
                                   (the snap-to)
                                   :immune-objects (the immune-objects)))
 
-   ;; Each spec is (source segments hidden?).  Hidden bundles only
-   ;; exist in :dashed mode.
+   ;; Each spec is (source segments curves hidden?).  Hidden bundles
+   ;; only exist in :dashed mode.
    (bundle-specs (let (specs)
                    (dolist (entry (getf (the results) :clipped) (nreverse specs))
-                     (destructuring-bind (source visible hidden) entry
-                       (push (list source visible nil) specs)
+                     (destructuring-bind (source visible hidden visible-curves hidden-curves) entry
+                       (push (list source visible visible-curves nil) specs)
                        (when (eql (the mode) :dashed)
-                         (push (list source hidden t) specs))))))
+                         (push (list source hidden hidden-curves t) specs))))))
 
    ("Vector. What the view draws in place of its objects: the pass-through
 objects followed by the segment bundles."
@@ -112,48 +185,8 @@ objects followed by the segment bundles."
              :sequence (:size (length (the bundle-specs)))
              :source (first (nth (the-child index) (the bundle-specs)))
              :segments (second (nth (the-child index) (the bundle-specs)))
-             :hidden? (third (nth (the-child index) (the bundle-specs))))))
-
-
-(define-object hidden-line-segments (base-object)
-
-  :documentation
-  (:description "A bundle of straight 3D segments standing in for one source
-object in a hidden-line view: its visible edges, or (hidden? t) its hidden
-ones, drawn dashed.  Carries the source's display-controls, and the source's
-own wireframe vertices in its vertex array so the view scales exactly as it
-would for the wireframe."
-   :author "Genworks International")
-
-  :input-slots
-  (source
-   ("List of lists of two 3D points." segments nil)
-   (hidden? nil))
-
-  :computed-slots
-  ((display-controls
-    (let ((controls (copy-list (the source display-controls))))
-      (remf controls :fill-color)
-      (if (the hidden?)
-          (list* :dash-pattern *hidden-line-dash-pattern* controls)
-          controls)))
-
-   (%vertex-array%
-    (append (flatten-lines (the segments))
-            (coerce (let ((array (the source %vertex-array%)))
-                      (or array (the source %corners%)))
-                    'list)))
-
-   (%line-vertex-indices%
-    (let ((count -1))
-      (mapcar #'(lambda (segment)
-                  (declare (ignore segment))
-                  (list (incf count) (incf count)))
-              (the segments))))
-
-   (%curve-vertex-indices% nil)
-   (%corners% nil)
-   (fill-color-decimal nil)))
+             :curves (third (nth (the-child index) (the bundle-specs)))
+             :hidden? (fourth (nth (the-child index) (the bundle-specs))))))
 
 
 ;;
@@ -312,28 +345,41 @@ ifs-indices (present on every surf:brep)."
 
 
 ;;
-;; Wire candidates for objects without faces.
+;; Cubic beziers.
 ;;
 
-(defun bezier-chords (control-points count)
-  "COUNT chords along the cubic bezier through CONTROL-POINTS, as segments."
+(defun bezier-at (control-points u)
+  "Point on the cubic bezier through CONTROL-POINTS at parameter U."
   (destructuring-bind (p0 p1 p2 p3) control-points
-    (flet ((at (u)
-             (let* ((v (- 1 u))
-                    (a (* v v v)) (b (* 3 v v u)) (c (* 3 v u u)) (d (* u u u)))
-               (make-point (+ (* a (get-x p0)) (* b (get-x p1)) (* c (get-x p2)) (* d (get-x p3)))
-                           (+ (* a (get-y p0)) (* b (get-y p1)) (* c (get-y p2)) (* d (get-y p3)))
-                           (+ (* a (get-z p0)) (* b (get-z p1)) (* c (get-z p2)) (* d (get-z p3)))))))
-      (let ((points (loop for k from 0 to count collect (at (/ k count)))))
-        (mapcar #'list points (rest points))))))
+    (let* ((v (- 1 u))
+           (a (* v v v)) (b (* 3 v v u)) (c (* 3 v u u)) (d (* u u u)))
+      (make-point (+ (* a (get-x p0)) (* b (get-x p1)) (* c (get-x p2)) (* d (get-x p3)))
+                  (+ (* a (get-y p0)) (* b (get-y p1)) (* c (get-y p2)) (* d (get-y p3)))
+                  (+ (* a (get-z p0)) (* b (get-z p1)) (* c (get-z p2)) (* d (get-z p3)))))))
 
-(defun wire-segments (object)
-  "OBJECT's wireframe lines plus its curves flattened to chords, as segments."
-  (when (typep object 'gdl::gdl-basis)
-    (append (mapcar #'(lambda (line) (list (first line) (second line)))
-                    (the-object object %lines-to-draw%))
-            (loop for curve in (the-object object %curves-to-draw%)
-                  append (bezier-chords curve *hidden-line-curve-chords*)))))
+(defun bezier-split (control-points u)
+  "The two cubic beziers into which the one through CONTROL-POINTS splits at U
+(de Casteljau); values LEFT and RIGHT, each a list of four points."
+  (flet ((lerp (p q) (add-vectors p (scalar*vector u (subtract-vectors q p)))))
+    (destructuring-bind (p0 p1 p2 p3) control-points
+      (let* ((q0 (lerp p0 p1)) (q1 (lerp p1 p2)) (q2 (lerp p2 p3))
+             (r0 (lerp q0 q1)) (r1 (lerp q1 q2))
+             (s (lerp r0 r1)))
+        (values (list p0 q0 r0 s) (list s r1 q2 p3))))))
+
+(defun bezier-sub (control-points u0 u1)
+  "The cubic bezier that is the piece of the one through CONTROL-POINTS between
+parameters U0 and U1, or nil when the piece is empty."
+  (cond ((>= u0 u1) nil)
+        ((and (<= u0 0) (>= u1 1)) control-points)
+        (t (let ((right (if (> u0 0) (nth-value 1 (bezier-split control-points u0)) control-points)))
+             (if (< u1 1)
+                 (nth-value 0 (bezier-split right (/ (- u1 u0) (- 1 u0))))
+                 right)))))
+
+(defun degenerate-bezier? (control-points)
+  (let ((first (first control-points)))
+    (every #'(lambda (point) (coincident-point? point first)) (rest control-points))))
 
 
 ;;
@@ -418,7 +464,7 @@ polygon it cannot clip."
 
 ;;
 ;; The scene: projected vertices, triangles with their view-space
-;; planes, and the candidate segments.
+;; planes, the candidates and the exact occluders.
 ;;
 
 (defstruct (hlr-scene (:constructor %make-hlr-scene))
@@ -428,18 +474,26 @@ polygon it cannot clip."
   (ys (make-array 0 :adjustable t :fill-pointer t))       ; view y
   (ds (make-array 0 :adjustable t :fill-pointer t))       ; depth toward the eye
   (triangles (make-array 0 :adjustable t :fill-pointer t)) ; hlr-triangle structs
-  (candidates nil)                                          ; (a b object) index pairs
+  (candidates nil)                                          ; hlr-candidate structs
+  (occluders nil)                                           ; hlr-occluder structs
   projection-vector view-transform snap-to)
 
 (defstruct hlr-triangle
   a b c            ; vertex ids
   xmin xmax ymin ymax
-  pa pb pc)        ; depth plane: d = pa x + pb y + pc
+  pa pb pc         ; depth plane: d = pa x + pb y + pc
+  (occludes? t))   ; nil for the mesh of an analytic object: splits only, the exact test hides
 
-(defparameter *hidden-line-vertex-quantum* 1d-9
-  "Number. Points closer than this (per coordinate) are one mesh vertex to the
-hidden-line remover, so a seam or a pole computed twice with floating-point
-noise between the copies still closes up instead of reading as a boundary.")
+(defstruct hlr-candidate
+  kind             ; :line (points = two endpoints) or :bezier (points = four control points)
+  points
+  object
+  self-visible?    ; never hidden by its own object's exact test (it lies on the limb)
+  snap)            ; nil, or a function taking a point back onto the owner's surface for the self test
+
+(defstruct hlr-occluder
+  object xmin xmax ymin ymax
+  hidden-fn)       ; 3D point -> true when the ray from it toward the eye enters the solid
 
 (defun hlr-vertex-key (point)
   (let ((quantum *hidden-line-vertex-quantum*))
@@ -447,25 +501,52 @@ noise between the copies still closes up instead of reading as a boundary.")
           (round (get-y point) quantum)
           (round (get-z point) quantum))))
 
+(defun hlr-project (scene point)
+  "Values X Y DEPTH of POINT in SCENE's view space."
+  (let ((projected (project-to-plane point 1 (hlr-scene-projection-vector scene)
+                                     (hlr-scene-view-transform scene)
+                                     :snap-to (hlr-scene-snap-to scene))))
+    (values (to-double-float (get-x projected))
+            (to-double-float (get-y projected))
+            (to-double-float (dot-vectors point (hlr-scene-projection-vector scene))))))
+
 (defun hlr-vertex-id (scene point)
   "Index of POINT in SCENE, projecting it on first sight."
   (let ((key (hlr-vertex-key point)))
     (or (gethash key (hlr-scene-vertex-ids scene))
-        (let* ((projected (project-to-plane point 1 (hlr-scene-projection-vector scene)
-                                            (hlr-scene-view-transform scene)
-                                            :snap-to (hlr-scene-snap-to scene)))
-               (id (vector-push-extend point (hlr-scene-points scene))))
-          (vector-push-extend (to-double-float (get-x projected)) (hlr-scene-xs scene))
-          (vector-push-extend (to-double-float (get-y projected)) (hlr-scene-ys scene))
-          (vector-push-extend (to-double-float (dot-vectors point (hlr-scene-projection-vector scene)))
-                              (hlr-scene-ds scene))
-          (setf (gethash key (hlr-scene-vertex-ids scene)) id)))))
+        (multiple-value-bind (x y d) (hlr-project scene point)
+          (let ((id (vector-push-extend point (hlr-scene-points scene))))
+            (vector-push-extend x (hlr-scene-xs scene))
+            (vector-push-extend y (hlr-scene-ys scene))
+            (vector-push-extend d (hlr-scene-ds scene))
+            (setf (gethash key (hlr-scene-vertex-ids scene)) id))))))
 
 (defun edge-key (a b) (if (< a b) (cons a b) (cons b a)))
 
-(defun hlr-add-mesh (scene object polygons crease-angle)
-  "Triangulate POLYGONS into SCENE as occluders and push OBJECT's crease,
-silhouette and boundary edges onto the candidates."
+(defun hlr-push-triangle (scene ids occludes?)
+  (let* ((xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene)) (ds (hlr-scene-ds scene))
+         (a (aref ids 0)) (b (aref ids 1)) (c (aref ids 2))
+         (x0 (aref xs a)) (y0 (aref ys a)) (d0 (aref ds a))
+         (x1 (aref xs b)) (y1 (aref ys b)) (d1 (aref ds b))
+         (x2 (aref xs c)) (y2 (aref ys c)) (d2 (aref ds c))
+         (det (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0)))))
+    ;; An edge-on triangle hides nothing; leave it out of the occluders.
+    (unless (< (abs det) 1d-14)
+      (let* ((pa (/ (- (* (- d1 d0) (- y2 y0)) (* (- d2 d0) (- y1 y0))) det))
+             (pb (/ (- (* (- x1 x0) (- d2 d0)) (* (- x2 x0) (- d1 d0))) det))
+             (pc (- d0 (* pa x0) (* pb y0))))
+        (vector-push-extend (make-hlr-triangle :a a :b b :c c
+                                               :xmin (min x0 x1 x2) :xmax (max x0 x1 x2)
+                                               :ymin (min y0 y1 y2) :ymax (max y0 y1 y2)
+                                               :pa pa :pb pb :pc pc
+                                               :occludes? occludes?)
+                            (hlr-scene-triangles scene))))))
+
+(defun hlr-add-mesh (scene object polygons crease-angle &key (occludes? t) (candidates? t) self-visible?)
+  "Triangulate POLYGONS into SCENE and, when CANDIDATES?, push OBJECT's
+crease, silhouette and boundary edges onto the candidates.  With OCCLUDES?
+nil the triangles only supply split points (an exact test hides instead).
+Values: the 2D bounding box of the mesh, xmin xmax ymin ymax."
   (let* ((triangles (let (result)
                       (dolist (polygon polygons (nreverse result))
                         (dolist (triangle (triangulate-polygon polygon))
@@ -476,11 +557,13 @@ silhouette and boundary edges onto the candidates."
                               (push ids result)))))))
          (triangles (coerce triangles 'vector))
          (count (length triangles))
-         (normals (make-array count))
-         (facing (make-array count))
+         (normals nil)
+         (facing nil)
          (edge-map (make-hash-table :test #'equal))
          (points (hlr-scene-points scene))
-         (view (hlr-scene-projection-vector scene)))
+         (xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene))
+         (view (hlr-scene-projection-vector scene))
+         (xmin nil) (xmax nil) (ymin nil) (ymax nil))
     (flet ((normal-of (ids)
              (let ((p (aref points (aref ids 0)))
                    (q (aref points (aref ids 1)))
@@ -530,51 +613,246 @@ silhouette and boundary edges onto the candidates."
                                      (flip other))
                                    (setf (aref visited other) 1)
                                    (push other stack))))))))))))
-      ;; Normals, facing, and the scene triangles.
+      ;; Normals, facing, the scene triangles and the 2D box.
       (dotimes (index count)
-        (let ((normal (unitize-vector (normal-of (aref triangles index)))))
+        (let ((ids (aref triangles index))
+              (normal (unitize-vector (normal-of (aref triangles index)))))
           (setf (aref normals index) normal
-                (aref facing index) (> (dot-vectors normal view) 1d-9)))
-        (hlr-push-triangle scene (aref triangles index)))
+                (aref facing index) (> (dot-vectors normal view) 1d-9))
+          (dotimes (k 3)
+            (let ((x (aref xs (aref ids k))) (y (aref ys (aref ids k))))
+              (setq xmin (if xmin (min xmin x) x) xmax (if xmax (max xmax x) x)
+                    ymin (if ymin (min ymin y) y) ymax (if ymax (max ymax y) y))))
+          (hlr-push-triangle scene ids occludes?)))
       ;; Candidate edges.
-      (let ((cos-crease (cos crease-angle)))
-        (maphash #'(lambda (key sharers)
-                     (let ((candidate?
-                             (case (length sharers)
-                               (1 t)
-                               (2 (let ((i (first sharers)) (j (second sharers)))
-                                    (or (not (eq (aref facing i) (aref facing j)))
-                                        (< (dot-vectors (aref normals i) (aref normals j))
-                                           (- cos-crease 1d-9)))))
-                               (t t))))
-                       (when candidate?
-                         (push (list (car key) (cdr key) object) (hlr-scene-candidates scene)))))
-                 edge-map)))))
+      (when candidates?
+        (let ((cos-crease (cos crease-angle)))
+          (maphash #'(lambda (key sharers)
+                       (let ((candidate?
+                               (case (length sharers)
+                                 (1 t)
+                                 (2 (let ((i (first sharers)) (j (second sharers)))
+                                      (or (not (eq (aref facing i) (aref facing j)))
+                                          (< (dot-vectors (aref normals i) (aref normals j))
+                                             (- cos-crease 1d-9)))))
+                                 (t t))))
+                         (when candidate?
+                           (push (make-hlr-candidate :kind :line
+                                                     :points (list (aref points (car key))
+                                                                   (aref points (cdr key)))
+                                                     :object object
+                                                     :self-visible? self-visible?)
+                                 (hlr-scene-candidates scene)))))
+                   edge-map)))
+      (values (or xmin 0d0) (or xmax 0d0) (or ymin 0d0) (or ymax 0d0)))))
 
-(defun hlr-push-triangle (scene ids)
-  (let* ((xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene)) (ds (hlr-scene-ds scene))
-         (a (aref ids 0)) (b (aref ids 1)) (c (aref ids 2))
-         (x0 (aref xs a)) (y0 (aref ys a)) (d0 (aref ds a))
-         (x1 (aref xs b)) (y1 (aref ys b)) (d1 (aref ds b))
-         (x2 (aref xs c)) (y2 (aref ys c)) (d2 (aref ds c))
-         (det (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0)))))
-    ;; An edge-on triangle hides nothing; leave it out of the occluders.
-    (unless (< (abs det) 1d-14)
-      (let* ((pa (/ (- (* (- d1 d0) (- y2 y0)) (* (- d2 d0) (- y1 y0))) det))
-             (pb (/ (- (* (- x1 x0) (- d2 d0)) (* (- x2 x0) (- d1 d0))) det))
-             (pc (- d0 (* pa x0) (* pb y0))))
-        (vector-push-extend (make-hlr-triangle :a a :b b :c c
-                                               :xmin (min x0 x1 x2) :xmax (max x0 x1 x2)
-                                               :ymin (min y0 y1 y2) :ymax (max y0 y1 y2)
-                                               :pa pa :pb pb :pc pc)
-                            (hlr-scene-triangles scene))))))
+(defun hlr-add-wire (scene object)
+  "OBJECT's wireframe lines and curves as candidates (it has no faces, so it
+never occludes).  Returns true when it contributed anything."
+  (let ((any? nil))
+    (dolist (line (the-object object %lines-to-draw%))
+      (unless (coincident-point? (first line) (second line))
+        (setq any? t)
+        (push (make-hlr-candidate :kind :line :points (list (first line) (second line)) :object object)
+              (hlr-scene-candidates scene))))
+    (dolist (curve (the-object object %curves-to-draw%))
+      (unless (degenerate-bezier? curve)
+        (setq any? t)
+        (push (make-hlr-candidate :kind :bezier :points (copy-list curve) :object object)
+              (hlr-scene-candidates scene))))
+    any?))
 
-(defun hlr-add-wire (scene object segments)
-  (dolist (segment segments)
-    (let ((a (hlr-vertex-id scene (first segment)))
-          (b (hlr-vertex-id scene (second segment))))
-      (unless (= a b)
-        (push (list a b object) (hlr-scene-candidates scene))))))
+
+;;
+;; The analytic primitives: exact occlusion tests and exact candidates.
+;;
+;; Each test works in the object's own frame (right, rear, top) and
+;; answers whether the ray from a point toward the eye enters the
+;; solid: the set of ray parameters inside the solid is found in closed
+;; form (a quadric between two planes for the cylinder family, a sphere
+;; for the sphere, sampled along the ray for the torus) and the point
+;; is hidden when that set reaches beyond a small tolerance in front of
+;; it.  A point on a front-facing surface has the solid behind it and
+;; is visible; a point on a back-facing surface has it in front and is
+;; hidden; a point on the limb grazes and is visible.
+;;
+
+(defparameter +hlr-infinity+ 1d300)
+
+(defun hlr-frame (object)
+  "Values CENTER RIGHT REAR TOP of OBJECT's reference frame."
+  (values (the-object object center)
+          (the-object object (face-normal-vector :right))
+          (the-object object (face-normal-vector :rear))
+          (the-object object (face-normal-vector :top))))
+
+(defun hlr-local-point (point center right rear top)
+  (let ((delta (subtract-vectors point center)))
+    (values (dot-vectors delta right) (dot-vectors delta rear) (dot-vectors delta top))))
+
+(defun hlr-local-vector (vector right rear top)
+  (values (dot-vectors vector right) (dot-vectors vector rear) (dot-vectors vector top)))
+
+(defun hlr-global-point (x y z center right rear top)
+  (translate-along-vector
+   (translate-along-vector (translate-along-vector center right x) rear y)
+   top z))
+
+(defun quadratic-negative-set (a b c)
+  "The parameter intervals, as a list of (lo . hi), where a s^2 + b s + c < 0."
+  (let ((inf +hlr-infinity+))
+    (cond ((< (abs a) 1d-14)
+           (cond ((< (abs b) 1d-14) (when (< c 0) (list (cons (- inf) inf))))
+                 ((> b 0) (list (cons (- inf) (/ (- c) b))))
+                 (t (list (cons (/ (- c) b) inf)))))
+          (t (let ((discriminant (- (* b b) (* 4 a c))))
+               (cond ((> a 0)
+                      (when (> discriminant 0)
+                        (let ((root (sqrt discriminant)))
+                          (list (cons (/ (- (- b) root) (* 2 a)) (/ (+ (- b) root) (* 2 a)))))))
+                     ((<= discriminant 0) (list (cons (- inf) inf)))
+                     (t (let* ((root (sqrt discriminant))
+                               (s1 (/ (+ (- b) root) (* 2 a)))   ; a < 0: this one is the smaller
+                               (s2 (/ (- (- b) root) (* 2 a))))
+                          (list (cons (- inf) s1) (cons s2 inf))))))))))
+
+(defun slab-interval (p v lo hi)
+  "The parameter interval (lo . hi) where lo <= p + s v <= hi, or nil."
+  (cond ((< (abs v) 1d-14)
+         (when (and (>= p lo) (<= p hi)) (cons (- +hlr-infinity+) +hlr-infinity+)))
+        (t (let ((s1 (/ (- lo p) v)) (s2 (/ (- hi p) v)))
+             (cons (min s1 s2) (max s1 s2))))))
+
+(defun intersect-intervals (intervals interval)
+  (when interval
+    (loop for (lo . hi) in intervals
+          for new-lo = (max lo (car interval))
+          for new-hi = (min hi (cdr interval))
+          when (< new-lo new-hi) collect (cons new-lo new-hi))))
+
+(defun hidden-by-intervals? (intervals tolerance)
+  "True when some interval of the ray lies inside the solid ahead of the point
+by more than TOLERANCE."
+  (some #'(lambda (interval)
+            (and (> (cdr interval) 0)
+                 (> (- (cdr interval) (max (car interval) 0d0)) tolerance)))
+        intervals))
+
+(defun cylinder-exact-info (cylinder view)
+  "Exact occluder and candidates for a full, solid cylinder or frustum."
+  (multiple-value-bind (center right rear top) (hlr-frame cylinder)
+    (let* ((r1 (to-double-float (the-object cylinder radius-1)))
+           (r2 (to-double-float (the-object cylinder radius-2)))
+           (len (to-double-float (the-object cylinder length)))
+           (half (/ len 2))
+           (k (/ (- r2 r1) len))
+           (size (max r1 r2 len))
+           (tolerance (* 1d-6 size)))
+      (multiple-value-bind (vx vy vz) (hlr-local-vector view right rear top)
+        (labels ((hidden? (point)
+                   (multiple-value-bind (px py pz) (hlr-local-point point center right rear top)
+                     (let* ((r0 (+ r1 (* k (+ py half))))
+                            (a (- (+ (* vx vx) (* vz vz)) (* k k vy vy)))
+                            (b (- (* 2 (+ (* px vx) (* pz vz))) (* 2 r0 k vy)))
+                            (c (- (+ (* px px) (* pz pz)) (* r0 r0))))
+                       (hidden-by-intervals?
+                        (intersect-intervals (quadratic-negative-set a b c)
+                                             (slab-interval py vy (- half) half))
+                        tolerance))))
+                 (rim-snap (point)
+                   ;; back onto the rim of whichever cap the point belongs to
+                   (multiple-value-bind (px py pz) (hlr-local-point point center right rear top)
+                     (let* ((bottom? (< py 0))
+                            (radius (if bottom? r1 r2))
+                            (rho (sqrt (+ (* px px) (* pz pz))))
+                            (scale (if (> rho 1d-12) (/ radius rho) 0d0)))
+                       (hlr-global-point (* px scale) (if bottom? (- half) half) (* pz scale)
+                                         center right rear top)))))
+          (let ((candidates nil)
+                (rho (sqrt (+ (* vx vx) (* vz vz)))))
+            ;; Silhouette generators: surface normal (cos t, -k, sin t)
+            ;; perpendicular to the view, cos(t - phi) = k vy / rho.
+            (when (> rho 1d-9)
+              (let ((cos-value (/ (* k vy) rho)))
+                (when (<= (abs cos-value) 1)
+                  (let ((phi (atan vz vx)) (delta (acos cos-value)))
+                    (dolist (theta (list (+ phi delta) (- phi delta)))
+                      (let ((bottom (hlr-global-point (* r1 (cos theta)) (- half) (* r1 (sin theta))
+                                                      center right rear top))
+                            (top-point (hlr-global-point (* r2 (cos theta)) half (* r2 (sin theta))
+                                                         center right rear top)))
+                        (unless (coincident-point? bottom top-point)
+                          (push (make-hlr-candidate :kind :line :points (list bottom top-point)
+                                                    :object cylinder :self-visible? t)
+                                candidates))))))))
+            ;; Cap circles: the wireframe's own beziers, self-tested on the true rim.
+            (dolist (curve (the-object cylinder %curves-to-draw%))
+              (unless (degenerate-bezier? curve)
+                (push (make-hlr-candidate :kind :bezier :points (copy-list curve)
+                                          :object cylinder :snap #'rim-snap)
+                      candidates)))
+            (list :kind :cylinder :hidden-fn #'hidden? :candidates candidates)))))))
+
+(defun sphere-exact-info (sphere view)
+  "Exact occluder and candidates for a full, solid sphere."
+  (let* ((center (the-object sphere center))
+         (radius (to-double-float (the-object sphere radius)))
+         (tolerance (* 1d-6 radius)))
+    (flet ((hidden? (point)
+             (let* ((delta (subtract-vectors point center))
+                    (b (* 2 (dot-vectors delta view)))
+                    (c (- (dot-vectors delta delta) (* radius radius))))
+               (hidden-by-intervals? (quadratic-negative-set 1d0 b c) tolerance))))
+      ;; The limb: the great circle in the plane through the center
+      ;; perpendicular to the view, visible by construction.
+      (let ((candidates (mapcar #'(lambda (curve)
+                                    (make-hlr-candidate :kind :bezier :points curve
+                                                        :object sphere :self-visible? t))
+                                (arc-curves (make-face-ht (alignment :top view)) radius center 0 2pi))))
+        (list :kind :sphere :hidden-fn #'hidden? :candidates candidates)))))
+
+(defun torus-exact-info (torus view)
+  "Exact occluder for a full, solid torus: the ray is sampled through the
+torus's bounding sphere against the implicit surface.  Its candidates stay
+the mesh's silhouette edges, taken as lying on the limb."
+  (multiple-value-bind (center right rear top) (hlr-frame torus)
+    (let* ((major (to-double-float (the-object torus major-radius)))
+           (minor (to-double-float (the-object torus minor-radius)))
+           (outer (+ major minor))
+           (tolerance (* 1d-6 minor))
+           (margin (* 2d-4 minor minor))
+           (samples 64))
+      (multiple-value-bind (vx vy vz) (hlr-local-vector view right rear top)
+        (flet ((hidden? (point)
+                 (multiple-value-bind (px py pz) (hlr-local-point point center right rear top)
+                   (let* ((b (* 2 (+ (* px vx) (* py vy) (* pz vz))))
+                          (c (- (+ (* px px) (* py py) (* pz pz)) (* outer outer)))
+                          (interval (first (quadratic-negative-set 1d0 b c))))
+                     (when (and interval (> (cdr interval) tolerance))
+                       (let* ((start (max (car interval) tolerance))
+                              (step (/ (- (cdr interval) start) samples)))
+                         (loop for i from 0 to samples
+                               for s = (+ start (* i step))
+                               for x = (+ px (* s vx)) for y = (+ py (* s vy)) for z = (+ pz (* s vz))
+                               for ring = (- (sqrt (+ (* x x) (* y y))) major)
+                               thereis (< (+ (* ring ring) (* z z) (- (* minor minor))) (- margin)))))))))
+          (list :kind :torus :hidden-fn #'hidden? :candidates nil))))))
+
+(defun hlr-exact-info (object view)
+  "Plist (:kind :hidden-fn :candidates) when OBJECT is one of the analytic
+primitives the remover treats exactly, else nil."
+  (cond ((and (typep object 'cylinder)
+              (near-to? (the-object object arc) 2pi)
+              (not (the-object object hollow?))
+              (not (the-object object inner?)))
+         (cylinder-exact-info object view))
+        ((and (typep object 'sphere) (the-object object simple?))
+         (sphere-exact-info object view))
+        ((and (typep object 'torus)
+              (near-to? (the-object object end-angle-normalized) 2pi)
+              (not (the-object object inner-minor-radius)))
+         (torus-exact-info object view))
+        (t nil)))
 
 
 ;;
@@ -616,9 +894,39 @@ For a collinear overlap, the parameters of U and V that fall inside A->B."
          (limit (- (* tolerance (abs area)))))
     (and (>= e0 limit) (>= e1 limit) (>= e2 limit))))
 
+(defun merge-pieces (pieces)
+  "PIECES (u0 u1 state) with consecutive equal states merged."
+  (let (merged)
+    (dolist (piece pieces (nreverse merged))
+      (if (and merged (eq (third piece) (third (first merged))))
+          (setf (second (first merged)) (second piece))
+          (push (copy-list piece) merged)))))
+
+(defun refine-transitions (pieces hidden-at)
+  "Move every boundary between a visible and a hidden piece to the true
+transition, bracketed between the pieces' midpoints and found by bisection
+on HIDDEN-AT (parameter -> boolean).  A boolean bracket search rather than
+gdl's binary-search, which hunts a numeric value and reports as it goes."
+  (loop for (piece next) on pieces
+        when (and next (not (eq (third piece) (third next))))
+          do (let ((lo (/ (+ (first piece) (second piece)) 2))
+                   (hi (/ (+ (first next) (second next)) 2))
+                   (state (third piece)))
+               (loop repeat *hidden-line-bisections*
+                     while (> (- hi lo) 1d-12)
+                     do (let ((mid (/ (+ lo hi) 2)))
+                          (if (eq (funcall hidden-at mid) state)
+                              (setq lo mid)
+                              (setq hi mid))))
+               (let ((cut (/ (+ lo hi) 2)))
+                 (setf (second piece) cut
+                       (first next) cut))))
+  pieces)
+
 (defun compute-hidden-lines (objects projection-vector view-transform snap-to &key immune-objects)
-  "Plist (:clipped ((object visible-segments hidden-segments) ...) :pass-through (object ...)).
-Segments are lists of two 3D points."
+  "Plist (:clipped ((object visible-segments hidden-segments visible-curves hidden-curves) ...)
+:pass-through (object ...)).  Segments are lists of two 3D points, curves
+lists of four bezier control points."
   (let ((scene (%make-hlr-scene :projection-vector projection-vector
                                 :view-transform view-transform
                                 :snap-to snap-to))
@@ -630,19 +938,30 @@ Segments are lists of two 3D points."
              (push object pass-through))
             (t (let ((polygons (hidden-line-polygons object)))
                  (if polygons
-                     (progn (hlr-add-mesh scene object polygons (object-crease-angle object))
-                            (push object clipped-objects))
-                     (let ((segments (wire-segments object)))
-                       (if segments
-                           (progn (hlr-add-wire scene object segments)
-                                  (push object clipped-objects))
-                           (push object pass-through))))))))
+                     (let ((exact (hlr-exact-info object projection-vector)))
+                       (multiple-value-bind (xmin xmax ymin ymax)
+                           (hlr-add-mesh scene object polygons (object-crease-angle object)
+                                         :occludes? (null exact)
+                                         :candidates? (or (null exact) (eq (getf exact :kind) :torus))
+                                         :self-visible? (and exact t))
+                         (when exact
+                           (let ((pad (* 0.01 (max (- xmax xmin) (- ymax ymin)))))
+                             (push (make-hlr-occluder :object object
+                                                      :xmin (- xmin pad) :xmax (+ xmax pad)
+                                                      :ymin (- ymin pad) :ymax (+ ymax pad)
+                                                      :hidden-fn (getf exact :hidden-fn))
+                                   (hlr-scene-occluders scene)))
+                           (dolist (candidate (getf exact :candidates))
+                             (push candidate (hlr-scene-candidates scene)))))
+                       (push object clipped-objects))
+                     (if (hlr-add-wire scene object)
+                         (push object clipped-objects)
+                         (push object pass-through)))))))
     (setq pass-through (nreverse pass-through)
           clipped-objects (nreverse clipped-objects))
     ;; Grid the occluders.
     (let* ((triangles (hlr-scene-triangles scene))
            (xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene)) (ds (hlr-scene-ds scene))
-           (points (hlr-scene-points scene))
            (count (length triangles))
            (xmin 0d0) (xmax 0d0) (ymin 0d0) (ymax 0d0) (dmin 0d0) (dmax 0d0))
       (dotimes (index (length xs))
@@ -657,98 +976,147 @@ Segments are lists of two 3D points."
              (cell-height (/ (max (- ymax ymin) 1d-300) cells-per-side))
              (grid (make-array (list cells-per-side cells-per-side) :initial-element nil))
              (stamps (make-array count :element-type 'fixnum :initial-element -1))
+             (stamp 0)
              (results (make-hash-table)))
-        (flet ((cell-x (x) (max 0 (min (1- cells-per-side) (floor (/ (- x xmin) cell-width)))))
-               (cell-y (y) (max 0 (min (1- cells-per-side) (floor (/ (- y ymin) cell-height))))))
+        (labels ((cell-x (x) (max 0 (min (1- cells-per-side) (floor (/ (- x xmin) cell-width)))))
+                 (cell-y (y) (max 0 (min (1- cells-per-side) (floor (/ (- y ymin) cell-height)))))
+                 (nearby-triangles (sxmin sxmax symin symax)
+                   (incf stamp)
+                   (let ((nearby nil))
+                     (loop for i from (cell-x sxmin) to (cell-x sxmax)
+                           do (loop for j from (cell-y symin) to (cell-y symax)
+                                    do (dolist (index (aref grid i j))
+                                         (unless (= (aref stamps index) stamp)
+                                           (setf (aref stamps index) stamp)
+                                           (let ((triangle (aref triangles index)))
+                                             (unless (or (< (hlr-triangle-xmax triangle) sxmin)
+                                                         (> (hlr-triangle-xmin triangle) sxmax)
+                                                         (< (hlr-triangle-ymax triangle) symin)
+                                                         (> (hlr-triangle-ymin triangle) symax))
+                                               (push triangle nearby)))))))
+                     nearby))
+                 (nearby-occluders (sxmin sxmax symin symax)
+                   (remove-if #'(lambda (occluder)
+                                  (or (< (hlr-occluder-xmax occluder) sxmin)
+                                      (> (hlr-occluder-xmin occluder) sxmax)
+                                      (< (hlr-occluder-ymax occluder) symin)
+                                      (> (hlr-occluder-ymin occluder) symax)))
+                              (hlr-scene-occluders scene)))
+                 (hidden-point? (point candidate nearby occluders)
+                   ;; the mesh test for the faceted occluders, the exact
+                   ;; test for the analytic ones
+                   (multiple-value-bind (x y d) (hlr-project scene point)
+                     (or (some #'(lambda (triangle)
+                                   (and (hlr-triangle-occludes? triangle)
+                                        (triangle-contains? scene triangle x y 1d-9)
+                                        (> (+ (* (hlr-triangle-pa triangle) x)
+                                              (* (hlr-triangle-pb triangle) y)
+                                              (hlr-triangle-pc triangle))
+                                           (+ d depth-tolerance))))
+                               nearby)
+                         (some #'(lambda (occluder)
+                                   (if (eq (hlr-occluder-object occluder) (hlr-candidate-object candidate))
+                                       (and (not (hlr-candidate-self-visible? candidate))
+                                            (funcall (hlr-occluder-hidden-fn occluder)
+                                                     (let ((snap (hlr-candidate-snap candidate)))
+                                                       (if snap (funcall snap point) point))))
+                                       (funcall (hlr-occluder-hidden-fn occluder) point)))
+                               occluders))))
+                 (line-pieces (pa pb candidate nearby occluders)
+                   ;; (u0 u1 hidden?) along the straight segment PA->PB
+                   (multiple-value-bind (ax ay ad) (hlr-project scene pa)
+                     (multiple-value-bind (bx by bd) (hlr-project scene pb)
+                       (let ((splits (list 0d0 1d0)))
+                         ;; Split parameters: crossings with triangle
+                         ;; edges, and piercings of triangle planes.
+                         (dolist (triangle nearby)
+                           (let ((ta (hlr-triangle-a triangle)) (tb (hlr-triangle-b triangle)) (tc (hlr-triangle-c triangle)))
+                             (dolist (edge (list (cons ta tb) (cons tb tc) (cons tc ta)))
+                               (dolist (u (segment-parameter ax ay bx by
+                                                             (aref xs (car edge)) (aref ys (car edge))
+                                                             (aref xs (cdr edge)) (aref ys (cdr edge))))
+                                 (push u splits)))
+                             (let* ((f0 (- ad (+ (* (hlr-triangle-pa triangle) ax) (* (hlr-triangle-pb triangle) ay) (hlr-triangle-pc triangle))))
+                                    (f1 (- bd (+ (* (hlr-triangle-pa triangle) bx) (* (hlr-triangle-pb triangle) by) (hlr-triangle-pc triangle)))))
+                               (when (< (* f0 f1) 0)
+                                 (let* ((u (/ f0 (- f0 f1)))
+                                        (x (+ ax (* u (- bx ax))))
+                                        (y (+ ay (* u (- by ay)))))
+                                   (when (and (> u 1d-9) (< u (- 1 1d-9))
+                                              (triangle-contains? scene triangle x y 1d-9))
+                                     (push u splits)))))))
+                         (setq splits (sort (remove-duplicates splits :test #'(lambda (u v) (< (abs (- u v)) 1d-9))) #'<))
+                         (loop for (u0 u1) on splits
+                               when (and u1 (> (- u1 u0) 1d-9))
+                                 collect (let ((um (/ (+ u0 u1) 2)))
+                                           (list u0 u1
+                                                 (hidden-point? (add-vectors pa (scalar*vector um (subtract-vectors pb pa)))
+                                                                candidate nearby occluders))))))))
+                 (record (object hidden? item curve?)
+                   (let ((entry (or (gethash object results)
+                                    (setf (gethash object results) (list nil nil nil nil)))))
+                     (let ((slot (cond ((and curve? hidden?) 3) (curve? 2) (hidden? 1) (t 0))))
+                       (push item (nth slot entry))))))
+          ;; Grid.
           (dotimes (index count)
             (let ((triangle (aref triangles index)))
               (loop for i from (cell-x (hlr-triangle-xmin triangle)) to (cell-x (hlr-triangle-xmax triangle))
                     do (loop for j from (cell-y (hlr-triangle-ymin triangle)) to (cell-y (hlr-triangle-ymax triangle))
                              do (push index (aref grid i j))))))
           ;; Classify each candidate.
-          (let ((stamp 0))
-            (dolist (candidate (hlr-scene-candidates scene))
-              (destructuring-bind (a b object) candidate
-                (incf stamp)
-                (let* ((ax (aref xs a)) (ay (aref ys a)) (ad (aref ds a))
-                       (bx (aref xs b)) (by (aref ys b)) (bd (aref ds b))
-                       (sxmin (min ax bx)) (sxmax (max ax bx))
-                       (symin (min ay by)) (symax (max ay by))
-                       (nearby nil)
-                       (splits (list 0d0 1d0)))
-                  ;; Occluders whose box overlaps the segment's box.
-                  (loop for i from (cell-x sxmin) to (cell-x sxmax)
-                        do (loop for j from (cell-y symin) to (cell-y symax)
-                                 do (dolist (index (aref grid i j))
-                                      (unless (= (aref stamps index) stamp)
-                                        (setf (aref stamps index) stamp)
-                                        (let ((triangle (aref triangles index)))
-                                          (unless (or (< (hlr-triangle-xmax triangle) sxmin)
-                                                      (> (hlr-triangle-xmin triangle) sxmax)
-                                                      (< (hlr-triangle-ymax triangle) symin)
-                                                      (> (hlr-triangle-ymin triangle) symax))
-                                            (push triangle nearby)))))))
-                  ;; Split parameters: crossings with triangle edges, and
-                  ;; piercings of triangle planes.
-                  (dolist (triangle nearby)
-                    (let ((ta (hlr-triangle-a triangle)) (tb (hlr-triangle-b triangle)) (tc (hlr-triangle-c triangle)))
-                      (dolist (edge (list (cons ta tb) (cons tb tc) (cons tc ta)))
-                        (dolist (u (segment-parameter ax ay bx by
-                                                      (aref xs (car edge)) (aref ys (car edge))
-                                                      (aref xs (cdr edge)) (aref ys (cdr edge))))
-                          (push u splits)))
-                      (let* ((f0 (- ad (+ (* (hlr-triangle-pa triangle) ax) (* (hlr-triangle-pb triangle) ay) (hlr-triangle-pc triangle))))
-                             (f1 (- bd (+ (* (hlr-triangle-pa triangle) bx) (* (hlr-triangle-pb triangle) by) (hlr-triangle-pc triangle)))))
-                        (when (< (* f0 f1) 0)
-                          (let* ((u (/ f0 (- f0 f1)))
-                                 (x (+ ax (* u (- bx ax))))
-                                 (y (+ ay (* u (- by ay)))))
-                            (when (and (> u 1d-9) (< u (- 1 1d-9))
-                                       (triangle-contains? scene triangle x y 1d-9))
-                              (push u splits)))))))
-                  (setq splits (sort (remove-duplicates splits :test #'(lambda (u v) (< (abs (- u v)) 1d-9))) #'<))
-                  ;; Visibility of each piece by its midpoint.
-                  (let ((pieces (loop for (u0 u1) on splits
-                                      when (and u1 (> (- u1 u0) 1d-9))
-                                        collect (let* ((um (/ (+ u0 u1) 2))
-                                                       (mx (+ ax (* um (- bx ax))))
-                                                       (my (+ ay (* um (- by ay))))
-                                                       (md (+ ad (* um (- bd ad))))
-                                                       (hidden?
-                                                         (some #'(lambda (triangle)
-                                                                   (and (triangle-contains? scene triangle mx my 1d-9)
-                                                                        (> (+ (* (hlr-triangle-pa triangle) mx)
-                                                                              (* (hlr-triangle-pb triangle) my)
-                                                                              (hlr-triangle-pc triangle))
-                                                                           (+ md depth-tolerance))))
-                                                               nearby)))
-                                                  (list u0 u1 hidden?)))))
-                    ;; Merge runs and lift back to 3D.
-                    (let ((pa (aref points a)) (pb (aref points b))
-                          visible hidden)
-                      (flet ((point-at (u)
-                               (if (= u 0d0) pa
-                                   (if (= u 1d0) pb
-                                       (add-vectors pa (scalar*vector u (subtract-vectors pb pa)))))))
-                        (loop with run-start = nil with run-hidden? = nil with run-end = nil
-                              for piece in pieces
-                              do (destructuring-bind (u0 u1 hidden?) piece
-                                   (cond ((null run-start) (setq run-start u0 run-end u1 run-hidden? hidden?))
-                                         ((eq hidden? run-hidden?) (setq run-end u1))
-                                         (t (if run-hidden?
-                                                (push (list (point-at run-start) (point-at run-end)) hidden)
-                                                (push (list (point-at run-start) (point-at run-end)) visible))
-                                            (setq run-start u0 run-end u1 run-hidden? hidden?))))
-                              finally (when run-start
-                                        (if run-hidden?
-                                            (push (list (point-at run-start) (point-at run-end)) hidden)
-                                            (push (list (point-at run-start) (point-at run-end)) visible)))))
-                      (let ((entry (or (gethash object results)
-                                       (setf (gethash object results) (list nil nil)))))
-                        (setf (first entry) (nconc (nreverse visible) (first entry))
-                              (second entry) (nconc (nreverse hidden) (second entry)))))))))))
+          (dolist (candidate (hlr-scene-candidates scene))
+            (let* ((points (hlr-candidate-points candidate))
+                   (object (hlr-candidate-object candidate))
+                   (sxmin nil) (sxmax nil) (symin nil) (symax nil))
+              (dolist (point points)
+                (multiple-value-bind (x y) (hlr-project scene point)
+                  (setq sxmin (if sxmin (min sxmin x) x) sxmax (if sxmax (max sxmax x) x)
+                        symin (if symin (min symin y) y) symax (if symax (max symax y) y))))
+              (let ((nearby (nearby-triangles sxmin sxmax symin symax))
+                    (occluders (nearby-occluders sxmin sxmax symin symax)))
+                (ecase (hlr-candidate-kind candidate)
+                  (:line
+                   (let* ((pa (first points)) (pb (second points))
+                          (pieces (merge-pieces (line-pieces pa pb candidate nearby occluders))))
+                     (when occluders
+                       (refine-transitions pieces
+                                           #'(lambda (u)
+                                               (hidden-point? (add-vectors pa (scalar*vector u (subtract-vectors pb pa)))
+                                                              candidate nearby occluders))))
+                     (flet ((point-at (u)
+                              (cond ((= u 0d0) pa)
+                                    ((= u 1d0) pb)
+                                    (t (add-vectors pa (scalar*vector u (subtract-vectors pb pa)))))))
+                       (dolist (piece (merge-pieces pieces))
+                         (when (> (- (second piece) (first piece)) 1d-9)
+                           (record object (third piece)
+                                   (list (point-at (first piece)) (point-at (second piece)))
+                                   nil))))))
+                  (:bezier
+                   ;; Bracket on chords, refine on the curve, emit sub-beziers.
+                   (let* ((chords *hidden-line-curve-chords*)
+                          (pieces (loop for k from 0 below chords
+                                        append (let ((pa (bezier-at points (/ k chords)))
+                                                     (pb (bezier-at points (/ (1+ k) chords))))
+                                                 (mapcar #'(lambda (piece)
+                                                             (list (/ (+ k (first piece)) chords)
+                                                                   (/ (+ k (second piece)) chords)
+                                                                   (third piece)))
+                                                         (line-pieces pa pb candidate nearby occluders))))))
+                     (setq pieces (merge-pieces pieces))
+                     (refine-transitions pieces
+                                         #'(lambda (u)
+                                             (hidden-point? (bezier-at points u) candidate nearby occluders)))
+                     (dolist (piece (merge-pieces pieces))
+                       (let ((sub (bezier-sub points (first piece) (second piece))))
+                         (when (and sub (> (- (second piece) (first piece)) 1d-9))
+                           (record object (third piece) sub t)))))))))))
         (list :clipped (mapcar #'(lambda (object)
-                                   (let ((entry (gethash object results)))
-                                     (list object (first entry) (second entry))))
+                                   (let ((entry (or (gethash object results) (list nil nil nil nil))))
+                                     (list object
+                                           (reverse (first entry))
+                                           (reverse (second entry))
+                                           (reverse (third entry))
+                                           (reverse (fourth entry)))))
                                clipped-objects)
               :pass-through pass-through)))))

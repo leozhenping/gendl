@@ -56,11 +56,20 @@ projected along the view's projection-vector, the lines are split
 where they cross projected triangle edges or pierce triangles, and
 each piece is kept or dropped by casting its midpoint toward the eye
 against the nearer triangles. Curve-only objects are clipped but never
-hide anything. The output is ordinary segment objects drawn through
-the view's object-caches, so SVG, PDF and DXF all get it; no lens
-knows the difference. Tuning: `*hidden-line-sections*` (facets per
-turn for curved primitives, 36), `*hidden-line-crease-angle*` (30
-degrees; ifs objects use their own `crease-angle`),
+hide anything. The output is ordinary segment and bezier objects drawn
+through the view's object-caches, so SVG, PDF and DXF all get it; no
+lens knows the difference.
+
+The full analytic primitives (cylinder, cone, sphere, torus) are exact
+on top of that: their meshes only bracket the transitions, the point
+tests intersect the ray toward the eye with the analytic solid, every
+transition is refined by bisection on the true edge or curve, the
+silhouettes are the true generators or limb circle, and cap circles
+and standalone curves are clipped as curves and emitted as exact
+sub-beziers, so the drawing keeps smooth circles. Tuning:
+`*hidden-line-sections*` (facets per turn, 36), `*hidden-line-crease-angle*`
+(30 degrees; ifs objects use their own `crease-angle`),
+`*hidden-line-curve-chords*`, `*hidden-line-bisections*`,
 `*hidden-line-dash-pattern*`. Roughly a second for a 50-part, 700-
 triangle assembly in CCL.
 
