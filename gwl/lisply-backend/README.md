@@ -1,21 +1,21 @@
 # Gendl Lisply Backend
 
 A [Lisply
-Backend](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md)
+Backend](https://github.com/genworks/lisply-mcp/BACKEND-REQS.md)
 implementation for Gendl that exposes Gendl functionality via HTTP
 endpoints, making it accessible as MCP tools for any MCP-capable AI
 Agent (i.e. "MCP Client"), such as Claude Desktop, through a [Node.js
-middleware](https://github.com/gornskew/lisply-mcp) which connects the
+middleware](https://github.com/genworks/lisply-mcp) which connects the
 MCP protocol to the (simpler) Lisply protocol. This backend only
 concerns itself with
-[Lisply](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md) and
+[Lisply](https://github.com/genworks/lisply-mcp/BACKEND-REQS.md) and
 not MCP directly.
 
 ## Overview
 
 This system exposes arbitrary Gendl Lisp evaluation to the [MCP
-Wrapper](https://github.com/gornskew/lisply-mcp/README.md) via the
-[Lisply](https://github.com/gornskew/lisply-mcp/BACKEND-REQS.md)
+Wrapper](https://github.com/genworks/lisply-mcp/README.md) via the
+[Lisply](https://github.com/genworks/lisply-mcp/BACKEND-REQS.md)
 protocol. This package Relies on Gendl's built-in HTTP server to
 provide the Lisply interface
 
@@ -54,10 +54,10 @@ implementation to allow alignment with the MCP wrapper configuration.
 ## Using with an AI Agent
 
 See the [lisply-mcp
-README](https://github.com/gornskew/lisply-mcp/README.md) for how to
+README](https://github.com/genworks/lisply-mcp/README.md) for how to
 configure the wrapper with your AI Agent to use this Gendl
 backend. The
-[wrapper](https://github.com/gornskew/lisply-mcp/scripts/mcp-wrapper.js)
+[wrapper](https://github.com/genworks/lisply-mcp/scripts/mcp-wrapper.js)
 ships with a recent Gendl container image as the default Lisply
 backend, so no further configuration should be needed to play with the
 below examples. The AI Agent can be prompted to evaluate the

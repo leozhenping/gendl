@@ -153,8 +153,8 @@ function gdlUpdate (request) {
 	    {
 		child=children[i];
 		myid = null;
-		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [gornskew 2026-07-20]
-		newHTML = null; // reset too: a section can arrive with empty newHTML (jsToEval-only), and a stale value from the previous section must not be written into this one's div [gornskew 2026-09-02]
+		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [2026-07-20]
+		newHTML = null; // reset too: a section can arrive with empty newHTML (jsToEval-only), and a stale value from the previous section must not be written into this one's div [2026-09-02]
 		jsToEval = null;
 		codes = null;
 		
@@ -210,7 +210,7 @@ function gdlUpdate (request) {
 		}
 
 
-		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != '') && myelem) // a section absent from this page's DOM has nothing to eval against [gornskew 2026-09-05]
+		if (jsToEval && (jsToEval != 'parseme') && (jsToEval != '') && myelem) // a section absent from this page's DOM has nothing to eval against [2026-09-05]
 		{
 		    var codes = myelem.getElementsByTagName("script");
 

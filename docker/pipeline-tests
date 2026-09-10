@@ -11,12 +11,14 @@ export HTTP_HOST_PORT=18080
 export START_HTTPS=false
 export START_SWANK=false
 export CI_COMMIT_REF_NAME=${CI_COMMIT_REF_NAME:-"release/1598"}
+# Same coordinates docker/build pushed to (see there for the default).
+GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
 
-for impl in ccl sbcl; do 
+for impl in ccl sbcl; do
     docker run -i --rm -h gendl-pipeline-test --name gendl-pipeline-test \
            -e START_HTTP -e START_HTTPS -e START_SWANK \
            --mount type=bind,src="$(pwd)",dst=/src/gendl/ \
-           gornskew/gendl:${CI_COMMIT_REF_NAME//\//--}-${impl} \
+           ${GENDL_IMAGE_REPO}:${CI_COMMIT_REF_NAME//\//--}-${impl} \
            /opt/gendl/run-gendl-services < ./docker/build-build/pipeline-tests.lisp
 done
 

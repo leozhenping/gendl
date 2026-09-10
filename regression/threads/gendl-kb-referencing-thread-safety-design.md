@@ -35,7 +35,7 @@ Each computed slot stores, in a CLOS slot named by its `gdl-acc::` accessor, one
 | State | Representation |
 |---|---|
 | Virgin (never demanded) | bare symbol `gdl-rule::%unbound%` |
-| Invalidated | `(gdl-rule::%unbound%)` or `(gdl-rule::%unbound% nil nil <old-value>)` — recent change, `vanilla-mixin.lisp:1315` [gornskew 2026-07-20] |
+| Invalidated | `(gdl-rule::%unbound%)` or `(gdl-rule::%unbound% nil nil <old-value>)` — recent change, `vanilla-mixin.lisp:1315` [2026-07-20] |
 | Bound | `(<value> <notify-structure>)` |
 
 `<notify-structure>` is an **alist** `((object . messages) …)` until it exceeds
@@ -154,7 +154,7 @@ so characterize on both.
 
 ## 3. The current stopgap (what we are replacing)
 
-`with-response-lock` — `gwl/source/base-html-sheet.lisp:94` [gornskew 2026-07-20]:
+`with-response-lock` — `gwl/source/base-html-sheet.lisp:94` [2026-07-20]:
 
 ```lisp
 (if (and sheet (the-object sheet lock-responses?))

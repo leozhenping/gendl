@@ -153,7 +153,7 @@ function gdlUpdate (request) {
 	    {
 		child=children[i];
 		myid = null;
-		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [gornskew 2026-07-20]
+		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [2026-07-20]
 		
 		if (child.getElementsByTagName('replaceId')[0].firstChild != null)
 		{

@@ -41,6 +41,18 @@ cd ${build_area}
 
 tag="${branch}"
 
+# Image coordinates.  The free Gendl images are a Genworks property and
+# are published as genworks/gendl (2026-09-10; they were published as
+# gornskew/gendl before that).  For one transition release every tag
+# is also pushed to the old namespace, GENDL_IMAGE_MIRROR, so
+# deployments that still pull gornskew/gendl keep getting fresh images
+# while their configurations move over; set it empty to stop
+# mirroring.  The pushing account's docker config lives beside the
+# runner (GENDL_HUB_DOCKER_CONFIG); that account holds push rights to
+# both namespaces.
+GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
+GENDL_IMAGE_MIRROR="${GENDL_IMAGE_MIRROR-gornskew/gendl}"
+GENDL_HUB_DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG:-$HOME/.docker-hub-gornskew}"
 
 for impl in  "ccl" "sbcl"
 #for impl in  "ccl"
@@ -90,19 +102,24 @@ do
     ls -l ./Dockerfile || { echo "Dockerfile not found"; exit 1; }
     cat  ./Dockerfile || { echo "Failed to read Dockerfile"; exit 1; }
 	
-    echo "About to do: docker build -t gornskew/gendl:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
+    echo "About to do: docker build -t ${GENDL_IMAGE_REPO}:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
     echo "From: $(pwd)"
     echo ""
-	
+
     # export DOCKER_BUILDKIT=0
-    
-    docker build --progress=plain -t gornskew/gendl:"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
-    
+
+    docker build --progress=plain -t "${GENDL_IMAGE_REPO}":"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
+
     rm -rf gendl
-    
-    # echo tagging and pushing gendl:${newtag} to the Genworks container registry...
-    docker image tag gornskew/gendl:${newtag} gornskew/gendl:${newtag}
-    DOCKER_CONFIG=~/.docker-hub-gornskew docker push gornskew/gendl:${newtag}
+
+    echo "Pushing ${GENDL_IMAGE_REPO}:${newtag} (docker config: ${GENDL_HUB_DOCKER_CONFIG})..."
+    DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_REPO}":${newtag}
+
+    if [ -n "${GENDL_IMAGE_MIRROR}" ] && [ "${GENDL_IMAGE_MIRROR}" != "${GENDL_IMAGE_REPO}" ]; then
+        echo "Mirroring to ${GENDL_IMAGE_MIRROR}:${newtag} (transition namespace)..."
+        docker image tag "${GENDL_IMAGE_REPO}":${newtag} "${GENDL_IMAGE_MIRROR}":${newtag}
+        DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_MIRROR}":${newtag}
+    fi
 done
 
 #

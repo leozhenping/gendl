@@ -86,7 +86,7 @@ of side-effecting anything at all to the default *stream*."
 from the root), matching present-part's discipline.  No-op when SHEET
 is nil or its lock-responses? is off.  Never call anything that
 re-acquires the same lock (e.g. present-part) inside BODY.
-[gornskew 2026-07-20]"
+[2026-07-20]"
   (let ((s (gensym "SHEET")))
     `(let ((,s ,sheet))
        (if (and ,s (the-object ,s lock-responses?))

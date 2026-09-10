@@ -15,7 +15,7 @@
   ;; sheet -> list of fragment keys ever rendered on it.  Monotonic
   ;; and outside the KB: never reset, never forced, read raw by the
   ;; ajax responder.  Weak keys so dead session sheets don't pin.
-  ;; Candidate for a glisp:make-weak-eq-hash-table.  [gornskew 2026-07-20]
+  ;; Candidate for a glisp:make-weak-eq-hash-table.  [2026-07-20]
   #+ccl (make-hash-table :test 'eq :weak :key)
   #+allegro (make-hash-table :test 'eq :weak-keys t)
   #+sbcl (make-hash-table :test 'eq :weakness :key)
@@ -35,7 +35,7 @@
   "Probe the raw storage of KEY's slot on OBJECT without forcing or
 registering dependencies: :virgin (never demanded; bare %unbound%
 marker), :invalidated (demanded before, unbound again by dependency
-propagation; list marker), or :bound.  [gornskew 2026-07-20]"
+propagation; list marker), or :bound.  [2026-07-20]"
   (let ((v (ignore-errors
              (funcall (glisp:intern (symbol-name key) :gdl-acc) object))))
     (cond ((eq v 'gdl-rule::%unbound%) :virgin)
@@ -53,7 +53,7 @@ unbound by upstream set-slot! propagation) ARE re-demanded: their
 prior incarnation may be rendered in live DOMs, and this forcing is
 bounded to previously-instantiated things.  Sequence aggregates get
 the same treatment via their storage slot (:array/:ht), then
-enumerate only already-instantiated elements.  [gornskew 2026-07-20]"
+enumerate only already-instantiated elements.  [2026-07-20]"
   (let (result)
     (dolist (key (append (the-object node %object-keywords%)
                          (the-object node %hidden-object-keywords%)))
@@ -112,7 +112,7 @@ replacement: already-instantiated (hidden-)children of type
 sheet-section, excluding full sheets, descending into sections for
 nesting.  A plain function so the result is computed fresh on every
 ajax response -- instantiation status is probed raw, outside
-dependency tracking, so it must not be cached.  [gornskew 2026-07-20]"
+dependency tracking, so it must not be cached.  [2026-07-20]"
   (let (sections)
     (labels ((walk (node)
                (dolist (c (instantiated-child-objects node))
@@ -185,7 +185,7 @@ Usually UNNECESSARY: fragment-div self-registers each key it renders
 not (yet) rendered through fragment-div on this sheet.  Any
 listed fragment whose slot-status is :invalidated at gdlAjax response
 time gets recomputed and its innerHTML replaced in the browser --
-no base-html-div child section required.  [gornskew 2026-07-20]"
+no base-html-div child section required.  [2026-07-20]"
     html-fragments nil)
 
 
@@ -250,7 +250,7 @@ sections who are most recently laid out on the respondent sheet, and
 this is set programmatically every time the sheet section's main-div 
 is demanded."
     html-sections-valid
-    ;; [gornskew 2026-07-20] Derived declaratively from the object
+    ;; [2026-07-20] Derived declaratively from the object
     ;; tree instead of the imperative register/reset machinery: the
     ;; (hidden-)children of this sheet which are sheet-sections but
     ;; not full sheets themselves, descending into sections to pick
@@ -266,7 +266,7 @@ sections who are most recently laid out on the respondent sheet, and
 this is set programmatically every time the sheet section's main-div 
 is demanded."
     html-sections 
-    (the html-sections-valid) ;; [gornskew 2026-07-20] same list; kept for compatibility
+    (the html-sections-valid) ;; [2026-07-20] same list; kept for compatibility
     )
 
 
@@ -423,7 +423,7 @@ of type base-form-control."
 \(a keyword) wrapped in a div carrying the fragment's auto dom-id, so
 a gdlAjax call can replace its innerHTML without the content living in
 a base-html-div child section.  List KEY in html-fragments to
-participate in ajax responses.  [gornskew 2026-07-20]"
+participate in ajax responses.  [2026-07-20]"
     fragment-div
     (key &key class style)
     (progn

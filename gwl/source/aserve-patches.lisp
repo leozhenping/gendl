@@ -110,7 +110,7 @@
 
 
 ;;; ------------------------------------------------------------------
-;;; Client-side Host header patch [gornskew 2026-07-20]
+;;; Client-side Host header patch [2026-07-20]
 ;;;
 ;;; Stock make-http-client-request always emits its own Host header,
 ;;; so a caller-supplied Host in :headers yields TWO Host lines on the
@@ -324,7 +324,7 @@
   
       (if* (not use-socket)
          then ; a fresh socket, so set params
-              ;; [gornskew 2026-07-25] Removed the Allegro-only
+              ;; [2026-07-25] Removed the Allegro-only
               ;; external-format stanza that was here (guarded
               ;; #+(and allegro (version>= 6 0))): dead code inside
               ;; this #-allegro defun, and Allegro's non-standard
@@ -597,7 +597,7 @@
 
 ;;; ------------------------------------------------------------------
 ;;; Allegro variant of the same client-side Host-header patch
-;;; [gornskew 2026-07-25].  Body is verbatim from aserve 1.3.89's
+;;; [2026-07-25].  Body is verbatim from aserve 1.3.89's
 ;;; client.cl (franzinc/aserve @ fbc7a98, matching the aserve
 ;;; loaded in the ACL 11.0 image incl. patch aserve.002; NOTE the
 ;;; install tree's src/aserve/ is OLDER than the shipped fasl and

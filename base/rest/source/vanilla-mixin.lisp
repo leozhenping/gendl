@@ -1565,7 +1565,7 @@ publish the new value on the SAME cons (Race D, setter side)."
 		      (setf (slot-value object slot)
 			    (if (and (not (the-object object remember-children?))
 				     (or updating? (not *remember-previous-slot-values?*)))
-				(list 'gdl-rule::%unbound%) ;; [gornskew 2026-07-20] 1-elt list = invalidated (vs bare symbol = virgin); transparent to all (first (ensure-list ...)) readers
+				(list 'gdl-rule::%unbound%) ;; [2026-07-20] 1-elt list = invalidated (vs bare symbol = virgin); transparent to all (first (ensure-list ...)) readers
 				(list 'gdl-rule::%unbound% nil nil (first (slot-value object slot))))))))
 	      (when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
 		(the-object object (unbind-remote-slot slot))))))))

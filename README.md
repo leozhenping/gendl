@@ -281,7 +281,7 @@ to:
 - Create a seamless workflow between natural language and generative design
 
 The Lisply MCP adapter is available at
-[github.com/gornskew/lisply-mcp](https://github.com/gornskew/lisply-mcp/)
+[github.com/genworks/lisply-mcp](https://github.com/genworks/lisply-mcp/)
 replete with instructions for integrating with e.g. Claude Desktop.
 
 For reference, the Gendl Lisply backend is by default built into Gendl

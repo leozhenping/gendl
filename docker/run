@@ -125,7 +125,10 @@ if ! [ "${gendl_container}" = "" ]; then
     fi
 fi
 
-docker pull gornskew/gendl:${branch}-${impl} 2> /dev/null || true
+# Image coordinates: the free Gendl images are published by Genworks
+# as genworks/gendl (see docker/build).
+GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
+docker pull ${GENDL_IMAGE_REPO}:${branch}-${impl} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
@@ -182,7 +185,7 @@ DOCKER_GENDL_CID=$(docker run -id  -u root --rm -h gendl --name gendl-${branch}-
                           ${DOCKER_SOCKET_OPTIONS} \
                           ${X11_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          gornskew/gendl:${branch}-${impl})
+                          ${GENDL_IMAGE_REPO}:${branch}-${impl})
 
 if [ -z "$DOCKER_GENDL_CID" ]; then
     echo ""

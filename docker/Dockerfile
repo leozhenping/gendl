@@ -1,11 +1,11 @@
 FROM debian:latest
 
-# What this species can DO, readable off the image manifest -- the SSoT
-# for image capabilities.  Basilisk postings state requirements
-# (:ships-engineer requires "gendl"); the crew muster verifies the
-# match at up-time.  Gornskew builds these free gendl images, so the
-# label (like the tags) is Gornskew's to stamp even though Gendl
-# itself is not a Gornskew product per se.
+# What this image can DO, readable off the image manifest -- the single
+# source of truth for image capabilities.  Deployment tooling (Basalt
+# and its relatives) states what a role requires -- an engine role
+# requires "gendl" -- and verifies the match at start-up.  The label
+# key is the tooling's, shared across the image family; the value is
+# this engine's.
 LABEL basilisk.capabilities="gendl"
 
 ARG DEBIAN_FRONTEND=noninteractive
