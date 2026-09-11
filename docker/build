@@ -122,6 +122,17 @@ do
     fi
 done
 
+# `latest' is an alias of the development branch's CCL image (the same
+# convention the console images use: latest tracks devo).  It is what
+# docker/pull fetches and what the Hub overview documents.
+if [ "${branch}" = "devo" ]; then
+    for repo in "${GENDL_IMAGE_REPO}" ${GENDL_IMAGE_MIRROR:+"${GENDL_IMAGE_MIRROR}"}; do
+        echo "Tagging ${repo}:latest -> devo-ccl and pushing..."
+        docker image tag "${GENDL_IMAGE_REPO}":devo-ccl "${repo}":latest
+        DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${repo}":latest
+    done
+fi
+
 #
 # Remove things piecewise for safety
 #
