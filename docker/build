@@ -46,9 +46,11 @@ rsync -a --exclude='.git' ./ ${build_area}/gendl-src/
 # LISPLY_INDEX_IMAGE overrides it.  An empty corpus fails the build.
 # --entrypoint: the image's own entrypoint starts an Emacs daemon and
 # a REPL and ignores the command (gendl pipeline 15987 wrote nothing).
+# --user: the image's user is uid 1000 and the runner's build area is
+# not (15988: EACCES on /out); as the invoking user the file is ours.
 LISPLY_INDEX_IMAGE="${LISPLY_INDEX_IMAGE:-gornskew/readymax:devo-lite}"
 mkdir -p ${build_area}/lisply-corpus
-docker run --rm --entrypoint lisply-index \
+docker run --rm --entrypoint lisply-index --user "$(id -u):$(id -g)" \
   -v "${build_area}/gendl-src:/corpus:ro" \
   -v "${build_area}/lisply-corpus:/out" \
   "${LISPLY_INDEX_IMAGE}" --root /corpus --repo-root /corpus --out /out/gendl.sexp \
