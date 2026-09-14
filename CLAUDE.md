@@ -90,6 +90,18 @@ NOT:
    without its stylesheets until that line existed (2026-09-09).
 
 
+## The lisply_search corpus rides in the image
+
+`lisply-corpus.sexp` at the repository root declares what of Gendl
+the `lisply_search` index covers; `docker/build` runs the reference
+indexer (lisply-mcp `CORPUS.md`, via the `gornskew/readymax:devo-lite`
+image) over the checkout and the Gendl images carry the result at
+`/opt/gendl/lisply-corpus/gendl.sexp` under the `lisply.corpus` label.
+A deployment copies that one file out for its console, so the Gendl
+an agent searches is the Gendl actually running.  Content lives here;
+the format lives with the protocol.  Nothing to do when adding source
+files; adjust the declaration only to exclude a tree.
+
 ## Geometry & Image Output Channels
 
 Two distinct channels exist for getting pictures out of a running

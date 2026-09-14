@@ -37,6 +37,22 @@ cp ./docker/Dockerfile ${build_area} || { echo "Failed to copy Dockerfile"; exit
 # rsync -a --include='docker/***' --include='regression-gg/***' --exclude='*' ./ ${build_area}/gdl-src/
 rsync -a --exclude='.git' ./ ${build_area}/gendl-src/
 
+# The Lisply corpus (lisply-mcp CORPUS.md): the lisply_search index of
+# this checkout, built by the reference indexer that every Readymax
+# image carries, and copied into the Gendl images below under the
+# lisply.corpus label.  A console aboard the same deployment then
+# searches the Gendl actually running, not whatever its own image was
+# built against.  The image is pulled once and cached on the runner;
+# LISPLY_INDEX_IMAGE overrides it.  An empty corpus fails the build.
+LISPLY_INDEX_IMAGE="${LISPLY_INDEX_IMAGE:-gornskew/readymax:devo-lite}"
+mkdir -p ${build_area}/lisply-corpus
+docker run --rm \
+  -v "${build_area}/gendl-src:/corpus:ro" \
+  -v "${build_area}/lisply-corpus:/out" \
+  "${LISPLY_INDEX_IMAGE}" lisply-index --root /corpus --repo-root /corpus --out /out/gendl.sexp \
+  || { echo "Failed to build the Lisply corpus"; exit 1; }
+test -s ${build_area}/lisply-corpus/gendl.sexp || { echo "Lisply corpus not written"; exit 1; }
+
 cd ${build_area}
 
 tag="${branch}"
@@ -141,6 +157,7 @@ echo "Cleaning up..."
 
 rm *.zip
 rm -r gendl-src/
+rm -r lisply-corpus/
 rm Dockerfile
 
 

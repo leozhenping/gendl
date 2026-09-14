@@ -31,6 +31,12 @@ COPY --chown=$CONT_USER:$CONT_USER gendl/. /opt/gendl/
 
 COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/ /src/gendl/
 
+# The Lisply corpus of this checkout (lisply-mcp CORPUS.md), built by
+# docker/build; the label tells a deployment where to find it, and it
+# copies the file out (never the source) for the console's search.
+COPY --chown=$CONT_USER:$CONT_USER ./lisply-corpus/gendl.sexp /opt/gendl/lisply-corpus/gendl.sexp
+LABEL lisply.corpus="/opt/gendl/lisply-corpus/gendl.sexp"
+
 USER $CONT_USER
 
 RUN cp /src/gendl/docker/build-build/run-gendl-services \
