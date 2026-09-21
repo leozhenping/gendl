@@ -994,6 +994,12 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:publish-virtual-hosts
      #:virtual-host-instance
      #:warm-shared-instances!
+
+     ;; reader-controls.lisp (2026-09-21)
+     #:reader-controls-mixin
+     #:reader-controls-script
+     #:reader-controls-css
+     #:remembered-switches-script
      #:*virtual-host-registry*
      #:*virtual-path-registry*
      #:*publishers*

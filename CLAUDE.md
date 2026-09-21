@@ -90,6 +90,22 @@ NOT:
    without its stylesheets until that line existed (2026-09-09).
 
 
+## Reader controls in gwl (2026-09-21)
+
+`gwl/source/reader-controls.lisp` holds the page-side scripts a
+reading site wants, generated with Parenscript (`ps:ps*` on a
+backquoted form, Lisp values spliced with `,` -- the idiom of
+gwl-graphics' viewport-javascript-support.lisp): `reader-controls-mixin`
+(the light/dark switch and the A-/A+ text-size pill, `<html
+data-theme>` / `<html data-size>`, classes PREFIX-theme-toggle etc.,
+`reader-controls-css` as a default look), and
+`remembered-switches-script` (buttons with `data-PREFIX-set="key:value"`
+stamping `<html data-PREFIX-key>` before first paint, remembered in
+localStorage, presettable by URL).  Elevated from krishna-iast and
+davecooper, which both use them; krishna-iast keeps its own css for
+the controls (prefix `k`).  Generated JavaScript can be syntax-checked
+with `node --check` on a saved copy; the ready room has node.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
