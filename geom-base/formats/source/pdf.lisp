@@ -15,16 +15,27 @@ renderings for geometric objects, text output with specified fonts and sizes, an
 output is coming later.")
 
   ;;
-  ;; Below external-format and element-type values are taken from
-  ;; cl-pdf/config.lisp:
+  ;; The external-format and element-type a PDF FILE is opened with
+  ;; by with-format (macro-redefs.lisp).  A PDF is a byte stream that
+  ;; cl-pdf writes as characters, one per byte, so the file must be
+  ;; opened with a single-byte encoding and no line-ending
+  ;; translation: latin-1 everywhere, :octets on Allegro/Windows
+  ;; (its :latin1 would still write CRLF).  Allegro/unix used to say
+  ;; :default, which is whatever the locale says -- utf-8 on a modern
+  ;; box, and every byte above 127 doubles (2026-09-21).  Since that
+  ;; date the document is rendered in memory and written to the file
+  ;; as bytes wherever the stream takes them, so these matter only on
+  ;; a character-only stream (CCL, SBCL with a character element
+  ;; type); they are kept truthful regardless.  The element-type
+  ;; values follow cl-pdf/config.lisp.
   ;;
-  
+
   :slots ((external-format
 	   #+ccl :latin1
 	   #+sbcl :latin-1
 	   #-(or allegro ccl sbcl) :default
 	   #+(and allegro mswindows) :octets
-	   #+(and allegro unix) :default
+	   #+(and allegro unix) :latin1
 	   )
 
 	  (element-type #+(and pdf-binary sbcl) :default

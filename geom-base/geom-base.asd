@@ -5,8 +5,9 @@
 (asdf:defsystem #:geom-base :description
  "The Gendl™ Wireframe Geometry" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20260909" :depends-on
- (:base :cl-pdf :cl-typesetting :cl-who :alexandria) :components
+ :serial t :version "20260921" :depends-on
+ (:base :cl-pdf :cl-typesetting :cl-who :alexandria :flexi-streams)
+ :components
  ((:file "prereqs/source/presets")
   (:file "prereqs/source/cl-pdf-patches")
   (:file "prereqs/source/matrix") (:file "prereqs/source/parameters")

@@ -90,6 +90,33 @@ NOT:
    without its stylesheets until that line existed (2026-09-09).
 
 
+## PDF output: in memory, then bytes (2026-09-21)
+
+`with-format` for `pdf` and `pdf-multipage`
+(geom-base/formats/source/macro-redefs.lisp) renders the document
+into an in-memory bivalent latin-1 flexi-stream (exact
+`file-position`, takes cl-pdf's characters on CCL/SBCL and its bytes
+under Allegro's `:pdf-binary`), then `write-pdf-octets` hands the
+octets to the target: bytes to a binary, bivalent or Allegro
+simple-stream (an HTTP reply published `:format :binary`, a file on
+Allegro), characters to a character-only stream, which must be
+single-byte -- the pdf format's `external-format` slot makes the
+file case so on every platform (latin-1; :octets on Allegro/Windows
+for the CRLF), and a stream declaring utf-8 is refused with an
+error.  No temporary file; the old round trip through one, read
+back as text, is what doubled every byte above 127 of an embedded
+font and broke the xref.  Proven 2026-09-21 on the bridge (CCL),
+engine room (SBCL) and guild workshop (Allegro): the same two-page
+document with an embedded TrueType, identical size, every xref
+offset checked byte-for-byte (`tmp-shots/pdf/`, the checker was a
+node script), the HTTP body on CCL equal to the file.  A publisher
+that streams a PDF says `:format :binary` (base-html-graphics-sheet
+does; apps/invoices did not, fixed the same day).  Reloading
+macro-redefs.lisp on a warm image does not recompile callers: their
+old expansion stands until they are recompiled.  On Allegro the
+gendl package is locked: `excl:without-package-locks` around the
+load.
+
 ## Reader controls in gwl (2026-09-21)
 
 `gwl/source/reader-controls.lisp` holds the page-side scripts a
