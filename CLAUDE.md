@@ -1,5 +1,102 @@
 # GDL/Gendl Development Guidelines for Claude
 
+## Building models through the lisply tools (start here)
+
+For an agent building geometry through `lisp_eval` and `render_png`.
+Every rule below cost earlier agents turns.
+
+### A REPL, one expression at a time
+
+- `lisp_eval` is a REPL.  Send ONE expression per call.  The tool reads
+  and evaluates the first form in `code` and ignores the rest without
+  saying so: a `define-object` sent after another form in the same call
+  is simply not defined.  To evaluate several forms, wrap them in an
+  explicit `progn`, or put them in a file (or an editor buffer) and
+  load or compile that with one expression.
+- Never start with `(in-package ...)`.  Nobody at a REPL types
+  `in-package` before each expression; the prompt already says where
+  they are.  Your calls evaluate in `gdl-user` (printed `GDL-USER` on
+  CCL and SBCL) unless you say otherwise.
+- To work in another package, pass it as the tool call's own
+  `package` argument -- a top-level parameter of both `lisp_eval` and
+  `render_png`, beside `code` or `expression` -- not inside the code.
+  Make a package of your own with `(gdl:define-package :my-work)`, alone
+  in one call, then pass `package` on every call after that.
+- Package names follow the image's case.  Open-source CCL/SBCL images
+  are upper case (`"MY-WORK"`); Enterprise Allegro images run in modern
+  mode and are lower case (`"my-work"`).  Pass the name exactly as
+  `(package-name (find-package :my-work))` prints it.  A wrong-case name
+  gives baffling errors such as "undefined function LIST".
+- The image is shared and live.  A `define-object` redefines that class
+  for everyone using it, so define in a package of your own.
+
+### The coordinate system: the cardboard cube
+
+Picture every geometric object as a small cardboard cube held in your
+right hand.  (The original ICAD training brought a folded cube to class
+for exactly this.)
+
+| Dimension | Axis | Positive face | Opposite face |
+|---|---|---|---|
+| `width`  | X | `:right` | `:left` |
+| `length` | Y | `:rear` (or `:back`) | `:front` |
+| `height` | Z | `:top` (or `:up`) | `:bottom` (or `:down`) |
+
+- Right-hand rule: X cross Y is Z.  Point your index finger to
+  `:right`, your middle finger to `:rear`, and your thumb is `:top`.
+- `center` is the middle of the cube; `orientation` turns the cube.
+  Both trickle down, so a child placed relative to `(the center)` moves
+  and turns with its parent.  `length`, `width` and `height` trickle
+  down too; they need not be given, but they may be passed as inputs.
+- `(translate (the center) :right 10 :up 5)` moves along the object's
+  own faces.  It works only inside a `define-object` (it needs `self`).
+  Outside one, build points with `make-point` and move them with
+  `translate-along-vector`.  `(the (face-normal-vector :top))` is the
+  global direction of a face.
+- `box`: `:width`, `:length`, `:height` along its own X, Y, Z.
+- `cylinder` and `cone`: the axis runs from the front face to the rear
+  face, along the object's length.  Place one with `:center`,
+  `:length`, `:radius`, and turn the axis with
+  `:orientation (alignment :rear <axis-vector>)`.  `:start` and `:end`
+  are not placement inputs.
+
+### Sequences, slots, children
+
+- Repeated parts: `:sequence (:size n)` with `(the-child index)` in the
+  child's inputs.  One dimension only; for a grid use one sequence of
+  rows times columns and derive row and column with `floor` and `mod`.
+  Never write out `step-0` ... `step-11` by hand.
+- Slot specs are `(name default)` or `("doc string" name default)`.
+  There are no `:type` or `:documentation` keywords inside a slot spec.
+- Put parts under `:objects` (helpers under `:hidden-objects`), not
+  `make-object` inside a computed slot, so they are part of the tree
+  and appear in the leaves that `render_png` draws.
+
+### Solids and booleans
+
+- Open-source Gendl (CCL, SBCL): wireframe and surface primitives --
+  `box`, `cylinder`, `cone`, `sphere`, `torus`, and
+  `global-polygon-projection` to extrude an outline (`:vertex-list`,
+  `:projection-vector`, `:projection-depth`).  There are no boolean
+  operations: a hole can be drawn but not cut.  Say so rather than
+  presenting a drawn cylinder as a hole.
+- Genworks GDL with SMLib: `box-solid`, `cylinder-solid`, `cone-solid`,
+  `torus-solid`, `extruded-solid` (`:profile` curve, `:axis-vector`,
+  `:distance`), and the booleans `subtracted-solid`, `united-solid`,
+  `intersected-solid`, `separated-solid` (`:brep`, and `:other-brep`
+  taking one brep or a list).  Keep the tool solids as hidden
+  children and show only the result.
+
+### Checking your work
+
+- The numbers first: `(the-object obj bounding-box)`,
+  `(length (the-object obj leaves))`, and for solids `volume`, compared
+  with arithmetic you do by hand.
+- Then look: `render_png` with `layout` `isometric-plus-ortho`, and for
+  solids `hidden-lines` `remove` or `dashed`.
+- A pile of parts at the origin, or parts sliding along their own long
+  axis, means placement or orientation is wrong -- see the cube above.
+
 ## cl-who LHTML Format
 
 When working with GDL web applications (GWL - Generative Web Language), use **cl-who native format** for HTML generation.

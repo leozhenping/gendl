@@ -373,12 +373,18 @@ curl -s http://localhost:9081/your-app-endpoint | head -20
 
 ### Package and System Management
 
+Evaluate in another package by passing it as the `package` argument
+of the `lisp_eval` (or `render_png`) call -- `{"code": ..., "package":
+"my-work"}` over HTTP -- never with an `(in-package ...)` form in the
+code: the endpoint evaluates only the first form it reads, so an
+`in-package` ahead of the real expression swallows the call.  Names
+follow the image's case (upper on CCL/SBCL, lower on Enterprise
+Allegro); see "Building models through the lisply tools" in the main
+Gendl guide.
+
 ```lisp
 ;; Check current package
 (package-name *package*)
-
-;; Switch to a specific package
-(in-package :gdl-user)
 
 ;; List loaded systems
 (asdf:already-loaded-systems)
