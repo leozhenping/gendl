@@ -203,8 +203,10 @@ object with no faces."
         ((typep object 'cylinder) (cylinder-polygons object))
         ((typep object 'sphere) (sphere-polygons object))
         ((typep object 'torus) (torus-polygons object))
-        ((typep object 'ifs-output-mixin) (the-object object polygons-for-ifs))
+        ;; Breps before the ifs-output-mixin family: a surf:brep is one
+        ;; too, but answers ifs-array/ifs-indices, not polygons-for-ifs.
         ((brep-object? object) (brep-polygons object))
+        ((typep object 'ifs-output-mixin) (the-object object polygons-for-ifs))
         (t nil)))
 
 (defun object-crease-angle (object)
@@ -542,11 +544,13 @@ polygon it cannot clip."
                                                :occludes? occludes?)
                             (hlr-scene-triangles scene))))))
 
-(defun hlr-add-mesh (scene object polygons crease-angle &key (occludes? t) (candidates? t) self-visible?)
+(defun hlr-add-mesh (scene object polygons crease-angle
+                     &key (occludes? t) (candidates? t) self-visible? silhouettes-only?)
   "Triangulate POLYGONS into SCENE and, when CANDIDATES?, push OBJECT's
-crease, silhouette and boundary edges onto the candidates.  With OCCLUDES?
-nil the triangles only supply split points (an exact test hides instead).
-Values: the 2D bounding box of the mesh, xmin xmax ymin ymax."
+crease, silhouette and boundary edges onto the candidates -- only the
+silhouettes when SILHOUETTES-ONLY?.  With OCCLUDES? nil the triangles only
+supply split points (an exact test hides instead).  Values: the 2D bounding
+box of the mesh, xmin xmax ymin ymax."
   (let* ((triangles (let (result)
                       (dolist (polygon polygons (nreverse result))
                         (dolist (triangle (triangulate-polygon polygon))
@@ -630,12 +634,24 @@ Values: the 2D bounding box of the mesh, xmin xmax ymin ymax."
           (maphash #'(lambda (key sharers)
                        (let ((candidate?
                                (case (length sharers)
-                                 (1 t)
+                                 (1 (not silhouettes-only?))
                                  (2 (let ((i (first sharers)) (j (second sharers)))
-                                      (or (not (eq (aref facing i) (aref facing j)))
-                                          (< (dot-vectors (aref normals i) (aref normals j))
-                                             (- cos-crease 1d-9)))))
-                                 (t t))))
+                                      (if silhouettes-only?
+                                          ;; Orientation-free: the flood fill
+                                          ;; cannot cross a T-junction, so
+                                          ;; align j's normal to i's first.
+                                          ;; Coplanar pairs never qualify.
+                                          (let* ((ni (aref normals i))
+                                                 (nj (aref normals j))
+                                                 (d (dot-vectors ni nj))
+                                                 (nj (if (minusp d) (reverse-vector nj) nj)))
+                                            (and (< (abs d) (- 1 1d-6))
+                                                 (not (eq (> (dot-vectors ni view) 0)
+                                                          (> (dot-vectors nj view) 0)))))
+                                          (or (not (eq (aref facing i) (aref facing j)))
+                                              (< (dot-vectors (aref normals i) (aref normals j))
+                                                 (- cos-crease 1d-9))))))
+                                 (t (not silhouettes-only?)))))
                          (when candidate?
                            (push (make-hlr-candidate :kind :line
                                                      :points (list (aref points (car key))
@@ -936,6 +952,16 @@ lists of four bezier control points."
       (cond ((or (not (typep object 'gdl::gdl-basis))
                  (member object immune-objects))
              (push object pass-through))
+            ((and (brep-object? object) (hidden-line-polygons object))
+             ;; A brep's display tessellation is not conforming (T-junctions
+             ;; leave most triangle edges with one sharer), so its mesh edges
+             ;; would all read as boundaries.  The mesh occludes and gives
+             ;; the silhouettes of curved faces; the lines are the brep's
+             ;; own edges, its wireframe.
+             (hlr-add-mesh scene object (hidden-line-polygons object) (object-crease-angle object)
+                           :silhouettes-only? t)
+             (hlr-add-wire scene object)
+             (push object clipped-objects))
             (t (let ((polygons (hidden-line-polygons object)))
                  (if polygons
                      (let ((exact (hlr-exact-info object projection-vector)))

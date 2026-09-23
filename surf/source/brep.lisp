@@ -190,24 +190,51 @@ Defaults to a list with keys:
   (
    
    
-   (ifs-array-and-indices (destructuring-bind (&key vertex-counts vertex-indices 3d-points
-						    &allow-other-keys)
-			      (the tessellation)
-
-			    (let ((coords-array (make-array (length 3d-points) 
-						     :initial-contents 3d-points))
-				  (indices-array (make-array (length vertex-indices)
-							     :initial-contents vertex-indices)))
-			      (list :array coords-array
-				    :indices
-				    (let ((position 0))
-				      (mapcar #'(lambda(count)
-						  (prog1
-						      (let (result)
-							(dotimes (n count (nreverse result))
-							  (push (aref indices-array (+ position n)) result)))
-						    (setq position (+ position count))))
-					      vertex-counts))))))
+   (ifs-array-and-indices
+    (destructuring-bind (&key vertex-counts vertex-indices 3d-points
+                              face-vertex-counts vertex-count-counts
+                         &allow-other-keys)
+        (the tessellation)
+      (let* ((coords-array (make-array (length 3d-points)
+                                       :initial-contents 3d-points))
+             (indices-array (make-array (length vertex-indices)
+                                        :initial-contents vertex-indices))
+             (polygons (let ((position 0))
+                         (mapcar #'(lambda (count)
+                                     (prog1
+                                         (let (result)
+                                           (dotimes (n count (nreverse result))
+                                             (push (aref indices-array (+ position n)) result)))
+                                       (setq position (+ position count))))
+                                 vertex-counts))))
+        ;;
+        ;; A per-face tessellation numbers each face's vertices from zero
+        ;; (face-vertex-counts points and vertex-count-counts polygons per
+        ;; face); shift each face's indices by the vertices before it so
+        ;; they index the one coords-array.  Only when every face's
+        ;; indices are demonstrably local.
+        ;;
+        (when (and face-vertex-counts vertex-count-counts
+                   (= (reduce #'+ face-vertex-counts) (length 3d-points))
+                   (= (reduce #'+ vertex-count-counts) (length polygons))
+                   (let ((rest polygons))
+                     (every #'(lambda (face-points face-polygons)
+                                (let ((local? t))
+                                  (dotimes (n face-polygons local?)
+                                    (when (some #'(lambda (index) (>= index face-points))
+                                                (pop rest))
+                                      (setq local? nil)))))
+                            face-vertex-counts vertex-count-counts)))
+          (let ((rest polygons) (offset 0) result)
+            (mapc #'(lambda (face-points face-polygons)
+                      (dotimes (n face-polygons)
+                        (push (mapcar #'(lambda (index) (+ index offset)) (pop rest))
+                              result))
+                      (incf offset face-points))
+                  face-vertex-counts vertex-count-counts)
+            (setq polygons (nreverse result))))
+        (list :array coords-array
+              :indices polygons))))
 			  
 				
 
