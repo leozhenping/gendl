@@ -15,26 +15,8 @@
       (read-sequence bytes in)
       (uiop:symbol-call :cl-base64 :usb8-array-to-base64-string bytes))))
 
-(defun lisply-image-case (string)
-  "Fold STRING to the symbol-name case convention of the running image.
-Modern-mode Lisps (Allegro modern mode, readtable-case :preserve) name
-standard symbols in lower case; ANSI-mode Lisps up-case them.  Without
-this, keywords built here would come out as :TRIMETRIC on a modern-mode
-image while the drawing code was read with :trimetric, and never match."
-  (if (eq (readtable-case *readtable*) :preserve)
-      (string-downcase string)
-      (string-upcase string)))
-
-(defun lisply-find-package (name)
-  "Find the package called NAME, tolerating case convention.
-Tries NAME exactly as given first, so a modern-mode caller can pass the
-literal lower-case name, then the running image's own convention, then
-the other one.  Signals an error if none of those names a package."
-  (or (find-package name)
-      (find-package (lisply-image-case name))
-      (find-package (string-upcase name))
-      (find-package (string-downcase name))
-      (error "Package ~a not found." name)))
+;; lisply-image-case and lisply-find-package live in
+;; gwl/lisply-backend/source/functions.lisp, shared with lisp_eval.
 
 (defun render-png-handler (arguments)
   (let* ((expression (rest (assoc :EXPRESSION arguments)))

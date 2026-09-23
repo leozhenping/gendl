@@ -59,10 +59,10 @@
 				  (ss body-string)
 				(json:decode-json ss))))
 		(code (rest (assoc :CODE json-input)))
-			  (package-key
-			    (make-keyword
-			     (or (rest (assoc :PACKAGE json-input))
-				 (package-name *package*))))
+			  (requested-package
+                          (or (rest (assoc :PACKAGE json-input))
+                              (package-name *package*)))
+                         (eval-package nil)
 			  stdout-string
 			  result
 		(error
@@ -83,7 +83,8 @@ What we got was:
 			 (with-output-to-string (*standard-output*)
 			   (setq result
 				 (let ((*package*
-					 (find-package package-key))
+                                             (setq eval-package
+                                                   (lisply-find-package requested-package)))
 				       (*standard-output*
 					 *standard-output*))
 				   (eval
@@ -98,6 +99,10 @@ What we got was:
 		       `(("success" . ,success)
 			 ("result" . ,(format nil "~s" result))
 			 ("stdout" . ,stdout-string)
+                             ;; the package the code was read and evaluated in,
+                             ;; as a REPL prompt would show it
+                             ,@(when eval-package
+                                 `(("package" . ,(package-name eval-package))))
 			 ,@(when error `(("error" . ,error))))))
 		 (json:encode-json-alist json-alist
 					 *html-stream*)))))))

@@ -2,6 +2,28 @@
 
 ;;;; Lisply Protocol for Claude integration
 
+(defun lisply-image-case (string)
+  "Fold STRING to the symbol-name case convention of the running image.
+Modern-mode Lisps (Allegro modern mode, readtable-case :preserve) name
+standard symbols in lower case; ANSI-mode Lisps up-case them.  Without
+this, keywords built here would come out as :TRIMETRIC on a modern-mode
+image while the drawing code was read with :trimetric, and never match."
+  (if (eq (readtable-case *readtable*) :preserve)
+      (string-downcase string)
+      (string-upcase string)))
+
+(defun lisply-find-package (name)
+  "Find the package called NAME, tolerating case convention.
+Tries NAME exactly as given first, so a modern-mode caller can pass the
+literal lower-case name, then the running image's own convention, then
+the other one.  Signals an error if none of those names a package -- an
+evaluation must never run with *package* bound to nil."
+  (or (find-package name)
+      (find-package (lisply-image-case name))
+      (find-package (string-upcase name))
+      (find-package (string-downcase name))
+      (error "Package ~a not found." name)))
+
 ;; This file contains functions to help define the Lisply Protocol
 ;; for Claude to interact with Gendl objects
 
