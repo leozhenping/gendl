@@ -153,8 +153,14 @@ panes without disturbing the ones that stay."
       (:div :class "flex h-dvh flex-col"
 	    (:header :class "z-30 shrink-0 bg-[#dbe6fa] text-[15px]"
 		     (str (the menu main-div)))
-	    (:div :class "flex min-h-0 flex-1"
-		  (:aside :class "flex w-72 shrink-0 flex-col border-r border-gray-300"
+	    ;; Wide: the tree and inspector aside on the left, the panes
+	    ;; beside them.  Narrow (a pane under 768px -- the prompt
+	    ;; lab's viewer beside its prompt column, a phone): the panes
+	    ;; take the full width on top and the aside stacks below them
+	    ;; (the user, 2026-09-27: the viewport must not be squeezed
+	    ;; by the inspector).
+	    (:div :class "flex min-h-0 flex-1 flex-col md:flex-row"
+		  (:aside :class "order-2 flex h-[38%] w-full shrink-0 flex-col border-t border-gray-300 md:order-1 md:h-auto md:w-72 md:border-t-0 md:border-r"
 			  (:div :id "tree" :class "min-h-0 flex-1 overflow-auto bg-gray-200 py-1 text-sm"
 				(str (the tree main-div)))
 			  (:div :id "inspector" :class "min-h-0 flex-1 overflow-auto border-t border-gray-300 bg-gray-50 text-[11px]"
@@ -166,9 +172,9 @@ panes without disturbing the ones that stay."
 		  ;; Here each viewport section updates alone; a change
 		  ;; of viewport-count reloads the page (viewports-menu).
 		  (:main :class (case (the viewport-count)
-				  (1 "grid min-h-0 min-w-0 flex-1 grid-cols-1")
-				  (2 "grid min-h-0 min-w-0 flex-1 grid-cols-2")
-				  (t "grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr"))
+				  (1 "order-1 md:order-2 grid min-h-0 min-w-0 flex-1 grid-cols-1")
+				  (2 "order-1 md:order-2 grid min-h-0 min-w-0 flex-1 grid-cols-2")
+				  (t "order-1 md:order-2 grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr"))
 			 (dolist (pane (list-elements (the viewports)))
 			   (htm (:div :class "relative min-h-0 min-w-0 border border-gray-300 bg-[#e8e8e8]"
 				      (str (the-object pane main-div))))))))

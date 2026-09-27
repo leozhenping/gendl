@@ -5,10 +5,16 @@
 }
 
 
+/* The bar is a wrapping row at every width: in a narrow pane (the
+   prompt lab's viewer beside its prompt column, a phone) the menus
+   flow onto a second line instead of stacking one per line. */
 #menu >  ul
 {
     padding: 0px 10px;
     margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
 }
 
 #menu ul
@@ -198,10 +204,9 @@
     .dp-none {
         display: block;
     }
-    #menu >ul > li {
-        float: none;
-        display: block;        
-    }
+    /* the top-level items used to go float:none/display:block here,
+       one menu per line, which ate the viewport in a narrow pane;
+       they now wrap in the row above */
     .menuToggle
     {
       display: block;
