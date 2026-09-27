@@ -997,6 +997,10 @@ lists of four bezier control points."
                 dmin (min dmin d) dmax (max dmax d))))
       (let* ((diagonal (sqrt (+ (expt (- xmax xmin) 2) (expt (- ymax ymin) 2) (expt (- dmax dmin) 2))))
              (depth-tolerance (* 1d-7 (max diagonal 1d-300)))
+             ;; Screen-space slack for the box rejections below: they only
+             ;; skip work, so any pad at least as wide as the exact tests'
+             ;; tolerances keeps the result unchanged.
+             (box-pad (* 1d-6 (max diagonal 1d-300)))
              (cells-per-side (max 1 (min 96 (ceiling (sqrt (max count 1))))))
              (cell-width (/ (max (- xmax xmin) 1d-300) cells-per-side))
              (cell-height (/ (max (- ymax ymin) 1d-300) cells-per-side))
@@ -1033,7 +1037,11 @@ lists of four bezier control points."
                    ;; test for the analytic ones
                    (multiple-value-bind (x y d) (hlr-project scene point)
                      (or (some #'(lambda (triangle)
-                                   (and (hlr-triangle-occludes? triangle)
+                                   ;; Reject on the triangle's screen box before the
+                                   ;; barycentric test: NEARBY spans the whole candidate.
+                                   (and (<= (- (hlr-triangle-xmin triangle) box-pad) x (+ (hlr-triangle-xmax triangle) box-pad))
+                                        (<= (- (hlr-triangle-ymin triangle) box-pad) y (+ (hlr-triangle-ymax triangle) box-pad))
+                                        (hlr-triangle-occludes? triangle)
                                         (triangle-contains? scene triangle x y 1d-9)
                                         (> (+ (* (hlr-triangle-pa triangle) x)
                                               (* (hlr-triangle-pb triangle) y)
@@ -1041,21 +1049,33 @@ lists of four bezier control points."
                                            (+ d depth-tolerance))))
                                nearby)
                          (some #'(lambda (occluder)
-                                   (if (eq (hlr-occluder-object occluder) (hlr-candidate-object candidate))
-                                       (and (not (hlr-candidate-self-visible? candidate))
-                                            (funcall (hlr-occluder-hidden-fn occluder)
-                                                     (let ((snap (hlr-candidate-snap candidate)))
-                                                       (if snap (funcall snap point) point))))
-                                       (funcall (hlr-occluder-hidden-fn occluder) point)))
+                                   ;; Reject on the occluder's (padded) screen box before
+                                   ;; its exact test: a point outside it cannot be hidden by it.
+                                   (and (<= (hlr-occluder-xmin occluder) x (hlr-occluder-xmax occluder))
+                                        (<= (hlr-occluder-ymin occluder) y (hlr-occluder-ymax occluder))
+                                        (if (eq (hlr-occluder-object occluder) (hlr-candidate-object candidate))
+                                            (and (not (hlr-candidate-self-visible? candidate))
+                                                 (funcall (hlr-occluder-hidden-fn occluder)
+                                                          (let ((snap (hlr-candidate-snap candidate)))
+                                                            (if snap (funcall snap point) point))))
+                                            (funcall (hlr-occluder-hidden-fn occluder) point))))
                                occluders))))
                  (line-pieces (pa pb candidate nearby occluders)
                    ;; (u0 u1 hidden?) along the straight segment PA->PB
                    (multiple-value-bind (ax ay ad) (hlr-project scene pa)
                      (multiple-value-bind (bx by bd) (hlr-project scene pb)
-                       (let ((splits (list 0d0 1d0)))
+                       (let ((splits (list 0d0 1d0))
+                             (lxmin (- (min ax bx) box-pad)) (lxmax (+ (max ax bx) box-pad))
+                             (lymin (- (min ay by) box-pad)) (lymax (+ (max ay by) box-pad)))
                          ;; Split parameters: crossings with triangle
                          ;; edges, and piercings of triangle planes.
+                         ;; NEARBY spans the whole candidate; a triangle whose
+                         ;; screen box misses this segment's yields neither.
                          (dolist (triangle nearby)
+                           (unless (or (< (hlr-triangle-xmax triangle) lxmin)
+                                       (> (hlr-triangle-xmin triangle) lxmax)
+                                       (< (hlr-triangle-ymax triangle) lymin)
+                                       (> (hlr-triangle-ymin triangle) lymax))
                            (let ((ta (hlr-triangle-a triangle)) (tb (hlr-triangle-b triangle)) (tc (hlr-triangle-c triangle)))
                              (dolist (edge (list (cons ta tb) (cons tb tc) (cons tc ta)))
                                (dolist (u (segment-parameter ax ay bx by
@@ -1070,7 +1090,7 @@ lists of four bezier control points."
                                         (y (+ ay (* u (- by ay)))))
                                    (when (and (> u 1d-9) (< u (- 1 1d-9))
                                               (triangle-contains? scene triangle x y 1d-9))
-                                     (push u splits)))))))
+                                     (push u splits))))))))
                          (setq splits (sort (remove-duplicates splits :test #'(lambda (u v) (< (abs (- u v)) 1d-9))) #'<))
                          (loop for (u0 u1) on splits
                                when (and u1 (> (- u1 u0) 1d-9))
