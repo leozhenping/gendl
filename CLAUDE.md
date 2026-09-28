@@ -187,11 +187,17 @@ NOT:
    reference fails the bare-image load with "no package named
    ASDF/SYSTEM" (gendl pipeline 15933). Go through `glisp:system-home`,
    or `(when (find-package :asdf) (funcall (read-from-string ...)))`.
-7. **A new static tree an app ships needs a template-maps line**, not
-   only a `gdl-app` staging rule: the built images' `gdl/` folder is
-   assembled by the build manager from `template-maps/*-genworks-map.sexp`
-   (`("gendl/apps/<app>/static/" "gdl/<app>-static/")`). Sluice shipped
-   without its stylesheets until that line existed (2026-09-09).
+7. **A new static tree an app ships needs a template-maps line AND an
+   assemble-gdl-home line**, not only a `gdl-app` staging rule: the
+   downloadable distributions' `gdl/` folder is assembled by the build
+   manager from `template-maps/*-genworks-map.sexp`
+   (`("gendl/apps/<app>/static/" "gdl/<app>-static/")`), and the
+   Docker images' `gdl/` by `docker/build-build/assemble-gdl-home.sh`
+   (since 2026-09-28 the images are built from source inside the
+   clfoundation/ccl and clfoundation/sbcl base images, see
+   `docker/Dockerfile`, and no longer unpack the manager's zip). Sluice
+   shipped without its stylesheets until the map line existed
+   (2026-09-09).
 
 
 ## PDF output: in memory, then bytes (2026-09-21)

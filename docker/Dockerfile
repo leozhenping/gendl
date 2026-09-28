@@ -1,4 +1,109 @@
-FROM debian:latest
+# syntax=docker/dockerfile:1
+#
+# The free Gendl images (genworks/gendl:<branch>-ccl and -sbcl), built
+# from this checkout on the Common Lisp Foundation's implementation
+# images -- gitlab.common-lisp.net/cl-docker-images, published as
+# clfoundation/ccl and clfoundation/sbcl on Docker Hub.  The Lisp the
+# image runs is the base image's: its kernel, its runtime, its
+# version, chosen by BASE_IMAGE.  Until 2026-09 these images unpacked
+# a distribution zip the Genworks build manager had produced on the
+# runner host, and the Lisp was whatever that host had.
+#
+# Two stages.  The first builds Gendl on the base image's Lisp in the
+# three steps the build manager takes for a distribution:
+#   1. build-gendl-image.lisp    compile Gendl and its dependencies into
+#                                monolithic fasl bundles (with Quicklisp);
+#   2. generate-gendl-image.lisp load the bundles into a bare Lisp, load
+#                                swank, save gdl-<impl> (no ASDF inside);
+#   3. assemble-gdl-home.sh      lay out gdl/ beside it: the bundled
+#                                Quicklisp, the static trees, the Lisp's
+#                                own library.
+# The second stage is the runtime image: the same base image plus the
+# packages the services need, /opt/gendl from the first stage, and
+# this checkout at /src/gendl.
+#
+# Build context (docker/build prepares it): gendl-src/ (this checkout),
+# quicklisp-src/ (the bundled Quicklisp tree), lisply-corpus/gendl.sexp.
+#
+# Build arguments:
+#   BASE_IMAGE   clfoundation/ccl:<tag> or clfoundation/sbcl:<tag>
+#   IMPL         ccl | sbcl, matching BASE_IMAGE
+#   GENDL_VERSION  for the Quicklisp pre-warm fallback naming (see below)
+#   SBCL_DYNAMIC_SPACE_MB  the dynamic space of the SBCL processes that
+#                  compile and save the image (the saved core itself
+#                  starts with the runtime's default, as the manager's
+#                  builds always have; run-gendl-services can pass
+#                  --dynamic-space-size if a deployment needs more)
+
+ARG BASE_IMAGE=clfoundation/ccl:1.13.1-rc-trixie-slim
+
+# ---- Stage 1: Gendl built on the base image's Lisp ----------------------
+
+FROM ${BASE_IMAGE} AS gendl-build
+
+ARG IMPL=ccl
+ARG SBCL_DYNAMIC_SPACE_MB=4096
+ARG DEBIAN_FRONTEND=noninteractive
+ARG CONT_USER=gendl-user
+
+RUN apt-get -y update && \
+    apt-get -y install --no-install-recommends \
+        openssl libssl-dev zlib1g-dev libc6-dev rsync ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd -g 1000 $CONT_USER && \
+    useradd -rm -s /bin/bash -u 1000 -g $CONT_USER $CONT_USER && \
+    mkdir -p /src/staging /opt/gendl && chown -R $CONT_USER:$CONT_USER /src /opt/gendl
+
+COPY --chown=$CONT_USER:$CONT_USER gendl-src/ /src/gendl/
+COPY --chown=$CONT_USER:$CONT_USER quicklisp-src/ /src/quicklisp/
+
+ENV GENDL_SOURCE=/src/gendl/ \
+    QUICKLISP_SOURCE=/src/quicklisp/ \
+    GENDL_STAGING=/src/staging/
+
+# The build runs as the user the image runs as (uid 1000, as the
+# build manager builds as its builder user, never root): whatever a
+# subsystem's initialization records about the home directory at
+# build time -- the Ghostscript probe under ~/bin, for one -- then
+# names a directory the running image can read.
+USER $CONT_USER
+ENV HOME=/home/$CONT_USER
+
+# 1. compile
+RUN cd /src/gendl && \
+    case "$IMPL" in \
+      ccl)  ccl -n -b -l docker/build-build/build-gendl-image.lisp ;; \
+      sbcl) sbcl --dynamic-space-size ${SBCL_DYNAMIC_SPACE_MB} --non-interactive \
+                 --no-sysinit --no-userinit \
+                 --load docker/build-build/build-gendl-image.lisp ;; \
+      *) echo "Unknown IMPL ${IMPL} (ccl or sbcl)" >&2; exit 1 ;; \
+    esac && \
+    test -s /src/staging/gendl-fasls.sexp
+
+# 2. generate
+RUN cd /src/gendl && \
+    case "$IMPL" in \
+      ccl)  ccl -n -b -l docker/build-build/generate-gendl-image.lisp ;; \
+      sbcl) sbcl --dynamic-space-size ${SBCL_DYNAMIC_SPACE_MB} --non-interactive \
+                 --no-sysinit --no-userinit \
+                 --load docker/build-build/generate-gendl-image.lisp ;; \
+    esac && \
+    test -x /src/staging/gdl-${IMPL}
+
+# 3. assemble gdl/
+RUN case "$IMPL" in \
+      ccl)  impl_home=/usr/local/src/ccl ;; \
+      sbcl) impl_home=/usr/local/lib/sbcl ;; \
+    esac && \
+    bash /src/gendl/docker/build-build/assemble-gdl-home.sh \
+         "$IMPL" /src/gendl /src/quicklisp /src/staging "$impl_home" /opt/gendl/gdl
+
+# ---- Stage 2: the runtime image -----------------------------------------
+
+FROM ${BASE_IMAGE}
+
+ARG BASE_IMAGE
+ARG IMPL=ccl
 
 # What this image can DO, readable off the image manifest -- the single
 # source of truth for image capabilities.  Deployment tooling (Basalt
@@ -7,6 +112,8 @@ FROM debian:latest
 # key is the tooling's, shared across the image family; the value is
 # this engine's.
 LABEL basilisk.capabilities="gendl"
+LABEL org.opencontainers.image.base.name="${BASE_IMAGE}"
+LABEL gendl.lisp="${IMPL}"
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG CONT_USER=gendl-user
@@ -22,14 +129,13 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     mkdir -p /opt/ && chown -R $CONT_USER:$CONT_USER /opt && \
     mkdir -p /src/ && chown -R $CONT_USER:$CONT_USER /src && \
     ln -s /projects /home/${CONT_USER}/projects && \
-    curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz | \
+    curl -fsSL https://download.docker.com/linux/static/stable/$(uname -m)/docker-${DOCKER_CLI_VERSION}.tgz | \
     tar xz --strip-components=1 -C /usr/local/bin docker/docker && \
-    chmod +x /usr/local/bin/docker	  
+    chmod +x /usr/local/bin/docker
 
+COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/gendl/ /opt/gendl/
 
-COPY --chown=$CONT_USER:$CONT_USER gendl/. /opt/gendl/
-
-COPY --chown=$CONT_USER:$CONT_USER ./gendl-src/ /src/gendl/
+COPY --chown=$CONT_USER:$CONT_USER gendl-src/ /src/gendl/
 
 # The Lisply corpus of this checkout (lisply-mcp CORPUS.md), built by
 # docker/build; the label tells a deployment where to find it, and it
@@ -53,7 +159,7 @@ USER root
 
 RUN cp /src/gendl/docker/build-build/etc/rc.local /etc/
 
-RUN chmod +x /opt/gendl/run-pipeline-tests.sh 
+RUN chmod +x /opt/gendl/run-pipeline-tests.sh
 
 USER $CONT_USER
 WORKDIR /home/$CONT_USER
@@ -89,7 +195,7 @@ RUN cd /opt/gendl && \
     fi
 
 # can't run CCL in build context for pipeline-tests (likely ASLR issues)
-# RUN /opt/gendl/run-pipeline-tests.sh 
+# RUN /opt/gendl/run-pipeline-tests.sh
 
-ENTRYPOINT [] 
+ENTRYPOINT []
 CMD ["/etc/rc.local"]

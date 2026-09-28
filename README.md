@@ -140,8 +140,19 @@ loading Glime and Gendl into an emacs environment.
 
  The Continuous Integration for this repository at
  [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) is building 
- docker images for each branch whenever code is pushed. These images are registered with
- [Docker Hub](https://hub.docker.com/repository/docker/dcooper8/gendl).
+ docker images for each branch whenever code is pushed. These images are published as
+ [genworks/gendl](https://hub.docker.com/r/genworks/gendl) on Docker Hub, tagged
+ `<branch>-ccl` and `<branch>-sbcl` (`latest` is `devo-ccl`).
+
+ Each image is built from source inside the Common Lisp Foundation's
+ implementation image for its Lisp -- `clfoundation/ccl` or
+ `clfoundation/sbcl`, from
+ [cl-docker-images](https://gitlab.common-lisp.net/cl-docker-images) -- so the
+ Lisp in the image is the base image's, named by the
+ `org.opencontainers.image.base.name` label.  `docker/Dockerfile` describes
+ the build and `docker/build` drives it; a local build needs a checkout of
+ the bundled Quicklisp tree beside this one (`GENDL_QUICKLISP_DIR`), and
+ `GENDL_IMAGE_PUSH=false` builds without pushing.
 
 
   Here are instructions which assume you have emacs but not yet Slime:

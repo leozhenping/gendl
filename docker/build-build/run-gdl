@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# Shipped as /opt/gendl/run-gdl in the Gendl images: start Emacs on
+# the bundled Gendl (gdl/emacs/gdl.el), for an image that has one.
+
+cd `dirname "$0"`
+
+export GENDL_HOME=`pwd`
+
+cd ${GENDL_HOME}/gdl/program/
+
+if [ -e ./sbcl ]; then
+    SBCL_HOME="$(realpath ./sbcl/)"
+    export SBCL_HOME
+fi
+
+emacs $* --no-init-file --no-splash "--eval=(defvar gdlexe 'gdl)" -l ../emacs/gdl.el "--eval=(gdl)"

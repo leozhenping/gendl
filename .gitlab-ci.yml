@@ -46,12 +46,17 @@ windows-build:
   rules:
     - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
 
+# The images are built from source inside the Common Lisp Foundation's
+# implementation images (docker/Dockerfile), not from the manager's
+# distribution zip, so this job needs nothing from linux-build.  It
+# does read the bundled Quicklisp tree from the manager's git area on
+# the runner, which the update job pulls, so it waits for that one.
 containerize:
   retry: 2
   tags:
     - genworks-builder
   stage: containerize
-  needs: ["linux-build"]
+  needs: ["update"]
   script:
     - bash -x ./docker/build
 
@@ -68,7 +73,7 @@ linux-deploy:
   stage: deploy
   tags:
     - genworks-builder
-  needs: ["quick-test"]
+  needs: ["linux-build", "quick-test"]
   script:
     - bash -x ./.ci-script.sh linux upload-gendl-with-s3
 

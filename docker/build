@@ -1,4 +1,27 @@
 #!/bin/bash
+#
+# Build and push the free Gendl images, genworks/gendl:<branch>-ccl and
+# -sbcl, from this checkout: each is built from source inside the
+# corresponding Common Lisp Foundation implementation image
+# (docker/Dockerfile), so the Lisp in the image is the base image's.
+# Nothing here depends on the Genworks build manager any more; the
+# manager's linux-build job still produces the downloadable
+# distributions, and this job runs beside it.
+#
+# Inputs (environment, all optional):
+#   GENDL_IMPLS             which images: "ccl sbcl" (default) or one of them
+#   GENDL_BASE_IMAGE_CCL    base for the CCL image
+#   GENDL_BASE_IMAGE_SBCL   base for the SBCL image
+#   GENDL_QUICKLISP_DIR     the bundled Quicklisp tree (found automatically
+#                           when it sits beside the checkout or in the
+#                           build manager's git area on the runner)
+#   GENDL_IMAGE_REPO / GENDL_IMAGE_MIRROR / GENDL_HUB_DOCKER_CONFIG
+#                           image coordinates and push credentials, below
+#   GENDL_IMAGE_PUSH        "false" to build without pushing (local runs)
+#   GENDL_BUILD_PULL        "false" to skip --pull (a base image that only
+#                           exists locally)
+#   LISPLY_INDEX_IMAGE      the Readymax image that indexes the corpus
+
 pushd .
 set -e
 cd $(dirname $0)/../
@@ -19,13 +42,6 @@ else
     pipeline=local
 fi
 
-if [ -e /home/builder/genworks/manager/staging/ ];
-then
-    staging=/home/builder/genworks/manager/staging/
-else
-    staging=~/build/
-fi
-
 build_area=~/tmp/docker-gendl-build/
 
 rm -rf ${build_area}
@@ -33,9 +49,27 @@ mkdir -p ${build_area}
 
 cp ./docker/Dockerfile ${build_area} || { echo "Failed to copy Dockerfile"; exit 1; }
 
-# FLAG -- copy entire gdl source when we start doing the full build in-container
-# rsync -a --include='docker/***' --include='regression-gg/***' --exclude='*' ./ ${build_area}/gdl-src/
 rsync -a --exclude='.git' ./ ${build_area}/gendl-src/
+
+# The bundled Quicklisp tree (genworks/quicklisp: the pinned dist, its
+# archives, and the local-projects forks Gendl is built against).  It
+# becomes gdl/quicklisp/ in the image, as it always has; the build
+# stage also loads Gendl through it.
+if [ -z "${GENDL_QUICKLISP_DIR}" ]; then
+    for candidate in ../quicklisp \
+                     /home/builder/genworks/manager/git/all/quicklisp \
+                     "${HOME}/genworks/quicklisp"; do
+        if [ -f "${candidate}/setup.lisp" ]; then
+            GENDL_QUICKLISP_DIR="${candidate}"
+            break
+        fi
+    done
+fi
+test -f "${GENDL_QUICKLISP_DIR}/setup.lisp" || \
+    { echo "No bundled Quicklisp tree found (set GENDL_QUICKLISP_DIR to a checkout of genworks/quicklisp)"; exit 1; }
+echo "Bundled Quicklisp: $(cd "${GENDL_QUICKLISP_DIR}" && pwd)"
+rsync -a --exclude='.git' --exclude='*.fasl' --exclude='*fsl' \
+      "${GENDL_QUICKLISP_DIR}/" ${build_area}/quicklisp-src/
 
 # The Lisply corpus (lisply-mcp CORPUS.md): the lisply_search index of
 # this checkout, built by the reference indexer that every Readymax
@@ -77,64 +111,56 @@ tag="${branch}"
 GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
 GENDL_IMAGE_MIRROR="${GENDL_IMAGE_MIRROR-gornskew/gendl}"
 GENDL_HUB_DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG:-$HOME/.docker-hub-gornskew}"
+GENDL_IMAGE_PUSH="${GENDL_IMAGE_PUSH:-true}"
 
-for impl in  "ccl" "sbcl"
-#for impl in  "ccl"
+# The base images: the Common Lisp Foundation's, from
+# gitlab.common-lisp.net/cl-docker-images.  The CCL one is the
+# 1.13.1-rc line (CCL master, rebuilt weekly), which carries the
+# Linux signal-frame fixes of 2026-07 and 2026-09 that the 1.13
+# release lacks; those are the candidates for the intermittent
+# start-up crash of Clozure/ccl#85.  Slim variants: the runtime stage
+# installs what the services need itself.
+GENDL_BASE_IMAGE_CCL="${GENDL_BASE_IMAGE_CCL:-clfoundation/ccl:1.13.1-rc-trixie-slim}"
+GENDL_BASE_IMAGE_SBCL="${GENDL_BASE_IMAGE_SBCL:-clfoundation/sbcl:2.6.9-trixie-slim}"
+GENDL_BUILD_PULL="${GENDL_BUILD_PULL:-true}"
+
+# Version for the Dockerfile quicklisp pre-warm fallback.  load-ql.lisp
+# names the home quicklisp dir quicklisp-gendl-${*gendl-version*}, so read
+# the same value from the source tree.
+gendl_version=$(grep -o '\*gendl-version\* *"[0-9.]*"' ./gendl-src/base/source/parameters.lisp | grep -o '[0-9.]\+' | head -1)
+echo gendl_version: ${gendl_version}
+
+pull_flag=""
+if [ "${GENDL_BUILD_PULL}" != "false" ]; then pull_flag="--pull"; fi
+
+for impl in ${GENDL_IMPLS:-ccl sbcl}
 do
 
-    if [ "$impl" = "ccl" ]; then
-	impl_suffix="-ccl"
-    elif [ "$impl" = "sbcl" ]; then
-	impl_suffix="-sbcl"
-    else echo "Invalid impl: $impl" && exit 1
-    fi
+    case "$impl" in
+        ccl)  impl_suffix="-ccl";  base_image="${GENDL_BASE_IMAGE_CCL}" ;;
+        sbcl) impl_suffix="-sbcl"; base_image="${GENDL_BASE_IMAGE_SBCL}" ;;
+        *) echo "Invalid impl: $impl" && exit 1 ;;
+    esac
 
-
-    if [ "$pipeline" = "local" ]; then
-	distro_dir="${HOME}/build/"
-	dist_zip="gendl1598-beta-linux${impl_suffix}.zip"
-    else
-	distro_dir=${staging}gendl/${pipeline}L/distribution/
-	dist_zip=$(basename -- "$(find ${distro_dir} -name '*.zip' | grep ${impl})") \
-	    || { echo "Error: No .zip file found matching ${impl} in ${distro_dir}"; exit 1; }
-    fi
-
-    echo "pipeline: ${pipeline}, branch: ${branch}"
-    echo "tag: ${tag}, impl: ${impl}, impl_suffix: ${impl_suffix}"
-    
-    echo Copying ${distro_dir}${dist_zip} into place...
-    cp ${distro_dir}${dist_zip} ./
-
-    unzip -q ${dist_zip}
-    dist_dir=$(echo ${dist_zip} | sed 's/.zip//')
-
-    echo dist_dir is ${dist_dir}
-
-    # Version for the Dockerfile quicklisp pre-warm fallback.  load-ql.lisp
-    # names the home quicklisp dir quicklisp-gendl-${*gendl-version*}, so read
-    # the same value from the source tree; fall back to zip-name digits for
-    # older gendl<NNNN>-*.zip naming (current names are gendl-buildNNNNL-*).
-    gendl_version=$(grep -o '\*gendl-version\* *"[0-9.]*"' ./gendl-src/base/source/parameters.lisp | grep -o '[0-9.]\+' | head -1)
-    if [ -z "${gendl_version}" ]; then
-	gendl_version=$(echo ${dist_zip} | grep -o 'gendl[0-9]\+' | head -1 | sed 's/gendl//')
-    fi
-    echo gendl_version: ${gendl_version}
-    echo "Moving ${dist_dir} to \"gendl\" in the docker build context area..."
-    mv ${dist_dir} gendl
     newtag=${tag}${impl_suffix}
 
-    ls -l ./Dockerfile || { echo "Dockerfile not found"; exit 1; }
-    cat  ./Dockerfile || { echo "Failed to read Dockerfile"; exit 1; }
-	
-    echo "About to do: docker build -t ${GENDL_IMAGE_REPO}:${newtag} -f ./Dockerfile --build-arg TAG=${newtag}"
+    echo "pipeline: ${pipeline}, branch: ${branch}"
+    echo "tag: ${tag}, impl: ${impl}, base image: ${base_image}"
+    echo "About to do: docker build ${pull_flag} -t ${GENDL_IMAGE_REPO}:${newtag} --build-arg BASE_IMAGE=${base_image} --build-arg IMPL=${impl}"
     echo "From: $(pwd)"
     echo ""
 
-    # export DOCKER_BUILDKIT=0
+    docker build --progress=plain ${pull_flag} \
+           -t "${GENDL_IMAGE_REPO}":"${newtag}" -f ./Dockerfile \
+           --build-arg BASE_IMAGE="${base_image}" \
+           --build-arg IMPL="${impl}" \
+           --build-arg TAG="${newtag}" \
+           --build-arg GENDL_VERSION="${gendl_version}" .
 
-    docker build --progress=plain -t "${GENDL_IMAGE_REPO}":"${newtag}" -f ./Dockerfile --build-arg TAG="${newtag}" --build-arg GENDL_VERSION="${gendl_version}" .
-
-    rm -rf gendl
+    if [ "${GENDL_IMAGE_PUSH}" = "false" ]; then
+        echo "Not pushing ${GENDL_IMAGE_REPO}:${newtag} (GENDL_IMAGE_PUSH=false)."
+        continue
+    fi
 
     echo "Pushing ${GENDL_IMAGE_REPO}:${newtag} (docker config: ${GENDL_HUB_DOCKER_CONFIG})..."
     DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_REPO}":${newtag}
@@ -149,7 +175,7 @@ done
 # `latest' is an alias of the development branch's CCL image (the same
 # convention the console images use: latest tracks devo).  It is what
 # docker/pull fetches and what the Hub overview documents.
-if [ "${branch}" = "devo" ]; then
+if [ "${branch}" = "devo" ] && [ "${GENDL_IMAGE_PUSH}" != "false" ] && docker image inspect "${GENDL_IMAGE_REPO}":devo-ccl >/dev/null 2>&1; then
     for repo in "${GENDL_IMAGE_REPO}" ${GENDL_IMAGE_MIRROR:+"${GENDL_IMAGE_MIRROR}"}; do
         echo "Tagging ${repo}:latest -> devo-ccl and pushing..."
         docker image tag "${GENDL_IMAGE_REPO}":devo-ccl "${repo}":latest
@@ -163,8 +189,8 @@ fi
 
 echo "Cleaning up..."
 
-rm *.zip
 rm -r gendl-src/
+rm -r quicklisp-src/
 rm -r lisply-corpus/
 rm Dockerfile
 
