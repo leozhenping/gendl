@@ -1,0 +1,47 @@
+#!/bin/bash
+#
+# Fetch the bundled Quicklisp tree the Gendl images are built with and
+# ship as gdl/quicklisp/: genworks/quicklisp, the Quicklisp dist Gendl
+# tracks and controls -- the upstream dist refreshed every few years,
+# and local-projects/ for anything that must be newer or patched.
+# Never upstream Quicklisp directly.
+#
+# The branch matches this pipeline's branch (CI_COMMIT_REF_NAME, else
+# the checkout's own branch), so a devo build takes devo's tree and a
+# master build master's.  A branch that exists only in gendl (a feature
+# branch) falls back to devo, and says so.
+#
+# Usage: docker/fetch-quicklisp DEST
+#   DEST must not exist yet, or must be a previous clone this script made.
+# Environment:
+#   GENDL_QUICKLISP_REPO_URL  clone URL, normally with a read-only deploy
+#                             token in it (a masked CI/CD variable).  Not
+#                             echoed: run this script without bash -x.
+#   GENDL_QUICKLISP_FALLBACK  branch for gendl-only branches (default devo)
+
+set -euo pipefail
+set +x
+
+dest="${1:?usage: docker/fetch-quicklisp DEST}"
+url="${GENDL_QUICKLISP_REPO_URL:?set GENDL_QUICKLISP_REPO_URL to a clone URL of genworks/quicklisp}"
+fallback="${GENDL_QUICKLISP_FALLBACK:-devo}"
+branch="${CI_COMMIT_REF_NAME:-$(git -C "$(dirname "$0")/.." rev-parse --abbrev-ref HEAD)}"
+
+if [ -e "$dest" ]; then
+    if [ -d "$dest/.git" ] && [ -f "$dest/setup.lisp" ]; then
+        rm -rf "${dest:?}"
+    else
+        echo "fetch-quicklisp: $dest exists and is not a quicklisp clone; refusing to remove it" >&2
+        exit 1
+    fi
+fi
+
+if git ls-remote --exit-code --heads "$url" "$branch" >/dev/null 2>&1; then
+    ref="$branch"
+else
+    ref="$fallback"
+    echo "fetch-quicklisp: genworks/quicklisp has no branch $branch; using $ref"
+fi
+
+git clone --quiet --depth 1 --branch "$ref" "$url" "$dest"
+echo "fetch-quicklisp: genworks/quicklisp $ref at $(git -C "$dest" rev-parse --short HEAD) in $dest"

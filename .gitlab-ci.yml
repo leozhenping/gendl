@@ -1,68 +1,45 @@
+# GitLab CI for gendl/gendl: the Gendl images, nothing else.
+#
+# Since 2026-09-28 Gendl ships only as Docker images --
+# genworks/gendl:<branch>-ccl and -sbcl (amd64), and
+# <branch>-ccl-arm64 -- each built from source inside the Common Lisp
+# Foundation's implementation image (docker/Dockerfile).  The
+# downloadable zips and Windows installers the Genworks build manager
+# produced are retired: the last ones stay on downloads.genworks.com as
+# they are, and this pipeline no longer drives the build manager at
+# all.  Without Docker, Gendl loads from source through Quicklisp
+# (README.md).
+#
+# The Quicklisp tree an image is built with and ships is genworks/quicklisp
+# at the branch matching this one (docker/fetch-quicklisp), cloned with
+# the project CI/CD variable GENDL_QUICKLISP_REPO_URL (a read-only deploy
+# token in the URL, masked).
+
 stages:
-  - update
-  - rsync
-  - build
   - containerize
   - testing
-  - deploy
 
-# Define a variable to control whether Windows stages should run
 variables:
-  # WINDOWS_ENABLED: "true"  # Set to "true" to enable Windows stages
-  WINDOWS_ENABLED: "false"  # Set to "true" to enable Windows stages
   # The arm64 image job (containerize-arm64, below) runs only when a
   # project CI/CD variable sets this to "true" -- that is, once an
   # arm64 runner serves this project and its credentials are in place.
   ARM64_ENABLED: "false"
 
-
-update:
-  tags:
-    - genworks-builder
-  stage: update
-  script:
-    - bash -x ./.ci-script.sh linux git-pull
-
-windows-update:
-  tags:
-    - genworks-builder
-  stage: rsync
-  script:
-    - bash -x ./.ci-script.sh windows rsync-from-manager
-  rules:
-    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
-
-linux-build:
-  tags:
-    - genworks-builder
-  stage: build
-  script:
-    - bash -x ./.ci-script.sh linux build-gendl-ccl
-    - bash -x ./.ci-script.sh linux build-gendl-sbcl
-
-windows-build:
-  tags:
-    - genworks-builder
-  stage: build
-  script:
-    - bash -x ./.ci-script.sh windows build-gendl-ccl
-    - bash -x ./.ci-script.sh windows build-gendl-sbcl
-  rules:
-    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled
-
-# The images are built from source inside the Common Lisp Foundation's
-# implementation images (docker/Dockerfile), not from the manager's
-# distribution zip, so this job needs nothing from linux-build.  It
-# does read the bundled Quicklisp tree from the manager's git area on
-# the runner, which the update job pulls, so it waits for that one.
+# The amd64 images, on balaram's shell runner: docker/build pushes with
+# the docker login kept beside that runner.
 containerize:
   retry: 2
   tags:
     - genworks-builder
   stage: containerize
-  needs: ["update"]
+  needs: []
+  variables:
+    GENDL_QUICKLISP_DIR: "/tmp/gendl-quicklisp-$CI_JOB_ID"
   script:
+    - bash ./docker/fetch-quicklisp "$GENDL_QUICKLISP_DIR"
     - bash -x ./docker/build
+  after_script:
+    - rm -rf "/tmp/gendl-quicklisp-$CI_JOB_ID"
 
 # The arm64 CCL image, genworks/gendl:<branch>-ccl-arm64: the same
 # docker/build, natively on an arm64 runner (tag arm64 -- the Mac mini,
@@ -71,18 +48,15 @@ containerize:
 # has no release yet.  Experimental: a separate -arm64 tag beside the
 # amd64 <branch>-ccl, not a manifest, so an arm64 failure never holds
 # the amd64 images back, and the job may fail without failing the
-# pipeline.  It shares nothing with the build manager, so the
-# gendl/gdl runner serialization does not apply to it.
+# pipeline.
 #
-# A docker executor has no manager checkout and no Docker Hub login on
-# the host, so it takes them from project CI/CD variables:
-#   GENDL_QUICKLISP_REPO_URL  clone URL of genworks/quicklisp with a
-#                             read-only deploy token in it (masked)
-#   DOCKERHUB_USER, DOCKERHUB_TOKEN  an account that pushes genworks/gendl
-# The image is built, run through docker/build-build/pipeline-tests.lisp
-# (from the image's own /src/gendl -- no bind mount, which a docker
-# executor cannot give the host's daemon), and pushed only if the
-# regression report says all passed.
+# A docker executor has no Docker Hub login on the host, so it also
+# takes DOCKERHUB_USER and DOCKERHUB_TOKEN (an account that pushes
+# genworks/gendl) from project CI/CD variables.  The image is built,
+# run through docker/build-build/pipeline-tests.lisp (from the image's
+# own /src/gendl -- no bind mount, which a docker executor cannot give
+# the host's daemon), and pushed only if the regression report says
+# all passed.
 containerize-arm64:
   stage: containerize
   needs: []
@@ -97,7 +71,7 @@ containerize-arm64:
     GENDL_QUICKLISP_DIR: "/tmp/quicklisp"
   before_script:
     - apk add --no-cache bash rsync git coreutils grep sed
-    - git clone --depth 1 "$GENDL_QUICKLISP_REPO_URL" /tmp/quicklisp
+    - bash ./docker/fetch-quicklisp "$GENDL_QUICKLISP_DIR"
     - mkdir -p /tmp/hub-docker-config
     - echo "$DOCKERHUB_TOKEN" | docker --config /tmp/hub-docker-config login -u "$DOCKERHUB_USER" --password-stdin
   script:
@@ -117,21 +91,3 @@ quick-test:
   needs: ["containerize"]
   script:
     - bash -x ./docker/pipeline-tests
-
-linux-deploy:
-  stage: deploy
-  tags:
-    - genworks-builder
-  needs: ["linux-build", "quick-test"]
-  script:
-    - bash -x ./.ci-script.sh linux upload-gendl-with-s3
-
-windows-deploy:
-  stage: deploy
-  tags:
-    - genworks-builder
-  needs: ["windows-build"]
-  script:
-    - bash -x ./.ci-script.sh windows upload-gendl-with-s3
-  rules:
-    - if: '$WINDOWS_ENABLED == "true"'  # Run only if Windows is enabled

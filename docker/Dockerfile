@@ -104,6 +104,8 @@ FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
 ARG IMPL=ccl
+ARG GENDL_COMMIT=unknown
+ARG QUICKLISP_REF=unknown
 
 # What this image can DO, readable off the image manifest -- the single
 # source of truth for image capabilities.  Deployment tooling (Basalt
@@ -114,6 +116,8 @@ ARG IMPL=ccl
 LABEL basilisk.capabilities="gendl"
 LABEL org.opencontainers.image.base.name="${BASE_IMAGE}"
 LABEL gendl.lisp="${IMPL}"
+LABEL org.opencontainers.image.revision="${GENDL_COMMIT}"
+LABEL gendl.quicklisp="${QUICKLISP_REF}"
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG CONT_USER=gendl-user

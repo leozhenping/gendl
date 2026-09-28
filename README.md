@@ -85,8 +85,13 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 ### Installation
 
-
- To load the entire system, you can do it with:
+ Gendl ships as Docker images (see
+ [Docker Continuous Integration Builds](#docker-continuous-integration-builds))
+ or as this source tree.  The prebuilt zip archives and Windows
+ installers were retired in September 2026; the last ones remain on
+ downloads.genworks.com unchanged.  To run from source, clone this
+ repository where Quicklisp finds local projects and load the entire
+ system with:
 
 ```common-lisp
   (ql:quickload :gendl)

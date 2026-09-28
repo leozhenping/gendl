@@ -4,17 +4,17 @@
 # -sbcl, from this checkout: each is built from source inside the
 # corresponding Common Lisp Foundation implementation image
 # (docker/Dockerfile), so the Lisp in the image is the base image's.
-# Nothing here depends on the Genworks build manager any more; the
-# manager's linux-build job still produces the downloadable
-# distributions, and this job runs beside it.
+# Nothing here depends on the Genworks build manager.  Since 2026-09-28
+# the images are the only Gendl distribution; the manager's zips and
+# installers are retired (.gitlab-ci.yml).
 #
 # Inputs (environment, all optional):
 #   GENDL_IMPLS             which images: "ccl sbcl" (default) or one of them
 #   GENDL_BASE_IMAGE_CCL    base for the CCL image
 #   GENDL_BASE_IMAGE_SBCL   base for the SBCL image
-#   GENDL_QUICKLISP_DIR     the bundled Quicklisp tree (found automatically
-#                           when it sits beside the checkout or in the
-#                           build manager's git area on the runner)
+#   GENDL_QUICKLISP_DIR     the bundled Quicklisp tree, a clone of
+#                           genworks/quicklisp (CI: docker/fetch-quicklisp;
+#                           locally, found when it sits beside the checkout)
 #   GENDL_IMAGE_REPO / GENDL_IMAGE_MIRROR / GENDL_HUB_DOCKER_CONFIG
 #                           image coordinates and push credentials, below
 #   GENDL_IMAGE_PUSH        "false" to build without pushing (local runs)
@@ -59,7 +59,6 @@ rsync -a --exclude='.git' ./ ${build_area}/gendl-src/
 # stage also loads Gendl through it.
 if [ -z "${GENDL_QUICKLISP_DIR}" ]; then
     for candidate in ../quicklisp \
-                     /home/builder/genworks/manager/git/all/quicklisp \
                      "${HOME}/genworks/quicklisp"; do
         if [ -f "${candidate}/setup.lisp" ]; then
             GENDL_QUICKLISP_DIR="${candidate}"
@@ -69,7 +68,11 @@ if [ -z "${GENDL_QUICKLISP_DIR}" ]; then
 fi
 test -f "${GENDL_QUICKLISP_DIR}/setup.lisp" || \
     { echo "No bundled Quicklisp tree found (set GENDL_QUICKLISP_DIR to a checkout of genworks/quicklisp)"; exit 1; }
-echo "Bundled Quicklisp: $(cd "${GENDL_QUICKLISP_DIR}" && pwd)"
+# Which tree, for the image's labels: the branch and commit of the
+# clone, and this checkout's commit.
+quicklisp_ref="$(git -C "${GENDL_QUICKLISP_DIR}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)@$(git -C "${GENDL_QUICKLISP_DIR}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+gendl_commit="${CI_COMMIT_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
+echo "Bundled Quicklisp: $(cd "${GENDL_QUICKLISP_DIR}" && pwd) (${quicklisp_ref})"
 rsync -a --exclude='.git' --exclude='*.fasl' --exclude='*fsl' \
       "${GENDL_QUICKLISP_DIR}/" ${build_area}/quicklisp-src/
 
@@ -164,7 +167,9 @@ do
            --build-arg BASE_IMAGE="${base_image}" \
            --build-arg IMPL="${impl}" \
            --build-arg TAG="${newtag}" \
-           --build-arg GENDL_VERSION="${gendl_version}" .
+           --build-arg GENDL_VERSION="${gendl_version}" \
+           --build-arg GENDL_COMMIT="${gendl_commit}" \
+           --build-arg QUICKLISP_REF="${quicklisp_ref}" .
 
     if [ "${GENDL_IMAGE_PUSH}" = "false" ]; then
         echo "Not pushing ${GENDL_IMAGE_REPO}:${newtag} (GENDL_IMAGE_PUSH=false)."
