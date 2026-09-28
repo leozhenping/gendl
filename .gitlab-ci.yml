@@ -10,6 +10,10 @@ stages:
 variables:
   # WINDOWS_ENABLED: "true"  # Set to "true" to enable Windows stages
   WINDOWS_ENABLED: "false"  # Set to "true" to enable Windows stages
+  # The arm64 image job (containerize-arm64, below) runs only when a
+  # project CI/CD variable sets this to "true" -- that is, once an
+  # arm64 runner serves this project and its credentials are in place.
+  ARM64_ENABLED: "false"
 
 
 update:
@@ -59,6 +63,51 @@ containerize:
   needs: ["update"]
   script:
     - bash -x ./docker/build
+
+# The arm64 CCL image, genworks/gendl:<branch>-ccl-arm64: the same
+# docker/build, natively on an arm64 runner (tag arm64 -- the Mac mini,
+# cl-arm64-build-1, docker executor), on the arm64 variant of
+# clfoundation/ccl:1.13.1-rc, i.e. CCL master's Linux/arm64 port, which
+# has no release yet.  Experimental: a separate -arm64 tag beside the
+# amd64 <branch>-ccl, not a manifest, so an arm64 failure never holds
+# the amd64 images back, and the job may fail without failing the
+# pipeline.  It shares nothing with the build manager, so the
+# gendl/gdl runner serialization does not apply to it.
+#
+# A docker executor has no manager checkout and no Docker Hub login on
+# the host, so it takes them from project CI/CD variables:
+#   GENDL_QUICKLISP_REPO_URL  clone URL of genworks/quicklisp with a
+#                             read-only deploy token in it (masked)
+#   DOCKERHUB_USER, DOCKERHUB_TOKEN  an account that pushes genworks/gendl
+# The image is built, run through docker/build-build/pipeline-tests.lisp
+# (from the image's own /src/gendl -- no bind mount, which a docker
+# executor cannot give the host's daemon), and pushed only if the
+# regression report says all passed.
+containerize-arm64:
+  stage: containerize
+  needs: []
+  allow_failure: true
+  tags:
+    - arm64
+  image: docker:29.6.2
+  variables:
+    GENDL_IMPLS: "ccl"
+    GENDL_TAG_SUFFIX: "-arm64"
+    GENDL_IMAGE_PUSH: "false"
+    GENDL_QUICKLISP_DIR: "/tmp/quicklisp"
+  before_script:
+    - apk add --no-cache bash rsync git coreutils grep sed
+    - git clone --depth 1 "$GENDL_QUICKLISP_REPO_URL" /tmp/quicklisp
+    - mkdir -p /tmp/hub-docker-config
+    - echo "$DOCKERHUB_TOKEN" | docker --config /tmp/hub-docker-config login -u "$DOCKERHUB_USER" --password-stdin
+  script:
+    - bash -x ./docker/build
+    - image="${GENDL_IMAGE_REPO:-genworks/gendl}:$(echo "$CI_COMMIT_REF_NAME" | sed 's#/#--#g')-ccl-arm64"
+    - docker run -i --rm -e START_HTTP=true -e START_HTTPS=false -e START_SWANK=false "$image" /opt/gendl/run-gendl-services < ./docker/build-build/pipeline-tests.lisp | tee /tmp/pipeline-tests.log
+    - grep -q "tests run, all passed" /tmp/pipeline-tests.log
+    - docker --config /tmp/hub-docker-config push "$image"
+  rules:
+    - if: '$ARM64_ENABLED == "true"'
 
 quick-test:
   retry: 2

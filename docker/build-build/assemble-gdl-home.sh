@@ -93,7 +93,16 @@ case "$impl" in
         # lives in; the interface database and the tools go with it.
         copy_dir "$impl_home/library"        "$dest/program/library"
         copy_dir "$impl_home/tools"          "$dest/program/tools"
-        copy_dir "$impl_home/x86-headers64"  "$dest/program/x86-headers64"
+        # The interface database of the Lisp's own architecture:
+        # x86-headers64 on amd64, arm64-headers on arm64.
+        headers=""
+        for h in x86-headers64 arm64-headers; do
+            if [ -d "$impl_home/$h" ]; then
+                copy_dir "$impl_home/$h" "$dest/program/$h"
+                headers="$h"
+            fi
+        done
+        [ -n "$headers" ] || { echo "assemble-gdl-home: no interface database under $impl_home" >&2; exit 1; }
         ;;
     sbcl)
         copy_dir "$impl_home"                "$dest/program/sbcl"

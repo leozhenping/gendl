@@ -20,6 +20,8 @@
 #   GENDL_IMAGE_PUSH        "false" to build without pushing (local runs)
 #   GENDL_BUILD_PULL        "false" to skip --pull (a base image that only
 #                           exists locally)
+#   GENDL_TAG_SUFFIX        appended to every pushed tag ("-arm64" for the
+#                           arm64 job); `latest' is only moved without one
 #   LISPLY_INDEX_IMAGE      the Readymax image that indexes the corpus
 
 pushd .
@@ -80,19 +82,22 @@ rsync -a --exclude='.git' --exclude='*.fasl' --exclude='*fsl' \
 # LISPLY_INDEX_IMAGE overrides it.  An empty corpus fails the build.
 # --entrypoint: the image's own entrypoint starts an Emacs daemon and
 # a REPL and ignores the command (gendl pipeline 15987 wrote nothing).
-# The image's user is uid 1000 and the runner's build area is not
-# (15988: EACCES on /out), and running as the runner's uid instead
-# cannot reach the script under the image user's 0700 home (15989), so
-# the output directory is opened to everyone for the run; the runner
-# owns the directory and removes the file with the rest at the end.
+# The checkout goes in and the index comes out by docker cp, not bind
+# mounts: under a docker executor (the arm64 job) the build area is
+# inside the job's container, where the host's daemon cannot mount it.
+# The indexer runs as root, which reads the image user's 0700 home
+# where the script lives (pipeline 15989) and writes /out.
 LISPLY_INDEX_IMAGE="${LISPLY_INDEX_IMAGE:-gornskew/readymax:devo-lite}"
 mkdir -p ${build_area}/lisply-corpus
-chmod 777 ${build_area}/lisply-corpus
-docker run --rm --entrypoint lisply-index \
-  -v "${build_area}/gendl-src:/corpus:ro" \
-  -v "${build_area}/lisply-corpus:/out" \
-  "${LISPLY_INDEX_IMAGE}" --root /corpus --repo-root /corpus --out /out/gendl.sexp \
-  || { echo "Failed to build the Lisply corpus"; exit 1; }
+corpus_cid=$(docker create --user 0 --entrypoint lisply-index "${LISPLY_INDEX_IMAGE}" \
+               --root /corpus --repo-root /corpus --out /out/gendl.sexp) \
+  || { echo "Failed to create the Lisply indexer container"; exit 1; }
+docker cp "${build_area}/gendl-src/." "${corpus_cid}:/corpus" \
+  && docker cp "${build_area}/lisply-corpus/." "${corpus_cid}:/out" \
+  && docker start -a "${corpus_cid}" \
+  && docker cp "${corpus_cid}:/out/gendl.sexp" "${build_area}/lisply-corpus/gendl.sexp" \
+  || { docker rm -f "${corpus_cid}" >/dev/null 2>&1; echo "Failed to build the Lisply corpus"; exit 1; }
+docker rm -f "${corpus_cid}" >/dev/null
 test -s ${build_area}/lisply-corpus/gendl.sexp || { echo "Lisply corpus not written"; exit 1; }
 
 cd ${build_area}
@@ -112,6 +117,10 @@ GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
 GENDL_IMAGE_MIRROR="${GENDL_IMAGE_MIRROR-gornskew/gendl}"
 GENDL_HUB_DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG:-$HOME/.docker-hub-gornskew}"
 GENDL_IMAGE_PUSH="${GENDL_IMAGE_PUSH:-true}"
+# Appended to every tag this run pushes: "-arm64" for the arm64 job,
+# which publishes <branch>-ccl-arm64 beside the amd64 <branch>-ccl
+# rather than stitching a manifest (the port is a prerelease).
+GENDL_TAG_SUFFIX="${GENDL_TAG_SUFFIX:-}"
 
 # The base images: the Common Lisp Foundation's, from
 # gitlab.common-lisp.net/cl-docker-images.  The CCL one is the
@@ -142,10 +151,10 @@ do
         *) echo "Invalid impl: $impl" && exit 1 ;;
     esac
 
-    newtag=${tag}${impl_suffix}
+    newtag=${tag}${impl_suffix}${GENDL_TAG_SUFFIX}
 
     echo "pipeline: ${pipeline}, branch: ${branch}"
-    echo "tag: ${tag}, impl: ${impl}, base image: ${base_image}"
+    echo "tag: ${newtag}, impl: ${impl}, base image: ${base_image}"
     echo "About to do: docker build ${pull_flag} -t ${GENDL_IMAGE_REPO}:${newtag} --build-arg BASE_IMAGE=${base_image} --build-arg IMPL=${impl}"
     echo "From: $(pwd)"
     echo ""
@@ -175,7 +184,7 @@ done
 # `latest' is an alias of the development branch's CCL image (the same
 # convention the console images use: latest tracks devo).  It is what
 # docker/pull fetches and what the Hub overview documents.
-if [ "${branch}" = "devo" ] && [ "${GENDL_IMAGE_PUSH}" != "false" ] && docker image inspect "${GENDL_IMAGE_REPO}":devo-ccl >/dev/null 2>&1; then
+if [ "${branch}" = "devo" ] && [ -z "${GENDL_TAG_SUFFIX}" ] && [ "${GENDL_IMAGE_PUSH}" != "false" ] && docker image inspect "${GENDL_IMAGE_REPO}":devo-ccl >/dev/null 2>&1; then
     for repo in "${GENDL_IMAGE_REPO}" ${GENDL_IMAGE_MIRROR:+"${GENDL_IMAGE_MIRROR}"}; do
         echo "Tagging ${repo}:latest -> devo-ccl and pushing..."
         docker image tag "${GENDL_IMAGE_REPO}":devo-ccl "${repo}":latest

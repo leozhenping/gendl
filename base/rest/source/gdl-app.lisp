@@ -466,7 +466,7 @@ This function will be run in the initiating image after the build is complete."
                             (merge-pathnames "sbcl/" (the destination-directory))))
 
     #+ccl
-    (dolist (dir (list "library/" "x86-headers64/" "win64-headers/" "tools/"))
+    (dolist (dir (list "library/" "x86-headers64/" "arm64-headers/" "win64-headers/" "tools/"))
       (let ((source (merge-pathnames dir (the exe-dir))))
         (when (probe-file source)
           (the (copy-with-warning source (merge-pathnames dir (the destination-directory)))))))
