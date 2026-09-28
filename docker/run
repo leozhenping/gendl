@@ -15,10 +15,18 @@ internal_offset=0
 
 if [[ "$*" == *"--sbcl"* ]]; then
     impl="sbcl"
-    internal_offset=10 
+    internal_offset=10
 else
     impl="ccl"
 fi
+
+# On a 64-bit ARM host the CCL image is <branch>-ccl-arm64 (CCL
+# master's Linux/arm64 port, experimental); there is no arm64 SBCL
+# image yet, so --sbcl there runs the amd64 image under emulation.
+tag_suffix=""
+case "$(uname -m)" in
+    arm64|aarch64) [ "$impl" = "ccl" ] && tag_suffix="-arm64" ;;
+esac
 
 # GENDL_MODE: default: Lisp stdio, mcp: JSON MCP stdio
 export GENDL_MODE=${GENDL_MODE:-default}
@@ -128,7 +136,7 @@ fi
 # Image coordinates: the free Gendl images are published by Genworks
 # as genworks/gendl (see docker/build).
 GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
-docker pull ${GENDL_IMAGE_REPO}:${branch}-${impl} 2> /dev/null || true
+docker pull ${GENDL_IMAGE_REPO}:${branch}-${impl}${tag_suffix} 2> /dev/null || true
 
 echo ""
 echo "Starting container with following environmental values:"
@@ -185,7 +193,7 @@ DOCKER_GENDL_CID=$(docker run -id  -u root --rm -h gendl --name gendl-${branch}-
                           ${DOCKER_SOCKET_OPTIONS} \
                           ${X11_OPTIONS} \
                           --add-host host.docker.internal:172.17.0.1 \
-                          ${GENDL_IMAGE_REPO}:${branch}-${impl})
+                          ${GENDL_IMAGE_REPO}:${branch}-${impl}${tag_suffix})
 
 if [ -z "$DOCKER_GENDL_CID" ]; then
     echo ""
