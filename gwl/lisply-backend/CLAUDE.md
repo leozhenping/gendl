@@ -287,6 +287,14 @@ live server needed): `x3dom-page:write-x3dom-page`, example usage in
   see what they are modeling -- see "Geometry & Image Output Channels" in
   the main Gendl CLAUDE.md (doc id `claude-gendl-md`) for the full picture
   of native emitters (PDF/PNG/JPEG/SVG/DXF files) vs. chromium page snapshots
+- The `describe_object` tool answers what an object type takes: its
+  required and optional inputs with their documentation strings, its
+  documented computed slots, children and functions, and one sentence
+  for what it inherits from `brep` or `base-object`
+  (`source/describe-tool.lisp`; `gendl-lisply:describe-object-type`
+  from Lisp).  Both are extra tools registered with
+  `register-lisply-tool` and advertised on `/lisply/tools/list`; the
+  wrapper forwards calls to `/lisply/tools/call`
 - Structured error handling and debugging support
 
 **Usage:**

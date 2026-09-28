@@ -89,6 +89,13 @@ for exactly this.)
 
 ### Checking your work
 
+- Unsure what a type takes?  `describe_object` (an MCP tool of every
+  Gendl room since 2026-09-28; over HTTP, POST `/lisply/tools/call`
+  with `{"name": "describe_object", "arguments": {"type": "..."}}`)
+  names a type's inputs with their documentation and its documented
+  slots, children and functions -- `subtracted-solid`,
+  `extruded-solid`, `global-polygon-projection` -- from the message
+  list, nothing evaluated.  Ask it rather than guess an input name.
 - The numbers first: `(the-object obj bounding-box)`,
   `(length (the-object obj leaves))`, and for solids `volume`, compared
   with arithmetic you do by hand.

@@ -1,0 +1,186 @@
+;;;; Copyright 2026 Genworks International
+;;;;
+;;;; This source file is part of the General-purpose Declarative
+;;;; Language project (Gendl).
+;;;;
+;;;; This source file contains free software: you can redistribute it
+;;;; and/or modify it under the terms of the GNU Affero General Public
+;;;; License as published by the Free Software Foundation, either
+;;;; version 3 of the License, or (at your option) any later version.
+;;;;
+;;;; This source file is distributed in the hope that it will be useful,
+;;;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+;;;; Affero General Public License for more details.
+;;;;
+;;;; You should have received a copy of the GNU Affero General Public
+;;;; License along with this source file.  If not, see
+;;;; <http://www.gnu.org/licenses/>.
+
+(in-package :gendl-lisply)
+
+;;;; describe_object: an extra Lisply tool.  What a Gendl object type
+;;;; takes and answers, for an agent about to write it into a model:
+;;;; the type's description and mixins, its input slots (required and
+;;;; optional) each with the documentation string its defining class
+;;;; gave it, and its documented computed slots, children and
+;;;; functions.  Read from a prototype's message list by category
+;;;; (message-list, message-documentation): the walk the SLIME
+;;;; completion in emacs/glime.lisp does, without swank.  Nothing is
+;;;; evaluated beyond making the prototype.
+;;;;
+;;;; The walk stops at the first of *describe-base-types* the type
+;;;; inherits from and one sentence stands for everything above it: a
+;;;; brep carries a dozen tessellation and layer inputs every solid
+;;;; shares and no model sets; base-object's inputs are the same for
+;;;; every geometric object.  Grew up in the prompt lab (demos, 2026-09-28)
+;;;; and moved here so every Lisply client has it.
+
+(defparameter *describe-base-types*
+  '((:surf :brep
+     "As a brep solid it also takes brep-tolerance and tessellation-parameters, answers volume, and takes and answers everything a geometric object does: center, orientation, width, length, height, display-controls (e.g. (list :color :steelblue)), bounding-box, leaves.")
+    (:gendl :base-object
+     "Like every geometric object it also takes center, orientation, width, length, height and display-controls (e.g. (list :color :steelblue)), and answers bounding-box and leaves."))
+  "List of (package name sentence): the types at which the walk stops,
+the first one the type inherits from winning, and the sentence that
+stands for everything above it.  Keywords, so the names read in the
+image's own case.")
+
+(defparameter *describe-quiet-messages* '("POLYGONS-FOR-IFS")
+  "List of strings. Messages left out although a category lists them:
+internals a type computes for itself but declares as inputs on a mixin.")
+
+(defparameter *describe-per-category* 40
+  "Integer. Messages listed per category at most.")
+
+(defparameter *describe-doc-length* 160
+  "Integer. Characters of a message's documentation quoted at most.")
+
+(defun %describe-collapse-whitespace (text)
+  (let ((out (make-string-output-stream)) (space? nil))
+    (loop for c across text
+          do (if (member c '(#\space #\tab #\newline #\return))
+                 (setq space? t)
+                 (progn (when space? (write-char #\space out) (setq space? nil))
+                        (write-char c out))))
+    (string-trim " " (get-output-stream-string out))))
+
+(defun %describe-find-type (name package)
+  "The class NAME (a string, qualified or not) names when read in
+PACKAGE, else a class of that name in the geometry packages; nil for none."
+  (let ((symbol (ignore-errors
+                 (let ((*package* package) (*read-eval* nil))
+                   (read-from-string name)))))
+    (when (and symbol (symbolp symbol))
+      (or (find-class symbol nil)
+          (loop for p in '(:gdl-user :surf :geom-base :gwl :gendl)
+                for found = (and (find-package p) (find-symbol (symbol-name symbol) p))
+                when (and found (find-class found nil)) return (find-class found nil))))))
+
+(defun %describe-base (type)
+  "Values: the base type below which TYPE's own messages are listed
+(nil when it inherits from none of *describe-base-types*), and the
+sentence standing for the rest."
+  (loop for (package name sentence) in *describe-base-types*
+        for base = (loop for p in (list package :gdl-user :geom-base :gendl :surf)
+                         for symbol = (and (find-package p) (find-symbol (symbol-name name) p))
+                         when (and symbol (find-class symbol nil)) return symbol)
+        when (and base (not (eq base type)) (subtypep type base))
+          return (values base sentence)))
+
+(defun %describe-quiet-message-p (message)
+  (let ((name (symbol-name message)))
+    (or (and (plusp (length name)) (char= (char name 0) #\%))
+        (member name *describe-quiet-messages* :test #'string-equal))))
+
+(defun %describe-message-doc (object message)
+  "The documentation of MESSAGE on OBJECT, whitespace collapsed; nil when none."
+  (let ((doc (ignore-errors (the-object object (message-documentation message)))))
+    (and (consp doc) (stringp (second doc)) (%describe-collapse-whitespace (second doc)))))
+
+(defun %describe-messages-in (object category base)
+  (ignore-errors
+   (let ((list (the-object object (message-list :category category :message-type :global
+                                                :base-part-type base))))
+     (sort (remove-if #'%describe-quiet-message-p (remove-if-not #'symbolp list))
+           #'string< :key #'symbol-name))))
+
+(defun %describe-category (out object base title categories &key documented-only)
+  "Write TITLE and the messages of CATEGORIES on OBJECT below BASE: the
+documented ones each with their documentation, the rest named on one
+line (or left out when DOCUMENTED-ONLY)."
+  (let ((documented nil) (bare nil))
+    (dolist (category categories)
+      (dolist (message (%describe-messages-in object category base))
+        (let ((doc (%describe-message-doc object message)))
+          (cond (doc (pushnew (list message doc) documented :key #'first))
+                ((not documented-only) (pushnew message bare))))))
+    (setq documented (nreverse documented) bare (nreverse bare))
+    (when (or documented bare)
+      (format out "~%~a:~%" title)
+      (loop for (message doc) in documented
+            for n from 1
+            while (<= n *describe-per-category*)
+            do (format out "- ~(~a~) -- ~a~%" message
+                       (if (> (length doc) *describe-doc-length*)
+                           (format nil "~a..." (subseq doc 0 *describe-doc-length*))
+                           doc)))
+      (when (> (length documented) *describe-per-category*)
+        (format out "- ... and ~a more~%" (- (length documented) *describe-per-category*)))
+      (when bare
+        (format out "- undocumented: ~{~(~a~)~^, ~}~%" bare)))))
+
+(defun describe-object-type (name &key (package "GDL-USER"))
+  "A text describing the Gendl object type NAME (a string, read in
+PACKAGE -- a package name, or a package): its description and mixins,
+its required and optional inputs with their documentation, its
+documented computed slots, children and functions, and one sentence for
+what it inherits below the first of *describe-base-types* it descends
+from.  Signals an error naming NAME when no such type is defined."
+  (let* ((package (if (packagep package) package (lisply-find-package package)))
+         (name (string-trim '(#\space #\tab #\newline #\return) (string name)))
+         (class (%describe-find-type name package)))
+    (unless class
+      (error "No object type named ~a is defined." name))
+    (let* ((type (class-name class))
+           (object (make-object type))
+           (description (ignore-errors (getf (the-object object documentation) :description)))
+           (mixins (ignore-errors (the-object object mixins))))
+      (multiple-value-bind (base sentence) (%describe-base type)
+        (with-output-to-string (out)
+          (format out "~(~s~)~@[ (mixins: ~{~(~a~)~^, ~})~]~%~@[~a~%~]"
+                  type (and (listp mixins) mixins)
+                  (and (stringp description) (%describe-collapse-whitespace description)))
+          (%describe-category out object base "Required inputs" '(:required-input-slots))
+          (%describe-category out object base "Optional inputs"
+                              '(:optional-input-slots :settable-optional-input-slots
+                                :defaulted-input-slots :settable-defaulted-input-slots))
+          (%describe-category out object base "Computed slots (documented ones)"
+                              '(:computed-slots :settable-computed-slots) :documented-only t)
+          (%describe-category out object base "Children" '(:objects :quantified-objects))
+          (%describe-category out object base "Functions (documented ones)"
+                              '(:functions :methods) :documented-only t)
+          (when sentence (format out "~%~a~%" sentence)))))))
+
+(defun describe-object-handler (arguments)
+  (let ((type (rest (assoc :TYPE arguments)))
+        (package-name (or (rest (assoc :PACKAGE arguments)) "GDL-USER")))
+    (unless (and (stringp type) (plusp (length type)))
+      (error "describe_object requires a 'type' argument."))
+    (list `(("type" . "text")
+            ("text" . ,(describe-object-type type :package package-name))))))
+
+(register-lisply-tool
+ "describe_object"
+ (make-tool-def
+  :name "describe_object"
+  :description "Describe a Gendl/GDL object type: its description and mixins, its input slots (required and optional) with their documentation, and its documented computed slots, children and functions. Use it to learn what a type takes -- box, cylinder, global-polygon-projection, subtracted-solid, extruded-solid -- before writing it into a define-object. Nothing is evaluated beyond making a prototype."
+  :properties
+  '(("type"
+     . (("type" . "string")
+        ("description" . "The type's name as written in a define-object, e.g. cylinder-solid or surf:subtracted-solid.")))
+    ("package"
+     . (("type" . "string")
+        ("description" . "Package in which to read the name (default GDL-USER)."))))
+  :required '("type"))
+ #'describe-object-handler)

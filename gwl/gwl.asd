@@ -6,7 +6,7 @@
  "The Gendl™ Generative Web Language (GWL)" :author
  "Dave Cooper, Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260921" :depends-on
+ :version "20260928" :depends-on
  (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro) :zaserve  #-(or ccl sbcl allegro) :aserve :cl-who :yason :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists :cl-json :parenscript :cl-base64 :parse-number)
  :components
  ((:file "source/package") (:file "source/defparameters")
@@ -42,5 +42,6 @@
   (:file "lisply-backend/source/defparameters")
   (:file "lisply-backend/source/extra-tools")
   (:file "lisply-backend/source/functions")
+  (:file "lisply-backend/source/describe-tool")
   (:file "lisply-backend/source/endpoints")
   (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))
