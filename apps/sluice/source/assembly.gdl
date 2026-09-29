@@ -214,6 +214,8 @@ panes without disturbing the ones that stay."
 				    (the viewport (set-slot! :image-format format)))
 	 :set-xr-session-mode-func #'(lambda(mode)
 				       (the viewport (set-slot! :xr-session-mode mode)))
+	 :set-hidden-lines-func #'(lambda(mode)
+				    (the viewport (set-slot! :hidden-lines mode)))
 	 :set-view-func #'(lambda(view) (the viewport (set-slot! :projection-key view)))
 	 :set-viewport-count-func #'(lambda(count) (the (set-viewport-count! count)))
 	 :clear-func (the menu-clear-func)
@@ -224,6 +226,7 @@ panes without disturbing the ones that stay."
 	 :reset-root-func #'(lambda() (the (set-slot! :root-object (the root-object-object))))
 	 :image-format (the viewport image-format)
 	 :xr-session-mode (the viewport xr-session-mode)
+	 :hidden-lines (the viewport hidden-lines)
 	 :view (the viewport projection-key)
 	 :sluice self
 	 :viewport-js-text "")

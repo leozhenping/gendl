@@ -20,6 +20,7 @@
 		reset-zoom-func clear-func
 		set-image-format-func image-format
 		set-xr-session-mode-func xr-session-mode
+		(set-hidden-lines-func nil) (hidden-lines :draw)
 		set-view-func view
 		(set-viewport-count-func nil)
 		update-root-func set-self-func
@@ -124,6 +125,8 @@ function addVisible(event, level)
    (clear! () (funcall (the clear-func)) (the toggle-force-refresh!))
    (set-image-format! (format) (funcall (the set-image-format-func) format))
    (set-xr-session-mode! (mode) (funcall (the set-xr-session-mode-func) mode))
+   (set-hidden-lines! (mode) (when (the set-hidden-lines-func)
+			       (funcall (the set-hidden-lines-func) mode)))
    (set-view! (view) (funcall (the set-view-func) view))
    (set-viewport-count! (count) (when (the set-viewport-count-func)
 				  (funcall (the set-viewport-count-func) count)))
@@ -468,7 +471,7 @@ non-exported symbols) ")
 					(:svg "panZoomSVG1.reset();")
 					((:x3dom :a-frame) (the menu-object viewport-js-text))))
 	    (clear!-menu)
-	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu) (headset-menu)
+	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu) (hidden-lines-menu) (headset-menu)
 	    (menu-divider-3 :type 'menu-divider) (viewports-menu)))
 
 
@@ -517,6 +520,24 @@ non-exported symbols) ")
 
 	    (x-ite :type 'menu-function-node :label (getf (the image-format-plist) :x-ite)
 		   :function-key :set-image-format! :args (list :x-ite))))
+
+;; The Wireframe pane's hidden-line treatment (base-view's remover): the
+;; plain wireframe, the visible edges only, or the hidden ones dashed.
+;; Removal is quadratic in the edges, so a host may open large models
+;; with :draw and leave :remove to this menu.
+(define-object hidden-lines-menu (menu-node)
+  :input-slots ((label "Hidden Lines ")
+		(title "How the Wireframe pane treats edges hidden behind solids"))
+  ;; (not draw / remove: remove is Common Lisp's, a reserved word here)
+  :objects ((lines-drawn :type 'menu-function-node :label "Draw"
+			 :title "The plain wireframe: every edge"
+			 :function-key :set-hidden-lines! :args (list :draw))
+	    (lines-removed :type 'menu-function-node :label "Remove"
+			   :title "Only the visible edges (slow on a large model)"
+			   :function-key :set-hidden-lines! :args (list :remove))
+	    (lines-dashed :type 'menu-function-node :label "Dashed"
+			  :title "The visible edges solid, the hidden ones dashed (slow on a large model)"
+			  :function-key :set-hidden-lines! :args (list :dashed))))
 
 ;; The X_ITE pane's headset button starts one of two WebXR sessions.
 (define-object headset-menu (menu-node)
@@ -599,6 +620,7 @@ non-exported symbols) ")
 	   (let ((slot (case (the function-key)
 			 (:set-image-format! :image-format)
 				 (:set-xr-session-mode! :xr-session-mode)
+				 (:set-hidden-lines! :hidden-lines)
 			 (:set-view! :view)
 			 (:set-expand-mode! :expand-mode)))
 		 (value (first (the args))))

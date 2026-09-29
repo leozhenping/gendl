@@ -109,8 +109,12 @@ in the scene, or a passthrough session with the model on the room's floor."
 							 :arguments (list (the index)))))
 		   (fmt "viewport ~a" (1+ (the index))))
 	    (:span :class "text-gray-600"
-		   (fmt "~a~a &middot; ~(~a~)" (the format-label)
+		   (fmt "~a~a~a &middot; ~(~a~)" (the format-label)
 				(if (eql (the xr-session-mode) :ar) " &middot; passthrough" "")
+				;; the hidden-line treatment, where it applies and is not the plain one
+				(if (and (eql (the image-format) :svg) (not (eql (the hidden-lines) :draw)))
+				    (format nil " &middot; hidden lines ~(~a~)" (the hidden-lines))
+				    "")
 				(the projection-key)))))))
 
   :functions
