@@ -72,6 +72,35 @@ for exactly this.)
   `make-object` inside a computed slot, so they are part of the tree
   and appear in the leaves that `render_png` draws.
 
+### Inputs a person can change
+
+- The object browser (sluice) puts a control on every input-slot of
+  the ROOT object, and on every `:settable` slot of any object.  A
+  change there sets the slot in the running model (`set-slot!`) and
+  the picture follows; nothing is compiled and no agent is asked.  So
+  a model's parameters belong in the root's `:input-slots`, each with
+  a default, and everything else is computed from them.
+- The control follows the default's type: a number field for a number,
+  a checkbox for `t` (and for `nil` in a slot named as a question,
+  `roof?`), a text field for a string, and a field read by the Lisp
+  reader for a keyword, a list or a point.
+- Say more with a computed-slot named `input-controls`, a plist from
+  slot name to a plist of hints: `:choices` (a list of values: a menu),
+  `:min` `:max` `:step` (bounds for a number; `:min` with `:max` adds a
+  slider), `:label`, and `:kind` (`:integer`, `:number`, `:boolean`,
+  `:string`, `:keyword`, `:lisp`):
+
+  ```lisp
+  :input-slots ((span 10) (posts 4) (finish :oak) (roof? t))
+  :computed-slots
+  ((input-controls (list :span (list :min 2 :max 40 :step 0.5)
+                         :posts (list :kind :integer :min 2 :max 12)
+                         :finish (list :choices (list :oak :maple :pine)))))
+  ```
+
+- Declare only bounds the model holds at: try both ends before you
+  offer them.
+
 ### Solids and booleans
 
 - Open-source Gendl (CCL, SBCL): wireframe and surface primitives --
@@ -243,6 +272,54 @@ localStorage, presettable by URL).  Elevated from krishna-iast and
 davecooper, which both use them; krishna-iast keeps its own css for
 the controls (prefix `k`).  Generated JavaScript can be syntax-checked
 with `node --check` on a saved copy; the ready room has node.
+
+## Sluice: the inspector and its inputs (2026-09-29)
+
+`apps/sluice` is the object browser (`/sluice`, `/sluice-demo`; pages
+built on `sluice:assembly` embed it).  Its inspector shows one node:
+name, type and the way up to the root; the INPUTS, each with a live
+control; and the slots, evaluated on request.  One moves between nodes
+by the magnifier beside a tree node, the names on the way up, and any
+value that is an object of the same tree (`inspect-call` on the
+inspector makes the javascript).
+
+- `source/inputs.gdl` is the inputs panel; its opening comment is the
+  reference for what is offered (every input of the root object, the
+  `:settable` slots of any node, nothing from `base-object` and below)
+  and for the `input-controls` hints.  The user's side of it is
+  "Inputs a person can change" above.
+- The controls are gwl form-controls (`typein-input`, `checkbox-input`,
+  `choice-input`) under `input-field-mixin`, which overrides two
+  FUNCTIONS of `base-form-control`: `validate-type` reads the entry by
+  the slot's kind (`parse`; an error becomes the field's message and
+  the model is left alone), and `set-actual-slot!` sets the MODEL's
+  slot, never the control's own `value` -- so a control always shows
+  what the model holds and nothing needs unpinning after a reset.
+  Each has its own `form-control` lens function, because cl-who writes
+  attribute values raw (`attribute-text` escapes them) and a browser's
+  number field takes neither `5/2` nor `1.0d0` (`printed-value`).
+- `slot-status` is a probe that dependency tracking does not see.  A
+  cached slot that reports it reads the value first (`modified?` in
+  `input-control`), or is recomputed through a slot that is set by
+  hand (`asked` in the inspector).
+- The inspector is a `skeleton-ui-element` inside one `base-html-div`
+  (`inspector-section`), so every change redraws it whole and the field
+  being typed in is replaced.  `*inputs-script*` gives the focus back
+  after a change made from the keyboard.
+- `input-changed!` on the assembly is called after every set and
+  reset (`:node`, `:slot`); it does nothing until a page built on the
+  sluice overrides it.
+- Define a child's type above the object that holds it (the fields,
+  then `input-control`, then `input-panel`; `value-inspector`, then
+  `inspector`): the compiler checks a child's inputs against the type
+  as it is defined at that moment, and warns of every input a type
+  defined further down has not declared yet.
+- The stylesheets are static files of the IMAGE (`gwl/static/sluice/css/
+  sluice.css` from `tailwind/`, `apps/sluice/static/*.css`).  A room
+  that hot-loads new sluice source still serves the old sheets until
+  they are copied into its `<gdl-home>/static/sluice/css/` and
+  `<gdl-home>/sluice-static/`, or its image is rebuilt; new Tailwind
+  classes need `npm run build:sluice` first.
 
 ## The lisply_search corpus rides in the image
 

@@ -23,11 +23,20 @@
 
 ;;
 ;; A small part to browse while developing sluice itself, and the
-;; page that opens on it (/sluice-demo).
+;; page that opens on it (/sluice-demo).  Its inputs show one of each
+;; control the inspector offers: number fields, a slider for the
+;; bounded height, a menu for the posts' color, a checkbox for the roof.
 ;;
 
 (define-object demo-part (base-object)
-  :input-slots ((length 20) (width 30) (height 10))
+  :input-slots ((length 20) (width 30) (height 10)
+		(post-color :goldenrod)
+		(roof? t))
+
+  :computed-slots
+  ((input-controls (list :height (list :min 4 :max 30 :step 1)
+			 :post-color (list :choices (list :goldenrod :green :orange :black)))))
+
   :objects
   ((deck :type 'box
 	 :display-controls (list :color :blue)
@@ -36,13 +45,13 @@
 	  :sequence (:size 4)
 	  :radius 1
 	  :length (the height)
-	  :display-controls (list :color :goldenrod)
+	  :display-controls (list :color (the post-color))
 	  :center (translate (the center)
 			     (if (member (the-child index) '(0 1)) :left :right) (half (- (the width) 4))
 			     (if (evenp (the-child index)) :front :rear) (half (- (the length) 4))
 			     :up (half (the height)))
 	  :orientation (alignment :top (the (face-normal-vector :top))))
-   (roof :type 'sphere
+   (roof :type (if (the roof?) 'sphere 'null-object)
 	 :radius (* 0.4 (the width))
 	 :display-controls (list :color :red)
 	 :center (translate (the center) :up (the height)))))
@@ -55,7 +64,8 @@
   (let ((result (glisp:replace-regexp string "\\" "/")))
     (subseq result 0 (1- (length result)))))
 
-(defparameter *static* nil
+;; defvar: reloading this file into a running image must not forget it
+(defvar *static* nil
   "String or nil. The directory holding sluice's stylesheets, found at initialize.")
 
 (defun static-directory ()

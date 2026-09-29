@@ -9,7 +9,132 @@
 
 (in-package :sluice)
 
+(defparameter *inspector-list-limit* 50
+  "Integer. How many elements of a list or a sequence the inspector lays out
+when one is opened; the rest are counted.")
 
+(defun object-name (object)
+  "String. What the tree calls OBJECT."
+  (let ((name (ignore-errors (the-object object strings-for-display))))
+    (if (stringp name) name (format nil "~s" object))))
+
+(defun step-name (object)
+  "String. The last step of the way to OBJECT: its name in its parent, with
+its index when it is one of a sequence."
+  (let ((step (first (ignore-errors (the-object object root-path)))))
+    (string-downcase (cond ((consp step) (format nil "~{~a~^ ~}" step))
+                           (step (string step))
+                           (t (object-name object))))))
+
+
+(define-object value-inspector (skeleton-ui-element)
+
+  :input-slots
+  (node root-object inspector
+   (message nil)
+   (design-mode? nil)
+
+   ;; the value and, when it would not evaluate, the error: a list of
+   ;; both.  Given outright for the elements of a list or a sequence.
+   (evaluation (multiple-value-list
+                (ignore-errors (the node (evaluate (the message)))))))
+
+  :computed-slots
+  ((value (first (the evaluation)))
+
+   (value-error (let ((error (second (the evaluation))))
+                  (when (typep error 'error) error)))
+
+   (kind (let ((value (the value)))
+           (cond ((the value-error) :error)
+                 ((typep value 'gdl::quantification) :sequence)
+                 ((typep value 'gdl::gdl-basis)
+                  ;; only an object of the tree on show can be walked to
+                  (if (ignore-errors (eql (the-object value root) (the root-object root)))
+                      :object :atom))
+                 ((and (consp value) (ignore-errors (list-length value))) :list)
+                 (t :atom))))
+
+   (cardinality (ecase (the kind)
+                  (:list (length (the value)))
+                  (:sequence (or (ignore-errors (the value number-of-elements)) 0))
+                  ((:object :atom :error) 0)))
+
+   (opens? (ecase (the kind)
+             (:sequence (plusp (the cardinality)))
+             (:list (or (> (the cardinality) 3) (holds-objects? (the value))))
+             ((:object :atom :error) nil)))
+
+   (open? nil :settable)
+
+   (html
+    (let ((value (the value))
+          (package (or (ignore-errors (symbol-package (the root-object root type))) *package*)))
+      (flet ((printed (value)
+               (let ((*package* package) (*print-case* :downcase) (*print-pretty* nil)
+                     (*print-length* 3) (*print-level* 3) (*print-readably* nil))
+                 (format nil "~s" value)))
+             (toggle (open?)
+               (unless (the design-mode?)
+                 (the (gdl-ajax-call :function-key :set-slot!
+                                     :arguments (list :open? open?))))))
+        (with-lhtml-string ()
+          (ecase (the kind)
+            (:error
+             (htm (:span :class "text-red-700"
+                         (esc (single-line (format nil "~a" (the value-error)))))))
+            (:object
+             (htm (:span :class "cursor-pointer text-blue-700 hover:underline"
+                         :title "Inspect this object"
+                         :onclick (the inspector (inspect-call value))
+                         (esc (object-name value)))))
+            ((:list :sequence)
+             (let ((summary (if (eql (the kind) :sequence)
+                                (format nil "sequence of ~d" (the cardinality))
+                                (printed value))))
+               (cond ((not (the opens?)) (htm (esc summary)))
+                     ((not (the open?))
+                      (htm (:span :class "cursor-pointer text-blue-700 hover:underline"
+                                  :title (format nil "Lay out the ~d elements" (the cardinality))
+                                  :onclick (toggle t)
+                                  (esc summary))))
+                     (t
+                      (htm (:div :class "cursor-pointer text-blue-700 hover:underline"
+                                 :title "Fold away"
+                                 :onclick (toggle nil)
+                                 (:i :class "fas fa-caret-down w-2.5")
+                                 (fmt "~d elements" (the cardinality)))
+                           (dolist (element (list-elements (the elements)))
+                             (htm (:div :class "flex gap-1.5 border-t border-gray-200"
+                                        (:span :class "w-5 shrink-0 text-right text-gray-400"
+                                               (fmt "~d" (the-object element index)))
+                                        (:span :class "min-w-0 break-words"
+                                               (str (the-object element html))))))
+                           (when (> (the cardinality) *inspector-list-limit*)
+                             (htm (:div :class "border-t border-gray-200 italic text-gray-500"
+                                        (fmt "and ~d more"
+                                             (- (the cardinality) *inspector-list-limit*))))))))))
+            (:atom (htm (esc (printed value))))))))))
+
+  :hidden-objects
+  ((elements :type 'value-inspector
+             :sequence (:size (if (the open?)
+                                  (min (the cardinality) *inspector-list-limit*)
+                                  0))
+             :evaluation (list (ecase (the kind)
+                                 (:list (nth (the-child index) (the value)))
+                                 (:sequence (the value (get-member (the-child index))))))
+             :respondent (the respondent)
+             :pass-down (node root-object inspector design-mode?))))
+
+
+;;
+;; The inspector shows one node.  From the top: the node's name and
+;; type, with the way up to the root; its inputs, each with a control
+;; (inputs.gdl); and its slots, each evaluated when asked for.  One
+;; moves from node to node by the magnifier beside a node in the tree,
+;; by the names on the way up, and by any value that is an object of
+;; the same tree.
 ;;
 ;; A skeleton-ui-element, NOT a sheet-section (changed from geysr,
 ;; 2026-09-05): the ajax section walker (instantiated-html-sections)
@@ -18,503 +143,149 @@
 ;; value-inspectors eager one level deeper per ajax round -- ~46
 ;; messages per level, so the third round walked 36,000 nodes and the
 ;; response never came.  Kept out of the walk, the inspector still
-;; re-renders live: the enclosing inspector-or-inputs-section embeds
-;; its main-div, so any change in here invalidates that section.
+;; re-renders live: the enclosing inspector-section embeds its
+;; main-div, so any change in here invalidates that section.
 ;;
 (define-object inspector (skeleton-ui-element)
 
-
   :input-slots
-  ((node-root-path nil :settable)
-   onclick-function
+  (root-object
+   sluice
    (design-mode? nil)
-   root-object
-   tree-toplevel
-   sluice colors-default tree-type tree-node  
-   display-controls-hash
-   click-mode
-   (relative-font-size "-1")
-   
-   
-   (node (when (the root-object) (the root-object (follow-root-path (the node-root-path)))))
 
-   (expand? (< (the depth) 1) :settable)
-   (depth 0)
-   
-   )
+   ("List. The root-path of the node being inspected; nil is the root object.
+Settable, which is how the inspector is pointed at a node."
+    node-root-path nil :settable)
+
+   ("Boolean. Whether the slots are listed under the inputs. With nil the panel
+holds the inputs alone."
+    slots-shown? t)
+
+   ;; a path that leads nowhere any more (the tree changed under it)
+   ;; falls back on the root object
+   (node (when (the root-object)
+           (or (ignore-errors
+                (the root-object root (follow-root-path (the node-root-path))))
+               (the root-object)))))
 
   :computed-slots
-  (   
-   
-   (show-settables? nil :settable)
-   
+  ((slots-open? t :settable)
 
-   (messages-local (set-difference (the node (message-list :message-type :local))
-                                   (append (the node (message-list :message-type :local 
-                                                                   :category :methods))
-                                           (the node (message-list :message-type :local
-                                                                   :category :uncached-attributes)))))
+   ;; the slots whose values were asked for by hand, so that one which
+   ;; fails to evaluate shows its error instead of staying unbound
+   (asked nil :settable)
+
    (messages (safe-sort
-              (remove-if
-               #'(lambda (keyword)
-                   (or (member keyword *internal-keywords*)
-		       (and *suppress-$$-messages?*
-			    (let ((string (string keyword)))
-                              (and
-                               (> (length string) 2) (string-equal (subseq string 0 2) "$$"))))
-                       (and *suppress-%%-messages?*
-                            (let ((string (string keyword)))
-                              (and
-                               (> (length string) 2)
-			       (and (eql (aref string 0) #\%)
-				    (or (eql (aref string 1) #\%)
-					(eql
-					 (aref string (1- (length string)))
-					 #\%))))))))
-               (set-difference (the :node (:message-list))
-                               (append (the
-                                           :node
-                                           (:message-list :category :methods))
-                                       (the :node (:message-list
-                                                   :category
-                                                   :uncached-attributes)))))
+              (remove-if #'internal-message?
+                         (set-difference
+                          (the node message-list)
+                          (append (the node (message-list :category :functions))
+                                  (the node (message-list :category :uncached-computed-slots)))))
               #'string<))
-   
-   
-   (check-links nil :settable))
 
-  
+   ;; from the root object down to the node
+   (lineage (let (lineage)
+              (do ((node (the node) (ignore-errors (the-object node parent))))
+                  ((null node) lineage)
+                (push node lineage)
+                (when (eql node (the root-object)) (return lineage)))))
+
+   (inner-html
+    (with-lhtml-string ()
+      (cond ((null (the node))
+             (htm (:div :class "p-2 italic text-gray-500" "No object instantiated.")))
+            (t (str (the heading-html))
+               (str (the inputs html))
+               (when (the slots-shown?) (str (the slots-html)))))))
+
+   (heading-html
+    (let ((node (the node))
+          (package (or (ignore-errors (symbol-package (the node root type))) *package*)))
+      (with-lhtml-string ()
+        (:div :class "border-b border-gray-300 bg-white px-2 py-1.5"
+              (:div :class "flex items-baseline gap-2"
+                    (:span :class "truncate text-[13px] font-semibold text-gray-900"
+                           (esc (object-name node)))
+                    (:span :class "truncate font-mono text-[10px] text-gray-500"
+                           :title "The type of this object"
+                           (esc (printed-value (the-object node type) package))))
+              (:div :class "flex flex-wrap items-center gap-x-1 text-[10px] text-gray-500"
+                    (let ((last (first (last (the lineage)))))
+                      (dolist (ancestor (the lineage))
+                        (let ((name (if (eql ancestor (the root-object))
+                                        "root"
+                                        (step-name ancestor))))
+                          (if (eql ancestor last)
+                              (htm (:span :class "text-gray-700" (esc name)))
+                              (htm (:span :class "cursor-pointer text-blue-700 hover:underline"
+                                          :title "Inspect this object"
+                                          :onclick (the (inspect-call ancestor))
+                                          (esc name))
+                                   (:span "&rsaquo;")))))))))))
+
+   (slots-html
+    (let ((count (length (the messages))))
+      (with-lhtml-string ()
+        (:div :class "flex cursor-pointer select-none items-center gap-1.5 border-b border-gray-300 bg-gray-200 px-2 py-1 font-semibold text-gray-700"
+              :title (if (the slots-open?) "Fold the slots away" "Show the slots")
+              :onclick (unless (the design-mode?)
+                         (the (gdl-ajax-call :function-key :set-slot!
+                                             :arguments (list :slots-open? (not (the slots-open?))))))
+              (:i :class (if (the slots-open?)
+                             "fas fa-caret-down w-2.5"
+                             "fas fa-caret-right w-2.5"))
+              "Slots"
+              (:span :class "font-normal text-gray-500" (fmt "~d" count)))
+        (when (the slots-open?)
+          (dolist (row (list-elements (the values)))
+            (let* ((message (the-object row message))
+                   (unbound? (and (eql (the node (slot-status message)) :unbound)
+                                  (not (member message (the asked))))))
+              (htm
+               (:div :class "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-x-2 border-b border-gray-200 px-2 py-0.5 odd:bg-white even:bg-gray-50"
+                     (:span :class "truncate text-gray-700"
+                            :title (attribute-text (string-downcase message))
+                            (esc (string-downcase message)))
+                     (:span :class "min-w-0 break-words font-mono"
+                            (if unbound?
+                                (htm (:span :class "cursor-pointer italic text-blue-700 hover:underline"
+                                            :title "Evaluate this slot"
+                                            :onclick (unless (the design-mode?)
+                                                       (the (gdl-ajax-call
+                                                             :function-key :message-evaluate
+                                                             :arguments (list message))))
+                                            "unbound"))
+                                (str (the-object row html)))))))))))))
+
   :hidden-objects
-  ((values :type 'value-inspector 
-           :depth (1+ (the depth))
-           :sequence (:size (length (the messages)))
+  ((inputs :type 'input-panel
            :respondent (the respondent)
+           :pass-down (node sluice design-mode?))
+
+   (values :type 'value-inspector
+           :sequence (:size (length (the messages)))
            :message (nth (the-child index) (the messages))
-           :parent-node (the node)
-           :pass-down (design-mode?
-                       sluice root-object
-                       tree-toplevel colors-default 
-                       tree-type tree-node display-controls-hash
-		       onclick-function
-                       click-mode  relative-font-size))
+           :inspector self
+           :respondent (the respondent)
+           :pass-down (node root-object design-mode?)))
 
-   
-   (settables-form :type 'settables-form
-                   :pass-down (show-settables? node sluice design-mode?)))
-
-  
   :functions
-  (   
-   (visit-definition-in-emacs
-    (definition)
-    (declare (ignore definition))
-    (error "Sorry! This is supposed to do 'lisp-find-definition' in emacs, but not working yet... Please send email to support@genworks.com"))
+  ((message-evaluate
+    (message)
+    (the (set-slot! :asked (adjoin message (the asked)) :remember? nil)))
 
-   
-   #+nil
-   (visit-definition-in-emacs
-    (definition)
-    (let ((emacs-lisp-command (format nil "(fi:lisp-find-definition ~s)" definition)))
-      (print-variables emacs-lisp-command)
-      #+allegro (lep::eval-in-emacs emacs-lisp-command)))
-    
-
-   #+nil
-   (perform-action!
+   (set-object!
     (object)
-    (the sluice (perform-action! object)))
-   
-   (message-evaluate 
-    (message) 
-    ;;
-    ;; FLAG -- note we have to bash the view-toggle because no bashing
-    ;; is actually happening when we evaluate the message, so the view
-    ;; does not update by itself.
-    ;;
-    ;;(the toggle-view-toggle!) 
-    
-    (the (set-slot! :expand? t))
-    
-    
-    (with-error-handling () (the node (evaluate message)))
-    
-    #+nil
-    (multiple-value-bind (value error) (ignore-errors (the node (evaluate message)))
-      (let* ((error? (and error (typep error 'error))) 
-             (value (if  error? (format nil "ERROR: ~a" error) value)))
-                         
-        (when error? (the node (set-slot! message value))))))
-   
-   (set-object! (object) (the (set-slot! :node-root-path (the-object object root-path))))))
+    (the (set-node-root-path! (the-object object root-path))))
 
+   (set-node-root-path!
+    (root-path)
+    (the (restore-slot-default! :asked))
+    (the (set-slot! :node-root-path root-path)))
 
-(define-lens (html-format inspector)()
-  
-  :output-functions
-  ((inner-html
-    ()
-    (with-cl-who ()
-      (if (the node) 
-          (write-the inspector-body)
-        (htm "No Object Instantiated"))))
-   
-   
-   (inspector-body
-    ()
-    (with-cl-who ()
-      
-      (:center
-       ((:span :style "font-style: italic; font-weight: bold;")
-        (:p "Inspecting: " 
-	    (fmt "\"~a\"" (the node strings-for-display))
-	    :br 
-	    "root-path: "
-            (esc (format nil "~s" 
-                         (cons 'the (reverse (butlast (the node-root-path))))))
-            (unless (butlast (the node-root-path))
-              (htm " [the root object]"))
-	    :br
-	    " type:  " ((:span :style "color: blue; cursor: pointer;" 
-			       :onclick (unless (the design-mode?)
-					  (the (gdl-ajax-call :function-key :visit-definition-in-emacs
-							      :arguments (list (format nil "~s" (the node type)))))))
-			(esc (format nil "~s" (the node type)))))))
-      
-      ((:table :class "inspector-table" :border 1)
-       (:tr (:td "Settables") (:td (str (the settables-form control-view))))
-       
-       
-       (when (the settables-form show-settables?)
-         (htm (:tr ((:td :colspan 2)
-                    (str (the settables-form inner-html))))))
-
-
-       (let ((count -1))
-         (dolist (value-inspector (list-elements (the values)))
-           (let ((message (the-object value-inspector message)))
-             (incf count)
-             (htm (:tr
-                    ((:td :class "i-t-m") (str (the-object value-inspector message)))
-                    ((:td :class "i-t-v")
-                     ;;
-                     ;; FLAG -- push everything to do with node into value-inspector
-                     ;;
-                     (let ((slot-status (if (the expand?) 
-                                            (the node (slot-status message)) :unbound)))
-                       (case slot-status
-                         (:unbound
-                          (htm ((:span :class "i-t-v-click"
-                                       :onclick (unless (the design-mode?)
-						  (the (gdl-ajax-call 
-							:function-key :message-evaluate
-							:arguments (list message)))))
-                                "Unbound")))
-			 
-                         (otherwise
-			  (str (the-object value-inspector value-display))))))))))))))))
-
-(define-object value-inspector (inspector)
-  
-  :input-slots ((message nil)
-                parent-node
-                root-object
-                sluice
-                click-mode
-		onclick-function
-		design-mode?
-		(value (with-error-handling ()
-			 (the parent-node (evaluate (the message))))))
-  
-  :computed-slots 
-  (
-
-   (value-root-path (cons (the message) (the parent-node root-path)))
-
-
-   (value-type (if (the 3d-vector?)
-                   :gdl-3d-point
-		   (typecase  (the value)
-			 (list (when (consp (the value)) :list))
-			 (gdl::quantification :gdl-sequence)
-			 (gdl::gdl-basis (when (eql (the value root) (the node root)) :gdl-atom)))))
-
-
-   (value-cardinality (case (the value-type)
-                        (:list (length (the value)))
-                        (:gdl-sequence (the value number-of-elements))
-                        (otherwise 0)))
-
-   (truncated-sequence (unless (zerop (the value-cardinality))
-                         (with-output-to-string (ss)
-                           (let ((*print-length* 3))
-                             (pprint (the value) ss)))))
-                   
-   (expanded? nil :settable)
-
-   (clickable? (and (not (the expanded?))
-                    (or (member (the value-type)
-                                (list :list :gdl-sequence :gdl-atom))
-                        (and (eql (the value-type)
-				  :gdl-3d-point)
-                             (member (the click-mode)
-                                     (list :add-leaves
-                                           :add-leaves*
-                                           :add-node
-                                           :draw-leaves
-                                           :draw-node
-                                           :delete-leaves))))))
-
-   (3d-vector? (and (typep (the value) 'vector)
-                    (= (length (the value)) 3)
-                    (every #'floatp (the value))))
-                   
-   (value-display 
-
-    (with-error-handling ()
-      (let* ((value  (the value))
-             (gdl-object?
-	      (or (eql (class-of (class-of value))
-		       (find-class 'gdl-class))
-		  (let ((printed (with-output-to-string (ss)
-				   (print-object value ss))))
-		    (and (>= (length printed) 2)
-			 (eql (aref printed 0) #\#)
-			 (eql (aref printed 1) #\<))))))
-
-	(with-cl-who-string ()
-          ((:span
-
-	    :class (if (the clickable?)
-		       "i-t-v-click" "i-t-v-unclick")
-
-            :onclick
-	    (unless (the design-mode?)
-	      (case (the value-type)
-		(:gdl-atom (the onclick-function))
-
-		((:list :gdl-sequence)
-		 (unless (the expanded?)
-                   (the (gdl-ajax-call
-			 :function-key :set-slot!
-			 :arguments (list :expanded? t))))))))
-           (cond ((or (eql (the value-type) :list)
-                      (eql (the value-type) :gdl-sequence))
-                  (if (the expanded?)
-                      (htm ((:table :border 1)
-                            (:tr 
-                             (:td ((:span :style "color: blue; cursor: pointer;"
-                                          :onclick (unless (the design-mode?)
-						     (the (gdl-ajax-call
-                                                           :function-key :set-slot!
-                                                           :arguments (list :expanded? nil)))))
-                                   "X"))
-                             (:td (str
-                                   (ecase (the value-type)
-                                     (:list "A List")
-                                     (:gdl-sequence "A GDL Sequence")))))
-                            (let ((index -1))
-                              (dolist (row (list-elements (the sequence-elements)))
-				(htm (:tr (:td (str (incf index)))
-                                          (:td (str (the-object row value-display)))))))))
-                      (htm (:pre (esc (the truncated-sequence))))))
-                 (gdl-object? (htm (esc (format nil "~s" value))))
-
-		 ((eql (the value-type) :gdl-3d-point)
-                  (htm (esc (format nil "~s" value))))
-		 
-                 (t (htm (esc (format nil "~s" value)))))))))))
-    
-
-  :objects (
-            (sequence-elements :type 'value-inspector
-                               :sequence (:size (the value-cardinality))
-                               :pass-down (root-object sluice click-mode onclick-function design-mode?) 
-                               :value  (the (get-value-element (the-child index)))))
-
-  :functions
-  ((get-value-element
-    (index)
-    (case (the value-type)
-      (:list (nth index (the value)))
-      (:gdl-sequence (the value (get-member index)))))))
-
-(define-object settables-form (base-html-sheet)
-  
-  :input-slots
-  (show-settables? node sluice design-mode?)
-  
-  
-  :computed-slots
-  ((settables 
-    (let (settables) 
-      (maphash #'(lambda(key val)(declare (ignore val)) 
-                        (push key settables)) 
-               (the node %settable-slots%))
-      (nconc settables (the node (message-list :category :required-input-slots)))               
-      (sort (remove-if
-             #'(lambda (keyword)
-                 (or (member keyword *internal-keywords*)
-                     (and *suppress-%%-messages?*
-                          (let ((string (string keyword)))
-                            (or (and (> (length string) 2) 
-                                     (string-equal (subseq string 0 2) "$$"))
-                                (and (eql (aref string 0) #\%)
-                                     (or (eql (aref string 1) #\%)
-                                         (eql
-                                          (aref string (1- (length string)))
-                                          #\%))))))
-                               
-                     (let ((value (with-error-handling ()
-                                    (the node (evaluate keyword)))))
-                       (or (eql (class-of (class-of value)) (find-class 'gdl-class))
-                           (and (consp value) 
-                                (some #'(lambda(item) (eql (class-of (class-of item)) 
-                                                           (find-class 'gdl-class)))
-                                      value))))))
-             settables) #'string<)))
-   
-   (respondent (the sluice))
-   
-   
-   (control-view (with-cl-who-string ()
-                   ((:span :style "cursor: pointer; color: blue; font-style: oblique;"
-                           :onclick (unless (the design-mode?)
-				      (the (gdl-ajax-call
-					    ;;:respondent (the sluice)
-                                            :bashee self
-                                            :function-key :set-slot!
-                                            :arguments (list :show-settables? (not (the show-settables?)))))))
-                    (if (the show-settables?) (htm "X") (htm "Show Settables!")))))
-   
-   (form-fields-hash (let ((ht (make-hash-table)))
-                       (dolist (form-field (list-elements (the form-fields)) ht)
-                         (setf (gethash  (the-object form-field field-name) ht) form-field)))))
-
-  
-  :hidden-objects ((reset-buttons :type 'button-form-control
-                                  :sequence (:size (length (the settables)))
-                                  :label (with-cl-who-string ()
-					   ((:span :class "fa fa-redo" :title "Reset to Default"
-						   :style "cursor: default;")))
-                                  :onclick (unless (the design-mode?)
-					     (the (gdl-ajax-call 
-                                                   :function-key :restore-default-values! 
-                                                   :arguments (list (the (form-fields (the-child index)) 
-									 keyword))))))
-                   
-                   (submit-fields-button :type 'button-form-control
-                                         :label " OK "
-                                         :onclick nil)
-                   
-                   (form-fields :type 'text-form-control
-				:pseudo-inputs (keyword)
-                                :sequence (:size (length (the settables)))
-                                ;;
-                                ;; FLAG -- precompute this in a slot, and allow for unbound until clicked.                         ;;
-                                :size (length (format nil "~s" (the-child default)))
-                                
-                                :validation-function
-                                #'(lambda(value)
-                                    (progn
-                                      (the node (set-slot-if-needed! 
-                                                 (the-child keyword) value :infer-types? nil))
-
-                                      t))
-
-                                ;;
-                                ;; FLAG -- Comment this out to disable ajax submittal
-                                ;;
-                                :ajax-submit-on-change? t
-				;;:ajax-submit-on-enter? t
-
-                                :domain :pass-thru
-                                :keyword (nth (the-child index)(the settables))
-                                :default (with-error-handling () 
-                                           (the node (evaluate (the-child keyword))))
-                                :prompt (the-child keyword)))
-  
-  :functions ((restore-default-values!
-               (message-keyword)
-               (the node (restore-slot-default! message-keyword))
-               ;;
-               ;; FLAG -- this seems to be unecessary -- why?
-               ;;
-               (the-object (gethash message-keyword (the form-fields-hash)) 
-                           (restore-slot-default! :value)))))
-
-
-(define-lens (html-format settables-form)()
-  :output-functions
-  ((inner-html
-    ()
-    (with-cl-who ()
-      (when (the show-settables?) 
-	(htm
-          ((:table :class "inspector-table")
-           (mapc #'(lambda(form-control reset-button)
-                     (let ((message (the-object form-control keyword)))
-                       (let ((remarks (the node (message-remarks message))))
-                         (htm (:tr (:td
-				    (str (the-object reset-button form-control-string)))
-                                   (:td 
-                                    (if (null remarks) 
-                                        (htm (:b (str message)))
-                                        (htm ((:span :style "cursor: pointer;" 
-                                                     :title (one-line (second remarks)))
-                                              (:b (str message))))))
-                                   (:td (str (the-object form-control form-control-string))))))))
-                 (list-elements (the form-fields)) (list-elements (the reset-buttons))))
-          
-          (:p (str (the submit-fields-button form-control-string)))))))))
-
-
-(define-object viewable-link (base-html-sheet)
-  :input-slots (node message)
-  
-  :computed-slots ((strings-for-display (format nil "~a" (the message))))
-  
-  :functions
-  ((before-present!
-    ()
-    (with-error-handling () (the node (evaluate (the message)))))))
-
-(define-lens (html-format viewable-link)()
-  :output-functions
-  ((main-sheet () (write-the return-object main-sheet))))
-
-
-
-(define-object switch-viewables (base-html-sheet)
-
-  :input-slots
-  (return-object)
-  
-  :computed-slots
-  ((show-viewables? nil :settable)
-   (strings-for-display (if (the show-viewables?) "X" "Uncached Slots")))
-  
-  :functions
-  ((before-present! () (the (set-slot! :show-viewables? (not (the show-viewables?)))))))
-
-
-(define-lens (html-format switch-viewables)()
-  :output-functions
-  ((main-sheet () (write-the return-object main-sheet))))
-
-
-;;
-;; Test object to get form-controls working for readable Lisp objects
-;;
-
-#+nil
-(define-object sample-form (base-ajax-sheet)
-
-  :computed-slots
-  ((main-sheet-body (with-cl-who-string ()
-                      (str (the item-1 html-string)))))
-  
-  :objects
-  ((item-1 :type 'text-form-control
-           :ajax-submit-on-change? t
-           :domain :symbol
-           :default "hey now")))
+   ;; the javascript that points this inspector at OBJECT
+   (inspect-call
+    (object)
+    (unless (the design-mode?)
+      (the (gdl-ajax-call :function-key :set-node-root-path!
+                          :arguments (list (the-object object root-path))))))))

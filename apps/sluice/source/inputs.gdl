@@ -1,0 +1,511 @@
+;;;; -*- coding: utf-8 -*-
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :sluice)
+
+;;
+;; The inputs panel at the top of the inspector: a default control for
+;; every toplevel input and every settable slot of the node being
+;; inspected.  A change sets the slot in the running model (set-slot!)
+;; and the sections of the page that depend on it -- the viewport, the
+;; tree, the inspector's own values -- redraw by themselves.  Nothing
+;; is compiled and nobody who wrote the model is asked.  This is the
+;; descendant of tasty's settables-form, which offered one untyped text
+;; field per settable slot behind a "Show Settables!" link.
+;;
+;; WHAT IS OFFERED.  On the root object, every input-slot, settable or
+;; not: nothing above the root passes them in, so they are the model's
+;; parameters.  On any other node, the inputs its definition declares
+;; :settable, the rest being the business of the parent that passes
+;; them.  On both, the settable computed-slots.  Slots that come from
+;; base-object and below (center, orientation, the display controls)
+;; are left out, and so is a slot holding objects.
+;;
+;; WHICH CONTROL.  It follows the slot's current value: a checkbox for
+;; t, and for nil in a slot named as a question (tall?); a number field
+;; for a number; a text field for a string; and for anything else -- a
+;; keyword, a symbol, a list, a point -- a field holding the printed
+;; value, taken back through the reader.
+;;
+;; A model says more with a message named input-controls, a plist from
+;; slot name to a plist of hints, in the manner of display-controls:
+;;
+;;   (input-controls (list :finish (list :choices (list :oak :maple :pine))
+;;                         :span (list :min 1 :max 40 :step 0.5)
+;;                         :posts (list :kind :integer :min 2 :label "posts a side")))
+;;
+;; :choices makes a menu of the given values; :min and :max bound a
+;; number, and the two together add a slider; :step is the slider's and
+;; the spinner's increment; :label replaces the slot's name; :kind names
+;; the control outright, one of :boolean, :number, :integer, :string,
+;; :keyword or :lisp.  The slots named there come first, in that order.
+;;
+
+(defparameter *input-controls-message* :input-controls
+  "Keyword. The message a node answers with its hints for the inputs panel.")
+
+(defun question-name? (slot)
+  "Boolean. True for a slot named as a question, where nil means no rather
+than the empty list."
+  (let ((name (string slot)))
+    (and (plusp (length name)) (char= (char name (1- (length name))) #\?))))
+
+(defun holds-objects? (value)
+  "Boolean. True for a Gendl object and for a list with one in it: values no
+control can take."
+  (flet ((object? (item) (typep item 'gdl::gdl-basis)))
+    (or (object? value)
+        (and (consp value) (ignore-errors (some #'object? value))))))
+
+(defun single-line (string)
+  "String. STRING with its line breaks and tabs turned to spaces."
+  (substitute-if #\Space #'(lambda (char) (member char '(#\Newline #\Return #\Tab)))
+                 string))
+
+(defun attribute-text (string)
+  "String. STRING fit to stand as an html attribute's value: on one line, and
+with what would end the attribute escaped (cl-who writes attribute values as
+they come)."
+  (when string (escape-string-minimal-plus-quotes (single-line string))))
+
+(defun printed-value (value package)
+  "String. VALUE as the reader takes it back, its symbols named from PACKAGE.
+A number is written the way a browser's number field wants it, without an
+exponent marker or a ratio's slash."
+  (let ((*package* package) (*print-case* :downcase) (*print-pretty* nil)
+        (*print-length* nil) (*print-level* nil) (*print-readably* nil))
+    (typecase value
+      (integer (format nil "~d" value))
+      (real (format nil "~f" value))
+      (t (format nil "~s" value)))))
+
+(defun choice-label (choice package)
+  "String. What a menu shows for CHOICE."
+  (typecase choice
+    (string choice)
+    (keyword (string-downcase choice))
+    (t (printed-value choice package))))
+
+
+;;
+;; The controls are gwl's form-controls, so a change travels and is
+;; validated the way any form field is, with two differences: the value
+;; is read according to the slot's kind (parse), and what is set is the
+;; slot in the model (set-actual-slot!), never the control's own value,
+;; which therefore always shows what the model holds.
+;;
+
+(define-object input-field-mixin ()
+
+  :input-slots
+  (node slot sluice
+   (kind :lisp)
+   (choices nil)
+   (minimum nil)
+   (maximum nil)
+   (increment nil)
+   (design-mode? nil)
+
+   ;; an entry that is refused stays out of the model
+   (allow-invalid? nil)
+
+   (onchange (unless (the design-mode?)
+               (the sluice (gdl-ajax-call :form-controls (list self))))))
+
+  :computed-slots
+  (;; symbols are read and printed from the model's own package
+   (model-package (or (ignore-errors (symbol-package (the node root type))) *package*))
+
+   (number? (member (the kind) '(:number :integer)))
+
+   (slider? (and (the number?) (the minimum) (the maximum)
+                 (< (the minimum) (the maximum))))
+
+   (display-string
+    (let ((value (the default)))
+      (ecase (the kind)
+        ((:number :integer) (if (realp value) (printed-value value (the model-package)) ""))
+        (:string (cond ((stringp value) value)
+                       ((null value) "")
+                       (t (format nil "~a" value))))
+        ((:keyword :lisp) (printed-value value (the model-package)))
+        ((:boolean :choice) ""))))
+
+   (field-class "w-full min-w-0 rounded border border-gray-300 bg-white px-1.5 py-0.5 font-mono text-[11px] text-gray-900 focus:border-blue-500 focus:outline-none"))
+
+  :functions
+  ((parse
+    (raw-value)
+    (let ((*package* (the model-package))
+          (text (if (stringp raw-value)
+                    (string-trim '(#\Space #\Tab #\Newline #\Return) raw-value)
+                    raw-value)))
+      (flet ((read-entry ()
+               ;; the reader's own complaints name streams, not mistakes
+               (multiple-value-bind (value error) (ignore-errors (read-safe-string text))
+                 (if (typep error 'error)
+                     (error "This does not read as a Lisp value.")
+                     value))))
+        (ecase (the kind)
+          (:boolean (and raw-value
+                         (not (member raw-value '("" "false" "nil") :test #'equalp))
+                         t))
+          (:string (if (stringp raw-value) raw-value (format nil "~a" raw-value)))
+          (:choice (let ((index (ignore-errors (parse-integer text))))
+                     (if (and index (< -1 index (length (the choices))))
+                         (nth index (the choices))
+                         (error "That is not one of the choices."))))
+          ((:number :integer)
+           (let ((number (ignore-errors (read-safe-string text)))
+                 (prior (the default)))
+             (unless (realp number) (error "A number is wanted here."))
+             (when (and (eql (the kind) :integer) (not (integerp number)))
+               (error "A whole number is wanted here."))
+             (when (and (the minimum) (< number (the minimum)))
+               (error "No less than ~a." (printed-value (the minimum) *package*)))
+             (when (and (the maximum) (> number (the maximum)))
+               (error "No more than ~a." (printed-value (the maximum) *package*)))
+             ;; a slot that held a float goes on holding one
+             (if (and (floatp prior) (not (floatp number))) (float number prior) number)))
+          (:keyword (let ((symbol (read-entry)))
+                      (unless (symbolp symbol) (error "A keyword is wanted here."))
+                      (when symbol (make-keyword symbol))))
+          (:lisp (read-entry))))))
+
+   (validate-type
+    (raw-value)
+    (multiple-value-bind (value error) (ignore-errors (the (parse raw-value)))
+      (if (typep error 'error)
+          (list :typed-value raw-value :error (single-line (format nil "~a" error)))
+          (list :typed-value value :error nil))))
+
+   (set-actual-slot!
+    (new-value)
+    (let* ((node (the node)) (slot (the slot))
+           (current (multiple-value-list (ignore-errors (the-object node (evaluate slot))))))
+      (unless (and (not (typep (second current) 'error))
+                   (if (and (stringp new-value) (stringp (first current)))
+                       (string= new-value (first current))
+                       (equalp new-value (first current))))
+        ;; set-slot! warns of a slot not declared :settable, which a
+        ;; toplevel input need not be
+        (handler-bind ((warning #'muffle-warning))
+          (the-object node (set-slot! slot new-value :override-non-settable? t)))
+        (the sluice (input-changed! :node node :slot slot)))))))
+
+
+(define-object typein-input (input-field-mixin text-form-control))
+
+(define-lens (html-format typein-input) ()
+  :output-functions
+  ((form-control
+    ()
+    (let ((id (string (the id)))
+          (number? (the number?))
+          (value (escape-string-minimal-plus-quotes (the display-string))))
+      (flet ((attribute (number) (when number (printed-value number (the model-package)))))
+        (with-cl-who ()
+          (:input :type (if number? "number" "text")
+                  :id id :name (string (the field-name))
+                  :value value
+                  :min (when number? (attribute (the minimum)))
+                  :max (when number? (attribute (the maximum)))
+                  :step (when number?
+                          (or (attribute (the increment))
+                              (if (eql (the kind) :integer) "1" "any")))
+                  :class (the field-class)
+                  :title (attribute-text (the title))
+                  :spellcheck "false" :autocomplete "off"
+                  :onchange (the onchange))
+          ;; the slider has no life of its own on the server: it hands
+          ;; its value to the number field and lets that one report
+          (when (the slider?)
+            (htm (:input :type "range"
+                         :class "sluice-slider mt-1 w-full"
+                         :value value
+                         :min (attribute (the minimum))
+                         :max (attribute (the maximum))
+                         :step (or (attribute (the increment))
+                                   (if (eql (the kind) :integer) "1" "any"))
+                         :title (attribute-text (the title))
+                         :oninput (format nil "document.getElementById('~a').value = this.value;" id)
+                         :onchange (format nil "var field = document.getElementById('~a'); field.value = this.value; field.dispatchEvent(new Event('change'));" id))))))))))
+
+
+(define-object checkbox-input (input-field-mixin checkbox-form-control))
+
+(define-lens (html-format checkbox-input) ()
+  :output-functions
+  ((form-control
+    ()
+    (with-cl-who ()
+      (:input :type "checkbox"
+              :id (string (the id)) :name (string (the field-name))
+              :value "on"
+              :checked (when (the default) "checked")
+              :class "h-3.5 w-3.5 cursor-pointer align-middle"
+              :title (attribute-text (the title))
+              :onchange (the onchange))))))
+
+
+(define-object choice-input (input-field-mixin menu-form-control)
+  :input-slots
+  ((choice-list (the choices))))
+
+(define-lens (html-format choice-input) ()
+  :output-functions
+  ((form-control
+    ()
+    (let ((value (the default))
+          (package (the model-package))
+          (index -1))
+      (with-cl-who ()
+        (:select :id (string (the id)) :name (string (the field-name))
+                 :class (the field-class)
+                 :title (attribute-text (the title))
+                 :onchange (the onchange)
+                 ;; a value the model holds that is none of the choices
+                 (unless (member value (the choices) :test #'equalp)
+                   (htm (:option :value "" :selected "selected" :disabled "disabled"
+                                 (esc (choice-label value package)))))
+                 (dolist (choice (the choices))
+                   (htm (:option :value (format nil "~d" (incf index))
+                                 :selected (when (equalp choice value) "selected")
+                                 (esc (choice-label choice package)))))))))))
+
+
+(define-object input-control (skeleton-ui-element)
+
+  :documentation
+  (:description "One slot of the inputs panel: its name, its control and the
+way back to its default.")
+
+  :input-slots
+  (node slot sluice (hint nil) (design-mode? nil))
+
+  :computed-slots
+  ((evaluation (multiple-value-list (ignore-errors (the node (evaluate (the slot))))))
+
+   (value (first (the evaluation)))
+
+   (value-error (let ((error (second (the evaluation))))
+                  (when (typep error 'error) error)))
+
+   (offered? (not (holds-objects? (the value))))
+
+   ;; slot-status is a probe, which nothing tracks: reading the value
+   ;; first is what has this recomputed when the slot is set or restored
+   (modified? (progn (the evaluation)
+                     (eql (the node (slot-status (the slot))) :set)))
+
+   (label (let ((label (getf (the hint) :label)))
+            (if (stringp label) label (string-downcase (the slot)))))
+
+   (remark (let ((remark (second (ignore-errors (the node (message-remarks (the slot)))))))
+             (when (stringp remark) remark)))
+
+   (choices (let ((choices (getf (the hint) :choices)))
+              (when (consp choices) choices)))
+
+   (kind (let ((value (the value))
+               (kind (getf (the hint) :kind)))
+           (cond ((the choices) :choice)
+                 ((member kind '(:boolean :number :integer :string :keyword :lisp)) kind)
+                 ((eql value t) :boolean)
+                 ((and (null value) (question-name? (the slot))) :boolean)
+                 ((realp value) :number)
+                 ((stringp value) :string)
+                 ((keywordp value) :keyword)
+                 (t :lisp))))
+
+   (html
+    (let* ((field (the field))
+           (error (the-object field error))
+           (modified? (the modified?)))
+      (with-lhtml-string ()
+        (:div :class "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)_1rem] items-center gap-x-2 border-b border-gray-200 bg-white px-2 py-1"
+              (:label :for (string (the-object field id))
+                      :class (if modified?
+                                 "truncate font-semibold text-blue-800"
+                                 "truncate text-gray-700")
+                      :title (attribute-text (or (the remark) (the label)))
+                      (esc (the label)))
+              (:div :class "min-w-0" (str (the-object field form-control)))
+              (if (or modified? error)
+                  (htm (:span :class "cursor-pointer text-center text-gray-400 hover:text-blue-700"
+                              :title "Back to the default"
+                              :onclick (unless (the design-mode?)
+                                         (the (gdl-ajax-call :function-key :reset!)))
+                              (:i :class "fas fa-undo-alt")))
+                  (htm (:span)))
+              (when error
+                (htm (:div :class "col-span-3 pt-0.5 text-[10px] text-red-700"
+                           (esc (format nil "~a" error))))))))))
+
+  :hidden-objects
+  ((field :type (case (the kind)
+                  (:boolean 'checkbox-input)
+                  (:choice 'choice-input)
+                  (otherwise 'typein-input))
+          :default (the value)
+          :minimum (let ((minimum (getf (the hint) :min))) (when (realp minimum) minimum))
+          :maximum (let ((maximum (getf (the hint) :max))) (when (realp maximum) maximum))
+          :increment (let ((increment (getf (the hint) :step)))
+                       (when (and (realp increment) (plusp increment)) increment))
+          :title (the remark)
+          :respondent (the respondent)
+          :pass-down (node slot kind choices sluice design-mode?)))
+
+  :functions
+  ((reset!
+    ()
+    (let ((node (the node)) (slot (the slot)))
+      (the field restore-defaults!)
+      (the-object node (restore-slot-default! slot))
+      (the sluice (input-changed! :node node :slot slot))))))
+
+
+(define-object input-panel (skeleton-ui-element)
+
+  :documentation
+  (:description "The inputs of one node, each with a default control that sets
+the slot in the running model as soon as it is changed.")
+
+  :input-slots
+  (node sluice (design-mode? nil))
+
+  :computed-slots
+  (("Boolean. Whether the controls show under the heading. Settable; a click on
+the heading turns it."
+    open? t :settable)
+
+   (toplevel? (the node root?))
+
+   (hints (when (member *input-controls-message* (the node message-list))
+            (let ((hints (ignore-errors (the node (evaluate *input-controls-message*)))))
+              (when (and (consp hints) (evenp (length hints))) hints))))
+
+   (slots
+    (let ((offered
+            (remove-duplicates
+             (remove-if #'(lambda (slot)
+                            (or (internal-message? slot)
+                                (eql slot *input-controls-message*)))
+                        (mapcan #'(lambda (category)
+                                    (copy-list
+                                     (the node (message-list :category category
+                                                             :base-part-type 'base-object))))
+                                (append (when (the toplevel?)
+                                          (list :required-input-slots
+                                                :optional-input-slots
+                                                :defaulted-input-slots))
+                                        (list :settable-optional-input-slots
+                                              :settable-defaulted-input-slots
+                                              :settable-computed-slots))))
+             :from-end t))
+          (hinted (plist-keys (the hints))))
+      (append (remove-if-not #'(lambda (slot) (member slot offered)) hinted)
+              (remove-if #'(lambda (slot) (member slot hinted)) offered))))
+
+   (offered (remove-if-not #'(lambda (control) (the-object control offered?))
+                           (list-elements (the controls))))
+
+   (modified (remove-if-not #'(lambda (control) (the-object control modified?))
+                            (the offered)))
+
+   (html
+    (let ((count (length (the offered)))
+          (modified (length (the modified))))
+      (with-lhtml-string ()
+        (:div :class "flex select-none items-center gap-2 border-b border-gray-300 bg-gray-200 px-2 py-1 font-semibold text-gray-700"
+              (:span :class (if (zerop count)
+                                "flex flex-1 items-center gap-1.5"
+                                "flex flex-1 cursor-pointer items-center gap-1.5")
+                     :title (unless (zerop count)
+                              (if (the open?) "Fold the inputs away" "Show the inputs"))
+                     :onclick (unless (or (zerop count) (the design-mode?))
+                                (the (gdl-ajax-call :function-key :set-slot!
+                                                    :arguments (list :open? (not (the open?))))))
+                     (:i :class (if (and (the open?) (plusp count))
+                                    "fas fa-caret-down w-2.5"
+                                    "fas fa-caret-right w-2.5"))
+                     "Inputs"
+                     (:span :class "font-normal text-gray-500" (fmt "~d" count)))
+              (when (plusp modified)
+                (htm (:span :class "cursor-pointer font-normal text-blue-700 hover:underline"
+                            :title "Put every changed input back to its default"
+                            :onclick (unless (the design-mode?)
+                                       (the (gdl-ajax-call :function-key :reset-all!)))
+                            (:i :class "fas fa-undo-alt")
+                            (fmt " reset ~d" modified)))))
+        (cond ((zerop count)
+               (htm (:div :class "border-b border-gray-200 px-2 py-1 italic text-gray-500"
+                          (str (if (the toplevel?)
+                                   "This object takes no inputs of its own."
+                                   "Nothing here is declared settable.")))))
+              ((the open?)
+               (dolist (control (the offered))
+                 (str (the-object control html)))))))))
+
+  :hidden-objects
+  ((controls :type 'input-control
+             :sequence (:size (length (the slots)))
+             :slot (nth (the-child index) (the slots))
+             :hint (let ((hint (getf (the hints) (the-child slot))))
+                     (when (and (consp hint) (evenp (length hint))) hint))
+             :respondent (the respondent)
+             :pass-down (node sluice design-mode?)))
+
+  :functions
+  ((reset-all!
+    ()
+    ;; the names first: restoring a slot may rebuild the controls
+    (let ((slots (mapcar #'(lambda (control) (the-object control slot)) (the modified)))
+          (node (the node)))
+      (dolist (control (the modified)) (the-object control field restore-defaults!))
+      (the-object node (restore-slot-defaults! slots))
+      (dolist (slot slots) (the sluice (input-changed! :node node :slot slot)))))))
+
+
+;;
+;; The inspector's html is replaced whole after every change, and the
+;; field being typed in goes with it.  Where the change was made from
+;; the keyboard (Tab to the next field, Enter in this one) the field
+;; that had the focus gets it back in the new html; after a click or a
+;; tap elsewhere nothing is focused, so a phone's keyboard stays down.
+;;
+(defparameter *inputs-script* "
+(function () {
+  var pane = document.getElementById('inspector');
+  if (!pane || !window.MutationObserver) return;
+  var focused = null, keyboard = false;
+  function note(element) {
+    focused = (element && element.id && pane.contains(element)) ? element.id : null;
+  }
+  document.addEventListener('focusin', function (event) { note(event.target); });
+  // a change comes before the focus moves on: look once it has
+  pane.addEventListener('change', function () {
+    setTimeout(function () { note(document.activeElement); }, 0);
+  }, true);
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab' || event.key === 'Enter') keyboard = true;
+  }, true);
+  document.addEventListener('pointerdown', function () { keyboard = false; }, true);
+  new MutationObserver(function () {
+    if (!keyboard || !focused) return;
+    var field = document.getElementById(focused);
+    if (field && document.activeElement !== field) {
+      field.focus();
+      if (field.select && (field.type === 'text' || field.type === 'number')) field.select();
+    }
+  }).observe(pane, { childList: true, subtree: true });
+})();
+"
+  "String. The page script that gives a field its focus back after the
+inspector has been redrawn around it.")

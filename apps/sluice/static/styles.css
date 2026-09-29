@@ -48,143 +48,37 @@ html, body {
  color: rgb(100, 190, 104);
 }
 
-.inspector .heading {
- font-size: 15px;
- font-weight: bold;
- color: rgb(82, 82, 82);
-}
+/* The inspector and its inputs are laid out with Tailwind classes
+   (inspector.gdl, inputs.gdl); only the slider of a bounded number is
+   drawn here. */
 
-
-.inspector-table, .inspector-table tr, .inspector-table tr td
-{ 
- overflow: auto;
- border-collapse: collapse;
- text-align: left;
- border: 0px;
-}
-
-.inspector-table tr {
-   border-bottom: 0.5px solid rgb(219, 219, 219);
-}
-
-
-
-.inspector-table tr.no-border {
- border-bottom: 0px;
-}
-
-
-.inspector-table tr:nth-child(even):not(.no-style) {
- background-color: #ececec;
-}
-
-.inspector-table tr.bg-row {
- background-color: #ececec;
-}
-
-
-
-.inspector-table td
-{
- border: 1px solid rgb(168, 168, 168);
- padding: 3px 2px;
- text-align: left;
-}
-
-.inspector-table button
-{
-  border: 0px;
-  cursor: pointer;
-}
-
-
-.inspector-table td:first-child
-{
-color: rgb(78, 78, 78);
-text-align: center;
-}
-
-
-.inspector-table input {
-  width: 100%;
-  background-color: unset;
-  border: 0px;
-  border-bottom: 1px solid gray;
-  transition: all 0.25s;
- }
-
- .inspector-table input:hover, .inspector-table input:focus {
-   border-bottom: 1px solid rgb(52, 138, 252);
- }
-
-
-
-p button {
-  color: white;
-  background-color: rgb(71, 133, 248);
-  padding: 5px 15px;
-  border-radius: 2px;
-  transition: all 0.25s;
-}
-    
- p button:hover {
-  background-color: rgb(32, 104, 236);
-}
-
-.slider {
-  border-bottom: 0px !important;
-  background-color: rgb(197, 197, 197) !important;
-  height: 2px;
-}
-
-.slider::-webkit-slider-thumb {
+.sluice-slider {
   -webkit-appearance: none;
   appearance: none;
-  width: 10px;
-  height: 10px;
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(197, 197, 197);
+  cursor: pointer;
+}
+
+.sluice-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
   border-radius: 100%;
   background: rgb(54, 111, 197);
   cursor: pointer;
 }
 
-.slider::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  margin-top: calc(25 / 2);
+.sluice-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
   border-radius: 100%;
   background: rgb(54, 111, 197);
   cursor: pointer;
-}
- 
-
-.i-t-m
-{
- padding: 0px;
- text-align: left;
-}
-
-.i-t-v
-{
- padding: 0px;
- text-align: left;
-
-}
-
-.i-t-v-click
-{
- color: blue;
- font-style: italic;
- font-family: monospace;
- cursor: pointer;
- white-space: pre;
-}
-
-.i-t-v-unclick
-{
- color: black;
- font-family: monospace;
- width: 10px;
- white-space: pre;
 }
 
 
@@ -210,4 +104,20 @@ p button {
 .directory:hover, .expanded:hover
 {
     font-weight: bold;
+}
+
+/* the magnifier beside a node: faint until the node or the magnifier
+   itself is under the pointer */
+.tree-inspect
+{
+    margin-left: 6px;
+    font-size: 10px;
+    color: rgb(70, 90, 140);
+    opacity: 0.3;
+    cursor: pointer;
+}
+
+.tree-node:hover + .tree-inspect, .tree-inspect:hover
+{
+    opacity: 1;
 }

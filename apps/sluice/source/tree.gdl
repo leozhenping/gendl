@@ -22,6 +22,11 @@
   with the given arguments when the given node in the tree is clicked."
     onclick-function nil)
 
+   ("Function of one argument, or nil. Takes a node's object and returns the javascript
+that points the inspector at it, for the magnifier beside each node; with nil there
+is no magnifier."
+    inspect-function nil)
+
    (design-mode? nil)
 
    click-mode
@@ -147,7 +152,14 @@ Converting to a string to avoid error."
                           (funcall  (the onclick-function) (the target-object))))
 	(esc (the safe-strings-for-display)))
 
-       
+       ;; whatever the click mode does with a node, its magnifier
+       ;; inspects it
+       (when (and (not (the design-mode?)) (the inspect-function))
+	 (htm ((:span :class "tree-inspect fas fa-search"
+		      :title "Inspect"
+		      :onclick (funcall (the inspect-function) (the target-object))))))
+
+
        ;; if there are siblings, make them here (inside the li)      
        (when (and (typep self 'tree) 
                   (the open?)
@@ -218,7 +230,7 @@ Converting to a string to avoid error."
                           :sequence (:size (length (the safe-children)))
 			  :remember-children? t
 			  :pseudo-inputs (remember-children?) ;; FLAG -- need internal Gendl update to remove need for this. 
-                          :pass-down (%tree-root% respondent onclick-function
+                          :pass-down (%tree-root% respondent onclick-function inspect-function
 						  expand-mode display-controls-hash
                                                   show-onmouseover-buttons? click-mode)
                           :target-object

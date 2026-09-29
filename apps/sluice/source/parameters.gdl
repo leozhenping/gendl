@@ -31,3 +31,15 @@
 
 (defparameter *suppress-$$-messages?* t "Boolean. Set to nil if you want to see messages starting with $$ in inspector. Defaults to t.")
 
+(defun internal-message? (keyword)
+  "Boolean. True for a message the inspector and its inputs leave out: the
+*internal-keywords*, and the $$ and %% names while those are suppressed."
+  (or (member keyword *internal-keywords*)
+      (let ((name (string keyword)))
+        (and (> (length name) 2)
+             (or (and *suppress-$$-messages?* (string= name "$$" :end1 2))
+                 (and *suppress-%%-messages?*
+                      (char= (char name 0) #\%)
+                      (or (char= (char name 1) #\%)
+                          (char= (char name (1- (length name))) #\%))))))))
+
