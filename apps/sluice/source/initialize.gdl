@@ -64,10 +64,6 @@
   (let ((result (glisp:replace-regexp string "\\" "/")))
     (subseq result 0 (1- (length result)))))
 
-;; defvar: reloading this file into a running image must not forget it
-(defvar *static* nil
-  "String or nil. The directory holding sluice's stylesheets, found at initialize.")
-
 (defun static-directory ()
   "The static/ directory: beside the source when running from a checkout (the
 system definition or *gendl-source-home*), else the sluice-static/ tree a

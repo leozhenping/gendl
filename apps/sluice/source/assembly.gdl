@@ -76,11 +76,13 @@
    ;; (gwl/static/sluice/css/) -- the tree every built image carries at
    ;; <gdl-home>/static/ and serves at /static/, so it is findable with
    ;; no path computation.  nil (no build yet) makes base-html-page fall
-   ;; back to the Tailwind CDN, so a fresh checkout still works.
-   (tailwind-css-ref (when (and gwl:*static-home*
-                                (probe-file (merge-pathnames "sluice/css/sluice.css"
-                                                             gwl:*static-home*)))
-                       "/static/sluice/css/sluice.css"))
+   ;; back to the Tailwind CDN, so a fresh checkout still works.  The
+   ;; address carries the file's date (versioned-ref, initialize.gdl).
+   (tailwind-css-ref (let ((file (and gwl:*static-home*
+                                      (probe-file (merge-pathnames "sluice/css/sluice.css"
+                                                                   gwl:*static-home*)))))
+                       (when file
+                         (versioned-ref "/static/sluice/css/sluice.css" file))))
    (local-assets? (not (the design-mode?)))
    (use-ajax? (not (the design-mode?))))
 
@@ -130,8 +132,8 @@ panes without disturbing the ones that stay."
        (:meta :name "description" :content "Sluice, the Gendl object browser")
        (:meta :name "author" :content "Genworks")
        (:script (str (the viewport-renderers-js-baseline)))
-       (:link :href "/sluice-static/styles.css" :rel "stylesheet")
-       (:link :href "/sluice-static/menu.css" :rel "stylesheet")
+       (:link :href (static-ref "styles.css") :rel "stylesheet")
+       (:link :href (static-ref "menu.css") :rel "stylesheet")
        (dolist (link (ensure-list (the additional-css-links)))
 	 (htm (:link :href link :rel "stylesheet")))
        ;; A page whose script state has broken reloads itself -- but

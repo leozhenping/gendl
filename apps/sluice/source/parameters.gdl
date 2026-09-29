@@ -31,6 +31,30 @@
 
 (defparameter *suppress-$$-messages?* t "Boolean. Set to nil if you want to see messages starting with $$ in inspector. Defaults to t.")
 
+;; defvar: reloading this file into a running image must not forget it
+(defvar *static* nil
+  "String or nil. The directory holding sluice's stylesheets, found at initialize.")
+
+;;
+;; A stylesheet is served with a cache lifetime of hours, and a proxy
+;; or a content network in front of the server keeps it as long.  A
+;; page from a new sluice would then meet the sheet of the old one
+;; (2026-09-29: the new inspector, unstyled, until the caches ran
+;; out).  So the address of a sheet carries the date its file was
+;; written: a changed file is a new address to every cache on the way.
+;;
+(defun versioned-ref (url file)
+  "String. URL with the write date of FILE as its query; URL alone when there
+is no such file."
+  (let ((date (and file (probe-file file) (ignore-errors (file-write-date file)))))
+    (if date (format nil "~a?v=~d" url date) url)))
+
+(defun static-ref (name)
+  "String. The address of the file NAME in sluice's static directory, with
+its date."
+  (versioned-ref (format nil "/sluice-static/~a" name)
+                 (and *static* (format nil "~a/~a" *static* name))))
+
 (defun internal-message? (keyword)
   "Boolean. True for a message the inspector and its inputs leave out: the
 *internal-keywords*, and the $$ and %% names while those are suppressed."

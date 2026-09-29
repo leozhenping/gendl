@@ -320,6 +320,13 @@ inspector makes the javascript).
   they are copied into its `<gdl-home>/static/sluice/css/` and
   `<gdl-home>/sluice-static/`, or its image is rebuilt; new Tailwind
   classes need `npm run build:sluice` first.
+- The page links its sheets at addresses that carry the file's write
+  date (`versioned-ref`, `static-ref` in `parameters.gdl`:
+  `/static/sluice/css/sluice.css?v=<date>`).  They are served with a
+  cache lifetime of four hours, and a content network in front of the
+  server keeps them as long: without the date a new sluice's page met
+  the old sluice's sheets, and showed the new inspector unstyled.  Any
+  static file an app changes between releases wants the same.
 
 ## The lisply_search corpus rides in the image
 
