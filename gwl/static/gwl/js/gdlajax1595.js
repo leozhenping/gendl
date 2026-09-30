@@ -154,7 +154,9 @@ function gdlUpdate (request) {
 		child=children[i];
 		myid = null;
 		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [2026-07-20]
-		
+		newHTML = null; // reset too: a section can arrive with empty newHTML (jsToEval-only), and a stale value from the previous section must not be written into this one's div [2026-09-02, back-ported from 1599 2026-09-30]
+		jsToEval = null;
+
 		if (child.getElementsByTagName('replaceId')[0].firstChild != null)
 		{
 		    myid = child.getElementsByTagName('replaceId')[0].firstChild.data
