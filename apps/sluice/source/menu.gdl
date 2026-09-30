@@ -23,6 +23,7 @@
 		(set-hidden-lines-func nil) (hidden-lines :draw)
 		set-view-func view
 		(set-viewport-count-func nil)
+		(set-skin-func nil) (skin nil)
 		update-root-func set-self-func
 		reset-root-func up-root-func
 		(development-mode? nil :settable)
@@ -130,6 +131,8 @@ function addVisible(event, level)
    (set-view! (view) (funcall (the set-view-func) view))
    (set-viewport-count! (count) (when (the set-viewport-count-func)
 				  (funcall (the set-viewport-count-func) count)))
+   (set-skin! (name) (when (the set-skin-func)
+		       (funcall (the set-skin-func) name)))
    (update-sluice! ()  (funcall (the update-root-func)))
    (set-self! ()   (funcall (the set-self-func)) (the toggle-force-refresh!))
    (set-expand-mode! (mode) (funcall (the set-expand-mode-func) mode))
@@ -472,7 +475,8 @@ non-exported symbols) ")
 					((:x3dom :a-frame) (the menu-object viewport-js-text))))
 	    (clear!-menu)
 	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu) (hidden-lines-menu) (headset-menu)
-	    (menu-divider-3 :type 'menu-divider) (viewports-menu)))
+	    (menu-divider-3 :type 'menu-divider) (viewports-menu)
+	    (menu-divider-4 :type 'menu-divider) (skin-menu)))
 
 
 
@@ -622,9 +626,11 @@ non-exported symbols) ")
 				 (:set-xr-session-mode! :xr-session-mode)
 				 (:set-hidden-lines! :hidden-lines)
 			 (:set-view! :view)
-			 (:set-expand-mode! :expand-mode)))
+			 (:set-expand-mode! :expand-mode)
+			 (:set-skin! :skin)))
 		 (value (first (the args))))
-	     (let ((selected? (and slot (eql (the menu-object (evaluate slot)) value)))
+	     ;; equal: a skin is named by a string
+	     (let ((selected? (and slot (equal (the menu-object (evaluate slot)) value)))
 		   (additional-script nil)
 		   (ajax-call (the menu-object
 				   (gdl-ajax-call :function-key (the function-key)
@@ -655,4 +661,18 @@ non-exported symbols) ")
 		 :function-key :set-viewport-count! :args (list 2) :reload-after? t)
 	    (four :type 'menu-function-node :label "Four" :title "Four panes in a grid"
 		  :function-key :set-viewport-count! :args (list 4) :reload-after? t)))
+
+;; How the sluice looks (skins.gdl): the house look, every skin found in
+;; the static directory, and the classic look, which is no skin at all.
+;; A skin is stylesheets in the page's head, so choosing one reloads.
+(define-object skin-menu (menu-node)
+  :input-slots ((label "Skin ")
+		(title "How the sluice looks"))
+  :computed-slots ((choices (skin-choices)))
+  :objects ((looks :type 'menu-function-node
+		   :sequence (:size (length (the choices)))
+		   :label (cdr (nth (the-child index) (the choices)))
+		   :function-key :set-skin!
+		   :args (list (car (nth (the-child index) (the choices))))
+		   :reload-after? t)))
 

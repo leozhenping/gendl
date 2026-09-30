@@ -35,4 +35,7 @@
     (:export #:assembly #:viewport #:tree #:inspector #:menu-section
              #:demo #:demo-part
 	     #:*internal-keywords* #:*suppress-%%-messages?* #:*suppress-$$-messages?*
-	     #:initialize #:*static*))
+	     #:initialize #:*static* #:static-ref #:versioned-ref
+	     ;; skins (skins.gdl, SKIN-API.md)
+	     #:skins #:skin-name #:skin-links #:skin-choices #:token-value
+	     #:*default-skin* #:*house-skin* #:*classic-skin* #:*skin-aliases*))

@@ -1,0 +1,141 @@
+;;;; -*- coding: utf-8 -*-
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :sluice)
+
+;;
+;; Skins.  How a sluice looks is a set of TOKENS, CSS custom properties
+;; that static/tokens.css declares, each with its default; a SKIN is one
+;; stylesheet, static/skin-<name>.css, that redefines tokens.
+;; SKIN-API.md beside this system is the contract.
+;;
+;; A sluice that wears a skin links three sheets after its own, in this
+;; order: the tokens; static/skinned.css, which says what each part of
+;; the sluice is in the tokens' terms; and the skin.  The tokens' own
+;; defaults are a look in themselves, the house look, which needs no
+;; third sheet.  A sluice that wears none -- "classic" -- links nothing
+;; more and looks as it always did.
+;;
+;; Skins are found, not listed: a stylesheet dropped into static/ is on
+;; the View menu at the next page, with no change here.
+;;
+
+(defparameter *house-skin* "workstation"
+  "String. The name of the look the tokens' defaults give.")
+
+(defparameter *classic-skin* "classic"
+  "String. The name that means no skin at all: the sluice's own sheets alone.")
+
+(defparameter *default-skin* "workstation"
+  "String. The skin a sluice wears when nothing says otherwise: a skin's
+name, the house look's, or the classic look's.")
+
+(defparameter *skin-aliases* '(("default" . "workstation") ("genera" . "workstation")
+                               ("none" . "classic"))
+  "Association list of strings. Names that lead to another skin: retired
+names, so that a kept address never falls back unexplained.")
+
+(defun static-file (name)
+  "Pathname or nil. The file NAME of sluice's static directory, when it is there."
+  (and *static* (probe-file (format nil "~a/~a" *static* name))))
+
+(defun skin-name? (string)
+  "Boolean. True when STRING can name a skin: lower-case letters, digits,
+hyphen, underscore and full stop (skin-<vendor>.<name>.css), nothing else."
+  (and (stringp string)
+       (plusp (length string))
+       (every #'(lambda (char)
+                  (or (char<= #\a char #\z) (digit-char-p char) (find char "-_.")))
+              string)))
+
+(defun token-value (file token)
+  "String or nil. What the stylesheet FILE declares TOKEN to be, as written
+there (the first declaration; a quoted string without its quotes), or nil
+when it does not declare it or cannot be read."
+  (ignore-errors
+   (let* ((text (with-open-file (in file :external-format :utf-8)
+                  (let* ((string (make-string (file-length in)))
+                         (end (read-sequence string in)))
+                    (subseq string 0 end))))
+          (start (search (concatenate 'string token ":") text))
+          (from (and start (+ start (length token) 1)))
+          (end (and from (position #\; text :start from))))
+     (when end
+       (let ((value (string-trim '(#\space #\tab #\newline #\return) (subseq text from end))))
+         (if (and (> (length value) 1)
+                  (char= (char value 0) #\")
+                  (char= (char value (1- (length value))) #\"))
+             (subseq value 1 (1- (length value)))
+             value))))))
+
+(defun skin-label (file name)
+  "String. What the skin in FILE calls itself -- its --pl-skin-label token --
+or NAME with a capital when it declares none."
+  (let ((label (token-value file "--pl-skin-label")))
+    (if (and label (plusp (length label)))
+        label
+        (string-capitalize (substitute #\space #\- name)))))
+
+(defun skins ()
+  "List of plists (:name :label :href), the skins in sluice's static
+directory, by name.  The house look and the classic one are not among
+them: neither is a file."
+  (let ((found nil))
+    (when *static*
+      (dolist (file (directory (format nil "~a/skin-*.css" *static*)))
+        ;; the pathname's name, past \"skin-\": a namestring would carry
+        ;; an escape before a vendor's full stop on some Lisps
+        (let* ((base (pathname-name file))
+               (name (and (> (length base) (length "skin-"))
+                          (subseq base (length "skin-")))))
+          (when (and (skin-name? name)
+                     (not (member name (list *house-skin* *classic-skin*) :test #'string=)))
+            (push (list :name name
+                        :label (skin-label file name)
+                        :href (static-ref (format nil "skin-~a.css" name)))
+                  found)))))
+    (sort found #'string< :key #'(lambda (skin) (getf skin :name)))))
+
+(defun skin-name (skin)
+  "String. The name of the look that SKIN asks for: a skin's, the house
+look's, or the classic look's.  SKIN is what a sluice's skin input holds.
+Anything that is not a string is the classic look; a string that names no
+skin is the default's, *default-skin*."
+  (flet ((known (name)
+           (let ((name (or (cdr (assoc name *skin-aliases* :test #'string=)) name)))
+             (cond ((not (skin-name? name)) nil)
+                   ((string= name *classic-skin*) *classic-skin*)
+                   ((string= name *house-skin*) *house-skin*)
+                   ((find name (skins) :key #'(lambda (skin) (getf skin :name)) :test #'string=)
+                    name)))))
+    (cond ((not (stringp skin)) *classic-skin*)
+          ((known skin))
+          ((and (stringp *default-skin*) (known *default-skin*)))
+          (t *house-skin*))))
+
+(defun skin-links (skin)
+  "List of strings. The stylesheets a sluice adds to its own to wear SKIN
+(what its skin input holds): none for the classic look; the tokens and the
+sheet that lays them onto the sluice for the house look; those and the
+skin's own for any other."
+  (let ((name (skin-name skin)))
+    (unless (string= name *classic-skin*)
+      (append (list (static-ref "tokens.css")
+                    (static-ref "skinned.css"))
+              (unless (string= name *house-skin*)
+                (list (static-ref (format nil "skin-~a.css" name))))))))
+
+(defun skin-choices ()
+  "List of (name . label). Every look a sluice can be asked for, as the
+View menu offers them: the house look, the skins, the classic look."
+  (append (list (cons *house-skin* (or (let ((file (static-file "tokens.css")))
+                                         (and file (token-value file "--pl-skin-label")))
+                                       (string-capitalize *house-skin*))))
+          (mapcar #'(lambda (skin) (cons (getf skin :name) (getf skin :label))) (skins))
+          (list (cons *classic-skin* (string-capitalize *classic-skin*)))))

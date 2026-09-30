@@ -32,7 +32,9 @@
 ;; viewport-html-div (see viewport.gdl); the tree and the menus act on
 ;; the ACTIVE pane, chosen by clicking a pane's label.  The inspector
 ;; opens on the root object with its inputs on top (inputs.gdl), each
-;; one a live control.
+;; one a live control.  The dividers between the aside and the panes,
+;; and between the tree and the inspector, can be dragged
+;; (static/split.js).  How it all looks is the skin's (skins.gdl).
 ;;
 
 (define-object assembly (base-html-page)
@@ -45,6 +47,15 @@
    (user-mode?-default *user-mode?*)
 
    (additional-css-links nil)
+
+   ("String or nil. The skin this sluice wears: the name of a skin found in
+the static directory, \"workstation\" for the house look, \"classic\" for the
+sluice's own sheets alone (nil is the same).  Defaults to skin= on the
+address the page was asked for at, else to *default-skin*.  The View menu
+sets it, and reloads the page."
+    skin (or (cdr (assoc "skin" (the query-toplevel) :test #'string-equal))
+	     *default-skin*)
+    :settable)
 
    ("Integer. Index of the pane the tree and the menus act on. Defaults to 0."
     active-viewport-index 0 :settable)
@@ -134,8 +145,15 @@ panes without disturbing the ones that stay."
        (:script (str (the viewport-renderers-js-baseline)))
        (:link :href (static-ref "styles.css") :rel "stylesheet")
        (:link :href (static-ref "menu.css") :rel "stylesheet")
+       ;; the skin: the tokens, the sluice said in them, the skin's own
+       ;; sheet; nothing for the classic look
+       (dolist (link (skin-links (the skin)))
+	 (htm (:link :href link :rel "stylesheet")))
        (dolist (link (ensure-list (the additional-css-links)))
 	 (htm (:link :href link :rel "stylesheet")))
+       ;; the dividers that can be dragged
+       (unless (the design-mode?)
+	 (htm (:script :src (static-ref "split.js") :defer "defer")))
        ;; A page whose script state has broken reloads itself -- but
        ;; at most once every 15 s: an error that recurs on every load
        ;; (a missing stylesheet collapsing a pane, 2026-09-08) used to
@@ -175,22 +193,36 @@ panes without disturbing the ones that stay."
 	    ;; Stacked, the aside is wide and low, so the tree and the
 	    ;; inspector stand side by side in it; beside the panes it is
 	    ;; narrow and tall, and the inspector goes under the tree.
-	    (:div :class "flex min-h-0 flex-1 flex-col md:flex-row"
-		  (:aside :class "order-2 flex min-h-0 w-full flex-[38_1_0%] flex-row border-t border-gray-300 md:order-1 md:w-80 md:flex-none md:flex-col md:border-t-0 md:border-r"
+	    ;; Which of the aside and the panes comes first is the
+	    ;; stylesheet's (styles.css, by id), with the divider between
+	    ;; them either way.  A divider is dragged to share the room
+	    ;; between the two panes it names; split.js reads its axis
+	    ;; from the container, so each serves both layouts.
+	    (:div :id "sluice-frame" :class "flex min-h-0 flex-1 flex-col md:flex-row"
+		  (:aside :id "sluice-aside"
+			  :class "flex min-h-0 w-full flex-[38_1_0%] flex-row border-t border-gray-300 md:w-80 md:flex-none md:flex-col md:border-t-0 md:border-r"
 			  (:div :id "tree" :class "min-h-0 min-w-0 flex-[2_1_0%] overflow-auto bg-gray-200 py-1 text-sm md:flex-1"
 				(str (the tree main-div)))
+			  (:div :class "sluice-split" :data-split "tree"
+				:data-a "#tree" :data-b "#inspector" :data-key "sluice-split-tree"
+				:title "Drag to share the room between the tree and the inspector; double-click to give it back")
 			  (:div :id "inspector" :class "min-h-0 min-w-0 flex-[3_1_0%] overflow-auto border-l border-gray-300 bg-gray-50 text-[11px] md:flex-1 md:border-l-0 md:border-t"
 				(str (the inspector-section main-div))))
+		  (:div :class "sluice-split" :data-split "aside"
+			:data-a "#sluice-aside" :data-b "#sluice-panes" :data-key "sluice-split-aside"
+			:data-min-a "160" :data-min-b "200"
+			:title "Drag to share the room between the tree and inspector and the viewports; double-click to give it back")
 		  ;; the pane grid lives in the body, NOT in a section of
 		  ;; its own: a section embedding every pane's main-div
 		  ;; re-renders all of them whenever one changes, and
 		  ;; that re-created the X_ITE canvas at every click.
 		  ;; Here each viewport section updates alone; a change
 		  ;; of viewport-count reloads the page (viewports-menu).
-		  (:main :class (case (the viewport-count)
-				  (1 "order-1 md:order-2 grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-1")
-				  (2 "order-1 md:order-2 grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2")
-				  (t "order-1 md:order-2 grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2 auto-rows-fr"))
+		  (:main :id "sluice-panes"
+			 :class (case (the viewport-count)
+				  (1 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-1")
+				  (2 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2")
+				  (t "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2 auto-rows-fr"))
 			 (dolist (pane (list-elements (the viewports)))
 			   (htm (:div :class "relative min-h-0 min-w-0 border border-gray-300 bg-[#e8e8e8]"
 				      (str (the-object pane main-div))))))))
@@ -225,6 +257,8 @@ panes without disturbing the ones that stay."
 				    (the viewport (set-slot! :hidden-lines mode)))
 	 :set-view-func #'(lambda(view) (the viewport (set-slot! :projection-key view)))
 	 :set-viewport-count-func #'(lambda(count) (the (set-viewport-count! count)))
+	 :set-skin-func #'(lambda(name) (the (set-skin! name)))
+	 :skin (skin-name (the skin))
 	 :clear-func (the menu-clear-func)
 	 :update-root-func #'(lambda() (the update-root!))
 	 :set-self-func #'(lambda() (set-self self))
@@ -337,6 +371,14 @@ the sluice overrides it to keep count of the changes.
     input-changed!
     (&key node slot)
     (declare (ignore node slot)))
+
+   ("Void. Has the sluice wear the skin NAME (see the skin input); the page
+wears it when it is next asked for.
+:arguments (name \"String. A skin's name, or the house look's, or the classic one's.\")"
+    set-skin!
+    (name)
+    (when (stringp name)
+      (the (set-slot! :skin (skin-name name)))))
 
    (set-active-viewport!
     (index)

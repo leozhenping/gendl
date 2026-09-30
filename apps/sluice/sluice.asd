@@ -9,7 +9,8 @@
  :version "20260929" :depends-on (:gwl-graphics)
  :defsystem-depends-on (:gendl-asdf) :components
  ((:gdl "source/package") (:gdl "source/parameters")
-  (:gdl "source/assembly") (:gdl "source/initialize")
-  (:gdl "source/inputs") (:gdl "source/inspector")
-  (:gdl "source/menu-node") (:gdl "source/menu") (:gdl "source/tree")
-  (:gdl "source/viewport") (:gdl "source/zzinit")))
+  (:gdl "source/skins") (:gdl "source/assembly")
+  (:gdl "source/initialize") (:gdl "source/inputs")
+  (:gdl "source/inspector") (:gdl "source/menu-node")
+  (:gdl "source/menu") (:gdl "source/tree") (:gdl "source/viewport")
+  (:gdl "source/zzinit")))

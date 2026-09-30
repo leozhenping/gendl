@@ -273,6 +273,41 @@ davecooper, which both use them; krishna-iast keeps its own css for
 the controls (prefix `k`).  Generated JavaScript can be syntax-checked
 with `node --check` on a saved copy; the ready room has node.
 
+## Sluice: skins, and dividers that can be dragged (2026-09-29)
+
+- How a sluice looks is a SKIN: `apps/sluice/SKIN-API.md` is the
+  contract, `source/skins.gdl` the code.  The look is tokens (CSS
+  custom properties, `static/tokens.css`), a skin is one file
+  `static/skin-<name>.css` that redefines them, found by a glob and
+  offered under View > Skin.  `static/skinned.css` says the sluice in
+  the tokens FROM OUTSIDE, by the utility classes the markup carries
+  (Tailwind's utilities sit in a cascade layer, so rules outside any
+  layer win at any specificity): a change to the markup's greys means
+  reading that sheet again.
+- `sluice:assembly` has a `skin` INPUT (a name; `"workstation"` the
+  house look; `"classic"` or nil the sluice as it was), defaulting to
+  `skin=` on the address, then `sluice:*default-skin*`.  A page built
+  on the sluice sets it; it may override only INPUTS, because where
+  the sluice's package is locked (Genworks GDL) its computed slots
+  are reserved words.  Anything that is not a string is read as
+  classic, so a page that defined a slot of that name for itself,
+  before the sluice had one, still gets what it had.
+- The dividers between the aside and the panes, and between the tree
+  and the inspector, are elements with `data-split` (`static/split.js`;
+  its opening comment is the reference).  The script lays nothing
+  out: it sets two numbers and an attribute on the panes' container
+  and `static/styles.css` makes it so with `flex`.  Shares, not
+  pixels, kept in the browser per divider and per axis, since the
+  frame stacks under 48rem and one divider serves both layouts.  The
+  frame's three parts are in order by id in `styles.css`, not by
+  utility classes.
+- A page that holds a sluice in a frame can wear the same skin and use
+  the same script: the prompt lab (demos) does both.
+- `#.(gendl-boot:system-description :sluice)` in `package.gdl` needs
+  the system definition, which a Genworks GDL image does not carry:
+  to hot-load there, export the new names by hand inside
+  `excl:without-package-locks` and compile the other files in order.
+
 ## Sluice: the inspector and its inputs (2026-09-29)
 
 `apps/sluice` is the object browser (`/sluice`, `/sluice-demo`; pages

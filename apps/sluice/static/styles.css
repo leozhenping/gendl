@@ -121,3 +121,91 @@ html, body {
 {
     opacity: 1;
 }
+
+
+/* The frame's three parts and the order they stand in.  Stacked (a
+   narrow page): the panes, then the aside under them.  Side by side
+   (48rem and wider, the layout's own breakpoint): the aside, then the
+   panes.  The divider stands between them either way. */
+
+#sluice-panes { order: 1; }
+#sluice-frame > .sluice-split { order: 2; }
+#sluice-aside { order: 3; }
+
+@media (min-width: 48rem) {
+    #sluice-aside { order: 1; }
+    #sluice-panes { order: 3; }
+}
+
+
+/* Dividers that can be dragged (split.js): one between the aside and
+   the panes, one between the tree and the inspector.  A divider takes
+   no room -- it is the seam itself, with a margin of four pixels
+   around it to take hold of -- and shows a grip when the pointer
+   finds it.  The script says how the two panes share their room (two
+   numbers, and an attribute on their container to say that they have
+   been sized); these rules make it so. */
+
+.sluice-split
+{
+    flex: 0 0 0px;
+    position: relative;
+    z-index: 25;
+    align-self: stretch;
+    outline: none;
+    touch-action: none;
+}
+
+.sluice-split::before
+{
+    content: "";
+    position: absolute;
+    inset: -4px;
+}
+
+.sluice-split[data-axis="x"] { cursor: col-resize; }
+.sluice-split[data-axis="y"] { cursor: row-resize; }
+
+.sluice-split::after
+{
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    border: 1px solid rgb(107, 114, 128);
+    background: rgb(243, 244, 246);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.sluice-split[data-axis="x"]::after { width: 7px; height: 36px; }
+.sluice-split[data-axis="y"]::after { width: 36px; height: 7px; }
+
+.sluice-split:hover::after,
+.sluice-split:focus-visible::after,
+.sluice-split.dragged::after
+{
+    opacity: 1;
+}
+
+.sluice-split:hover::after,
+.sluice-split.dragged::after
+{
+    background: rgb(54, 111, 197);
+}
+
+/* while a divider is dragged nothing under the pointer takes part */
+body.splitting { -webkit-user-select: none; user-select: none; }
+body.splitting main, body.splitting iframe { pointer-events: none; }
+
+#sluice-frame[data-split-aside] > #sluice-aside
+{
+    flex: var(--split-aside-a) 1 0%;
+    width: auto;
+}
+
+#sluice-frame[data-split-aside] > #sluice-panes { flex: var(--split-aside-b) 1 0%; }
+#sluice-aside[data-split-tree] > #tree { flex: var(--split-tree-a) 1 0%; }
+#sluice-aside[data-split-tree] > #inspector { flex: var(--split-tree-b) 1 0%; }
