@@ -363,6 +363,44 @@ inspector makes the javascript).
   the old sluice's sheets, and showed the new inspector unstyled.  Any
   static file an app changes between releases wants the same.
 
+## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
+
+`viewport-html-div` (gwl-graphics) is the pane every sluice viewport
+and every demos-common viewport is; the sluice and the prompt lab's
+viewer get what follows from it, nothing of their own.
+
+- The svg pane (`viewport-renderer-svg`) owns its gestures.  svg-pan-zoom
+  is created with `preventMouseEventsDefault` on, so a wheel over the
+  drawing zooms the drawing and nothing else (a trackpad pinch is a
+  ctrl-wheel); the svg carries `touch-action: none`; the library's own
+  touch listeners (one finger) are halted by a `customEventsHandler`
+  that works from pointer events of type touch and pen -- one pointer
+  drags, two pinch about their midpoint -- and cancels touchstart so a
+  touch raises no synthesized mouse events.  The mouse keeps the
+  library's handlers (drag pans, double-click zooms).  Before this a
+  pinch zoomed the page and the drawing by turns.
+- The svg-pan-zoom control icons (zoom in, reset, zoom out) show by
+  default (`svgpanzoom-control-icons?` on the viewport, now t); their
+  reset is the renderer's own `reset-view`.
+- The ↺ button at a pane's lower right is RESET VIEW, wired by
+  `viewport-renderer-mixin`'s `observe-reset`: the container's size
+  back to its default, then the renderer's `reset-callback`.  svg
+  forgets the remembered pan and zoom (a quiet post of nils) and
+  refits; x3dom and X_ITE call their existing `reset-x3dom-viewpoint!`
+  / `reset-x-ite-viewpoint!` NOT quietly, so the pane re-renders on the
+  projection's eye with the scene fitted.  Until 2026-09-29 the
+  callback never ran: the wiring lambda declared a parameter named
+  like the one it closed over and was called with none.
+- The remembered view survives a page reload and a section
+  re-render (a tree click, View > Top) because it lives on the server;
+  a reset is remembered the same way.  Proved with
+  `tmp-shots/sluice/pz-flow.sh` (svg: wheel, pinch, drag, Top, reload,
+  reset, reload) and `reset-flow.sh` (x3dom, X_ITE); both take the page
+  address as their argument, so they run against the prompt lab's
+  viewer as well.  The limit recorded in `gwl-graphics/gwl/CLAUDE.md`
+  stands: switching format and back re-instantiates the renderer child
+  and forgets its pose.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

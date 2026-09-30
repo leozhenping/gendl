@@ -70,14 +70,21 @@ Provides a consistent API the parent can call.")
 		      (when callback (callback))
 		      (post-container-size-debounced dom-id iid rp rprp)))))
 
-	       ;; ↺ button wiring
+	       ;; The ↺ button: the container back to its default size,
+	       ;; then the renderer's own reset (the callback: svg forgets
+	       ;; its pan and zoom and refits; x3dom and X_ITE forget the
+	       ;; remembered viewpoint and re-render on the projection's
+	       ;; eye).  The inner lambda takes NO parameter: until
+	       ;; 2026-09-29 it declared one named like the outer, and the
+	       ;; button called it with none, so no renderer ever saw its
+	       ;; reset.
 	       (observe-reset
 		 (lambda(callback)
 		   ((ps:@ GDL install-reset-size-u-i)
 		    dom-id
 		    containing-viewport-width
 		    containing-viewport-height
-		    (lambda (callback)
+		    (lambda ()
 		      (post-container-size-debounced dom-id iid rp rprp)
 		      (when callback (callback))))))
 	       

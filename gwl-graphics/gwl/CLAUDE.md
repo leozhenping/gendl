@@ -86,6 +86,17 @@ whose `:type` follows `image-format`, so switching format and back
 re-instantiates the child and forgets it; a store on
 `viewport-html-div` keyed by format would fix that.
 
+The reset, per renderer (2026-09-29): the pane's ↺ button restores
+the container size and then calls the renderer's `reset-callback`,
+which each renderer sets before it calls `observe-reset` (the mixin's
+`observe-reset` passes the VALUE, so set it first).  svg's is
+`reset-view` (forget the pan and zoom, quiet post of nils, refit);
+x3dom's and X_ITE's post to their `reset-*-viewpoint!` function NOT
+quietly, so the section re-renders on the projection's eye.  The svg
+pane also owns its touch and wheel gestures (`customEventsHandler`
+over pointer events, `preventMouseEventsDefault`, `touch-action:
+none`); see "Viewport panes" in the repository CLAUDE.md.
+
 **Menu placeholder proof of concept added** - Simple "Test Menu" div successfully implemented and appears in both SVG and X3DOM rendering modes
 
 ### Next Steps

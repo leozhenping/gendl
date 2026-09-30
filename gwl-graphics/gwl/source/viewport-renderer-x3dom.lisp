@@ -181,6 +181,14 @@ showing; a nil component is forgotten."
 		       (ps:chain myscene (add-event-listener "viewpointChanged" handler))
 		       (setf (ps:@ myscene gdl-viewpoint-handler) handler))))))
        
+       ;; the ↺ button: forget the remembered viewpoint on the server,
+       ;; NOT quietly, so the pane re-renders on the projection's eye
+       ;; and fits the scene as it does when nothing is remembered
+       (setq reset-callback
+	     (lambda ()
+	       ((ps:aref window "GWL_CALL_KV")
+		iid rp rprp ":reset-x3dom-viewpoint!" (ps:create) ps:false)))
+
        (ps:var initialize
 	       (lambda ()
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))

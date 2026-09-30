@@ -26,7 +26,10 @@
    (projection-key :trimetric)
    (projection-vector (getf *standard-views* (the projection-key)))
    (zoom-factor-renderer 1)
-   (svgpanzoom-control-icons? nil)
+   ("Boolean. Whether the svg renderer shows svg-pan-zoom's own control icons
+(zoom in, reset, zoom out) at the pane's lower right; the ↺ button stands to
+their left then.  Defaults to t."
+    svgpanzoom-control-icons? t)
    (background-color
     (lookup-color (getf *colors-default* :background) :format :decimal))
    (foreground-color
@@ -107,14 +110,19 @@ on the floor of the room the viewer is in."
            ;; Each renderer needs ot attach its click handlers to this if
            ;; desired (svg does it now):
            ;;
+           ;; The ↺ button resets the pane: its size, and the renderer's
+           ;; view (viewport-renderer-mixin wires it).  It stands clear of
+           ;; the svg-pan-zoom icons when those are shown.
            (:button
             :id (format nil "~a-reset-size" (the dom-id))
             :type "button"
-            :aria-label "Reset container size"
-            :title "Reset container size"
+            :aria-label "Reset view"
+            :title "Reset view: the pane's size, and its pan, zoom and camera, back to the defaults"
             :class "absolute bottom-2 right-1 z-10 rounded-md border border-gray-300 bg-white/80
             px-2 py-1 text-xs leading-none shadow hover:bg-white backdrop-blur
             pointer-events-auto select-none"
+            :style (when (and (eql (the image-format) :svg) (the svgpanzoom-control-icons?))
+                     "right: 4.75rem")
             "↺")
 
            (:script (str (the renderer js-text)))))))

@@ -315,6 +315,15 @@ is in. Defaults to the containing viewport's xr-session-mode."
                  (setq settle-tmr
                        (ps:chain window (set-timeout (lambda () (settle nil 0)) 250)))))
 
+       ;; the ↺ button: forget the remembered view on the server, NOT
+       ;; quietly, so the pane re-renders on the projection's eye with
+       ;; viewAll, as it does when nothing is remembered
+       (setq reset-callback
+             (lambda ()
+               (when settle-tmr (ps:chain window (clear-timeout settle-tmr)))
+               ((ps:aref window "GWL_CALL_KV")
+                iid rp rprp ":reset-x-ite-viewpoint!" (ps:create) ps:false)))
+
        (ps:var initialize
                (lambda ()
                  (let ((helper (ps:aref window "GWL_XITE")))

@@ -34,7 +34,7 @@
 		      :id (the svg-id)
 		      :style (format
 			      nil
-			      "visibility: hidden; background-color: ~a; foreground-color: ~a"
+			      "visibility: hidden; touch-action: none; background-color: ~a; foreground-color: ~a"
 			      (lookup-color (the background-color) :format :hex)
 			      (lookup-color (the foreground-color) :format :hex)))
 	       (write-the view-object cad-output)))))))
@@ -62,11 +62,105 @@
 	 ((ps:@ GDL register-cleanup)
 	  dom-id (lambda()
 		   (cleanup-viewport renderer-specific-cleanup)))
+	 ;; TOUCH AND WHEEL (2026-09-29).  svg-pan-zoom's own touch
+	 ;; handlers know one finger, and with preventMouseEventsDefault
+	 ;; off its wheel handler let the event through to the browser:
+	 ;; a pinch or a trackpad gesture zoomed the page and the drawing
+	 ;; by turns.  Now the wheel is consumed (a trackpad pinch is a
+	 ;; ctrl-wheel), the svg carries touch-action none, the library's
+	 ;; touch listeners are halted, and pointer events from touch and
+	 ;; pen do the work: one pointer drags the drawing, two pinch it
+	 ;; about their midpoint.  The mouse keeps the library's handlers.
+	 ;; Client-pixel deltas become the svg's user units through its
+	 ;; screen CTM, the frame the viewport's CTM is expressed in, and
+	 ;; touchstart's default is cancelled so a touch raises no
+	 ;; synthesized mouse events or click of its own.
+	 (ps:var custom-events-handler
+		 (let ((pointers (ps:create))
+		       (last-mid nil)
+		       (last-dist nil)
+		       (listeners nil))
+		   (ps:create
+		    halt-event-listeners (array "touchstart" "touchend" "touchmove"
+						"touchleave" "touchcancel")
+		    init
+		    (lambda (options)
+		      (let* ((svg (ps:@ options svg-element))
+			     (instance (ps:@ options instance))
+			     (touch? (lambda (evt) (not (eql (ps:@ evt pointer-type) "mouse"))))
+			     (gesture
+			       (lambda ()
+				 (let* ((ids (ps:chain -object (keys pointers)))
+					(count (ps:@ ids length)))
+				   (cond ((>= count 2)
+					  (let ((a (ps:getprop pointers (ps:aref ids 0)))
+						(b (ps:getprop pointers (ps:aref ids 1))))
+					    (setq last-mid (ps:create x (/ (+ (ps:@ a x) (ps:@ b x)) 2)
+								      y (/ (+ (ps:@ a y) (ps:@ b y)) 2))
+						  last-dist (ps:chain -math (hypot (- (ps:@ a x) (ps:@ b x))
+										  (- (ps:@ a y) (ps:@ b y)))))))
+					 ((eql count 1)
+					  (let ((a (ps:getprop pointers (ps:aref ids 0))))
+					    (setq last-mid (ps:create x (ps:@ a x) y (ps:@ a y))
+						  last-dist nil)))
+					 (t (setq last-mid nil last-dist nil))))))
+			     (down (lambda (evt)
+				     (when (touch? evt)
+				       (setf (ps:getprop pointers (ps:@ evt pointer-id))
+					     (ps:create x (ps:@ evt client-x) y (ps:@ evt client-y)))
+				       (ps:try (ps:chain svg (set-pointer-capture (ps:@ evt pointer-id)))
+					       (:catch (e) nil))
+				       (gesture))))
+			     (move (lambda (evt)
+				     (when (and (touch? evt) (ps:getprop pointers (ps:@ evt pointer-id)))
+				       (setf (ps:getprop pointers (ps:@ evt pointer-id))
+					     (ps:create x (ps:@ evt client-x) y (ps:@ evt client-y)))
+				       (let ((prev-mid last-mid)
+					     (prev-dist last-dist)
+					     (ctm (ps:chain svg (get-screen-c-t-m))))
+					 (gesture)
+					 (when (and prev-mid last-mid ctm)
+					   (when (and prev-dist last-dist (> prev-dist 0))
+					     (let ((pt (ps:chain svg (create-s-v-g-point))))
+					       (setf (ps:@ pt x) (ps:@ last-mid x)
+						     (ps:@ pt y) (ps:@ last-mid y))
+					       (ps:chain instance
+							 (zoom-at-point-by
+							  (/ last-dist prev-dist)
+							  (ps:chain pt (matrix-transform (ps:chain ctm (inverse))))))))
+					   (ps:chain instance
+						     (pan-by (ps:create
+							      x (/ (- (ps:@ last-mid x) (ps:@ prev-mid x)) (ps:@ ctm a))
+							      y (/ (- (ps:@ last-mid y) (ps:@ prev-mid y)) (ps:@ ctm d))))))))))
+			     (up (lambda (evt)
+				   (when (touch? evt)
+				     (ps:delete (ps:getprop pointers (ps:@ evt pointer-id)))
+				     (gesture))))
+			     (touch (lambda (evt) (ps:chain evt (prevent-default)))))
+			(setq listeners (array (array "pointerdown" down) (array "pointermove" move)
+					       (array "pointerup" up) (array "pointercancel" up)
+					       (array "touchstart" touch) (array "touchmove" touch)))
+			(ps:chain listeners
+				  (for-each (lambda (pair)
+					      (ps:chain svg (add-event-listener
+							     (ps:aref pair 0) (ps:aref pair 1)
+							     (ps:create passive ps:false))))))))
+		    destroy
+		    (lambda (options)
+		      (let ((svg (ps:@ options svg-element)))
+			(when (and svg listeners)
+			  (ps:chain listeners
+				    (for-each (lambda (pair)
+						(ps:chain svg (remove-event-listener
+							       (ps:aref pair 0) (ps:aref pair 1)))))))
+			(setq listeners nil))))))
+
 	 (ps:var svg-options
                  (ps:create
                   zoom-enabled t
                   control-icons-enabled ,(if (the containing-viewport svgpanzoom-control-icons?) t 'ps:false)
-                  prevent-mouse-events-default nil
+                  prevent-mouse-events-default t
+                  custom-events-handler custom-events-handler
                   min-zoom 0.01 max-zoom 100
                   fit null contain null center null
                   on-zoom
@@ -178,7 +272,9 @@
          (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id) (push do-resize))
 
 	 (setq resize-callback do-resize)
-	 (setq reset-callback core-resize)
+	 ;; the ↺ button and the icons' own reset: the remembered pan and
+	 ;; zoom forgotten, the drawing fitted and centered again
+	 (setq reset-callback reset-view)
 	    
          (ps:var core-initialize
                  (lambda ()
