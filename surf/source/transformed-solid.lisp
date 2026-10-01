@@ -40,7 +40,13 @@
                 )
   
   :computed-slots
-  ((transform-vector (subtract-vectors (the to-location) (the from-location)))
+  (;;
+   ;; The kernel rotates (about the global origin) and then translates, so
+   ;; translate by to-location minus the rotated from-location, making the
+   ;; rotation be about from-location.
+   ;;
+   (transform-vector (subtract-vectors (the to-location)
+                                       (the coordinate-base (local-to-global (the from-location)))))
    
    (transform-matrix (let ((no-transform? (and (null (the to-orientation)) (null (the from-orientation)))))
                        (if no-transform? geom-base::+identity-3x3+
