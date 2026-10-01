@@ -29,6 +29,7 @@
   (:file "ajax/source/parameters")
   (:file "ajax/source/skeleton-ui-element")
   (:file "ajax/source/ajax") (:file "ajax/source/base-ajax-sheet")
+  (:file "ajax/source/datastar")
   (:file "gwl-session/source/parameters")
   (:file "gwl-session/source/cleanup")
   (:file "gwl-session/source/functions")

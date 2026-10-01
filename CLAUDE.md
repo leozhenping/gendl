@@ -395,6 +395,39 @@ inspector makes the javascript).
   where an object computes one of its own.  Line drawings (svg, pdf)
   keep black as the default foreground.
 
+## Datastar on gwl: sections pushed over a stream (2026-10-01)
+
+`gwl/ajax/source/datastar.lisp`; its opening comment is the reference.
+A page whose state changes on its own (a background thread, an agent)
+mixes `datastar-mixin` in ahead of `base-html-page`, puts
+`datastar-head-content` in its head and `datastar-stream-attribute` on
+an element as `data-init`, and calls `sheet-changed!` after a
+`set-slot!` made outside a request.  `/gdlStream?iid=` then sends the
+stale sections -- found by gwl's own `ajax-response`, unchanged -- as
+Datastar `datastar-patch-elements` events; `/gdlAction?iid=&fn=` calls
+only functions named in `datastar-actions`, with the page's signals as
+a hash table (`*datastar-request*` is the request).  `sheet-send!`
+pushes events outside the staleness engine (signals, scripts, a token
+as it streams).
+
+- No tree lock: the mixin sets `lock-responses?` nil.  The response
+  lock was the stopgap for trees that were not thread-safe (see
+  `regression/threads/`); structural thread safety is the default.
+  Only emission is serialized, per sheet: one thread collects the stale
+  sections and every open stream gets the same events.
+- While a stream is open, gdlAjax replies send no sections and wake the
+  stream instead (`respond!` in ajax.lisp), so the two never consume
+  the same staleness.
+- gdlAjax's client contract is kept around the morph: the section's
+  `gdlCleanupFunction` before, its `jsToEval` after, with `evalCodes`
+  over the section's scripts (`*datastar-client-shim*`).  Without it
+  the viewport's svg stays hidden after a patch.
+- `datastar-head-content` also carries the viewport renderers' baseline
+  script, which `base-html-page` does not emit by itself.
+- Behind cyclops an event stream needs its SSE relay (cyclops
+  `source/sse-relay.lisp`, which keys on `Accept: text/event-stream`).
+- First user: the prompt lab's sheet (demos, `prompt-lab/prompt-lab-sheet/`).
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport

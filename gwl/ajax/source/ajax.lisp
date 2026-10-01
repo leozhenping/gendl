@@ -87,6 +87,9 @@
 
 (defparameter *new-debug?* nil)
 
+;; datastar.lisp, which loads after this file
+(declaim (ftype function sheet-streaming-p sheet-changed!))
+
 (defun gdlAjax (req ent)
   (let* ((query (request-query req))
          (query-plist (gwl::assoc-list-to-plist query))
@@ -357,7 +360,21 @@ a model's text can hold one), so it is split across two sections."
 		  :section (nth (the-child index) (the html-section-objects))))
   
   :functions
-  ((respond! 
+  ((respond!
+    ()
+    ;; While a stream of this page is open (datastar.lisp), it carries
+    ;; the stale sections: this reply sends none and wakes the stream,
+    ;; so the two never race for them.
+    (let ((root (ignore-errors (the respondent root))))
+      (if (and root (sheet-streaming-p root))
+          (progn (sheet-changed! root)
+                 (with-http-response ((the req) (the ent) :content-type "text/xml")
+                   (with-http-body ((the req) (the ent))
+                     (with-html-output (*html-stream* nil)
+                       (:document)))))
+          (the %respond!))))
+
+   (%respond!
     ()
 
     (when *debug?* (print-messages replace-lists))
