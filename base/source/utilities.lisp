@@ -507,11 +507,15 @@ demander of the slot."
 
 
 (defun same-tree? (obj1 obj2)
-     (or (eql (gdl-acc::%root% obj1) (gdl-acc::%root% obj2))
-	 (let ((root-1 (gdl-acc::%root% obj1)) (root-2 (gdl-acc::%root% obj2)))
-	   (let ((god-parents-1 (gdl-acc::%god-parents% root-1))
-		 (god-parents-2 (gdl-acc::%god-parents% root-2)))
-	     (member root-1 god-parents-2) (member root-2 god-parents-1)))))
+  "Boolean. True when OBJ1 and OBJ2 share a root, or either root names the
+other among its god-parents (add-godparent): the trees whose slots record
+dependencies on each other.  Until 2026-10-01 the first god-parent test
+was computed and dropped (two forms in a let body), so a link counted in
+one direction only."
+  (let ((root-1 (gdl-acc::%root% obj1)) (root-2 (gdl-acc::%root% obj2)))
+    (or (eql root-1 root-2)
+        (and (member root-1 (gdl-acc::%god-parents% root-2)) t)
+        (and (member root-2 (gdl-acc::%god-parents% root-1)) t))))
 
 (defun add-godparent (target new)
      (pushnew new (gdl-acc::%god-parents% target)))

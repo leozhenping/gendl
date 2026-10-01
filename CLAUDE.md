@@ -427,6 +427,14 @@ as it streams).
 - Behind cyclops an event stream needs its SSE relay (cyclops
   `source/sse-relay.lisp`, which keys on `Accept: text/event-stream`).
 - First user: the prompt lab's sheet (demos, `prompt-lab/prompt-lab-sheet/`).
+- A page that shows an object it did not make as a child (a model made
+  with `make-object` beside the page) hears of that object's changes
+  only through a god-parent link: dependencies are recorded within one
+  tree or between trees `add-godparent` joins (`same-tree?`,
+  base/source/utilities.lisp).  `(add-godparent model page)` after
+  making it.  Until 2026-10-01 `same-tree?` honoured the link in one
+  direction only (the object read must name the reader); either
+  direction counts now.
 
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
