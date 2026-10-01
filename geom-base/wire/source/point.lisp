@@ -18,7 +18,9 @@
   :documentation (:description "Visual representation of a point as a small view-independent crosshair. This means
 the crosshair will always appear in a \"top\" view regardless of the current view transform. The crosshair will
 not scale along with any zoom state unless the `scale?` optional input-slot is non-NIL. The default
-color for the crosshairs is a light grey (:grey-light-very in the `*color-table*`)."
+color for the crosshairs is a mid grey (:dim-gray in the `*color-table*`, #696969), which shows on
+light and dark backgrounds alike. A point takes up no room in the model: its bounding-box is its
+center alone, so adding one to a view does not change the view's scale."
                      :examples "
 
 ```lisp
@@ -55,7 +57,7 @@ meaning the crosshairs will remain the same size regardless of zoom state."
    ("Number. Distance from center to end of crosshairs used to show the point. Default value is 3."
     crosshair-length 3)
    
-   (color-key (getf (the display-controls) :color :grey-light-very)))
+   (color-key (getf (the display-controls) :color :dim-gray)))
   
   
   :computed-slots
@@ -63,17 +65,23 @@ meaning the crosshairs will remain the same size regardless of zoom state."
    
    (%renderer-info% (list :vrml? t :view-default :top))
    
-   (%corners% (if (the scaled?) 
+   ;;
+   ;; A point has no extent in the model: its marker is drawn at a
+   ;; fixed size on the page.  So it counts as its center alone when a
+   ;; view is fitted to its contents; a box of a model unit or so
+   ;; around it would zoom the view out to make room for nothing.
+   ;;
+   ;; A scaled? point's crosshairs do have model size, so it keeps
+   ;; their extent.
+   ;;
+   (%corners% (if (the scaled?)
                   (list (the (vertex :top :right :rear))
                         (the (vertex :bottom :left :front)))
-                (list (translate (the center) :right 1 :rear 1 :top 1)
-                      (translate (the center) :left 1 :front 1 :bottom 1))))
-   
-   (bounding-box (let ((x (get-x (the center)))
-                       (y (get-y (the center)))
-                       (z (get-z (the center))))
-                   (bounding-box-from-points (list (make-point (- x 1) (- y 1) (- z 1))
-                                                   (make-point (+ x 1) (+ y 1) (+ z 1))))))))
+                (list (the center) (the center))))
+
+   (bounding-box (if (the scaled?)
+                     (bounding-box-from-points (the %corners%))
+                   (list (the center) (the center))))))
 
 
 
