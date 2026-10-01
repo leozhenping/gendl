@@ -66,18 +66,24 @@ in the scene, or a passthrough session with the model on the room's floor."
 
    (display-controls-root-path-hash (make-hash-table :test #'equalp) :settable)
 
+   ;;
+   ;; A stored root-path can go stale (a sequence shrinks, a child is
+   ;; renamed), so each is resolved guarded and the stale ones dropped.
+   ;;
    (display-controls-hash (let ((ht (make-hash-table)))
                             (maphash #'(lambda(root-path plist)
-                                         (setf (gethash (the root-object (follow-root-path root-path)) ht) plist))
+                                         (let ((object (ignore-errors (the root-object (follow-root-path root-path)))))
+                                           (when object (setf (gethash object ht) plist))))
                                      (the display-controls-root-path-hash)) ht))
 
    (display-list-object-roots
     (let (result)
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
-		   (push (if (listp root-path)
-			     (the root-object (follow-root-path root-path))
-			     root-path) result))
+		   (let ((object (if (listp root-path)
+				     (ignore-errors (the root-object (follow-root-path root-path)))
+				     root-path)))
+		     (when object (push object result))))
 	       (the view-object-roots-root-paths-hash))
       (when (some #'(lambda(obj)(typep obj 'base-object)) result)
 	(nreverse result))))
@@ -87,7 +93,8 @@ in the scene, or a passthrough session with the model on the room's floor."
       (the recompute?)
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
-		   (push (the root-object (follow-root-path root-path)) result))
+		   (let ((object (ignore-errors (the root-object (follow-root-path root-path)))))
+		     (when object (push object result))))
 	       (the view-objects-root-paths-hash))
       (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))
 
