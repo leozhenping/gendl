@@ -129,3 +129,15 @@ Currently only :wedge is supported. Default is :none."
     (write-the arrowhead (cad-output))
     (write-the arrowhead-2 (cad-output))
     )))
+
+;;
+;; In svg a leader-line is drawn whole by the drawing's object cache
+;; from its path-info, arrowheads included (filled through its
+;; :fill-color display control), so its cad-output adds nothing: the
+;; 2d-output version above would draw each arrowhead a second time.
+;; leader-arc, which has no lines of its own for the cache to draw,
+;; gives itself back the arrowheads with an svg lens of its own.
+;;
+(define-lens (svg leader-line)()
+  :output-functions
+  ((cad-output ())))

@@ -99,8 +99,52 @@
                (pdf:line-to (get-x p3) (get-y p3))
                (pdf:line-to (get-x p0) (get-y p0))
                (pdf:fill-and-stroke))))))))))
-                                   
-  
+
+
+;;
+;; The svg counterpart of the pdf lens above: each outline as a closed
+;; path, filled and stroked in the arrowhead's colour.  Placed the way
+;; the svg text-line lens places its text: through the view when there
+;; is one, then shifted by *svg-translation* and flipped against the
+;; view's length, since svg's y axis runs down the page.
+;;
+;; A leader-line already carries its arrowheads in its own path-info,
+;; which the drawing's object cache writes, so its svg lens does not
+;; call this one (see leader-line.lisp).
+;;
+(define-lens (svg arrowhead)()
+  :output-functions
+  ((cad-output
+    ()
+    (with-format-slots (view)
+      (ecase (the style)
+        ((:wedge :double-wedge :triangle)
+         (let* ((display-controls (or (find-in-hash self *display-controls*)
+                                      (the display-controls)))
+                (color (or (when (getf display-controls :color)
+                             (lookup-color (getf display-controls :color) :format :hex))
+                           (the color-hex)
+                           "#000000"))
+                (flip-height (or *svg-view-length* 0)))
+           (flet ((path-string (points)
+                    (format nil "M ~{~a ~a~^ L ~} Z"
+                            (mapcan #'(lambda(point)
+                                        (let ((point (add-vectors
+                                                      (subseq (if view
+                                                                  (the-object view (view-point point))
+                                                                  point) 0 2)
+                                                      *svg-translation*)))
+                                          (list (number-round (get-x point) 4)
+                                                (number-round (- flip-height (get-y point)) 4))))
+                                    points))))
+             (dolist (points (remove nil (list (the outline-points)
+                                               (the second-outline-points))))
+               (cl-who:with-html-output (*stream* nil)
+                 ((:path :d (path-string points)
+                         :vector-effect "non-scaling-stroke"
+                         :stroke-linejoin "round"
+                         :stroke color :fill color :stroke-width 1.0))))))))))))
+
 
 (define-lens (dxf arrowhead)()
   :output-functions

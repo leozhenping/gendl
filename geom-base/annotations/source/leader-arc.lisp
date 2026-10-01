@@ -74,3 +74,17 @@
     (write-the arc (cad-output))
     (write-the arrowhead (cad-output))
     (write-the arrowhead-2 (cad-output)))))
+
+;;
+;; The same in svg, where the (svg leader-line) lens would otherwise
+;; win and draw nothing.  A leader-arc has no lines for the drawing's
+;; object cache to draw, so its path-info (the arrowheads) never
+;; reaches the page that way and they are drawn here.
+;;
+(define-lens (svg leader-arc)()
+  :output-functions
+  ((cad-output
+    ()
+    (write-the arc (cad-output))
+    (write-the arrowhead (cad-output))
+    (write-the arrowhead-2 (cad-output)))))
