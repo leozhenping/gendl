@@ -20,13 +20,9 @@ else
     impl="ccl"
 fi
 
-# On a 64-bit ARM host the CCL image is <branch>-ccl-arm64 (CCL
-# master's Linux/arm64 port, experimental); there is no arm64 SBCL
-# image yet, so --sbcl there runs the amd64 image under emulation.
+# The image tags are multi-arch (linux/amd64 and linux/arm64), so the
+# same tag runs natively on a 64-bit ARM host.
 tag_suffix=""
-case "$(uname -m)" in
-    arm64|aarch64) [ "$impl" = "ccl" ] && tag_suffix="-arm64" ;;
-esac
 
 # GENDL_MODE: default: Lisp stdio, mcp: JSON MCP stdio
 export GENDL_MODE=${GENDL_MODE:-default}

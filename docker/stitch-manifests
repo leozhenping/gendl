@@ -1,0 +1,72 @@
+#!/bin/bash
+#
+# Merge the per-architecture Gendl images into the multi-arch tags a
+# deployment pulls: genworks/gendl:<branch>-ccl and -sbcl (and
+# `latest' on devo) become indexes of <branch>-<impl>-amd64 (pushed by
+# docker/build on the amd64 runner) and <branch>-<impl>-arm64 (pushed
+# by the arm64 job), so `docker pull genworks/gendl:devo-ccl' gets the
+# native image on either kind of host.  The same indexes are written to
+# the transition namespace, GENDL_IMAGE_MIRROR (gornskew/gendl), from
+# the genworks/gendl sources: Docker Hub mounts the layers across
+# repositories, nothing is pulled.
+#
+# The amd64 source must exist.  The arm64 source is merged when it
+# exists; if its org.opencontainers.image.revision label is not this
+# commit (the arm64 leg failed or was skipped this pipeline), it is
+# still merged, older, with a warning -- an arm64 host keeps a working
+# Gendl rather than none.
+#
+# Inputs (environment): CI_COMMIT_REF_NAME, CI_COMMIT_SHA,
+# GENDL_IMPLS ("ccl sbcl"), GENDL_IMAGE_REPO, GENDL_IMAGE_MIRROR, and
+# DOCKER_CONFIG for a login with push rights to both namespaces.
+# Needs `docker buildx' (the docker:29 CI image has it).
+
+set -e
+
+branch="${CI_COMMIT_REF_NAME:-$(git -C "$(dirname "$0")" rev-parse --abbrev-ref HEAD)}"
+branch="${branch//\//--}"
+commit="${CI_COMMIT_SHA:-$(git -C "$(dirname "$0")" rev-parse HEAD)}"
+GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
+GENDL_IMAGE_MIRROR="${GENDL_IMAGE_MIRROR-gornskew/gendl}"
+
+targets="${GENDL_IMAGE_REPO}"
+if [ -n "${GENDL_IMAGE_MIRROR}" ] && [ "${GENDL_IMAGE_MIRROR}" != "${GENDL_IMAGE_REPO}" ]; then
+    targets="${targets} ${GENDL_IMAGE_MIRROR}"
+fi
+
+revision_of () {
+    docker buildx imagetools inspect \
+           --format '{{index .Image.Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null
+}
+
+for impl in ${GENDL_IMPLS:-ccl sbcl}; do
+    base="${branch}-${impl}"
+    sources=()
+    for arch in amd64 arm64; do
+        src="${GENDL_IMAGE_REPO}:${base}-${arch}"
+        if ! rev="$(revision_of "${src}")"; then
+            if [ "${arch}" = "amd64" ]; then
+                echo "ERROR: ${src} not found; nothing to stitch for ${base}."
+                exit 1
+            fi
+            echo "WARNING: ${src} not found; ${base} stays amd64 only."
+            continue
+        fi
+        if [ "${rev}" != "${commit}" ]; then
+            echo "WARNING: ${src} is from ${rev:-an unlabelled build}, not ${commit}."
+        fi
+        sources+=("${src}")
+    done
+
+    tags="${base}"
+    [ "${branch}" = "devo" ] && [ "${impl}" = "ccl" ] && tags="${tags} latest"
+
+    for repo in ${targets}; do
+        for tag in ${tags}; do
+            echo "${repo}:${tag} <- ${sources[*]}"
+            docker buildx imagetools create -t "${repo}:${tag}" "${sources[@]}"
+        done
+    done
+done
+
+echo "Manifests stitched."

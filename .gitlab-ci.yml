@@ -1,9 +1,11 @@
 # GitLab CI for gendl/gendl: the Gendl images, nothing else.
 #
 # Since 2026-09-28 Gendl ships only as Docker images --
-# genworks/gendl:<branch>-ccl and -sbcl (amd64), and
-# <branch>-ccl-arm64 -- each built from source inside the Common Lisp
-# Foundation's implementation image (docker/Dockerfile).  The
+# genworks/gendl:<branch>-ccl and -sbcl, multi-arch (linux/amd64 and
+# linux/arm64) since 2026-10-01 -- each built from source inside the
+# Common Lisp Foundation's implementation image (docker/Dockerfile),
+# natively on each architecture, and stitched into one manifest list
+# per tag at the end (stitch-manifests).  The
 # downloadable zips and Windows installers the Genworks build manager
 # produced are retired: the last ones stay on downloads.genworks.com as
 # they are, and this pipeline no longer drives the build manager at
@@ -18,6 +20,7 @@
 stages:
   - containerize
   - testing
+  - manifest
 
 variables:
   # The arm64 image job (containerize-arm64, below) runs only when a
@@ -26,7 +29,9 @@ variables:
   ARM64_ENABLED: "false"
 
 # The amd64 images, on balaram's shell runner: docker/build pushes with
-# the docker login kept beside that runner.
+# the docker login kept beside that runner.  It pushes <branch>-<impl>
+# (amd64 only, until stitch-manifests replaces it) and
+# <branch>-<impl>-amd64, the stitch's source.
 containerize:
   retry: 2
   tags:
@@ -41,22 +46,24 @@ containerize:
   after_script:
     - rm -rf "/tmp/gendl-quicklisp-$CI_JOB_ID"
 
-# The arm64 CCL image, genworks/gendl:<branch>-ccl-arm64: the same
-# docker/build, natively on an arm64 runner (tag arm64 -- the Mac mini,
-# cl-arm64-build-1, docker executor), on the arm64 variant of
-# clfoundation/ccl:1.13.1-rc, i.e. CCL master's Linux/arm64 port, which
-# has no release yet.  Experimental: a separate -arm64 tag beside the
-# amd64 <branch>-ccl, not a manifest, so an arm64 failure never holds
-# the amd64 images back, and the job may fail without failing the
-# pipeline.
+# The arm64 images, genworks/gendl:<branch>-ccl-arm64 and
+# <branch>-sbcl-arm64: the same docker/build, natively on an arm64
+# runner (tag arm64 -- the Mac mini, cl-arm64-build-1, docker
+# executor), on the arm64 variants of clfoundation/ccl:1.13.1-rc (CCL
+# master's Linux/arm64 port, which has no release yet) and
+# clfoundation/sbcl.  The job may fail without failing the pipeline,
+# so an arm64 failure never holds the amd64 images back;
+# stitch-manifests then keeps the last good arm64 image in the
+# manifest.
 #
 # A docker executor has no Docker Hub login on the host, so it also
 # takes DOCKERHUB_USER and DOCKERHUB_TOKEN (an account that pushes
-# genworks/gendl) from project CI/CD variables.  The image is built,
+# genworks/gendl) from project CI/CD variables.  Each image is built,
 # run through docker/build-build/pipeline-tests.lisp (from the image's
 # own /src/gendl -- no bind mount, which a docker executor cannot give
-# the host's daemon), and pushed only if the regression report says
-# all passed.
+# the host's daemon), and pushed only if its regression report says
+# all passed; one implementation failing does not keep the other's
+# image back, but fails the job.
 containerize-arm64:
   stage: containerize
   needs: []
@@ -65,7 +72,7 @@ containerize-arm64:
     - arm64
   image: docker:29.6.2
   variables:
-    GENDL_IMPLS: "ccl"
+    GENDL_IMPLS: "ccl sbcl"
     GENDL_TAG_SUFFIX: "-arm64"
     GENDL_IMAGE_PUSH: "false"
     GENDL_QUICKLISP_DIR: "/tmp/quicklisp"
@@ -76,10 +83,19 @@ containerize-arm64:
     - echo "$DOCKERHUB_TOKEN" | docker --config /tmp/hub-docker-config login -u "$DOCKERHUB_USER" --password-stdin
   script:
     - bash -x ./docker/build
-    - image="${GENDL_IMAGE_REPO:-genworks/gendl}:$(echo "$CI_COMMIT_REF_NAME" | sed 's#/#--#g')-ccl-arm64"
-    - docker run -i --rm -e START_HTTP=true -e START_HTTPS=false -e START_SWANK=false "$image" /opt/gendl/run-gendl-services < ./docker/build-build/pipeline-tests.lisp | tee /tmp/pipeline-tests.log
-    - grep -q "tests run, all passed" /tmp/pipeline-tests.log
-    - docker --config /tmp/hub-docker-config push "$image"
+    - |
+      failed=""
+      for impl in $GENDL_IMPLS; do
+        image="${GENDL_IMAGE_REPO:-genworks/gendl}:$(echo "$CI_COMMIT_REF_NAME" | sed 's#/#--#g')-${impl}-arm64"
+        docker run -i --rm -e START_HTTP=true -e START_HTTPS=false -e START_SWANK=false "$image" /opt/gendl/run-gendl-services < ./docker/build-build/pipeline-tests.lisp | tee /tmp/pipeline-tests-${impl}.log
+        if grep -q "tests run, all passed" /tmp/pipeline-tests-${impl}.log; then
+          docker --config /tmp/hub-docker-config push "$image"
+        else
+          echo "Regression tests did not all pass on ${impl}; ${image} not pushed."
+          failed="${failed} ${impl}"
+        fi
+      done
+      test -z "$failed"
   rules:
     - if: '$ARM64_ENABLED == "true"'
 
@@ -91,3 +107,29 @@ quick-test:
   needs: ["containerize"]
   script:
     - bash -x ./docker/pipeline-tests
+
+# The multi-arch tags: docker/stitch-manifests merges
+# <branch>-<impl>-amd64 and <branch>-<impl>-arm64 into <branch>-<impl>
+# (and latest on devo), in genworks/gendl and the gornskew/gendl
+# mirror, once the amd64 images have passed quick-test and the arm64
+# leg has finished either way.  On the arm64 runner because its docker
+# CLI image carries buildx; the DOCKERHUB_USER / DOCKERHUB_TOKEN pair
+# must push to both namespaces.  If it fails, the amd64-only tags
+# containerize pushed stand.
+stitch-manifests:
+  stage: manifest
+  needs:
+    - job: quick-test
+    - job: containerize-arm64
+      artifacts: false
+  allow_failure: true
+  tags:
+    - arm64
+  image: docker:29.6.2
+  before_script:
+    - apk add --no-cache bash git
+    - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+  script:
+    - bash -x ./docker/stitch-manifests
+  rules:
+    - if: '$ARM64_ENABLED == "true"'

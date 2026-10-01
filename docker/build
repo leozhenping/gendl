@@ -121,9 +121,17 @@ GENDL_IMAGE_MIRROR="${GENDL_IMAGE_MIRROR-gornskew/gendl}"
 GENDL_HUB_DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG:-$HOME/.docker-hub-gornskew}"
 GENDL_IMAGE_PUSH="${GENDL_IMAGE_PUSH:-true}"
 # Appended to every tag this run pushes: "-arm64" for the arm64 job,
-# which publishes <branch>-ccl-arm64 beside the amd64 <branch>-ccl
-# rather than stitching a manifest (the port is a prerelease).
+# which publishes <branch>-ccl-arm64 and <branch>-sbcl-arm64.  A run
+# without a suffix (the amd64 job) pushes <branch>-<impl> and also
+# <branch>-<impl>-<arch> (-amd64 on balaram), so each architecture has
+# a tag of its own that docker/stitch-manifests merges into the
+# multi-arch <branch>-<impl> once both legs are in.
 GENDL_TAG_SUFFIX="${GENDL_TAG_SUFFIX:-}"
+build_arch="$(docker version --format '{{.Server.Arch}}' 2>/dev/null || uname -m)"
+case "${build_arch}" in
+    x86_64) build_arch="amd64" ;;
+    aarch64) build_arch="arm64" ;;
+esac
 
 # The base images: the Common Lisp Foundation's, from
 # gitlab.common-lisp.net/cl-docker-images.  The CCL one is the
@@ -176,14 +184,22 @@ do
         continue
     fi
 
-    echo "Pushing ${GENDL_IMAGE_REPO}:${newtag} (docker config: ${GENDL_HUB_DOCKER_CONFIG})..."
-    DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_REPO}":${newtag}
-
-    if [ -n "${GENDL_IMAGE_MIRROR}" ] && [ "${GENDL_IMAGE_MIRROR}" != "${GENDL_IMAGE_REPO}" ]; then
-        echo "Mirroring to ${GENDL_IMAGE_MIRROR}:${newtag} (transition namespace)..."
-        docker image tag "${GENDL_IMAGE_REPO}":${newtag} "${GENDL_IMAGE_MIRROR}":${newtag}
-        DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_MIRROR}":${newtag}
+    pushtags="${newtag}"
+    if [ -z "${GENDL_TAG_SUFFIX}" ]; then
+        pushtags="${pushtags} ${newtag}-${build_arch}"
+        docker image tag "${GENDL_IMAGE_REPO}":${newtag} "${GENDL_IMAGE_REPO}":${newtag}-${build_arch}
     fi
+
+    for pushtag in ${pushtags}; do
+        echo "Pushing ${GENDL_IMAGE_REPO}:${pushtag} (docker config: ${GENDL_HUB_DOCKER_CONFIG})..."
+        DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_REPO}":${pushtag}
+
+        if [ -n "${GENDL_IMAGE_MIRROR}" ] && [ "${GENDL_IMAGE_MIRROR}" != "${GENDL_IMAGE_REPO}" ]; then
+            echo "Mirroring to ${GENDL_IMAGE_MIRROR}:${pushtag} (transition namespace)..."
+            docker image tag "${GENDL_IMAGE_REPO}":${pushtag} "${GENDL_IMAGE_MIRROR}":${pushtag}
+            DOCKER_CONFIG="${GENDL_HUB_DOCKER_CONFIG}" docker push "${GENDL_IMAGE_MIRROR}":${pushtag}
+        fi
+    done
 done
 
 # `latest' is an alias of the development branch's CCL image (the same

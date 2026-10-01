@@ -147,9 +147,12 @@ loading Glime and Gendl into an emacs environment.
  [the common-lisp.net gitlab](https://gitlab.common-lisp.net/gendl/gendl.git) is building 
  docker images for each branch whenever code is pushed. These images are published as
  [genworks/gendl](https://hub.docker.com/r/genworks/gendl) on Docker Hub, tagged
- `<branch>-ccl` and `<branch>-sbcl` (`latest` is `devo-ccl`).  An experimental
- `linux/arm64` image, `<branch>-ccl-arm64`, runs on CCL master's Linux/arm64
- port, which has no CCL release yet; reports of what breaks on it are welcome.
+ `<branch>-ccl` and `<branch>-sbcl` (`latest` is `devo-ccl`).  Each tag is
+ multi-arch, `linux/amd64` and `linux/arm64`, so a pull gets the native image
+ on either kind of host; the per-architecture images are also tagged
+ `<branch>-<lisp>-amd64` and `-arm64`.  The arm64 CCL runs on CCL master's
+ Linux/arm64 port, which has no CCL release yet; reports of what breaks on it
+ are welcome.
 
  Each image is built from source inside the Common Lisp Foundation's
  implementation image for its Lisp -- `clfoundation/ccl` or
