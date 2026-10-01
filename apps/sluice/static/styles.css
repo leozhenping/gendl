@@ -82,6 +82,73 @@ html, body {
 }
 
 
+/* The inputs panel's auto switch and its Apply button (inputs.gdl):
+   with auto off the changes wait for Apply, which a change marks
+   pending. */
+
+.sluice-auto-apply {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.sluice-auto-apply input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.sluice-apply {
+  padding: 0 8px;
+  border: 1px solid rgb(209, 213, 219);
+  border-radius: 4px;
+  background: #ffffff;
+  color: rgb(29, 78, 216);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sluice-apply:hover {
+  background: rgb(239, 246, 255);
+}
+
+.sluice-apply.sluice-pending {
+  border-color: rgb(54, 111, 197);
+  background: rgb(54, 111, 197);
+  color: #ffffff;
+}
+
+/* The busy sign at the menu bar's right end (assembly.gdl,
+   *busy-script*): shown while a change is being worked on, and
+   briefly after one that failed. */
+
+.sluice-busy {
+  position: fixed;
+  top: 3px;
+  right: 8px;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgb(54, 111, 197);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.sluice-busy[data-busy="true"],
+.sluice-busy[data-busy="failed"] { display: inline-flex; }
+.sluice-busy .sluice-busy-failed { display: none; }
+.sluice-busy[data-busy="failed"] { background: rgb(185, 28, 28); }
+.sluice-busy[data-busy="failed"] .sluice-busy-working,
+.sluice-busy[data-busy="failed"] .fa-spin { display: none; }
+.sluice-busy[data-busy="failed"] .sluice-busy-failed { display: inline; }
+
+
 #svg-1 path
 {
     vector-effect: non-scaling-stroke;

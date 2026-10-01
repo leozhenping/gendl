@@ -26,6 +26,56 @@
 (defvar *user-mode?* nil)
 
 ;;
+;; The busy sign in the menu bar (gendl #47).  gdlAjax reports each
+;; call's progress through gdlUpdate, which writes it into an element
+;; with the id gdlStatus when there is one -- but it writes the quiet
+;; calls' progress too (a pane posting its pose) without ever writing
+;; their end, and calls the headers' arrival "Got Error!".  So the sign
+;; is driven from gdlUpdate itself: wrapped, it counts the calls that
+;; are not quiet from their opening to their end, and the sign stands
+;; while any is out (after 150 ms, so a quick change does not flicker)
+;; and says "Failed" for a few seconds after one that did not answer
+;; 200.  The look is the stylesheets' (sluice-busy, data-busy).
+;;
+(defparameter *busy-script* "
+(function () {
+  var sign = document.getElementById('sluice-busy');
+  if (!sign || typeof window.gdlUpdate !== 'function' || window.gdlUpdate.sluiceBusy) return;
+  var pending = 0, timer = null, failed = null;
+  function show (state) { sign.setAttribute('data-busy', state); }
+  function settle () {
+    if (pending > 0) {
+      if (!timer) timer = setTimeout(function () { timer = null; if (pending > 0) show('true'); }, 150);
+    } else {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (sign.getAttribute('data-busy') !== 'failed') show('false');
+    }
+  }
+  var update = window.gdlUpdate;
+  var wrapped = function (request) {
+    if (request.readyState === 1 && !request.quiet && !request.sluiceCounted) {
+      request.sluiceCounted = true; pending++; settle();
+    }
+    try { update(request); } finally {
+      if (request.readyState === 4 && request.sluiceCounted) {
+        request.sluiceCounted = false; pending = Math.max(0, pending - 1);
+        if (request.status !== 200) {
+          if (failed) clearTimeout(failed);
+          show('failed');
+          failed = setTimeout(function () { failed = null; show(pending > 0 ? 'true' : 'false'); }, 4000);
+        }
+        settle();
+      }
+    }
+  };
+  wrapped.sluiceBusy = true;
+  window.gdlUpdate = wrapped;
+})();
+"
+  "String. The page script that shows the menu bar's busy sign while a change
+is being worked on.")
+
+;;
 ;; The page: a base-html-page laid out with Tailwind -- the menu bar
 ;; across the top, the tree and the inspector down the left, and one
 ;; or more viewport panes filling the rest.  Every pane is a standard
@@ -59,6 +109,12 @@ sets it, and reloads the page."
 
    ("Integer. Index of the pane the tree and the menus act on. Defaults to 0."
     active-viewport-index 0 :settable)
+
+   ("Boolean. Whether a change in the inspector's inputs panel is applied as soon
+as it is made.  With nil the changes wait for the panel's Apply button, which
+sends them all in one call -- for a model slow to recompute.  The panel's auto
+switch sets it.  Defaults to t."
+    inputs-auto-apply? t :settable)
 
    (image-format-plist (list :svg "Wireframe"
 			     :x3dom "Shaded (x3dom)"
@@ -178,7 +234,15 @@ panes without disturbing the ones that stay."
       ;; by its content and a long tree scrolls the whole document.
       (:div :class "flex h-dvh flex-col" :style "height:100vh;height:100dvh"
 	    (:header :class "z-30 shrink-0 bg-[#dbe6fa] text-[15px]"
-		     (str (the menu main-div)))
+		     (str (the menu main-div))
+		     ;; at the bar's right end while the server works on a
+		     ;; change (*busy-script*)
+		     (unless (the design-mode?)
+		       (htm (:span :id "sluice-busy" :class "sluice-busy"
+				   :role "status" :aria-live "polite" :data-busy "false"
+				   (:i :class "fas fa-circle-notch fa-spin" :aria-hidden "true")
+				   (:span :class "sluice-busy-working" "Working...")
+				   (:span :class "sluice-busy-failed" "Failed")))))
 	    ;; Wide: the tree and inspector aside on the left, the panes
 	    ;; beside them.  Narrow (a pane under 768px -- the prompt
 	    ;; lab's viewer beside its prompt column, a phone): the panes
@@ -229,7 +293,8 @@ panes without disturbing the ones that stay."
       (str (the menu menu-script))
       (unless (the design-mode?)
 	(htm (:script (str *inputs-script*))
-	     (:script (str *hover-script*))))))
+	     (:script (str *hover-script*))
+	     (:script (str *busy-script*))))))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))

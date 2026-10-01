@@ -46,6 +46,13 @@
 ;; the control outright, one of :boolean, :number, :integer, :string,
 ;; :keyword or :lisp.  The slots named there come first, in that order.
 ;;
+;; AUTO-APPLY (gendl #47).  The panel's "auto" switch is the sluice's
+;; inputs-auto-apply?.  On (the default) each change is sent as it is
+;; made; off, the changes wait, the panel shows an Apply button (Enter
+;; in a field presses it), and Apply sends every field in one call, so
+;; a model slow to recompute does so once.  The fields set only the
+;; slots whose entries differ from what the model holds.
+;;
 
 (defparameter *input-controls-message* :input-controls
   "Keyword. The message a node answers with its hints for the inputs panel.")
@@ -115,7 +122,9 @@ exponent marker or a ratio's slash."
    ;; an entry that is refused stays out of the model
    (allow-invalid? nil)
 
-   (onchange (unless (the design-mode?)
+   ;; with auto-apply off (the sluice's inputs-auto-apply?) a change
+   ;; waits for the panel's Apply, which sends every field at once
+   (onchange (unless (or (the design-mode?) (not (the sluice inputs-auto-apply?)))
                (the sluice (gdl-ajax-call :form-controls (list self))))))
 
   :computed-slots
@@ -419,9 +428,31 @@ the heading turns it."
    (modified (remove-if-not #'(lambda (control) (the-object control modified?))
                             (the offered)))
 
+   (auto-apply? (the sluice inputs-auto-apply?))
+
+   ;; the fields on the page: those of the offered controls while the
+   ;; panel is open (a folded panel writes none, and a call that names
+   ;; a field the page lacks fails in the browser)
+   (fields-shown (when (the open?)
+                   (mapcar #'(lambda (control) (the-object control field)) (the offered))))
+
+   ;; Apply: every field of the panel in one call; the fields set only
+   ;; the slots whose entries differ from what the model holds
+   (apply-call (unless (the design-mode?)
+                 (the sluice (gdl-ajax-call :form-controls (the fields-shown)))))
+
+   ;; the switch carries the fields too, so nothing typed is lost by
+   ;; turning it either way
+   (auto-apply-call (unless (the design-mode?)
+                      (the sluice (gdl-ajax-call :function-key :set-slot!
+                                                 :arguments (list :inputs-auto-apply?
+                                                                  (not (the auto-apply?)))
+                                                 :form-controls (the fields-shown)))))
+
    (html
     (let ((count (length (the offered)))
-          (modified (length (the modified))))
+          (modified (length (the modified)))
+          (apply? (and (the open?) (plusp (length (the offered))) (not (the auto-apply?)))))
       (with-lhtml-string ()
         (:div :class "flex select-none items-center gap-2 border-b border-gray-300 bg-gray-200 px-2 py-1 font-semibold text-gray-700"
               (:span :class (if (zerop count)
@@ -443,15 +474,44 @@ the heading turns it."
                             :onclick (unless (the design-mode?)
                                        (the (gdl-ajax-call :function-key :reset-all!)))
                             (:i :class "fas fa-undo-alt")
-                            (fmt " reset ~d" modified)))))
+                            (fmt " reset ~d" modified))))
+              ;; auto-apply: on, each change is sent as it is made; off,
+              ;; the changes wait for Apply (gendl #47)
+              (when (plusp count)
+                (htm (:label :class "sluice-auto-apply font-normal text-gray-500"
+                             :title (if (the auto-apply?)
+                                        "Each change is applied as it is made. Untick to make several changes and apply them together"
+                                        "Changes wait for Apply. Tick to apply each change as it is made")
+                             (:input :type "checkbox"
+                                     :checked (when (the auto-apply?) "checked")
+                                     :onchange (the auto-apply-call))
+                             "auto")))
+              (when apply?
+                (htm (:button :type "button"
+                              :id (format nil "~a-apply" (the dom-id))
+                              :class "sluice-apply"
+                              :title "Apply the changes made above, all in one go (Enter in a field does the same)"
+                              :onclick (the apply-call)
+                              "Apply"))))
         (cond ((zerop count)
                (htm (:div :class "border-b border-gray-200 px-2 py-1 italic text-gray-500"
                           (str (if (the toplevel?)
                                    "This object takes no inputs of its own."
                                    "Nothing here is declared settable.")))))
               ((the open?)
-               (dolist (control (the offered))
-                 (str (the-object control html)))))))))
+               ;; while changes wait for Apply, a change marks the button,
+               ;; and Enter in a field presses it
+               (htm (:div :onchange (when apply?
+                                      (format nil "var b = document.getElementById('~a-apply'); if (b) b.classList.add('sluice-pending');"
+                                              (the dom-id)))
+                          :oninput (when apply?
+                                     (format nil "var b = document.getElementById('~a-apply'); if (b) b.classList.add('sluice-pending');"
+                                             (the dom-id)))
+                          :onkeydown (when apply?
+                                       (format nil "if (event.key === 'Enter' && event.target.tagName === 'INPUT') { event.preventDefault(); var b = document.getElementById('~a-apply'); if (b) b.click(); }"
+                                               (the dom-id)))
+                          (dolist (control (the offered))
+                            (str (the-object control html)))))))))))
 
   :hidden-objects
   ((controls :type 'input-control

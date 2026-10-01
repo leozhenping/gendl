@@ -222,6 +222,16 @@ body #menu input {
   background: var(--pl-panel);
   color: var(--pl-ink);
 }
+/* the busy sign at the bar's right end: working, and stopped */
+body .sluice-busy {
+  border-radius: var(--pl-radius-pill);
+  background: var(--pl-status-busy);
+  color: var(--pl-panel);
+  font: var(--pl-label-weight) 12px/1.4 var(--pl-font-label);
+  text-transform: var(--pl-label-case);
+  letter-spacing: var(--pl-label-tracking);
+}
+body .sluice-busy[data-busy="failed"] { background: var(--pl-status-fail); }
 
 
 /* --- the tree ----------------------------------------------------------- */
@@ -269,6 +279,22 @@ body #inspector select:focus {
   outline: var(--pl-rule) solid var(--pl-focus);
 }
 body #inspector input[type="checkbox"] { accent-color: var(--pl-accent); }
+/* the inputs panel's Apply: a command, filled while changes wait */
+body .sluice-apply {
+  border: var(--pl-rule) solid var(--pl-line);
+  border-radius: var(--pl-radius);
+  background: var(--pl-panel);
+  color: var(--pl-ink);
+  font-family: var(--pl-font-label);
+  text-transform: var(--pl-label-case);
+  letter-spacing: var(--pl-label-tracking);
+}
+body .sluice-apply:hover,
+body .sluice-apply.sluice-pending {
+  border-color: var(--pl-accent);
+  background: var(--pl-accent);
+  color: var(--pl-accent-ink);
+}
 body .sluice-slider { background: var(--pl-line-soft); border-radius: var(--pl-radius-pill); }
 body .sluice-slider::-webkit-slider-thumb { background: var(--pl-accent); border-radius: var(--pl-radius-pill); }
 body .sluice-slider::-moz-range-thumb { background: var(--pl-accent); border-radius: var(--pl-radius-pill); }
