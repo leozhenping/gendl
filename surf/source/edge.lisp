@@ -42,10 +42,12 @@ to this edge. The GDL edge object will be supplemented with a sequence of faces 
 with this edge."
 	       uv-curve 
 	       (surface)
-	       (make-object 'curve 
-			    :native-curve-iw 
-			    (get-uv-curve-from-edge *geometry-kernel* (the %native-edge%) 
-						    (the-object surface native-surface-iw))))))
+	       (let ((native-curve-iw (get-uv-curve-from-edge *geometry-kernel* (the %native-edge%)
+							      (the-object surface native-surface-iw))))
+		 (unless native-curve-iw
+		   (error "uv-curve: surface ~a is not a face adjacent to edge ~a; pass the brep face, e.g. (the brep (faces i))"
+			  surface self))
+		 (make-object 'curve :native-curve-iw native-curve-iw)))))
 
 
 
