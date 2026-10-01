@@ -117,13 +117,32 @@
   :input-slots 
   
   ((with-suport-curve? t)
-   "GDL curve object. The curve corresponding to the surface bottom boundary ." curve-bottom
-   "GDL curve object. The curve corresponding to the surface top boundary." curve-top
-   "GDL curve object. The curve corresponding to the surface left boundary." curve-left
-   "GDL curve object. The curve corresponding to the surface right boundary." curve-right)
-  
-  :computed-slots 
+   "GDL curve object. The curve corresponding to the surface bottom boundary.
+Its direction is kept, and sets the direction of the other three." curve-bottom
+   "GDL curve object. The curve corresponding to the surface top boundary.
+It may run either way; it is used running the same way as curve-bottom." curve-top
+   "GDL curve object. The curve corresponding to the surface left boundary.
+It may run either way; it is used running from the start of curve-bottom to curve-top." curve-left
+   "GDL curve object. The curve corresponding to the surface right boundary.
+It may run either way; it is used running from the end of curve-bottom to curve-top." curve-right)
+
+  :computed-slots
   ((native-surface (the extended-v-max native-surface))
+
+   ;;
+   ;; The boundary curves as used, oriented by their end points (a
+   ;; boundary given the other way round twisted the surface): bottom as
+   ;; given, left and right running from the bottom's start and end
+   ;; towards the top, and top running from the left's end, the same way
+   ;; as the bottom.
+   ;;
+   (oriented-bottom (the curve-bottom))
+   (oriented-left (the (oriented-from (the curve-left) (the reversed-left)
+                                      (the oriented-bottom start))))
+   (oriented-right (the (oriented-from (the curve-right) (the reversed-right)
+                                       (the oriented-bottom end))))
+   (oriented-top (the (oriented-from (the curve-top) (the reversed-top)
+                                     (the oriented-left end))))
 
    ;;
    ;; Offset of the support curve from the boundary midpoints. Zero (no
@@ -134,42 +153,63 @@
                                                   (the suport-curve-v (point 0.5)))))
                     (unless (zero-vector? vector) vector))))
 
+  :functions
+  ((oriented-from
+    (curve reversed point)
+    ;; curve, or reversed (its reverse), so that it starts at the end
+    ;; nearer point
+    (if (< (3d-distance point (the-object curve end))
+           (3d-distance point (the-object curve start)))
+        reversed
+        curve)))
+
  :hidden-objects
-  ((suport-curve-u :type 'linear-curve
-                   :start (the curve-bottom (point 0.5))
-                   :end (the curve-top (point 0.5)))
-   
+  (;;
+   ;; Made here rather than taken from the curves' own reverse, which
+   ;; is a null-object for a curve that is itself a reverse or a copy.
+   ;;
+   (reversed-left :type 'curve
+                  :native-curve (curve-reverse *geometry-kernel* (the curve-left native-curve)))
+   (reversed-right :type 'curve
+                   :native-curve (curve-reverse *geometry-kernel* (the curve-right native-curve)))
+   (reversed-top :type 'curve
+                 :native-curve (curve-reverse *geometry-kernel* (the curve-top native-curve)))
+
+   (suport-curve-u :type 'linear-curve
+                   :start (the oriented-bottom (point 0.5))
+                   :end (the oriented-top (point 0.5)))
+
    (suport-curve-v :type 'linear-curve
-                   :start (the curve-left (point 0.5))
-                   :end (the curve-right (point 0.5)))
-   
-   (suport-curve :type 'linear-curve 
+                   :start (the oriented-left (point 0.5))
+                   :end (the oriented-right (point 0.5)))
+
+   (suport-curve :type 'linear-curve
                  :start (if (the suport-offset)
                             (translate-along-vector
-                             (the curve-left (point 0.5))
+                             (the oriented-left (point 0.5))
                              (the suport-offset)
                              (/ (length-vector (the suport-offset)) 2))
-                          (the curve-left (point 0.5)))
+                          (the oriented-left (point 0.5)))
                  :end (if (the suport-offset)
                           (translate-along-vector
-                           (the curve-right (point 0.5))
+                           (the oriented-right (point 0.5))
                            (the suport-offset)
                            (/ (length-vector (the suport-offset)) 2))
-                        (the curve-right (point 0.5))))
-        
+                        (the oriented-right (point 0.5))))
+
    (surface-u :type 'lofted-surface
               :display-controls (list :color :red :line-thickness 2)
-              :curves (if (the with-suport-curve?) 
-                          (list (the curve-bottom)
-                              (the suport-curve) 
-                              (the curve-top))
-                        (list (the curve-bottom)
-                                (the curve-top))))
+              :curves (if (the with-suport-curve?)
+                          (list (the oriented-bottom)
+                              (the suport-curve)
+                              (the oriented-top))
+                        (list (the oriented-bottom)
+                                (the oriented-top))))
 
    (extended-v-min :type 'extended-surface
                    :display-controls (list :color :green :line-thickness 2)
                    :surface (the surface-u)
-                   :curve (the curve-left)
+                   :curve (the oriented-left)
                    :direction :v
                    :which-end :start
                    :deformation-param 0.5)
@@ -177,7 +217,7 @@
    (extended-v-max :type 'extended-surface
                    :display-controls (list :color :green :line-thickness 2)
                    :surface (the extended-v-min)
-                   :curve (the curve-right)
+                   :curve (the oriented-right)
                    :direction :v
                    :which-end :end
                    :deformation-param 0.5)))
