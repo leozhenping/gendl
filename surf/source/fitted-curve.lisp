@@ -97,17 +97,26 @@ A <tt>nil</tt> value indicates that no data reduction is to be attempted. Defaul
       ;; FLAG -- consider the case of 2 fit points but resulting curve should have more control-points
       ;; based on given vectors... maybe this conditional is not valid. 
       ;;
-      (if (> (length (the points)) 2)
-          (let ((degree-ok? (<= (the degree) (1- (length (the points))))))
-            (unless degree-ok?
-              (error "The degree of a fitted-curve must be less than or equal to the number of control points."))
-            (interpolate-curve 
-             *geometry-kernel* (the effective-points) (the degree) (the parameterization) :vectors (the effective-vectors) 
-             :vector-type (the vector-type)  :interpolant? (the interpolant?)
-             :knot-multiplicity (the knot-multiplicity)
-             :tolerance (the tolerance)))
-        
-        (the linear-curve native-curve))))
+      (cond ((> (length (the points)) 2)
+             (let ((degree-ok? (<= (the degree) (1- (length (the points))))))
+               (unless degree-ok?
+                 (error "The degree of a fitted-curve must be less than or equal to the number of control points."))
+               (interpolate-curve
+                *geometry-kernel* (the effective-points) (the degree) (the parameterization) :vectors (the effective-vectors)
+                :vector-type (the vector-type)  :interpolant? (the interpolant?)
+                :knot-multiplicity (the knot-multiplicity)
+                :tolerance (the tolerance))))
+            ;;
+            ;; Two points with end vectors: a cubic honoring the vectors.
+            ;;
+            ((the vectors)
+             (interpolate-curve
+              *geometry-kernel* (the effective-points) 3 (the parameterization) :vectors (the effective-vectors)
+              :vector-type (the vector-type)  :interpolant? (the interpolant?)
+              :knot-multiplicity (the knot-multiplicity)
+              :tolerance (the tolerance)))
+
+            (t (the linear-curve native-curve)))))
    
    (%renderer-info% (list :vrml? t :view-default :top))
    
