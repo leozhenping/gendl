@@ -1044,17 +1044,21 @@ one of:
 
 \")"
 
-  (if (null offsets)
-      origin
-    `(translate (translate-along-vector ,origin 
-                                        (the (:face-normal-vector (ecase ,(first offsets)
-                                                                    ((:up :top) :top)
-                                                                    ((:down :bottom) :bottom)
-                                                                    (:left :left)
-                                                                    (:right :right)
-                                                                    (:front :front)
-                                                                    ((:rear :back) :rear))))
-                                        ,(second offsets)) ,@(rest (rest offsets)))))
+  (when (or (null offsets) (oddp (length offsets)))
+    (error "translate needs direction/offset pairs after the origin, got ~s." offsets))
+  (let ((result origin))
+    (loop for (direction offset) on offsets by #'cddr
+          do (setq result
+                   `(translate-along-vector ,result
+                                            (the (:face-normal-vector (ecase ,direction
+                                                                        ((:up :top) :top)
+                                                                        ((:down :bottom) :bottom)
+                                                                        (:left :left)
+                                                                        (:right :right)
+                                                                        (:front :front)
+                                                                        ((:rear :back) :rear))))
+                                            ,offset)))
+    result))
 
 
 
