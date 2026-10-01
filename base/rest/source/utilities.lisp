@@ -25,11 +25,17 @@ A warning is given if an error condition occurs with **body**.
   (declare (ignore timeout-body))
   
   (if error? `(progn ,@body)
-    (let ((values '+values+ #+nil (gensym)) (error '+error+ #+nil (gensym)))
-      (let ((code `(let* ((,values (multiple-value-list (ignore-errors ,@body)))
+    (let ((values '+values+ #+nil (gensym)) (error '+error+ #+nil (gensym))
+          (condition '+condition+))
+      (let ((code `(let* ((,values (multiple-value-list
+                                    ;; Like ignore-errors, but also traps storage-condition
+                                    ;; (e.g. a CCL stack overflow), which is not an error.
+                                    (handler-case (progn ,@body)
+                                      ((or error storage-condition) (,condition)
+                                        (values nil ,condition)))))
 
                           (,error (second ,values)))
-                     (if (and ,error (typep ,error 'error))
+                     (if (and ,error (typep ,error '(or error storage-condition)))
                          (progn (warn "~a" ,error)
                            (values nil ,error))
                        (apply #'values ,values)))))
