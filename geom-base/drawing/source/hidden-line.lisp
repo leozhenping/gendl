@@ -113,9 +113,11 @@ exactly as it would for the wireframe."
    (%vertex-array%
     (append (flatten-lines (the segments))
             (flatten-curves (the curves))
-            (coerce (let ((array (the source %vertex-array%)))
-                      (or array (the source %corners%)))
-                    'list)))
+            ;; only a base-object has these; any other source adds nothing
+            (when (typep (the source) 'base-object)
+              (coerce (let ((array (the source %vertex-array%)))
+                        (or array (the source %corners%)))
+                      'list))))
 
    (%line-vertex-indices%
     (loop for index from 0 below (length (the segments))
@@ -949,7 +951,9 @@ lists of four bezier control points."
         pass-through clipped-objects)
     ;; Feed the scene.
     (dolist (object objects)
-      (cond ((or (not (typep object 'gdl::gdl-basis))
+      ;; anything that is not a base-object has no lines or faces to
+      ;; offer, and passes through like an immune object
+      (cond ((or (not (typep object 'base-object))
                  (member object immune-objects))
              (push object pass-through))
             ((and (brep-object? object) (hidden-line-polygons object))

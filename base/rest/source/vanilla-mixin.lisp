@@ -118,8 +118,6 @@ sequence."  strings-for-display (format
 		       (when *track-object-lifecycles?*
 			 (setf (gethash id *object-weak-hash*) self))
 		       id))
-   (%corners% nil)
-   (%vertex-array% nil)
    
    (null-part? (typep self 'null-part))
    

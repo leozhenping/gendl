@@ -149,7 +149,8 @@
 			       (%get-y% c2) (%get-x% end) (%get-y% end))))))
    (lines-and-curves
     ()
-    (when (typep (the object) 'gdl::gdl-basis)
+    ;; only a base-object has lines and curves to draw
+    (when (typep (the object) 'base-object)
       (let ((object (the object)) (2d-vertices (the vertex-array-2d-scaled)))
 	(let ((line-index-pairs (the-object object %line-vertex-indices%))
 	      (curve-index-quadruples (the-object object %curve-vertex-indices%))
@@ -214,8 +215,9 @@
   :output-functions
   ((lines-and-curves
     ()
-    
-    (let ((2d-vertices (the vertex-array-2d-scaled))) 
+    ;; only a base-object has lines and curves to draw
+    (when (typep (the object) 'base-object)
+    (let ((2d-vertices (the vertex-array-2d-scaled)))
       (let ((line-index-pairs (the object %line-vertex-indices%))
             (curve-index-quadruples (the object %curve-vertex-indices%)))
         (let ((2d-vertices (map 'vector #'(lambda(vertex) (add-vectors (subseq vertex 0 2) *dxf-translation*)) 
@@ -276,7 +278,7 @@
 		          (write-the object rgb-stroke-setting)
                           )))
             
-                  curve-index-quadruples))))))))
+                  curve-index-quadruples)))))))))
 
 
 

@@ -549,8 +549,13 @@ lines pass through untouched.  See hidden-line-remover."
         raw-points)))
    
    
-   (vertex-array-2d 
-    (when (typep (the object) 'gdl::gdl-basis)
+   ;;
+   ;; Only a base-object has %vertex-array% and %corners%; anything
+   ;; else in the display list (a null-part, a non-geometric object)
+   ;; has no vertices to draw or to fit the view to.
+   ;;
+   (vertex-array-2d
+    (when (typep (the object) 'base-object)
       (let ((raw-points (or (the object %vertex-array%) (the object %corners%))))
 	(map 'vector 
 	     #'(lambda(point)
