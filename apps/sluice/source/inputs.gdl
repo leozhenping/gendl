@@ -187,21 +187,46 @@ exponent marker or a ratio's slash."
                       (when symbol (make-keyword symbol))))
           (:lisp (read-entry))))))
 
+   ;; Apply sends every field.  Whether one was touched is a question of
+   ;; its TEXT, not of its value read back: a slot whose evaluation
+   ;; errors shows nil, a nil string slot shows "", a ratio shows a
+   ;; decimal, an unreadable object prints #<...>, a value outside the
+   ;; choices leaves the empty option selected -- and comparing what
+   ;; those read as with the model's value set nil, "", a float, or an
+   ;; error, in slots nobody had touched.
+   (untouched?
+    (raw-value)
+    (let ((text (if (stringp raw-value)
+                    (string-trim '(#\Space #\Tab #\Newline #\Return) raw-value)
+                    raw-value)))
+      (case (the kind)
+        (:boolean (eq (ignore-errors (the (parse raw-value))) (and (the default) t)))
+        (:choice (or (equal text "")
+                     (eql (ignore-errors (parse-integer text))
+                          (position (the default) (the choices) :test #'equalp))))
+        (otherwise (and (stringp text)
+                        (string= text (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                                   (the display-string))))))))
+
    (validate-type
     (raw-value)
-    (multiple-value-bind (value error) (ignore-errors (the (parse raw-value)))
-      (if (typep error 'error)
-          (list :typed-value raw-value :error (single-line (format nil "~a" error)))
-          (list :typed-value value :error nil))))
+    (if (the (untouched? raw-value))
+        (list :typed-value '%untouched% :error nil)
+        (multiple-value-bind (value error) (ignore-errors (the (parse raw-value)))
+          (if (typep error 'error)
+              (list :typed-value raw-value :error (single-line (format nil "~a" error)))
+              (list :typed-value value :error nil)))))
 
    (set-actual-slot!
     (new-value)
     (let* ((node (the node)) (slot (the slot))
-           (current (multiple-value-list (ignore-errors (the-object node (evaluate slot))))))
-      (unless (and (not (typep (second current) 'error))
+           (current (unless (eq new-value '%untouched%)
+                      (multiple-value-list (ignore-errors (the-object node (evaluate slot)))))))
+      (unless (or (eq new-value '%untouched%)
+                  (and (not (typep (second current) 'error))
                    (if (and (stringp new-value) (stringp (first current)))
                        (string= new-value (first current))
-                       (equalp new-value (first current))))
+                       (equalp new-value (first current)))))
         ;; set-slot! warns of a slot not declared :settable, which a
         ;; toplevel input need not be
         (handler-bind ((warning #'muffle-warning))

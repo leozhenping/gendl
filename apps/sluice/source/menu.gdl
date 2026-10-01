@@ -179,7 +179,12 @@ function addVisible(event, level)
 
 
 (define-object file-menu (menu-node)
-  :input-slots ((label "File"))
+  :input-slots ((label "File")
+                ;; Open evaluates what is typed: offered only where the
+                ;; sluice allows it (assembly's open-from-expression?)
+                (included-children (if (the menu-object sluice open-from-expression?)
+                                       :all
+                                       (list :file-new-menu :file-save-menu))))
 
   :computed-slots ((items-to-be-restored (append (ensure-list (the file-new-menu items-to-be-restored))
                                                  (ensure-list (the file-open-menu items-to-be-restored))))

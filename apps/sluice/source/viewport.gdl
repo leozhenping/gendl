@@ -72,7 +72,7 @@ in the scene, or a passthrough session with the model on the room's floor."
    ;;
    (display-controls-hash (let ((ht (make-hash-table)))
                             (maphash #'(lambda(root-path plist)
-                                         (let ((object (ignore-errors (the root-object (follow-root-path root-path)))))
+                                         (let ((object (ignore-errors (the root-object root (follow-root-path root-path)))))
                                            (when object (setf (gethash object ht) plist))))
                                      (the display-controls-root-path-hash)) ht))
 
@@ -81,7 +81,7 @@ in the scene, or a passthrough session with the model on the room's floor."
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
 		   (let ((object (if (listp root-path)
-				     (ignore-errors (the root-object (follow-root-path root-path)))
+				     (ignore-errors (the root-object root (follow-root-path root-path)))
 				     root-path)))
 		     (when object (push object result))))
 	       (the view-object-roots-root-paths-hash))
@@ -93,7 +93,7 @@ in the scene, or a passthrough session with the model on the room's floor."
       (the recompute?)
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
-		   (let ((object (ignore-errors (the root-object (follow-root-path root-path)))))
+		   (let ((object (ignore-errors (the root-object root (follow-root-path root-path)))))
 		     (when object (push object result))))
 	       (the view-objects-root-paths-hash))
       (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))

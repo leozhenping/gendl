@@ -87,10 +87,22 @@ is being worked on.")
 ;; (static/split.js).  How it all looks is the skin's (skins.gdl).
 ;;
 
-(define-object assembly (base-html-page)
+;; session-control-mixin: every hit on a published sluice mints an
+;; instance holding a whole model tree, and without the mixin none of
+;; them ever expired (the prompt lab's viewer, one per build and per
+;; page load, 2026-10-01).  With it the session reaper clears an
+;; instance idle for its session-duration.
+(define-object assembly (session-control-mixin base-html-page)
 
   :input-slots
   ((title "Sluice")
+
+   ("Boolean. Whether File > Open offers to open an existing instance from a
+Lisp expression or a snapshot file.  Both EVALUATE what is typed, in the
+serving image, so a page that serves the public sets this to nil; the
+functions behind them refuse too, since any gdlAjax call can name them.
+Defaults to t, for the developer's own sluice."
+    open-from-expression? t)
 
    (design-mode? nil :settable)
 
@@ -396,7 +408,8 @@ panes without disturbing the ones that stay."
 
    (open-instance-from-expression!
     (instance-expression)
-    (let ((value (ignore-errors (eval (read-safe-string instance-expression)))))
+    (let ((value (when (the open-from-expression?)
+                   (ignore-errors (eval (read-safe-string instance-expression))))))
       (when (and value (typep (class-of value) 'gdl-class))
 	(the viewport clear!)
 	(the (set-slot! :root-object-object value))
@@ -404,7 +417,8 @@ panes without disturbing the ones that stay."
 
    (open-instance-from-snapshot!
     (snapshot-file)
-    (let ((value (read-snapshot :filename snapshot-file)))
+    (let ((value (when (the open-from-expression?)
+                   (read-snapshot :filename snapshot-file))))
       (when (and value (typep (class-of value) 'gdl-class))
 	(the viewport clear!)
 	(the (set-slot! :root-object-object value))
@@ -463,7 +477,10 @@ wears it when it is next asked for.
 
    (:perform-action!
     (&key root-path)
-    (let ((object (the root-object (follow-root-path root-path))))
+    ;; a tree node's root-path is absolute, so it is followed from the
+    ;; model's root, also after Set Root has made a sub-node the
+    ;; root-object (as the inspector does)
+    (let ((object (the root-object root (follow-root-path root-path))))
       (ecase (the click-mode)
 	(:inspect (the inspector (set-object! object)))
 	(:set-root (the (set-root! object)))
@@ -475,7 +492,7 @@ wears it when it is next asked for.
 	(:delete-leaves (the viewport (delete-leaves! object)))
 	(:add-node (the viewport (add-node! object)))
 	(:user-interface (the (set-slot!
-			       :ui-object (the root-object (follow-root-path root-path)))))
+			       :ui-object object)))
 	(:set-self
 	 (set-self object)
 	 (let ((*package* (symbol-package (the-object object root type))))
