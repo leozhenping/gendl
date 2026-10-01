@@ -808,14 +808,11 @@ and the return-code was:
 	       :cc cc :bcc bcc :reply-to reply-to
 	       :extra-headers headers :attachments attachments
 	       ;;
-	       ;; FLAG - port 587 with `:ssl :starttls` and
-	       ;; `:authentication '("<login>" "<password>")` is not
-	       ;; working -- tested with smtppro.zoho.com.
-	       ;;
-	       ;; getting a cl+ssl error.
-	       ;;  
-    
-	       ;; 
+	       ;; :ssl :starttls (port 587) and :ssl :tls (port 465) used
+	       ;; to fail the TLS handshake with a cl+ssl error against
+	       ;; servers that need SNI (tested with smtppro.zoho.com;
+	       ;; gendl issue #172).  The local patch to cl-smtp below
+	       ;; passes the host to cl+ssl as the TLS hostname.
 	       ;;
 	       :port port :ssl ssl :authentication authentication)
       (warn "Send-letter attempted but cl-smtp is not
@@ -841,6 +838,96 @@ cl-smtp to your dependencies.~%"))
 		 :cc cc :bcc bcc :reply-to reply-to
 		 :headers headers :attachments attachments :login login
 		 :password password)))))
+
+
+;;;
+;;; LOCAL PATCH to cl-smtp-20210228-git (the Quicklisp release), kept
+;;; here pending an upstream fix; remove it once the dist carries a
+;;; cl-smtp that passes :hostname itself (gendl issue #172).
+;;;
+;;; cl-smtp's SMTP-HANDSHAKE upgrades the connection with
+;;; cl+ssl:make-ssl-client-stream but never passes :hostname, in both
+;;; the STARTTLS path (:ssl :starttls or t) and the SSL path (:ssl
+;;; :tls).  Without it the client sends no SNI, so servers that need
+;;; SNI fail the handshake, and cl+ssl verifies the certificate chain
+;;; but not that the certificate names the host.  The host never
+;;; reaches SMTP-HANDSHAKE, so both DO-WITH-SMTP-MAIL (which has the
+;;; host) and SMTP-HANDSHAKE (which takes it as a new :host keyword)
+;;; are redefined here.  Apart from :host and the :hostname it feeds,
+;;; both bodies are the upstream ones (Allegro branches dropped).
+;;;
+;;; Non-Allegro only: Allegro sends mail through net.post-office.
+;;; Glisp depends on cl-smtp for non-Allegro, but the read-time test
+;;; below skips the patch, rather than failing to read it, wherever
+;;; cl-smtp is not loaded when this file is compiled.
+;;;
+#-allegro
+#+#.(cl:if (cl:find-package :cl-smtp) '(:and) '(:or))
+(progn
+  (defun cl-smtp::do-with-smtp-mail (host envelope-sender to thunk
+                                     &key port authentication ssl local-hostname
+                                       (external-format :utf-8))
+    (usocket:with-client-socket (socket stream host port :element-type '(unsigned-byte 8))
+      (setf stream (flexi-streams:make-flexi-stream
+                    stream
+                    :external-format (flexi-streams:make-external-format
+                                      external-format :eol-style :lf)))
+      (let ((stream (cl-smtp::smtp-handshake stream
+                                             :host host
+                                             :authentication authentication
+                                             :ssl ssl
+                                             :local-hostname local-hostname)))
+        (cl-smtp::initiate-smtp-mail stream envelope-sender to)
+        (funcall thunk stream)
+        (cl-smtp::finish-smtp-mail stream))))
+
+  (defun cl-smtp::smtp-handshake (stream &key host authentication ssl local-hostname)
+    "Perform the initial SMTP handshake on STREAM.  Returns the stream
+to use further down in the conversation, which may be different from
+the original stream if we switched to SSL.  HOST, when a string, goes
+to cl+ssl as the TLS hostname (SNI and certificate host check)."
+    (unless (or ssl authentication)
+      ;; Classic SMTP handshake when no ESMTP features are wanted.
+      (cl-smtp::smtp-command stream nil 220)
+      (cl-smtp::smtp-command stream (format nil "HELO ~A" (usocket::get-host-name)) 250)
+      (return-from cl-smtp::smtp-handshake stream))
+    (let ((features)
+          (flexi-external-format (flexi-streams:flexi-stream-external-format stream)))
+      (labels ((read-greetings ()
+                 (cl-smtp::smtp-command stream nil 220))
+               (do-ehlo ()
+                 (setf features (rest (cl-smtp::smtp-command
+                                       stream (format nil "EHLO ~A" local-hostname) 250))))
+               (convert-connection-to-ssl ()
+                 (setf stream
+                       (let ((s (flexi-streams:flexi-stream-stream stream)))
+                         (cl+ssl:make-ssl-client-stream
+                          (cl+ssl:stream-fd s)
+                          :hostname (and (stringp host) host)
+                          :close-callback (lambda () (close s)))))
+                 (setf stream (flexi-streams:make-flexi-stream
+                               stream :external-format flexi-external-format))))
+        (ecase ssl
+          ((t :starttls)
+           (read-greetings)
+           (do-ehlo)
+           (unless (find "STARTTLS" features :test #'equal)
+             (error "this server does not supports TLS"))
+           (cl-smtp::smtp-command stream "STARTTLS" 220)
+           (convert-connection-to-ssl)
+           ;; After STARTTLS the connection is "like new": EHLO again
+           ;; to switch to ESMTP and read the announced features.
+           (do-ehlo))
+          (:tls
+           (convert-connection-to-ssl)
+           (read-greetings)
+           (do-ehlo))
+          ((nil)
+           (read-greetings)
+           (do-ehlo))))
+      (when authentication
+        (cl-smtp::smtp-authenticate stream authentication features)))
+    stream))
 
 
 (defun increment-object-counter ()
