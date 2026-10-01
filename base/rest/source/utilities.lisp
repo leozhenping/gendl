@@ -52,16 +52,18 @@ the `#.' reader macro. Throws an error if evaluation would have occured.
         (read-from-string string)))))
 
 (defun alist2plist (alist)
-  "Plist. Converts an assoc-list to a plist.
+  "Plist. Converts an assoc-list to a plist. Each entry may be a list
+pair or a dotted pair, so ((:a 1) (:b . 2)) gives (:a 1 :b 2).
 
 :arguments (alist \"Assoc-List\")
 "
   
   (when alist
-    (cons (first (first alist))
-          (cons
-           (second (first alist))
-           (alist2plist (rest alist))))))
+    (let ((pair (first alist)))
+      (cons (first pair)
+            (cons
+             (if (consp (rest pair)) (second pair) (rest pair))
+             (alist2plist (rest alist)))))))
 
 
 (defun replace-substring (string old new)
