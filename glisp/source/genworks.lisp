@@ -463,7 +463,19 @@ the \"current\" error."
 (defun initialize-multiprocessing ()
   #+lispworks (mp:initialize-multiprocessing)
   ;;
-  ;; Don't have to do it in Allegro - see about other CLs when we get here. 
+  ;; CCL: zacl's ccl-timers.lisp installs process-timer-requests as a
+  ;; periodic task when it is loaded, and a saved image comes up
+  ;; without it, which leaves sys:with-timeout (and with it
+  ;; with-error-handling's :timeout) never firing.  Install it again
+  ;; here, at every start; %install-periodic-task replaces a task of
+  ;; the same name, so calling this twice does no harm.
+  ;;
+  #+ccl (when (fboundp 'ccl::process-timer-requests)
+          (ccl::%install-periodic-task 'ccl::process-timer-requests
+                                       'ccl::process-timer-requests
+                                       ccl::*ticks-per-second*))
+  ;;
+  ;; Don't have to do it in Allegro - see about other CLs when we get here.
   ;;
   )
 
