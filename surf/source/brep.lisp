@@ -463,8 +463,9 @@ of this brep. Exact supported format will be documented here when ready."
     composed-edges :type 'composed-curve
                    :curves (list-elements (the edges )))
                             
-   ("Sequence of GDL Edge Objects. The Edges contained within this brep aranged clockwise or anticlockwise, 
-this is valid just if the brep does not contain holes"
+   ("GDL Subdivided-Curve object. A single object (not a sequence) whose <tt>curves</tt> sequence holds the
+pieces of this brep's composed edges, split at their discontinuities and arranged clockwise or anticlockwise.
+This is valid just if the brep does not contain holes"
     edges-sequence :type 'subdivided-curve
     :continuity-type :c0
     :curve-in (the composed-edges))
@@ -610,8 +611,9 @@ and moments for the brep. The moments are labeled as: :area-static-moments, :are
 
    ("Plist with keys: :area, :volume, :barycenter. Returns the approximate area, volume, 
 and barycenter (center of mass) for the brep. These are computed with tessellation techniques, 
-which may be less precise than the analytic techniques used in precise-properties, but should
-be faster to compute and exhibit more stability.
+which may be less precise than the analytic techniques used in precise-properties. Note that
+this is not generally faster: on solids with curved faces, at the default tolerances, it has
+measured tens of times slower than precise-properties (it can be quicker on flat-faced solids).
     
 :&key ((edge-tess-tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed with respect to edge tessellation\")
       ((face-tess-tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed with respect to face tessellation\")"

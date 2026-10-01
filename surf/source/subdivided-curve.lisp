@@ -9,7 +9,12 @@
 (in-package :surf)
 
 
-(define-object subdivided-curve (curve)
+;;
+;; Not itself a curve: it has no native curve of its own (inheriting curve made
+;; every curve message recurse native-curve <-> native-curve-iw to a stack
+;; overflow). The pieces are its curves children.
+;;
+(define-object subdivided-curve (base-object)
   
   :input-slots
   (curve-in
