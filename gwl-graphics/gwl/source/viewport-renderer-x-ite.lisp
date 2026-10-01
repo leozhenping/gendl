@@ -249,6 +249,19 @@ is in. Defaults to the containing viewport's xr-session-mode."
    ;; script element of type model/x3d+xml, which gdlAjax's section
    ;; update evals along with every other script tag (SyntaxError,
    ;; and the sections after it went unprocessed).
+   ;;
+   ;; THE CANVAS IS KEPT (2026-10-01, gendl #5).  What is written here
+   ;; is a MOUNT, a plain div carrying the document, not the canvas
+   ;; itself: an <x3d-canvas> in the html would make a new X_ITE
+   ;; browser, and with it a new WebGL context, at every section update
+   ;; (gdlAjax replaces the section's innerHTML), and the old contexts
+   ;; were never let go -- Chrome keeps sixteen, then drops the oldest
+   ;; with "Too many active WebGL contexts".  The renderer's cleanup
+   ;; parks the live canvas before gdlAjax replaces the section; the
+   ;; helper's mount then puts that same canvas in the mount's place
+   ;; and only the scene is swapped (replaceWorld).  A canvas nobody
+   ;; claims in the same task (the format changed, the pane emptied)
+   ;; has its context released.  The first render makes the canvas.
    (content
     (with-lhtml-string ()
       (if (the empty?)
@@ -258,8 +271,7 @@ is in. Defaults to the containing viewport's xr-session-mode."
           (htm
            ;; cl-who writes attribute values raw, so the document is
            ;; escaped here by hand (quotes, angle brackets, ampersands)
-           ((:|x3d-canvas| :id (the x-ite-id)
-             :|splashScreen| "false"
+           ((:div :data-gwl-x-ite-mount (the x-ite-id)
              :data-gwl-scene (cl-who:escape-string-minimal-plus-quotes (the scene-document))
              :style "width:100%;height:100%;display:block;"))))))
 
@@ -269,8 +281,10 @@ is in. Defaults to the containing viewport's xr-session-mode."
             (renderer-specific-cleanup
               (lambda ()
                 (when settle-tmr (ps:chain window (clear-timeout settle-tmr)))
+                ;; the canvas is parked, not dropped: the next render
+                ;; mounts it again (see content)
                 (let ((helper (ps:aref window "GWL_XITE")))
-                  (when helper (ps:chain helper (dispose x-ite-id)))))))
+                  (when helper (ps:chain helper (park x-ite-id)))))))
 
        ((ps:@ GDL register-cleanup) dom-id (lambda ()
                                              (cleanup-viewport renderer-specific-cleanup)))
@@ -491,7 +505,57 @@ attribute value, or nil when a component is missing."
       });
     };
   }
+  // THE KEPT CANVAS (gendl #5).  A section update parks the live
+  // canvas (park, from the renderer's cleanup) and the new render's
+  // mount div gets it back (mount, from init), so one X_ITE browser
+  // and one WebGL context serve every render of a pane.  A canvas
+  // left parked when the task ends -- the pane went to another format,
+  // or emptied -- has its context released at once rather than left
+  // for the collector; Chrome holds only sixteen.
+  X.parked = {};
+  function glOf (cv) {
+    var gl = null;
+    try { gl = cv.browser && typeof cv.browser.getContext === 'function' ? cv.browser.getContext() : null; } catch (e) {}
+    if (!gl) {
+      try {
+        var c = cv.shadowRoot && cv.shadowRoot.querySelector('canvas');
+        gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+      } catch (e) {}
+    }
+    return gl;
+  }
+  function release (cv) {
+    try { var ext = glOf(cv) && glOf(cv).getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) {}
+  }
+  X.release = release;
+  X.park = function (id) {
+    delete X.viewports[id];
+    var cv = canvasOf(id);
+    if (!cv || cv.tagName.toLowerCase() !== 'x3d-canvas') return;
+    if (X.parked[id] && X.parked[id] !== cv) release(X.parked[id]);
+    X.parked[id] = cv;
+    cv.remove();
+    setTimeout(function () {
+      if (X.parked[id] === cv) { delete X.parked[id]; release(cv); }
+    }, 0);
+  };
+  X.mount = function (id) {
+    var mount = document.querySelector('[data-gwl-x-ite-mount=\"' + id + '\"]');
+    if (!mount) return canvasOf(id);   // the canvas was written into the html
+    var cv = X.parked[id];
+    delete X.parked[id];
+    if (!cv) {
+      cv = document.createElement('x3d-canvas');
+      cv.id = id;
+      cv.setAttribute('splashScreen', 'false');
+    }
+    cv.setAttribute('style', mount.getAttribute('style') || 'width:100%;height:100%;display:block;');
+    cv.setAttribute('data-gwl-scene', mount.getAttribute('data-gwl-scene') || '');
+    mount.replaceWith(cv);
+    return cv;
+  };
   X.init = function (id, opts) {
+    X.mount(id);
     var v = X.viewports[id] || (X.viewports[id] = { id: id, opts: opts, browser: null, prev: null, tries: 0 });
     v.opts = opts;
     v.enterXR = function () {
@@ -542,11 +606,14 @@ attribute value, or nil when a component is missing."
       if (!b || !doc || typeof window.X3D === 'undefined') { if (v.tries++ < 150) setTimeout(start, 200); return; }
       if (v.loading) return;
       v.loading = true;
+      // a kept canvas may still be loading an earlier render's
+      // document: only the latest one asked for is put in the world
+      var turn = cv.gwlLoadTurn = (cv.gwlLoadTurn || 0) + 1;
       // the document rides on the canvas as an attribute; X_ITE
       // parses it as XML, not through the HTML DOM
       b.createX3DFromString(doc)
-        .then(function (scene) { return b.replaceWorld(scene); })
-        .then(function () { v.loading = false; wired(b); })
+        .then(function (scene) { if (cv.gwlLoadTurn === turn) return b.replaceWorld(scene); })
+        .then(function () { v.loading = false; if (cv.gwlLoadTurn === turn) wired(b); })
         .catch(function (e) { v.loading = false; try { console.error('GWL_XITE ' + id + ': ' + (e && e.message ? e.message : e)); } catch (e2) {} });
     })();
     return v;

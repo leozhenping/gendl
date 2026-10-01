@@ -124,10 +124,58 @@ showing; a nil component is forgotten."
 		    (ps:chain myscene (remove-event-listener "viewpointChanged" handler))
 		    (setf (ps:@ myscene gdl-viewpoint-handler) nil))
 		  (when check-tmr
-		    (ps:chain window (clear-timeout check-tmr)))))))
+		    (ps:chain window (clear-timeout check-tmr)))
+		  ;; THE OLD CONTEXT GOES (2026-10-01, gendl #5).  Every
+		  ;; render brings a new <x3d>, so a new canvas and WebGL
+		  ;; context; x3dom shuts the old scene down once the
+		  ;; element leaves the page, but leaves its context to the
+		  ;; collector, and Chrome drops the oldest past sixteen
+		  ;; ("Too many active WebGL contexts").  Lose it here, at
+		  ;; once.  The canvas is not kept as X_ITE's is: x3dom
+		  ;; watches the whole document and shuts down any <x3d>
+		  ;; that leaves it, even for a moment, so one could not be
+		  ;; parked across gdlAjax's replacement of the section.
+		  ;; Lost on the next turn, not now: x3dom's own shutdown
+		  ;; runs from its observer once the element is gone, and
+		  ;; throws if it finds the context already lost.
+		  (let ((cv (when el (ps:chain el (query-selector "canvas")))))
+		    (when cv
+		      (ps:try
+		       (let* ((gl (or (ps:chain cv (get-context "webgl2"))
+				      (ps:chain cv (get-context "webgl"))
+				      (ps:chain cv (get-context "experimental-webgl"))))
+			      (ext (when gl (ps:chain gl (get-extension "WEBGL_lose_context")))))
+			 (when ext
+			   (ps:chain window
+				     (set-timeout (lambda ()
+						    (ps:try (ps:chain ext (lose-context))
+							    (:catch (e) nil)))
+						  0))))
+		       (:catch (e) nil))))))))
 
        ((ps:@ GDL register-cleanup) dom-id (lambda()
 					     (cleanup-viewport renderer-specific-cleanup)))
+
+       ;; x3dom asks whether WebGL 2 is to be had for every new <x3d>,
+       ;; by making a context on a canvas of its own and dropping it,
+       ;; which leaves one more context per render for the collector
+       ;; (gendl #5).  Asked once per page here, and that context lost
+       ;; at once.
+       (let ((utils (and (ps:@ window x3dom) (ps:getprop (ps:@ window x3dom) "Utils"))))
+	 (when (and utils (ps:getprop utils "isWebGL2Enabled")
+		    (not (ps:getprop (ps:getprop utils "isWebGL2Enabled") "gwlAskedOnce")))
+	   (let* ((known nil)
+		  (ask (lambda ()
+			 (when (eql known nil)
+			   (let* ((c (ps:chain document (create-element "canvas")))
+				  (gl (ps:chain c (get-context "webgl2"))))
+			     (setq known (if gl t ps:false))
+			     (when gl
+			       (let ((ext (ps:chain gl (get-extension "WEBGL_lose_context"))))
+				 (when ext (ps:chain ext (lose-context)))))))
+			 known)))
+	     (setf (ps:getprop ask "gwlAskedOnce") t)
+	     (setf (ps:getprop utils "isWebGL2Enabled") ask))))
 
        (ps:var
 	post-vp
