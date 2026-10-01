@@ -90,8 +90,6 @@ future GenDL release."
       
         (reserved-word-warning-or-error name messages supers)
 
-        (print-variables new-computed-slots)
-
         `(let ((,class (find-class ',name)))
 	   ,(when (and *compile-documentation-database?* documentation)
               `(when *load-documentation-database?*
