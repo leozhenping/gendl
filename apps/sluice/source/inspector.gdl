@@ -37,7 +37,12 @@ its index when it is one of a sequence."
    ;; the value and, when it would not evaluate, the error: a list of
    ;; both.  Given outright for the elements of a list or a sequence.
    (evaluation (multiple-value-list
-                (ignore-errors (the node (evaluate (the message)))))))
+                (ignore-errors (the node (evaluate (the message))))))
+
+   ;; where this row stands, for the inspector's memory of the rows
+   ;; that are open: the node's root-path and the message, and for an
+   ;; element of a list or a sequence its index after its row's key
+   (row-key (list (ignore-errors (the node root-path)) (the message))))
 
   :computed-slots
   ((value (first (the evaluation)))
@@ -65,7 +70,11 @@ its index when it is one of a sequence."
              (:list (or (> (the cardinality) 3) (holds-objects? (the value))))
              ((:object :atom :error) nil)))
 
-   (open? nil :settable)
+   ;; open or folded as the inspector remembers this row, so that a row
+   ;; laid open stays open when one inspects another node and comes
+   ;; back (gendl #28): the rows themselves are made again for every
+   ;; node
+   (open? (the inspector (row-open? (the row-key))) :settable)
 
    (html
     (let ((value (the value))
@@ -76,8 +85,8 @@ its index when it is one of a sequence."
                  (format nil "~s" value)))
              (toggle (open?)
                (unless (the design-mode?)
-                 (the (gdl-ajax-call :function-key :set-slot!
-                                     :arguments (list :open? open?))))))
+                 (the inspector (gdl-ajax-call :function-key :set-row-open!
+                                               :arguments (list (the row-key) open?))))))
         (with-lhtml-string ()
           (ecase (the kind)
             (:error
@@ -124,6 +133,7 @@ its index when it is one of a sequence."
              :evaluation (list (ecase (the kind)
                                  (:list (nth (the-child index) (the value)))
                                  (:sequence (the value (get-member (the-child index))))))
+             :row-key (append (the row-key) (list (the-child index)))
              :respondent (the respondent)
              :pass-down (node root-object inspector design-mode?))))
 
@@ -174,6 +184,12 @@ holds the inputs alone."
    ;; the slots whose values were asked for by hand, so that one which
    ;; fails to evaluate shows its error instead of staying unbound
    (asked nil :settable)
+
+   ("Hash table. The value rows laid open, keyed by the row's place: the
+node's root-path and the message (and an element's indices after them).  It
+outlives the rows, which are made again for every node, so a row opened on
+one node is open again on coming back to it.  Settable."
+    open-rows (make-hash-table :test #'equal) :settable)
 
    (messages (safe-sort
               (remove-if #'internal-message?
@@ -273,6 +289,18 @@ holds the inputs alone."
   ((message-evaluate
     (message)
     (the (set-slot! :asked (adjoin message (the asked)) :remember? nil)))
+
+   ("Boolean. Whether the value row at KEY (see open-rows) is laid open."
+    row-open?
+    (key)
+    (values (gethash key (the open-rows))))
+
+   ("Void. Lays the value row at KEY open, or folds it away, and remembers it."
+    set-row-open!
+    (key open?)
+    (let ((rows (the open-rows)))
+      (if open? (setf (gethash key rows) t) (remhash key rows))
+      (the (set-slot! :open-rows rows))))
 
    (set-object!
     (object)
