@@ -745,3 +745,70 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 
 
 
+;;
+;; Built images carry no asdf, so nothing below names an asdf symbol
+;; at read time: each is looked up when the function runs.
+;;
+(defparameter *fasl-types* (list "fasl" "lx64fsl" "dx64fsl" "wx64fsl")
+  "List of strings. File types taken as compiled files when
+delete-system-fasls sweeps a source directory, besides
+glisp:*fasl-extension*.")
+
+(defun delete-system-fasls (system &key sweep-source?)
+  "List of pathnames. Deletes the compiled files of an ASDF system,
+so that the next load compiles it afresh, and returns the files it
+deleted. These are the files ASDF compiles each Lisp source component
+of the system into, wherever its output translations put them; other
+systems, including those the system depends on, are left alone.
+
+With `sweep-source?`, compiled files lying anywhere under the
+system's source directory are deleted as well: those whose type is
+in `*fasl-types*` (fasl, lx64fsl, dx64fsl, wx64fsl) or is
+glisp:*fasl-extension*, such as fasls left behind by cl-lite or by a
+Lisp other than the running one. Only files under that directory are
+deleted, even where a link inside it points elsewhere.
+
+This is a development utility: it needs ASDF, which a built image
+does not carry, and signals an error when ASDF is not loaded.
+
+:arguments (system \"Keyword symbol, string or ASDF system. The system whose compiled files are deleted.\")
+
+:&key ((sweep-source? nil) \"Boolean. Also deletes compiled files of any kind under the system's source directory.\")"
+  (unless (find-package :asdf)
+    (error "delete-system-fasls needs ASDF, which is not loaded in this image."))
+  (flet ((asdf (name) (or (find-symbol name :asdf)
+                          (error "This ASDF has no ~a." name))))
+    (let* ((system (funcall (asdf "FIND-SYSTEM") system))
+           (compile-op (funcall (asdf "MAKE-OPERATION") (asdf "COMPILE-OP")))
+           (components (funcall (asdf "REQUIRED-COMPONENTS") system
+                                :other-systems nil
+                                :keep-component (asdf "CL-SOURCE-FILE")))
+           (output-files (mapcan #'(lambda(component)
+                                     (copy-list (funcall (asdf "OUTPUT-FILES") compile-op component)))
+                                 components))
+           (swept-files
+             (when sweep-source?
+               (let* ((home (funcall (asdf "SYSTEM-SOURCE-DIRECTORY") system))
+                      (home-name (and home (namestring (truename home)))))
+                 (when home-name
+                   (remove-if-not
+                    #'(lambda(file)
+                        (let ((name (namestring file)))
+                          (and (> (length name) (length home-name))
+                               (string= home-name name :end2 (length home-name)))))
+                    (mapcan #'(lambda(type)
+                                (directory (make-pathname :name :wild :type type :version nil
+                                                          :directory (append (pathname-directory home)
+                                                                             (list :wild-inferiors))
+                                                          :defaults home)))
+                            (remove-duplicates (cons glisp:*fasl-extension* *fasl-types*)
+                                               :test #'string-equal)))))))
+           deleted)
+      (dolist (file (append output-files swept-files) (nreverse deleted))
+        (let ((file (probe-file file)))
+          (when (and file (pathname-name file) (not (member file deleted :test #'equal)))
+            (delete-file file)
+            (push file deleted)))))))
+
+
+

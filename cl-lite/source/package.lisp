@@ -10,6 +10,6 @@
 
 (gdl:define-package :cl-lite
     (:documentation #.(glisp:system-description :cl-lite))
-  (:export #:cl-lite #:codebase-directory-node))
+  (:export #:cl-lite #:codebase-directory-node #:delete-system-fasls #:*fasl-types*))
 
 
