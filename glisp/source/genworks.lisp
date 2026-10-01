@@ -204,7 +204,12 @@ The command line was: ~%~%~s~%" command result error command-line)))))
 ;;
 (defun temporary-folder (&key (create? t))
   (let ((folder (funcall *temporary-folder-function*)))
-    (if create? (ensure-directories-exist folder) folder)))
+    (if create?
+        ;; ~/tmp/ can't be made with no or an unwritable HOME, so fall
+        ;; back to the system temporary directory.
+        (handler-case (ensure-directories-exist folder)
+          (error () (ensure-directories-exist (uiop:temporary-directory))))
+        folder)))
 
 
 (defun temporary-file (&key (extension nil) create?)
