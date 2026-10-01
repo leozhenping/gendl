@@ -228,7 +228,8 @@ panes without disturbing the ones that stay."
 				      (str (the-object pane main-div))))))))
       (str (the menu menu-script))
       (unless (the design-mode?)
-	(htm (:script (str *inputs-script*))))))
+	(htm (:script (str *inputs-script*))
+	     (:script (str *hover-script*))))))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))

@@ -96,9 +96,17 @@ html, body {
     cursor: default;
 }
 
-.tree-node:hover
+.tree-node:hover, .tree-node.sluice-lit
 {
     background: rgb(180, 180, 200);
+}
+
+/* a drawn object whose tree node is under the pointer (tree.gdl,
+   *hover-script*); important over the stroke width the path's own
+   mouseover handlers set in its style */
+#sluice-panes svg path.sluice-lit
+{
+    stroke-width: 3px !important;
 }
 
 .directory:hover, .expanded:hover

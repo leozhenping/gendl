@@ -964,6 +964,7 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:my-object
      #:defpage
      #:root-path-to-query-arg
+     #:root-path-reference
      #:query-arg-to-root-path
      #:gwl-make-part
      #:gwl-make-object

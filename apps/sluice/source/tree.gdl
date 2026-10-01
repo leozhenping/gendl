@@ -12,6 +12,61 @@
 (defparameter *trap-errors?* t)
 
 
+;;
+;; A drawn object and its tree node light each other under the pointer.
+;; Both carry data-root-path, the reference that reaches the object from
+;; the root (gwl:root-path-reference): the svg lens writes it on every
+;; path, the tree on every node.  Over a path, the node lit is the
+;; object's own, or the nearest ancestor shown when its branch is
+;; closed; over a node, every path of the object and of what lies under
+;; it.  One listener on the document, so the tree and the panes may be
+;; redrawn under it.
+;;
+(defparameter *hover-script* "
+(function () {
+  var lit = [];
+  function under(reference, path) {
+    // path is reference itself or something below it: (the a) holds (the a (b 1))
+    return path === reference || path.indexOf(reference.slice(0, -1) + ' ') === 0;
+  }
+  function clear() {
+    lit.forEach(function (element) { element.classList.remove('sluice-lit'); });
+    lit = [];
+  }
+  function light(elements) {
+    elements.forEach(function (element) { element.classList.add('sluice-lit'); lit.push(element); });
+  }
+  document.addEventListener('mouseover', function (event) {
+    var target = event.target;
+    if (!target.closest || !target.getAttribute) return;
+    var reference = target.getAttribute('data-root-path');
+    clear();
+    if (!reference) return;
+    if (target.closest('svg')) {
+      var best = null;
+      document.querySelectorAll('#tree .tree-node[data-root-path]').forEach(function (node) {
+        var path = node.getAttribute('data-root-path');
+        if (under(path, reference) && (!best || path.length > best.getAttribute('data-root-path').length))
+          best = node;
+      });
+      if (best) {
+        light([best]);
+        if (best.scrollIntoView) best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    } else if (target.closest('#tree')) {
+      var paths = [];
+      document.querySelectorAll('#sluice-panes svg path[data-root-path]').forEach(function (path) {
+        if (under(reference, path.getAttribute('data-root-path'))) paths.push(path);
+      });
+      light(paths);
+    }
+  });
+})();
+"
+  "String. The page script by which a drawn object and its tree node light
+each other under the pointer.")
+
+
 (define-object tree (sheet-section)
 
   :documentation (:description "Implements an interactive graphical tree from a nested list using HTML list element and CSS.")
@@ -148,6 +203,10 @@ Converting to a string to avoid error."
 			      (min (floor (* (the tatu-line-thickness) 300))
 				   900))
 	       :title (glisp:replace-regexp (string-capitalize (the click-mode)) "-" " ")
+	       ;; named as the drawing names it (the svg lens), so the two
+	       ;; light each other under the pointer (*hover-script*)
+	       :data-root-path (let ((reference (ignore-errors (root-path-reference (the target-object)))))
+				 (when reference (escape-string reference)))
 	       :onclick (when (and (not (the design-mode?)) (the onclick-function))
                           (funcall  (the onclick-function) (the target-object))))
 	(esc (the safe-strings-for-display)))

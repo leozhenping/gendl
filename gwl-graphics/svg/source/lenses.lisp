@@ -233,6 +233,12 @@
 
 
 	(let ((line-index-pairs (when 2d-vertices (the-object object %line-vertex-indices%)))
+              ;; what the path stands for: in a hidden-line view the
+              ;; remover's segment bundle stands in for a model object,
+              ;; and it is the model object that is named and selected
+              (named (if (typep object 'geom-base::hidden-line-segments)
+                         (the-object object source)
+                         object))
               (curve-index-quadruples (when 2d-vertices (the-object object %curve-vertex-indices%)))
               (display-controls (or (geom-base::find-in-hash object *display-controls*)
                                     (the object display-controls)))
@@ -261,29 +267,33 @@
 				      (format nil "~a ~a"
 					      (number-round (first pattern) 4)
 					      (number-round (second pattern) 4)))))
-		(onclick (cond ((the object onclick-function)
+		(onclick (cond ((the-object named onclick-function)
 				(the parent parent parent  ;; FLAG -- pass this in!
 				     (gdl-ajax-call :function-key :call-onclick-function!
-						    :arguments (list object))))
+						    :arguments (list named))))
 			       ((and (defaulting (the viewport)) (eql (defaulting (the viewport digitation-mode)) :select-object))
 				(the viewport (gdl-ajax-call :function-key :set-object-to-inspect!
-							     :arguments (list object))))
-			       (t nil))))
+							     :arguments (list named))))
+			       (t nil)))
+		(reference (root-path-reference named)))
 
 	    (when (plusp (length (string-trim " " (string-append line-path-string curve-path-string other-path-string))))
 	      (with-html-output (*stream*)
+		;; data-root-path names the object to the page as a
+		;; sluice's tree names its nodes, so either can light the
+		;; other under the pointer
 		((:path :d (string-append line-path-string curve-path-string other-path-string)
 			:vector-effect "non-scaling-stroke"
 			:stroke-linejoin stroke-linejoin
 			:stroke stroke :fill fill :stroke-width stroke-width
 			:stroke-dasharray stroke-dasharray
+			:data-root-path (escape-string reference)
 			:onclick onclick
 			:onmouseover (format nil "this.style.strokeWidth = ~a;" (* stroke-width 3))
 			:onmouseout (format nil "this.style.strokeWidth = ~a;" stroke-width))
-		 (:title (str (one-line
-			       (format nil "~s" (cons 'the (let ((root-path (reverse (the object root-path))))
-							     (if (eql (first root-path) :root-object-object)
-								 (rest root-path) root-path)))))))))))))))))
+		 ;; the reference, and the object's type under it
+		 (:title (esc (format nil "~a~%~(~a~)" reference
+				      (ignore-errors (the-object named type)))))))))))))))
 	
 
 

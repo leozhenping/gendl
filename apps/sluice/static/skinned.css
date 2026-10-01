@@ -244,7 +244,8 @@ body .tree-node {
    and its name stay the same colour */
 body .tree-node[style*="#000000"] { color: var(--pl-ink) !important; }
 body .tree-node[style*="color"]:not([style*="#000000"]) { filter: var(--pl-viewport-filter); }
-body .tree-node:hover {
+body .tree-node:hover,
+body .tree-node.sluice-lit {
   background: var(--pl-hover-bg);
   outline-color: var(--pl-hover-line);
 }

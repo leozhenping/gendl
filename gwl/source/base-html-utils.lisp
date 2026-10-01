@@ -42,6 +42,24 @@ by user application code.")
                         (format nil "~a(~a)" (first component) (second component))))
                   root-path)))
 
+(defun root-path-reference (object)
+  "String. OBJECT's place in its tree written as the reference that reaches it
+from the root, (the (wheels 2) hub) for (:hub (:wheels 2)), or (the) for the
+root itself.  A leading root-object-object (an object a sluice or other
+browser opened) is left out.  The same object gives the same string wherever
+it is asked for, so a drawing and a tree can name it to each other."
+  (let ((path (reverse (the-object object root-path))))
+    (when (eql (first path) :root-object-object) (pop path))
+    (let ((*print-case* :downcase))
+      (format nil "(the~{ ~a~})"
+              (mapcar #'(lambda (component)
+                          (if (atom component)
+                              (string-downcase (string component))
+                              (format nil "(~a~{ ~s~})"
+                                      (string-downcase (string (first component)))
+                                      (rest component))))
+                      path)))))
+
 
 ;;
 ;; FLAG -- this is not thread-safe - you can get the same instance ID

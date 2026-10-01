@@ -363,6 +363,25 @@ inspector makes the javascript).
   the old sluice's sheets, and showed the new inspector unstyled.  Any
   static file an app changes between releases wants the same.
 
+## Drawn objects name the model's own objects (2026-09-30)
+
+- `gwl:root-path-reference` writes an object's place as the reference
+  that reaches it, `(the (legs 1) post)`, `(the)` for the root, leaving
+  out a leading `root-object-object`.  The svg lens puts it on every
+  `<path>` as `data-root-path` and in the `<title>` (with the type on a
+  second line); the sluice's tree puts it on every `.tree-node`.
+- In a hidden-line view the lens writes the remover's
+  `hidden-line-segments` bundles, which are drawing objects: the lens
+  names, selects and calls the `onclick-function` of the bundle's
+  `source`, the model object it stands in for.  Before this the
+  tooltip read `(the view hidden-line-remover (segments 3))`.
+- The sluice's `*hover-script*` (tree.gdl) lights one from the other
+  through the shared attribute: over a path, the object's node, or the
+  nearest ancestor shown when its branch is closed; over a node, every
+  path at or under it.  The class is `sluice-lit` (styles.css,
+  skinned.css), important over the stroke width the path's own
+  mouseover sets inline.
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport
