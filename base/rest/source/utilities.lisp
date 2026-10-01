@@ -606,8 +606,41 @@ CL \"fround\" function.
                     (multiple-value-bind (hex found?) (gethash (make-keyword color) *color-table*)
                       (values (or hex (lookup-color (getf *colors-default* ground) :format :hex)) found?))))))))
 
+;;
+;; A colour name the table lacks is often one it has under another
+;; spelling: CSS writes steelblue and slategrey where the table says
+;; :steel-blue and :slate-gray -- and that is what a language model
+;; reaches for.  The squashed name (no hyphens, any case, grey read as
+;; gray) finds the table's own key.  Kept per table size, so colours
+;; added to the table later are found too.
+;;
+(defvar *color-squashed-keys* nil
+  "(table-count . hash) from squashed colour names to *color-table* keys.")
+
+(defun squash-color-name (name)
+  (let ((squashed (remove #\- (string-downcase (string name)))))
+    (loop for at = (search "grey" squashed)
+          while at do (setf (subseq squashed at (+ at 4)) "gray"))
+    squashed))
+
+(defun color-table-key (color)
+  "Keyword or nil. The *color-table* key COLOR (a symbol) names, under any
+spelling of the same words: :steelblue finds :steel-blue, :darkslategrey
+finds :dark-slate-gray."
+  (let ((cache *color-squashed-keys*))
+    (unless (and cache (eql (car cache) (hash-table-count *color-table*)))
+      (let ((table (make-hash-table :test #'equal)))
+        (maphash #'(lambda (key value) (declare (ignore value))
+                     (setf (gethash (squash-color-name key) table) key))
+                 *color-table*)
+        (setq cache (setq *color-squashed-keys* (cons (hash-table-count *color-table*) table)))))
+    (values (gethash (squash-color-name color) (cdr cache)))))
+
 (defmethod lookup-color ((color symbol) &key (format :decimal) (ground :foreground))
-  (ecase format 
+  (unless (nth-value 1 (gethash (make-keyword color) *color-table*))
+    (let ((key (color-table-key color)))
+      (when key (setq color key))))
+  (ecase format
     (:decimal (multiple-value-bind (decimal found?)  (gethash color *color-table-decimal*)
                 (values (coerce (or decimal (lookup-color (getf *colors-default* ground) :format :decimal)) 'vector) found?)))
     (:hex (multiple-value-bind (hex found?) (gethash (make-keyword color) *color-table*)

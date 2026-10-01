@@ -15,6 +15,10 @@
 
 (defparameter *onclick* nil)
 
+(defparameter *x3d-default-color* :grey-light
+  "Keyword or colour. What a shaded part is coloured with when it names no
+colour, or one the colour table does not know.")
+
 ;;
 ;; Helpers for authoring a scene Y-UP, the way X3D and WebXR expect
 ;; it, from geometry that Gendl authors Z-UP.  Promoted from the
@@ -215,7 +219,17 @@ enough decimals for a meter-scale scene (millimeters)."
     ()
     (let* ((display-controls (find-in-hash self *display-controls*))
            (color (getf display-controls :color))
-           (color  (or color (getf (the display-controls) :color) (the color-decimal) :black)))
+           (color (or color (getf (the display-controls) :color)))
+           ;; a part with no colour, or one whose name the table does not
+           ;; know under any spelling (lookup-color), is shaded grey: the
+           ;; line drawing's black made a silhouette of it.  color-decimal
+           ;; counts only where an object computes its own, i.e. it is
+           ;; not the default foreground that a missing colour gives.
+           (color (cond ((and color (nth-value 1 (lookup-color color))) color)
+                        ((and (null color)
+                              (not (equalp (the color-decimal) (lookup-color nil))))
+                         (the color-decimal))
+                        (t *x3d-default-color*))))
 
       (cl-who:with-html-output (*stream* nil :indent nil)
 	(:|Material| :|diffuseColor| (write-the (rgb-color color))

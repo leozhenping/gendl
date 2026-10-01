@@ -382,6 +382,19 @@ inspector makes the javascript).
   skinned.css), important over the stroke width the path's own
   mouseover sets inline.
 
+## Colour names and the shaded default (2026-09-30)
+
+- `lookup-color` on a symbol the table lacks tries `color-table-key`:
+  the same words under any spelling (hyphens and case ignored, grey
+  read as gray), so CSS-style `:steelblue` finds `:steel-blue`.  The
+  squashed index is rebuilt when the table's size changes.
+- The x3d lens (`material-properties`) shades a part with no colour,
+  or one no spelling finds, in `*x3d-default-color*` (`:grey-light`):
+  black made every uncoloured part a silhouette in x3dom and X_ITE.  An
+  explicit `:black` is still black, and `color-decimal` still counts
+  where an object computes one of its own.  Line drawings (svg, pdf)
+  keep black as the default foreground.
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport
