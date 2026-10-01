@@ -111,9 +111,19 @@ must be binary, bivalent, or single-byte encoded.
 :example
 
 
+A bare 3D object writes a blank pdf page; draw it through a
+`base-view` inside a `base-drawing`:
+
 ```lisp
- (gdl::with-format (pdf \"/tmp/box.pdf\" :view-transform (getf *standard-views* :trimetric))
-    (write-the-object (make-instance 'box :length 100 :width 100 :height 100) cad-output))
+ (define-object box-drawing (base-drawing)
+   :objects
+   ((main-view :type 'base-view
+               :projection-vector (getf *standard-views* :trimetric)
+               :object-roots (list (the box)))
+    (box :type 'box :length 100 :width 100 :height 100 :hidden? t)))
+
+ (gdl::with-format (pdf \"/tmp/box.pdf\")
+    (write-the-object (make-object 'box-drawing) cad-output))
 ```
 
 "
