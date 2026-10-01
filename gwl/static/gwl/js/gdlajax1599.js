@@ -65,7 +65,7 @@ return y;
 
 function gdlAjax1 (params, asynch, quiet=false)
 {
-    gdlAjax(null, params, async, quiet);
+    gdlAjax(null, params, asynch, quiet);
 }
 
 function gdlAjax (evt, params, asynch, quiet=false)
@@ -149,9 +149,12 @@ function gdlUpdate (request) {
 	    var codes = null;
 
 
-	    for (i=0; i< children.length; i++)
+	    // jsToEval and the sections' scripts are eval'd inside this loop,
+	    // in this function's scope: an index named i (it was a global)
+	    // is one they may well reuse, and would skip or repeat sections
+	    for (var gdlSectionIndex=0; gdlSectionIndex < children.length; gdlSectionIndex++)
 	    {
-		child=children[i];
+		child=children[gdlSectionIndex];
 		myid = null;
 		myelem = null;  // reset per iteration; also allows sections absent from this page's DOM to skip harmlessly [2026-07-20]
 		newHTML = null; // reset too: a section can arrive with empty newHTML (jsToEval-only), and a stale value from the previous section must not be written into this one's div [2026-09-02]
@@ -295,7 +298,7 @@ function collectMenuSelections(select)
     if (items)
 	return(items);
     else
-	return(':|' + select.name | '|' + doublequote + encode64('nil') + doublequote + ' ');
+	return(':|' + select.name + '| ' + doublequote + encode64('nil') + doublequote + ' ');
 }
 
 

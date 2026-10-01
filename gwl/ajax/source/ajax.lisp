@@ -277,7 +277,12 @@ change here at all."
 
 
 (defun wrap-cdata (string)
-  (string-append "<![CDATA[" string "]]>"))
+  "STRING as one CDATA section's worth of XML.  A ]]> inside it would end
+the section early and break the reply (a section showing source code or
+a model's text can hold one), so it is split across two sections."
+  (string-append "<![CDATA["
+                 (glisp:replace-regexp string "\\]\\]>" "]]]]><![CDATA[>")
+                 "]]>"))
 
 
 (defun respond-with-nothing (req ent)
