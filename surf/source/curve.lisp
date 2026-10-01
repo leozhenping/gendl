@@ -488,7 +488,7 @@ length approximation. Scaled to curve exent.\")"
     (number &key (spacing :arc-length) (arc-length-approximation-tolerance *zero-epsilon*)
             (u1 (the u1)) (u2 (the u2)) 
             (parameter-list (when (eql spacing :parametric) (list-of-numbers u1 u2 (/ (- u2 u1) (1- number)))))
-            (percentage-list (when (eql spacing :arc-length) (list-of-numbers 0 1 (/ (1- number))))))
+            (percentage-list (when (eql spacing :arc-length) (the (%arc-length-percentages number u1 u2)))))
 
     (unless (> number 1) (error "Equi-spaced-points must be called with a number greater than 1."))
     (case spacing 
@@ -519,7 +519,23 @@ length approximation. Scaled to curve exent.\")"
    (point-at-arc-length 
     (percentage &key (tolerance *zero-epsilon*))
     (get-point-at-arc-length *geometry-kernel* (the native-curve) percentage :tolerance tolerance))
-   
+
+   ;;
+   ;; Fractions of the total length (u-min to u-max, as point-at-arc-length
+   ;; expects) for number points equally spaced in arc length from u1 to u2.
+   ;;
+   (%arc-length-percentages
+    (number u1 u2)
+    (if (and (= u1 (the u-min)) (= u2 (the u-max)))
+        (list-of-numbers 0 1 (/ (1- number)))
+      ;; the kernel directly, since e.g. linear-curve's total-length (from line) takes no u1/u2.
+      (flet ((length-to (u) (if (= u (the u-min)) 0
+                              (get-curve-total-length *geometry-kernel* self (the u-min) u
+                                                      *3d-tolerance-default* :absolute))))
+        (let ((total (length-to (the u-max))) (l1 (length-to u1)) (l2 (length-to u2)))
+          (mapcar #'(lambda(i) (/ (+ l1 (* i (/ (- l2 l1) (1- number)))) total))
+                  (list-of-numbers 0 (1- number)))))))
+
    
    ("List of Numbers. Returns the specified number of parameters equally spaced along the curve.
 
@@ -537,7 +553,7 @@ length approximation. Scaled to curve exent.\")"
        (let ((u1 (the u1)) (u2 (the u2)))
          (list-of-numbers u1 u2 (/ (- u2 u1) (1- number)))))
       (:arc-length
-       (let ((percentage-list (list-of-numbers 0 1 (/ (1- number)))))
+       (let ((percentage-list (the (%arc-length-percentages number (the u1) (the u2)))))
          (mapcar #'(lambda(percentage) (second (multiple-value-list (the (point-at-arc-length percentage)))))
                  percentage-list)))))
 
@@ -689,7 +705,9 @@ parameters where similar minimum radii occur."
     (first (the (plane-intersection-points plane-point plane-normal))))
 
    
-   ("Either T or a plist of numbers with keys <tt>:distance</tt>, <tt>angle</tt>, <tt>:length</tt>. 
+   ("Either T or a plist with keys <tt>:distance</tt>, <tt>:angle</tt>, <tt>:length</tt>. T means the curve's segments
+are within all three tolerances. Otherwise each key's value is the worst violation of that tolerance (largest gap,
+largest angle, shortest segment), and NIL for a key means no violation: that check is within tolerance.
 
 :&key ((3d-tolerance *3d-tolerance-default*) \"Allowed maximum distance between curve segments.\"
        (angle-tolerance *angle-tolerance-default) \"Allowed maximum angle in radians between end/start tangents of curve segments.\"
