@@ -116,16 +116,24 @@
 
   :input-slots 
   
-  (test
-   (with-suport-curve? t)
+  ((with-suport-curve? t)
    "GDL curve object. The curve corresponding to the surface bottom boundary ." curve-bottom
    "GDL curve object. The curve corresponding to the surface top boundary." curve-top
    "GDL curve object. The curve corresponding to the surface left boundary." curve-left
    "GDL curve object. The curve corresponding to the surface right boundary." curve-right)
   
   :computed-slots 
-  ((native-surface (the extended-v-max native-surface)))
-  
+  ((native-surface (the extended-v-max native-surface))
+
+   ;;
+   ;; Offset of the support curve from the boundary midpoints. Zero (no
+   ;; translation) when the two midpoints coincide, e.g. planar boundaries,
+   ;; where the zero vector cannot be unitized.
+   ;;
+   (suport-offset (let ((vector (subtract-vectors (the suport-curve-u (point 0.5))
+                                                  (the suport-curve-v (point 0.5)))))
+                    (unless (zero-vector? vector) vector))))
+
  :hidden-objects
   ((suport-curve-u :type 'linear-curve
                    :start (the curve-bottom (point 0.5))
@@ -136,18 +144,18 @@
                    :end (the curve-right (point 0.5)))
    
    (suport-curve :type 'linear-curve 
-                 :start (translate-along-vector 
-                         (the curve-left (point 0.5))
-                         (subtract-vectors (the suport-curve-u (point 0.5))
-                                           (the suport-curve-v (point 0.5)))
-                         (/(3d-distance (the suport-curve-u (point 0.5))
-                                        (the suport-curve-v (point 0.5))) 2))
-                 :end (translate-along-vector 
-                       (the curve-right (point 0.5))
-                       (subtract-vectors (the suport-curve-u (point 0.5))
-                                         (the suport-curve-v (point 0.5)))
-                       (/(3d-distance (the suport-curve-u (point 0.5))
-                                      (the suport-curve-v (point 0.5))) 2)))
+                 :start (if (the suport-offset)
+                            (translate-along-vector
+                             (the curve-left (point 0.5))
+                             (the suport-offset)
+                             (/ (length-vector (the suport-offset)) 2))
+                          (the curve-left (point 0.5)))
+                 :end (if (the suport-offset)
+                          (translate-along-vector
+                           (the curve-right (point 0.5))
+                           (the suport-offset)
+                           (/ (length-vector (the suport-offset)) 2))
+                        (the curve-right (point 0.5))))
         
    (surface-u :type 'lofted-surface
               :display-controls (list :color :red :line-thickness 2)
