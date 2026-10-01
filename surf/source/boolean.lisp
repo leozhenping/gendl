@@ -73,7 +73,13 @@ then this defaults to the approximation-tolerance-adaptive."
 boolean operations.  This is not to be used directly, but is mixed
 into subtracted-solid, united-solid, intersected-solid, and
 separated-solid. The specific operation is specified in the respective
-subclass.")
+subclass.
+
+When any input is an open face or shell rather than a closed solid,
+the result is generally a non-manifold brep, whose volume is not that
+of any solid (it may come out as 0.0).  Pass the result through
+manifold-solid, or use merged-solid with :make-manifold? t, before
+asking for its volume or other mass properties.")
   
   :input-slots
   ( 
@@ -241,8 +247,13 @@ This occured in:
 
 (define-object merged-solid (boolean-merge)
   :documentation (:description "Given two brep solids or a brep solid and an open face represented as a brep,
-performs a merge operation. Optionally (with make-manifold? t) makes the result manifold by trimming 
-and throwing away extra pieces of faces and edges.")
+performs a merge operation. Optionally (with make-manifold? t) makes the result manifold by trimming
+and throwing away extra pieces of faces and edges.
+
+With an open face among the inputs and make-manifold? nil (the default), the result is
+non-manifold and its volume is not that of any solid: e.g. a 2x2x2 box-solid merged with a
+plane through it reports a volume of 9.2 rather than 8.0.  Use make-manifold? t, or wrap the
+result in manifold-solid, when volume or mass properties are wanted.")
   
   :input-slots
   (("Boolean. Indicates whether the resulting brep should be made into a manifold brep, with one or more regions."
@@ -420,7 +431,9 @@ repeated in order. Defaults to a list with keys:
 
 (define-object united-solid (boolean-merge)
   
-  :documentation (:description "Given two brep solids, performs the union Boolean between the brep and the other-brep")
+  :documentation (:description "Given two brep solids, performs the union Boolean between the brep and the other-brep.
+The inputs should be closed solids: with open faces the result is non-manifold and its volume
+is not meaningful (see merged-solid and manifold-solid).")
   
   :computed-slots ((operation :union)))
 
@@ -485,7 +498,10 @@ multiple solids. Defaults to a repeating (circular) list with keys:
 
 (define-object manifold-solid (brep)
   
-  :documentation (:description "Attempts to take in a non-manifold brep and yield a manifold version.")
+  :documentation (:description "Attempts to take in a non-manifold brep and yield a manifold version.
+Use it on the result of a boolean involving open faces (merged-solid, united-solid, ...)
+before asking for volume or other mass properties, which are not meaningful on the
+non-manifold result.")
   
   :input-slots ("GDL brep object. The brep to be represented as a manifold brep in this instance."
                 brep

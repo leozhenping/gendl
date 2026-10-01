@@ -45,13 +45,23 @@ controls whether self-intersecting faces are trimmed. Default `nil`."
    
 (define-object shelled-solid (brep)
   
-  :documentation (:description "Offsets the faces of a brep by a certain thickness.")
+  :documentation (:description "Offsets the faces of a brep by a certain thickness.
+
+The geometry kernel's shelling fails, or gives a wrong result, at sharp
+corners and edges of the input, and where the thickness is equal to or
+greater than the radius of a fillet in it.  Fillet the corners and edges
+of the shell first (e.g. with a filleted profile), and keep the thickness
+(the absolute value of distance) below the smallest fillet radius.")
 
   :input-slots
-  ("GDL Brep object. Should be an open shell. 
+  ("GDL Brep object. Should be an open shell.
 The brep to be shelled into a solid." brep
-   
-   "Number. The distance to offset. Can be negative." 
+
+   "Number. The thickness to give the shell. Positive values add material
+on the side the face normals point to, negative values on the opposite
+side; e.g. for a surface whose normal is +Z, a distance of 0.1 gives a
+solid from Z=0 to Z=0.1, and -0.1 one from Z=-0.1 to Z=0.  Keep its
+absolute value below the smallest fillet radius of the brep."
    distance
 
    ("Number. The tolerance to use for the shelling operation. 

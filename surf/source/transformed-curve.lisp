@@ -452,7 +452,12 @@ moved with respect to the original. Default is *zero-epsilon*"
   :documentation (:description "This object behaves as a hybrid of a surface and a normal box. You 
 pass in a surface-in, and it essentially traps the surface in a box, which will respond to normal
 GDL :center and :orientation. You can also pass a scale, or scale-x, or scale-y, or scale-z as with
-a transformed-surface."
+a transformed-surface.
+
+Only the untrimmed basis surface is transformed: the result is built from the control points of
+surface-in, so the trim of a trimmed-surface (or of a face) given as surface-in is lost.  To move
+a trimmed surface, transform its brep with transformed-solid instead, or box the basis surface
+and the trim curves (with boxed-curve) alike and trim the boxed surface with the boxed curves."
                   
                   :examples "<pre>
 

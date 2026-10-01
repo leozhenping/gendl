@@ -631,7 +631,13 @@ measured tens of times slower than precise-properties (it can be quicker on flat
     (multiple-value-bind (area volume mass moments) (the (precise-properties :tolerance tolerance))
       (declare (ignore volume mass moments)) area))
    
-   ("Number. Volume enclosed by the brep.
+   ("Number. Volume enclosed by the brep.  Meaningful only for a
+manifold solid: for an open face or shell, or for a non-manifold brep
+such as a boolean (merged-solid, united-solid, ...) involving open
+faces, the value is not the volume of any solid (it may be 0.0, or
+include a contribution from the open or dangling faces).  Make such a
+result manifold first, with manifold-solid or with :make-manifold? t
+on merged-solid.
 :&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"
     volume
     (&key (tolerance (the adaptive-tolerance)))
