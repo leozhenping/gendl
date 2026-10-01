@@ -78,10 +78,6 @@
       (with-open-file (in (merge-pathnames "already-loaded-systems.sexp" *staging*))
         (read in)))
 
-(setq gdl::*packages-to-lock*
-      (list :gendl :geom-base :cl-lite :gwl :gwl-graphics
-            :tasty :robot :tree :yadd :surf :smlib :genworks-gdl))
-
 (gendl::deinitialize)
 
 ;;; Swank, the way the build manager loads it: through swank-loader,
