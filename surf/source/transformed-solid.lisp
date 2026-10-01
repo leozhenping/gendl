@@ -63,7 +63,14 @@
                                          :scale-vector (the scale))))
   
   :hidden-objects
-  ((coordinate-base :type 'base-object
+  (;;
+   ;; Centered on the global origin, so that its local-to-global is the
+   ;; bare rotation which transform-vector needs.  Left to trickle down,
+   ;; its center would be this object's own, and a solid whose center
+   ;; equals its to-location would not be translated at all.
+   ;;
+   (coordinate-base :type 'base-object
+                    :center (make-point 0 0 0)
                     :orientation (the transform-matrix))))
    
 
