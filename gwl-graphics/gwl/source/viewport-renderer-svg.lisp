@@ -282,8 +282,11 @@
                    (let ((instance (ps:aref window varname))
                          (selector ,(format nil "#~a" (the svg-id))))
                      (if instance (core-resize)
-			 (progn
-			   
+			 ;; an empty pane draws no svg: nothing to pan or
+			 ;; zoom, and svgPanZoom would throw on the missing
+			 ;; element
+			 (when (ps:chain document (query-selector selector))
+
 			   (setq instance
 				 (setf (ps:aref window varname)
                                        ((ps:aref window "svgPanZoom") selector svg-options)))
