@@ -432,6 +432,17 @@ as it streams).
   script, which `base-html-page` does not emit by itself.
 - Behind cyclops an event stream needs its SSE relay (cyclops
   `source/sse-relay.lisp`, which keys on `Accept: text/event-stream`).
+- The doors are published `:compress nil` (2026-10-02): Allegro's
+  aserve compresses a reply for any client that accepts gzip (every
+  browser) when the server enables compression, and sends it only when
+  it is done -- an event stream never is, so on Allegro the page heard
+  nothing, headers included, while curl (no gzip asked) heard every
+  event.  CCL's zacl takes the keyword and never compressed.  Proven on
+  the guild workshop, direct and through cyclops: a solids build on the
+  prompt lab's sheet, live.
+- Behind cyclops a minted session's stream reaches its backend by the
+  iid: the session page's `?backend=` marker (from the redirect) makes
+  the record, and `/gdlStream?iid=` and `/gdlAction?iid=` follow it.
 - First user: the prompt lab's sheet (demos, `prompt-lab/prompt-lab-sheet/`).
   Second: the SLUICE (2026-10-02): `sluice:assembly` mixes in
   `datastar-mixin`, opens its stream from the page, and registers

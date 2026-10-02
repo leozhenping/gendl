@@ -417,9 +417,15 @@ of the stale sections and anything the action sent."
                        (let ((stream (request-reply-stream req)))
                          (dolist (event events) (write-string event stream))))))))))))
 
+;; NOT COMPRESSED (2026-10-02).  Allegro's aserve compresses a reply
+;; for a client that accepts gzip -- every browser -- when the server
+;; enables compression, and a compressed reply goes out only when it is
+;; done: an event stream never is, so the page heard nothing, not even
+;; the headers (curl, which asks for no gzip, heard every event).  CCL's
+;; zacl takes the keyword and compresses nothing either way.
 (defun publish-datastar-doors (server)
-  (publish :path "/gdlStream" :function 'gdl-stream :server server)
-  (publish :path "/gdlAction" :function 'gdl-action :server server))
+  (publish :path "/gdlStream" :function 'gdl-stream :server server :compress nil)
+  (publish :path "/gdlAction" :function 'gdl-action :server server :compress nil))
 
 (pushnew 'publish-datastar-doors *publishers*)
 
