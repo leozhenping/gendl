@@ -633,10 +633,7 @@ non-exported symbols) ")
 
 (define-object menu-function-node (menu-node)
   :input-slots (function-key (args nil)
-			     (title nil)
-			     ;; t for an action that changes the page layout: the
-			     ;; call goes synchronously, then the page reloads
-			     (reload-after? nil))
+			     (title nil))
   :computed-slots
   ((html (with-cl-who-string ()
 	   (let ((slot (case (the function-key)
@@ -651,38 +648,34 @@ non-exported symbols) ")
 	     (let ((selected? (and slot (equal (the menu-object (evaluate slot)) value)))
 		   (additional-script nil)
 		   (ajax-call (the menu-object
+				   ;; a layout change (the panes, the skin) is made
+				   ;; in place by the stream; nothing reloads
 				   (gdl-ajax-call :function-key (the function-key)
-						  :arguments (the args)
-						  ;; a layout change: synchronous, and quiet
-						  ;; (no section processing -- the reload
-						  ;; that follows re-renders everything)
-						  :asynch? (not (the reload-after?))
-						  :quiet? (the reload-after?)))))
+						  :arguments (the args)))))
 	       (htm ((:li :onmouseover "hideMenus(event);")
 		     ((:a :href "#"
 			  :title (the title)
 			  :class (when selected? "li-selected")
 			  :onclick (unless (the design-mode?)
-				     (string-append (or additional-script "") ajax-call
-						    (if (the reload-after?) " location.reload();" ""))))
+				     (string-append (or additional-script "") ajax-call)))
 
 		      (when selected? (htm (str (icon :check))))
 		      (str (format nil " ~a" (the label))))))))))))
 
 
-;; After menu-function-node, whose reload-after? input these specs use.
+;; The panes are added and removed in place (set-viewport-count!).
 (define-object viewports-menu (menu-node)
   :input-slots ((label "Viewports"))
   :objects ((one :type 'menu-function-node :label "One" :title "A single viewport pane"
-		 :function-key :set-viewport-count! :args (list 1) :reload-after? t)
+		 :function-key :set-viewport-count! :args (list 1))
 	    (two :type 'menu-function-node :label "Two" :title "Two panes side by side"
-		 :function-key :set-viewport-count! :args (list 2) :reload-after? t)
+		 :function-key :set-viewport-count! :args (list 2))
 	    (four :type 'menu-function-node :label "Four" :title "Four panes in a grid"
-		  :function-key :set-viewport-count! :args (list 4) :reload-after? t)))
+		  :function-key :set-viewport-count! :args (list 4))))
 
 ;; How the sluice looks (skins.gdl): the house look, every skin found in
 ;; the static directory, and the classic look, which is no skin at all.
-;; A skin is stylesheets in the page's head, so choosing one reloads.
+;; A skin is stylesheets in the page's head, swapped in place (set-skin!).
 (define-object skin-menu (menu-node)
   :input-slots ((label "Skin ")
 		(title "How the sluice looks"))
@@ -691,6 +684,5 @@ non-exported symbols) ")
 		   :sequence (:size (length (the choices)))
 		   :label (cdr (nth (the-child index) (the choices)))
 		   :function-key :set-skin!
-		   :args (list (car (nth (the-child index) (the choices))))
-		   :reload-after? t)))
+		   :args (list (car (nth (the-child index) (the choices)))))))
 

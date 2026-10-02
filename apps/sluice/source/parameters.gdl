@@ -93,3 +93,29 @@ square, in the colour of the text around it, with CLASS added to its own
 sluice-icon and sluice-icon-NAME."
   (format nil "<svg class=\"sluice-icon sluice-icon-~(~a~)~@[ ~a~]\" viewBox=\"0 0 16 16\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\">~a</svg>"
           name class (getf *icons* name "")))
+
+
+;;
+;; A viewport pane's cell in the pane grid.  The cell is the page's (not
+;; a section): it carries the pane's section, and the grid gains and
+;; loses cells in place when the number of panes changes
+;; (send-pane-change!).
+;;
+(defun pane-cell-id (dom-id)
+  "String. The id of the grid cell that holds the pane whose section is
+DOM-ID."
+  (format nil "~a-cell" dom-id))
+
+(defun pane-cell-html (pane &key empty?)
+  "String of HTML. PANE's cell in the pane grid, holding its section; with
+EMPTY?, the section's element alone (its id, class and style) and nothing
+drawn in it, for the stream to fill."
+  (let ((dom-id (the-object pane dom-id)))
+    (format nil "<div id=\"~a\" class=\"relative min-h-0 min-w-0 border border-gray-300 bg-[#e8e8e8]\">~a</div>"
+            (pane-cell-id dom-id)
+            (if empty?
+                ;; the section's own div, as its main-div writes it, empty
+                (with-cl-who-string ()
+                  (:div :id dom-id :class (the-object pane div-class)
+                        :style (the-object pane div-style)))
+                (the-object pane main-div)))))

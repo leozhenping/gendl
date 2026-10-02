@@ -126,6 +126,40 @@
   "String. The page script that shows the menu bar's busy sign while a change
 is being worked on.")
 
+(defparameter *in-place-script* "
+(function () {
+  // a pane's cell leaves the grid: every cleanup inside it first (the
+  // gdlAjax contract -- an X_ITE canvas parked and released, an x3dom
+  // element taken out), then the cell (send-pane-change!)
+  window.sluiceDropCell = function (id) {
+    var cell = document.getElementById(id);
+    if (!cell) return;
+    var run = window.gwlBefore || function () {};
+    [cell].concat([].slice.call(cell.querySelectorAll('[id]'))).forEach(function (el) { run(el.id); });
+    cell.remove();
+  };
+  // another skin: its sheets go in where the old ones stand (before the
+  // marker), and the old ones leave once the new have loaded, so the
+  // page is never unstyled between the two (set-skin!)
+  window.sluiceSwapSkin = function (hrefs) {
+    var end = document.querySelector('meta[name=sluice-skin-end]');
+    if (!end) { location.reload(); return; }
+    var old = [].slice.call(document.querySelectorAll('link[data-sluice-skin]'));
+    var left = hrefs.length;
+    var done = function () { old.forEach(function (l) { l.remove(); }); };
+    if (!left) { done(); return; }
+    hrefs.forEach(function (href) {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet'; l.href = href; l.setAttribute('data-sluice-skin', '');
+      l.onload = l.onerror = function () { if (--left === 0) done(); };
+      end.parentNode.insertBefore(l, end);
+    });
+  };
+})();
+"
+  "String. The page script for the changes made in place: a pane's cell
+leaving the grid, and another skin's stylesheets.")
+
 ;;
 ;; The page: a base-html-page laid out with Tailwind -- the menu bar
 ;; across the top, the tree and the inspector down the left, and one
@@ -183,7 +217,7 @@ public's menus, tree, inspector and panes call (*public-ajax-functions*)."
 the static directory, \"workstation\" for the house look, \"classic\" for the
 sluice's own sheets alone (nil is the same).  Defaults to skin= on the
 address the page was asked for at, else to *default-skin*.  The View menu
-sets it, and reloads the page."
+sets it, and the page changes its stylesheets in place."
     skin (or (cdr (assoc "skin" (the query-toplevel) :test #'string-equal))
 	     *default-skin*)
     :settable)
@@ -274,6 +308,12 @@ menu offers 1, 2 and 4, through set-viewport-count!, which adds or removes
 panes without disturbing the ones that stay."
     viewport-count (length (list-elements (the viewports))))
 
+   ;; the pane grid's layout, by the number of panes
+   (panes-class (case (the viewport-count)
+		  (1 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-1")
+		  (2 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2")
+		  (t "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2 auto-rows-fr")))
+
    ;; the pane the tree and the menus talk to
    (viewport (the (viewports (min (the active-viewport-index)
 				   (1- (the viewport-count))))))
@@ -292,8 +332,10 @@ panes without disturbing the ones that stay."
        (:link :href (static-ref "menu.css") :rel "stylesheet")
        ;; the skin: the tokens, the sluice said in them, the skin's own
        ;; sheet; nothing for the classic look
+       ;; marked, and ended by a marker, so set-skin! can swap them
        (dolist (link (skin-links (the skin)))
-	 (htm (:link :href link :rel "stylesheet")))
+	 (htm (:link :href link :rel "stylesheet" :data-sluice-skin "")))
+       (:meta :name "sluice-skin-end")
        (dolist (link (ensure-list (the additional-css-links)))
 	 (htm (:link :href link :rel "stylesheet")))
        ;; the dividers that can be dragged
@@ -372,20 +414,17 @@ panes without disturbing the ones that stay."
 		  ;; re-renders all of them whenever one changes, and
 		  ;; that re-created the X_ITE canvas at every click.
 		  ;; Here each viewport section updates alone; a change
-		  ;; of viewport-count reloads the page (viewports-menu).
-		  (:main :id "sluice-panes"
-			 :class (case (the viewport-count)
-				  (1 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-1")
-				  (2 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2")
-				  (t "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2 auto-rows-fr"))
+		  ;; of viewport-count adds and removes cells in place
+		  ;; (set-viewport-count!, send-pane-change!).
+		  (:main :id "sluice-panes" :class (the panes-class)
 			 (dolist (pane (list-elements (the viewports)))
-			   (htm (:div :class "relative min-h-0 min-w-0 border border-gray-300 bg-[#e8e8e8]"
-				      (str (the-object pane main-div))))))))
+			   (str (pane-cell-html pane))))))
       (str (the menu menu-script))
       (unless (the design-mode?)
 	(htm (:script (str *inputs-script*))
 	     (:script (str *hover-script*))
-	     (:script (str *busy-script*))))))
+	     (:script (str *busy-script*))
+	     (:script (str *in-place-script*))))))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))
@@ -531,13 +570,20 @@ the sluice overrides it to keep count of the changes.
     (&key node slot)
     (declare (ignore node slot)))
 
-   ("Void. Has the sluice wear the skin NAME (see the skin input); the page
-wears it when it is next asked for.
+   ("Void. Has the sluice wear the skin NAME (see the skin input).  With the
+page's stream open its stylesheets are swapped where they stand (the new
+ones loaded before the old go, so nothing shows unstyled); otherwise the
+page wears it when it is next asked for.
 :arguments (name \"String. A skin's name, or the house look's, or the classic one's.\")"
     set-skin!
     (name)
     (when (stringp name)
-      (the (set-slot! :skin (skin-name name)))))
+      (the (set-slot! :skin (skin-name name)))
+      (when (sheet-streaming-p self)
+        (sheet-send! self (datastar-script-event
+                           (format nil "sluiceSwapSkin(~a)"
+                                   (with-output-to-string (s)
+                                     (yason:encode (coerce (skin-links (the skin)) 'vector) s))))))))
 
    (set-active-viewport!
     (index)
@@ -547,12 +593,41 @@ wears it when it is next asked for.
    (set-viewport-count!
     (count)
     (when (and (integerp count) (<= 1 count 4))
-      (loop while (< (the viewport-count) count)
-	    do (the viewports (insert! (the viewport-count))))
-      (loop while (> (the viewport-count) count)
-	    do (the viewports (delete! (1- (the viewport-count)))))
-      (when (>= (the active-viewport-index) count)
-	(the (set-slot! :active-viewport-index (1- count))))))
+      (let ((before (mapcar #'(lambda (pane) (cons pane (the-object pane dom-id)))
+			    (list-elements (the viewports)))))
+	(loop while (< (the viewport-count) count)
+	      do (the viewports (insert! (the viewport-count))))
+	(loop while (> (the viewport-count) count)
+	      do (the viewports (delete! (1- (the viewport-count)))))
+	(when (>= (the active-viewport-index) count)
+	  (the (set-slot! :active-viewport-index (1- count))))
+	(when (sheet-streaming-p self)
+	  (the (send-pane-change! before))))))
+
+   ("Void. Brings the page's pane grid to the panes there are now, in place.
+BEFORE is the panes there were, each with its dom-id.  A cell whose pane
+is gone has its cleanups run (the gdlAjax contract: an X_ITE canvas
+parked and released, an x3dom element taken out) and is removed; a new
+pane gets an EMPTY cell, which the stream fills as it fills any section
+not yet drawn, its script run after.  The cells that stay are not
+touched: a morph of the grid would strip what each renderer built inside
+its pane (a canvas, svg-pan-zoom's viewport) because the server never
+sent it.
+:arguments (before \"List of (pane . dom-id).\")"
+    send-pane-change!
+    (before)
+    (let* ((after (list-elements (the viewports)))
+	   (gone (remove-if #'(lambda (entry) (member (car entry) after)) before))
+	   (new (remove-if #'(lambda (pane) (assoc pane before)) after)))
+      (dolist (entry gone)
+	(sheet-send! self (datastar-script-event
+			   (format nil "sluiceDropCell(~a)" (js-string-literal (pane-cell-id (cdr entry)))))))
+      (sheet-send! self (datastar-script-event
+			 (format nil "document.getElementById('sluice-panes').className = ~a"
+				 (js-string-literal (the panes-class)))))
+      (dolist (pane new)
+	(sheet-send! self (datastar-patch-event (pane-cell-html pane :empty? t)
+						:selector "#sluice-panes" :mode :append)))))
 
    (:perform-action!
     (&key root-path)

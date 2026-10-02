@@ -516,6 +516,30 @@ as it streams).
   park it and put it back (X_ITE's helper), remove it in its cleanup, or
   mark it `data-ignore-morph`.
 
+## The sluice's panes and skin change in place (2026-10-02)
+
+- View > Viewports and View > Skin no longer reload the page (the
+  synchronous call plus `location.reload()`, and `menu-function-node`'s
+  `reload-after?`, are gone).
+- `set-viewport-count!` then `send-pane-change!`: a gone pane's cell
+  has every cleanup inside it run (`gwlBefore`, so an X_ITE canvas is
+  parked and released, an x3dom element removed) and is removed
+  (`sluiceDropCell`); the grid's class is set; a new pane gets an EMPTY
+  cell (`pane-cell-html :empty? t`: the section's own div, id, class and
+  style, nothing inside), which the stream fills as it fills any section
+  never drawn, its script run after.  The cells that stay are not
+  touched.  The grid is deliberately NOT a section and NOT morphed: a
+  morph would strip what each renderer built inside its pane (a canvas,
+  svg-pan-zoom's viewport), which the server never sent.
+- `set-skin!` sends `sluiceSwapSkin(hrefs)`: the new sheets go in
+  before `<meta name="sluice-skin-end">`, the old (`link[data-sluice-skin]`)
+  leave once the new have loaded.  Both scripts are `*in-place-script*`.
+- Both need the page's stream; without one, the change shows at the
+  next page load.  Proved by `tmp-shots/sluice/inplace-flow.sh` (a mark
+  on window, on pane 1's svg and on its X_ITE canvas survive One -> Two
+  -> Four -> One and three skins) and `inplace-new.sh` (a new pane
+  draws, its pan and zoom live).
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport
