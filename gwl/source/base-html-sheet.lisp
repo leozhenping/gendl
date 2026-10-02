@@ -179,7 +179,14 @@ the browser in development mode). Defaults to NIL (the empty list)."
 				 "Response Lock for ~a" (the instance-id)))
 		  :defaulting)
 
-   (lock-responses? *lock-session-responses?*))
+   (lock-responses? *lock-session-responses?*)
+
+   ("Keyword :any or list. What a gdlAjax call to this tree may name, read
+from the root sheet: :any (the default) admits every message; a list admits
+the keywords in it, and an entry (KEYWORD FIRST-ARG ...) admits KEYWORD only
+with one of those first arguments.  A page that serves the public lists
+what its controls call (see ajax.lisp, *viewport-ajax-functions*)."
+    ajax-callable-functions :any))
 
   
   :computed-slots

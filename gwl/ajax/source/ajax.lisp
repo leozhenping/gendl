@@ -87,6 +87,40 @@
 
 (defparameter *new-debug?* nil)
 
+;;
+;; The allowlist.  gdlAjax calls whatever message the browser names, on
+;; whatever object of the tree it names, with whatever arguments it sends:
+;; a page that serves the public names what may be called in its root
+;; sheet's ajax-callable-functions (base-html-sheet; :any, the default,
+;; is everything, as before).  Each entry is a function's keyword, or a
+;; list (KEYWORD FIRST-ARGUMENT ...) admitting the function only with one
+;; of those first arguments -- set-slot! wants that, since unrestricted it
+;; sets any slot of any object.  A call that only submits form fields
+;; names no function and passes.
+;;
+(defparameter *viewport-ajax-functions*
+  '(:set-view-transform-quietly! :sync-container-size-quietly!
+    :sync-x3dom-viewpoint-quietly! :reset-x3dom-viewpoint!
+    :sync-x-ite-viewpoint-quietly! :reset-x-ite-viewpoint!
+    :call-onclick-function!
+    (:set-slot! :viewport-dimensions))
+  "The calls a viewport-html-div's own panes make (pose, size, reset, a
+click on a drawn object), for a page's ajax-callable-functions.")
+
+(defun ajax-call-allowed? (root function arguments)
+  "True when the root sheet ROOT admits a gdlAjax call of FUNCTION with
+ARGUMENTS (see ajax-callable-functions)."
+  (let ((allowed (handler-case (the-object root ajax-callable-functions)
+                   (error () :any))))
+    (or (eq allowed :any)
+        (null function)
+        (some #'(lambda (entry)
+                  (if (consp entry)
+                      (and (eq (first entry) function)
+                           (member (first arguments) (rest entry)))
+                      (eq entry function)))
+              (ensure-list allowed)))))
+
 ;; datastar.lisp, which loads after this file
 (declaim (ftype function sheet-streaming-p sheet-changed! await-sheet-flush))
 
@@ -141,7 +175,17 @@
 
 
     (setq *self* self)
-    
+
+    ;; before anything is set or called: a page that names what may be
+    ;; called refuses the rest (ajax-call-allowed?)
+    (unless (ajax-call-allowed? self function arguments)
+      (format *error-output* "~&gdlAjax: ~s refused on ~a (not in its ajax-callable-functions)~%"
+              function iid)
+      (return-from gdlAjax
+        (with-http-response (req ent :response *response-forbidden* :content-type "text/xml")
+          (with-http-body (req ent)
+            (with-html-output (*html-stream* nil) (:document))))))
+
     (when *debug?*
       (let ((bashee-root (the-object bashee root-path))
             (respondent-root (the-object respondent root-path)))

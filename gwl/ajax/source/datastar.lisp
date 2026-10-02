@@ -543,5 +543,7 @@ datastar-actions) with the page's signals, for a data-on attribute.
             datastar-action sheet-changed! sheet-send! sheet-streaming-p
             datastar-patch-event datastar-signals-event datastar-script-event
             js-string-literal *datastar-request* *datastar-url*
-            *class-redefinition-hooks*)
+            *class-redefinition-hooks*
+            ;; ajax.lisp's allowlist, kept with the rest of what a public page needs
+            *viewport-ajax-functions* ajax-callable-functions)
           :gwl))
