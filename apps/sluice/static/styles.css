@@ -197,6 +197,20 @@ html, body {
     opacity: 1;
 }
 
+/* the row standing for the children a node does not list yet (tree.gdl,
+   *tree-condense-limit*): click for more, shift-click for all */
+.tree-more-link
+{
+    cursor: pointer;
+    font-style: italic;
+    color: rgb(90, 90, 110);
+}
+
+.tree-more-link:hover
+{
+    text-decoration: underline;
+}
+
 
 /* The frame's three parts and the order they stand in.  Stacked (a
    narrow page): the panes, then the aside under them.  Side by side

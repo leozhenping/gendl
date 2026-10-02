@@ -66,6 +66,28 @@
 
 (pushnew 'refresh-redefined! gwl:*class-redefinition-hooks*)
 
+;;
+;; What a public sluice's controls call through gdlAjax -- and nothing
+;; else (gwl's ajax-callable-functions).  Left out: the File menu's New,
+;; Open and Save (set-new-sluice-object!, the open-instance functions),
+;; Set Self (set-self, set-self!, the :set-self click mode), Update
+;; (update-sluice!, update-root!, the :update-node click mode), the User
+;; Interface click mode, and set-slot! of anything but the slots the
+;; public's controls toggle.
+;;
+(defparameter *public-ajax-functions*
+  (append
+   '(:perform-action! :set-expand-mode! :set-view! :set-image-format!
+     :set-hidden-lines! :set-viewport-count! :set-active-viewport! :set-skin!
+     :set-xr-session-mode! :toggle-state! :reset-zoom! :set-object-to-inspect!
+     :set-node-root-path! :set-row-open! :message-evaluate :reset! :reset-all!
+     :up-root! :reset-root! :dig-point :more-children!
+     (:set-click-mode! :add-leaves :add-leaves* :draw-leaves :draw-node :add-node
+      :delete-leaves :inspect :set-root)
+     (:set-slot! :open? :slots-open? :inputs-auto-apply? :color :user-mode?))
+   gwl:*viewport-ajax-functions*)
+  "List. The gdlAjax calls a sluice whose audience is :public admits.")
+
 (defparameter *busy-script* "
 (function () {
   var sign = document.getElementById('sluice-busy');
@@ -131,12 +153,25 @@ is being worked on.")
   :input-slots
   ((title "Sluice")
 
+   ("Keyword. Who the sluice serves: :developer (the default), every menu and
+every call; or :public, for a page strangers open -- the File menu (New,
+Open, Save), Mode > Set Self, Update and User Interface, and the
+Development switch are gone, and the gdlAjax calls behind them are
+refused (ajax-callable-functions), since a crafted request can name any
+of them."
+    audience :developer)
+
    ("Boolean. Whether File > Open offers to open an existing instance from a
 Lisp expression or a snapshot file.  Both EVALUATE what is typed, in the
-serving image, so a page that serves the public sets this to nil; the
-functions behind them refuse too, since any gdlAjax call can name them.
-Defaults to t, for the developer's own sluice."
-    open-from-expression? t)
+serving image; the functions behind them refuse too, since any gdlAjax call
+can name them.  Defaults to t for the developer's sluice, nil for the
+public's (audience)."
+    open-from-expression? (eq (the audience) :developer))
+
+   ("Keyword :any or list. What gdlAjax may call on this page (gwl's
+base-html-sheet).  :any for the developer; for the public, what the
+public's menus, tree, inspector and panes call (*public-ajax-functions*)."
+    ajax-callable-functions (if (eq (the audience) :public) *public-ajax-functions* :any))
 
    (design-mode? nil :settable)
 
@@ -175,7 +210,10 @@ switch sets it.  Defaults to t."
 
    (menu-div-class nil)
    (menu-div-style nil)
-   (menu-included-children :all)
+   ;; the public's menu bar has no File menu and no Develop menu
+   (menu-included-children (if (eq (the audience) :public)
+                               (list :logo :edit :tree :mode :view)
+                               :all))
 
    ;; the page loads BOTH X3D browsers, so a pane can switch between
    ;; them live

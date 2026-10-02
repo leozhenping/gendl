@@ -260,6 +260,7 @@ body .tree-node.sluice-lit {
   outline-color: var(--pl-hover-line);
 }
 body .tree-inspect { color: var(--pl-ink-dim); }
+body .tree-more-link { color: var(--pl-ink-dim); }
 
 
 /* --- the inspector ------------------------------------------------------ */

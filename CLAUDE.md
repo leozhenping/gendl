@@ -451,6 +451,39 @@ as it streams).
   direction only (the object read must name the reader); either
   direction counts now.
 
+## What gdlAjax may call: the allowlist and the sluice's audience (2026-10-02)
+
+- gdlAjax calls whatever message the browser names, on whatever object
+  it names.  `base-html-sheet` now has an input `ajax-callable-functions`
+  (`:any`, the default, as before), read on the ROOT sheet: a list of
+  function keywords, or `(:fn arg1 arg2 ...)` entries admitting a call
+  only when its first argument is one of those (`(:set-slot! :open?)`).
+  Anything else gets a 403 and an empty `<document>`, logged to
+  `*error-output*` (`ajax-call-allowed?`, ajax.lisp).  A call naming no
+  function, which only sets form fields, is always admitted.  The check
+  is by function name alone, not by which object is named.
+  `gwl:*viewport-ajax-functions*` is what every viewport pane posts.
+- `sluice:assembly` has an `audience` input: `:developer` (the default:
+  everything, File > Open included) or `:public`: `open-from-expression?`
+  nil, no File or Develop menu (`menu-included-children`, and the
+  menus' own `included-children`), and gdlAjax limited to
+  `sluice::*public-ajax-functions*`.  A function the public's menus
+  newly call goes on that list, or it is refused.  The prompt lab's
+  viewer is `:public`; its sheet has a list of its own.
+- The sluice's tree is ONE section: `tree` (tree-mixin sheet-section) at
+  the root, `tree-node` (tree-mixin) below it.  Nodes used to be
+  sections, and every one the page had made but was not showing (a
+  folded branch's children) was rendered at every reply.  A node's
+  +/- reads `children?` (a count) and makes no children.
+- A node lists its first `sluice::*tree-condense-limit*` (12) children
+  and a "&hellip; N more" row; a click lists twelve more
+  (`more-children!`), a shift-click all of them.  The lab sheet's own
+  outline does the same, through its `:more` Datastar action.
+- Hot-reloading `tree.gdl` over the old definition left the old `tree`
+  class's `gdl-inputs::child-types` and `number-of-elements` methods in
+  place, so its nodes were still made as `tree`.  Restart, or remove
+  those methods by hand.
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport
