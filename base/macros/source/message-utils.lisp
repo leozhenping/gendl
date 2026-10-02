@@ -68,20 +68,31 @@
                                     (let ((keys 
 					   (if *sort-children?*
 					       (safe-sort (mapcar #'make-keyword 
-								  (funcall (glisp:intern (symbol-name cat) :gdl) class))
+								  (category-messages cat class))
 							  #'string<)
 					       (mapcar #'make-keyword 
-								  (funcall (glisp:intern (symbol-name cat) :gdl) class)))))
+								  (category-messages cat class)))))
                                       keys)))
                         *message-categories*))
                (otherwise (let ((messages (mapcar #'make-keyword 
-                                                  (funcall (glisp:intern (symbol-name category) :gdl) class))))
+                                                  (category-messages category class))))
                             (mapcan #'(lambda(message)
                                         (list message category))
                                     messages))))))
         (let ((messages (plist-keys unfiltered))
               (cats (plist-values unfiltered)))
           (mapcar #'(lambda(mess cat) (list mess cat)) messages cats))))))
+
+
+(defun category-messages (category class)
+  "List of symbols. The messages CLASS itself defines in CATEGORY.  A
+cached function is listed among the :functions: the class keeps it in
+a list of its own, and without this it was in no category at all, so
+the message list, the inspector and describe_object left it out."
+  (if (eql category :functions)
+      ;; An amendment can make a plain function cached: then it is in both.
+      (remove-duplicates (append (functions class) (cached-functions class)) :from-end t)
+      (funcall (glisp:intern (symbol-name category) :gdl) class)))
 
 
 (defun normalize-category-name (name)
