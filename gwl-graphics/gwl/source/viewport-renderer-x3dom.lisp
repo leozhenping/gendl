@@ -151,7 +151,20 @@ showing; a nil component is forgotten."
 						    (ps:try (ps:chain ext (lose-context))
 							    (:catch (e) nil)))
 						  0))))
-		       (:catch (e) nil))))))))
+		       (:catch (e) nil))))
+		  ;; THE ELEMENT GOES TOO (2026-10-02).  A section patched
+		  ;; by a Datastar stream is MORPHED, not replaced as
+		  ;; gdlAjax replaces it: the <x3d> kept its id, so the
+		  ;; morph kept the element and stripped the canvas x3dom
+		  ;; had made inside it (the server never sent one), and
+		  ;; x3dom, seeing its element still in the page, neither
+		  ;; shut it down nor made it again -- a blank pane.  Taken
+		  ;; out here, before the patch, the morph puts in a new
+		  ;; one, x3dom's observer shuts the old scene down (before
+		  ;; the context is lost, on the next turn), and
+		  ;; initialize's reload makes the new.  Under gdlAjax the
+		  ;; section's innerHTML goes anyway.
+		  (when el (ps:chain el (remove)))))))
 
        ((ps:@ GDL register-cleanup) dom-id (lambda()
 					     (cleanup-viewport renderer-specific-cleanup)))
@@ -160,22 +173,25 @@ showing; a nil component is forgotten."
        ;; by making a context on a canvas of its own and dropping it,
        ;; which leaves one more context per render for the collector
        ;; (gendl #5).  Asked once per page here, and that context lost
-       ;; at once.
-       (let ((utils (and (ps:@ window x3dom) (ps:getprop (ps:@ window x3dom) "Utils"))))
-	 (when (and utils (ps:getprop utils "isWebGL2Enabled")
-		    (not (ps:getprop (ps:getprop utils "isWebGL2Enabled") "gwlAskedOnce")))
-	   (let* ((known nil)
-		  (ask (lambda ()
-			 (when (eql known nil)
-			   (let* ((c (ps:chain document (create-element "canvas")))
-				  (gl (ps:chain c (get-context "webgl2"))))
-			     (setq known (if gl t ps:false))
-			     (when gl
-			       (let ((ext (ps:chain gl (get-extension "WEBGL_lose_context"))))
-				 (when ext (ps:chain ext (lose-context)))))))
-			 known)))
-	     (setf (ps:getprop ask "gwlAskedOnce") t)
-	     (setf (ps:getprop utils "isWebGL2Enabled") ask))))
+       ;; at once.  Run when x3dom is there, which on a page that did
+       ;; not load it in its head is after the first shaded pane asks.
+       (ps:var tame-webgl2-probe
+	       (lambda ()
+		 (let ((utils (and (ps:@ window x3dom) (ps:getprop (ps:@ window x3dom) "Utils"))))
+		   (when (and utils (ps:getprop utils "isWebGL2Enabled")
+			      (not (ps:getprop (ps:getprop utils "isWebGL2Enabled") "gwlAskedOnce")))
+		     (let* ((known nil)
+			    (ask (lambda ()
+				   (when (eql known nil)
+				     (let* ((c (ps:chain document (create-element "canvas")))
+					    (gl (ps:chain c (get-context "webgl2"))))
+				       (setq known (if gl t ps:false))
+				       (when gl
+					 (let ((ext (ps:chain gl (get-extension "WEBGL_lose_context"))))
+					   (when ext (ps:chain ext (lose-context)))))))
+				   known)))
+		       (setf (ps:getprop ask "gwlAskedOnce") t)
+		       (setf (ps:getprop utils "isWebGL2Enabled") ask))))))
 
        (ps:var
 	post-vp
@@ -242,6 +258,7 @@ showing; a nil component is forgotten."
                  (let ((el (ps:chain document (get-element-by-id x3dom-id))))
                    (when el
 
+		     (tame-webgl2-probe)
 		     (ps:chain x3dom (reload))
 		     
                      (ps:defun check-runtime ()
@@ -270,7 +287,20 @@ showing; a nil component is forgotten."
 
 		 ))
 
-       (on-ready initialize)
+       ;; x3dom from the page's head, or loaded now: a page that leaves
+       ;; it out (use-x3dom? nil) pays for it only when a pane turns
+       ;; shaded, and once
+       (ps:var start
+	       (lambda ()
+		 (if (ps:@ window x3dom)
+		     (initialize)
+		     (ps:chain -promise
+			       (all (array ((ps:@ GDL require-style) ,(x3dom-css-url (the local-assets?)))
+					   ((ps:@ GDL require-script) ,(x3dom-script-url (the local-assets?)))))
+			       (then (lambda () (initialize)))
+			       (catch (lambda (e) (ps:chain console (error e))))))))
+
+       (on-ready start)
 
        (ps:chain (ps:getprop (ps:@ window gdl-cancelables) dom-id)
 		 (push post-vp-debounced))
