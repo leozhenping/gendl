@@ -113,35 +113,46 @@
                   (setf (gethash (make-keyword ',attr-sym) ht) ',(cons lambda-list body)))))
            
            ;;
-           ;; FLAG -- keep up-to-date to correspond to standard with-dependency-tracking macro
+           ;; The cache table is the value of the message's gdl-acc slot,
+           ;; demanded through with-dependency-tracking like any computed
+           ;; slot: the table is made, invalidated and recorded for its
+           ;; callers by the same code as a slot, structural
+           ;; thread-safety included.  What the body reads is recorded
+           ;; against the whole message, so any change empties the
+           ;; table.  The table itself must take concurrent use: CCL's
+           ;; tables do by default; SBCL's must be made synchronized.
+           ;; Two threads missing on the same key both compute it, and
+           ;; the last store stands.  All the values are kept and
+           ;; returned, as an uncached function returns them.
            ;;
-           ;; add checks for *root-checking-enabled?*
-           ;;
-           
-           (let ((value '+value+ #+nil (gensym)))
+           (let ((table '+table+) (value '+value+) (found? '+found?+)
+                 (key (ecase test
+                        ((eql eq =)
+                         (let ((parameters (remove-if #'(lambda(item) (member item lambda-list-keywords))
+                                                      (subseq lambda-list 0 (position '&aux lambda-list)))))
+                           (when (or (rest parameters) (intersection lambda-list '(&rest &key &body)))
+                             (error "~s in ~s keys its cache with ~s on its first argument alone,
+but its lambda list ~s takes more than one argument. Use :cached
+(equalp on the whole argument list) or :cached-equal."
+                                    (make-keyword attr-sym) name test lambda-list)))
+                         `(first ,args-arg))
+                        ((equalp equal) args-arg))))
              `(defmethod ,(glisp:intern (symbol-name attr-sym) :gdl-slots) ((self ,name) &rest ,args-arg)
-                (let ((,value (,attr-sym self)))
-                  (if (not (eq (first (ensure-list ,value)) 'gdl-rule::%unbound%))
-                      (when (and *run-with-dependency-tracking?* *notify-cons*)
-                        (add-notify-cons *notify-cons* ,value))
-                    (setq ,value
-                      (setf (,attr-sym self)
-                        (list 
-                         (make-hash-table :test ',test)
-                         (when (and *run-with-dependency-tracking?* *notify-cons*)
-                           (list (copy-list *notify-cons*)))))))
-                  (or (gethash ,(ecase test
-                                  ((eql eq =) `(first ,args-arg))
-                                  ((equalp equal) `,args-arg)) 
-                               (first ,value))
-                      (setf (gethash ,(ecase test
-                                        ((eql eq =) `(first ,args-arg))
-                                        ((equalp equal) `,args-arg))
-                                     (first ,value))
-                        (let (,(remove nil (when *compile-dependency-tracking?*
-                                             `(*notify-cons* (when *run-with-dependency-tracking?* (list self ',attr-sym))))))
-                          (apply #'(lambda ,lambda-list
-                                     ,(if has-declare? (first body) `(declare))
-                                     (block ,(make-keyword attr-sym) 
-                                       (let ((*error-on-not-handled?* t))
-                                         ,@(if has-declare? (rest body) body)))) ,args-arg))))))))))))
+                (let ((,table (with-dependency-tracking (,attr-sym)
+                                ;; = is no hash-table test; equalp
+                                ;; compares numbers by =.
+                                (make-hash-table :test ',(if (eql test '=) 'equalp test)
+                                                 #+sbcl :synchronized #+sbcl t))))
+                  (multiple-value-bind (,value ,found?) (gethash ,key ,table)
+                    (values-list
+                     (if ,found? ,value
+                         (setf (gethash ,key ,table)
+                               (let ,(remove nil (list (when *compile-dependency-tracking?*
+                                                         `(*notify-cons* (when *run-with-dependency-tracking?*
+                                                                           (list self ',attr-sym))))))
+                                 (multiple-value-list
+                                  (apply #'(lambda ,lambda-list
+                                             ,(if has-declare? (first body) `(declare))
+                                             (block ,(make-keyword attr-sym)
+                                               (let ((*error-on-not-handled?* t))
+                                                 ,@(if has-declare? (rest body) body)))) ,args-arg)))))))))))))))
