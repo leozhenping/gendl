@@ -228,13 +228,22 @@
 		     (when instance
 		       (request-animation-frame
 			(lambda()
-			  (ps:chain instance (resize))
-			  (ps:chain instance (fit))
-			  (ps:chain instance (center))
-			  (let ((sizes (ps:chain instance (get-sizes))))
-			    (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
-			  (apply-user-transforms)
-			  (mark-resize-end)))))))
+			  ;; NO ROOM YET (2026-10-02): a pane laid out at
+			  ;; nothing (a page's tiles squeezing the stage, a
+			  ;; phone's tab not showing it) has svg-pan-zoom fit
+			  ;; to a zero size -- realZoom 0, an exception in
+			  ;; zoomAtPoint, the drawing left hidden.  Wait: the
+			  ;; resize observer calls again once there is room.
+			  (let* ((el (ps:chain document (get-element-by-id svg-id)))
+				 (box (when el (ps:chain el (get-bounding-client-rect)))))
+			    (when (and box (> (ps:@ box width) 0) (> (ps:@ box height) 0))
+			      (ps:chain instance (resize))
+			      (ps:chain instance (fit))
+			      (ps:chain instance (center))
+			      (let ((sizes (ps:chain instance (get-sizes))))
+				(setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
+			      (apply-user-transforms)
+			      (mark-resize-end)))))))))
 
          (ps:var reset-view
                  (lambda ()
