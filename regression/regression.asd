@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20260909" :depends-on (:lift) :components
+ :serial t :version "20261002" :depends-on (:lift) :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters")
   (:file "utils/source/define-regression-tests")
@@ -13,6 +13,7 @@
   (:file "gdl/source/object-amendment")
   (:file "gdl/source/object-amendment-amendment")
   (:file "gdl/source/restore-slot-default")
+  (:file "gdl/source/cached-functions")
   (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")
   (:file "geom-base/source/box-matrix")
@@ -26,6 +27,7 @@
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq") (:file "issues/source/issue-68")
   (:file "threads/source/box-solid")
+  (:file "threads/source/cached-function-threads")
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
   (:file "threads/source/kb-throughput-ab")
