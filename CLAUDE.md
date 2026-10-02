@@ -287,9 +287,15 @@ with `node --check` on a saved copy; the ready room has node.
 - `sluice:assembly` has a `skin` INPUT (a name; `"workstation"` the
   house look; `"classic"` or nil the sluice as it was), defaulting to
   `skin=` on the address, then `sluice:*default-skin*`.  A page built
-  on the sluice sets it; it may override only INPUTS, because where
-  the sluice's package is locked (Genworks GDL) its computed slots
-  are reserved words.  Anything that is not a string is read as
+  on the sluice sets it; it may override only INPUTS: `:sluice` is in
+  `*packages-to-lock*`, so GDL's reserved-word check
+  (`reserved-word-warning-or-error`, base/macros/source/message-utils.lisp)
+  forbids a subclass in another package to name any other message of
+  the assembly -- its computed slots, functions and children -- on
+  every image, Gendl included (an error, or a warning with
+  `*error-on-reserved-words?*` nil).  That is not the package lock,
+  which in a built GDL image only stops the sluice's own symbols being
+  redefined (a `defun` on one).  Anything that is not a string is read as
   classic, so a page that defined a slot of that name for itself,
   before the sluice had one, still gets what it had.
 - The dividers between the aside and the panes, and between the tree
@@ -545,7 +551,8 @@ as it streams).
 - `sluice:assembly` takes `tiles`, a list of plists `(:object SECTION
   :place PLACE :tab LABEL :order N)`, and `tabs`, the phone's tab labels
   in order (nil: the tiles' own, then "Model" and "Parts").  Both are
-  INPUTS, so a host can pass them where the sluice's package is locked;
+  INPUTS, which a host may override where the sluice's other messages
+  are reserved words (the skin bullet above);
   a host subclasses the assembly, makes its sections (base-html-div,
   anything with a main-div) as children in its own package, and names
   them in `tiles`.  GDL keys slot messages by name, so a host in another
