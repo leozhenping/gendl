@@ -1130,7 +1130,18 @@ toplevel inputs as specified in the snapshot file.
 	;; promoted to a hash by the legacy path fall through to the legacy
 	;; branch below (mixed mode tolerated, not the tested configuration).
 	;;
-	(glisp:atomic-push-car (copy-list notify-cons) (cdr value))
+	;; The tail is read once, and only a cons takes the push: an
+	;; invalidator may finalize the cell between the caller's read
+	;; and this one, leaving a NIL tail (the bare (%unbound%) shape).
+	;; Pushing onto NIL was a type error on SBCL and, through CCL's
+	;; unchecked %rplaca-conditional, a store into NIL itself that
+	;; brought the process down.  The skipped edge is not lost: the
+	;; demander re-validates the car, sees the invalidation, and
+	;; retries (%demand-value-structurally%).
+	;;
+	(let ((tail (cdr value)))
+	  (when (consp tail)
+	    (glisp:atomic-push-car (copy-list notify-cons) tail)))
 	(if (and (listp second) (< (length second) *dep-hash-threshhold*))
 	    (let ((matching-sublist (assoc (first notify-cons) (second value))))
 	      (if matching-sublist (pushnew (second notify-cons) (rest matching-sublist))
