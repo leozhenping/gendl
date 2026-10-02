@@ -655,18 +655,25 @@ the sluice overrides it to keep count of the changes.
 
    ("Void. Has the sluice wear the skin NAME (see the skin input).  With the
 page's stream open its stylesheets are swapped where they stand (the new
-ones loaded before the old go, so nothing shows unstyled); otherwise the
-page wears it when it is next asked for.
+ones loaded before the old go, so nothing shows unstyled), at the next
+event the page hears (its stream, or the reply to a Datastar action);
+a page with neither wears it when it is next asked for.
 :arguments (name \"String. A skin's name, or the house look's, or the classic one's.\")"
     set-skin!
     (name)
     (when (stringp name)
       (the (set-slot! :skin (skin-name name)))
-      (when (sheet-streaming-p self)
+      ;; sent whether or not the stream is open yet: sheet-send! keeps it
+      ;; for the next stream or action reply (a page asking for its
+      ;; skin as it starts asks before its stream is up).  And a page
+      ;; built on the sluice hears the choice, to keep it
+      ;; (window.sluiceSkinChosen, when it defines one)
+      (progn
         (sheet-send! self (datastar-script-event
-                           (format nil "sluiceSwapSkin(~a)"
+                           (format nil "sluiceSwapSkin(~a); if (window.sluiceSkinChosen) sluiceSkinChosen(~a)"
                                    (with-output-to-string (s)
-                                     (yason:encode (coerce (skin-links (the skin)) 'vector) s))))))))
+                                     (yason:encode (coerce (skin-links (the skin)) 'vector) s))
+                                   (js-string-literal (skin-name (the skin)))))))))
 
    (set-active-viewport!
     (index)
