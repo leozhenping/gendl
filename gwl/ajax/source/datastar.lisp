@@ -268,9 +268,15 @@ changes, open until the browser goes."
     (if (null sheet)
         (%respond-not-found req ent)
         (let* ((channel (sheet-channel sheet))
-               (subscriber (list (%take-pending! channel))))
+               (subscriber (list nil)))
           (prime-sections! sheet)
+          ;; what waited and the subscription in one hold of the lock: an
+          ;; event sent between taking the one and making the other went
+          ;; to the pending list after it was emptied, and waited for the
+          ;; next stream (an action answered at once, as a page opens)
           (bt2:with-lock-held ((sheet-channel-lock channel))
+            (setf (car subscriber) (sheet-channel-pending channel)
+                  (sheet-channel-pending channel) nil)
             (push subscriber (sheet-channel-subscribers channel))
             ;; whatever changed between the page and this stream
             (setf (sheet-channel-dirty? channel) t))
