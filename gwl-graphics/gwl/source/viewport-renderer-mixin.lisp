@@ -21,7 +21,12 @@ Provides a consistent API the parent can call.")
    (debounce-resize-ms 80) ;; smoother resizes maybe?
    ;; to be suitable as a bashee for gdlAjax
    (force-validation-for nil)
-   (debug? t))
+   (debug? t)
+
+   ("Boolean. Whether the libraries a renderer loads on demand come from
+this server's /static/ tree or from their public addresses.  Follows the
+page's local-assets?, t when the page has none."
+    local-assets? (handler-case (the containing-page local-assets?) (error () t))))
 
 
   :computed-slots
@@ -210,6 +215,41 @@ Provides a consistent API the parent can call.")
 			  (setf tmr null)))
 		  debounced)))
 
+
+      ;; A script or a stylesheet loaded once per page, when first asked
+      ;; for: a 3D browser the first time a pane turns shaded, on a page
+      ;; that did not load it in its head.  Every caller gets the same
+      ;; promise; a load that fails is forgotten, so the next ask tries
+      ;; again.
+      (unless (ps:@ GDL loading) (setf (ps:@ GDL loading) (ps:create)))
+      (setf (ps:@ GDL require)
+            (lambda (url make)
+              (or (ps:getprop (ps:@ GDL loading) url)
+                  (setf (ps:getprop (ps:@ GDL loading) url)
+                        (ps:new (-promise
+                                 (lambda (resolve reject)
+                                   (let ((el (make url)))
+                                     (setf (ps:@ el onload) (lambda () (resolve url)))
+                                     (setf (ps:@ el onerror)
+                                           (lambda ()
+                                             (ps:delete (ps:getprop (ps:@ GDL loading) url))
+                                             (reject (ps:new (-error (+ "could not load " url))))))
+                                     (ps:chain document head (append-child el))))))))))
+      (setf (ps:@ GDL require-script)
+            (lambda (url)
+              ((ps:@ GDL require) url
+               (lambda (url)
+                 (let ((el (ps:chain document (create-element "script"))))
+                   (setf (ps:@ el src) url)
+                   el)))))
+      (setf (ps:@ GDL require-style)
+            (lambda (url)
+              ((ps:@ GDL require) url
+               (lambda (url)
+                 (let ((el (ps:chain document (create-element "link"))))
+                   (setf (ps:@ el rel) "stylesheet")
+                   (setf (ps:@ el href) url)
+                   el)))))
 
       ;; Wire the ↺ button: restore server defaults and POST once
       (setf (ps:@ GDL install-reset-size-u-i)

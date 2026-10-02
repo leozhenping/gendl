@@ -21,6 +21,10 @@
 
 (in-package :gwl)
 
+(defparameter *x-ite-helper-path* "/gwl-x-ite-helper.js"
+  "String. Where the X_ITE page helper is served, for a renderer that loads
+it on demand on a page that did not put it in its head.")
+
 ;;
 ;; The X_ITE renderer for viewport-html-div: the second X3D browser
 ;; beside x3dom, and the one with WebXR.  X3D (ISO/IEC 19775) is the
@@ -367,7 +371,21 @@ is in. Defaults to the containing viewport's xr-session-mode."
                          (observe-reset reset-callback))
                        (setq check-tmr (ps:chain window (set-timeout initialize 200)))))))
 
-       (on-ready initialize))))
+       ;; X_ITE and its helper from the page's head, or loaded now: a
+       ;; page that leaves them out (use-x-ite? nil) pays for them only
+       ;; when a pane turns to X_ITE, and once
+       (ps:var start
+               (lambda ()
+                 (if (and (ps:aref window "GWL_XITE")
+                          (ps:chain window custom-elements (get "x3d-canvas")))
+                     (initialize)
+                     (ps:chain -promise
+                               (all (array ((ps:@ GDL require-script) ,*x-ite-helper-path*)
+                                           ((ps:@ GDL require-script) ,(x-ite-script-url (the local-assets?)))))
+                               (then (lambda () (initialize)))
+                               (catch (lambda (e) (ps:chain console (error e))))))))
+
+       (on-ready start))))
 
   :functions
   ((sync-x-ite-viewpoint-quietly!
@@ -654,6 +672,16 @@ attribute value, or nil when a component is missing."
   window.GWL_XITE = X;
 })();
 ")
+
+(defun publish-x-ite-helper (server)
+  (publish :path *x-ite-helper-path* :server server
+           :content-type "application/javascript"
+           :function #'(lambda (req ent)
+                         (with-http-response (req ent)
+                           (with-http-body (req ent)
+                             (write-string *x-ite-helper-js* (request-reply-stream req)))))))
+
+(pushnew 'publish-x-ite-helper *publishers*)
 
 (defun gwl-x-ite-helper/script ()
   "The page-side X_ITE helper (window.GWL_XITE): viewport registration, the

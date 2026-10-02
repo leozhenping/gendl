@@ -493,6 +493,22 @@ from a saved snapshot file."
 
 ;;; Define the new base-html-page class that extends base-ajax-sheet with modern naming
 ;; and additional functionality
+
+;;
+;; Where the two X3D browsers come from: the page's head when it loads
+;; one eagerly (use-x3dom?, use-x-ite?), and a viewport renderer that
+;; loads it the first time a pane needs it (GDL.requireScript, in
+;; *viewport-renderers-js-baseline*) on a page that did not.
+;;
+(defun x3dom-script-url (local-assets?)
+  (if local-assets? "/static/3rdpty/x3dom/x3dom.js" "https://www.x3dom.org/download/1.8.3/x3dom.js"))
+
+(defun x3dom-css-url (local-assets?)
+  (if local-assets? "/static/3rdpty/x3dom/x3dom.css" "https://www.x3dom.org/download/1.8.3/x3dom.css"))
+
+(defun x-ite-script-url (local-assets?)
+  (if local-assets? "/static/3rdpty/x_ite/x_ite.min.js" *x-ite-url*))
+
 (define-object base-html-page (base-ajax-sheet)
   :input-slots
   ((doctype-string (call-next-method))
@@ -504,10 +520,15 @@ from a saved snapshot file."
       (:meta :name "viewport" :content "width=device-width, initial-scale=1, shrink-to-fit=no")))
 
    (local-assets? t)
-   (use-x3dom? t)
+   ("Boolean. When true, x3dom (834 KB) is loaded in the head.  A
+viewport-html-div pane rendering :x3dom loads it itself the first time it
+is needed when the page did not, so a page whose panes may never be
+shaded can say nil and spare the weight.  Defaults to t."
+    use-x3dom? t)
    ("Boolean. When true, the X_ITE X3D browser script (*x-ite-url*) and its
 GWL helper are loaded in the head, so viewport-html-div can render with
 :image-format :x-ite -- the second X3D renderer, and the one with WebXR.
+Without it a pane rendering :x-ite loads both the first time it is needed.
 Defaults to nil."
     use-x-ite? nil)
    (use-svgpanzoom? t)
@@ -558,17 +579,11 @@ in the applicable lens for html-format."
 		   
                    (str (the additional-header-content))
                    (when (the use-x3dom?)
-	             (htm (:script :src (if (the local-assets?)
-				             "/static/3rdpty/x3dom/x3dom.js"
-				             "https://www.x3dom.org/download/1.8.3/x3dom.js")
+	             (htm (:script :src (x3dom-script-url (the local-assets?))
 		                    :id "x3dom_script")
-			  (:link :rel "stylesheet" :href (if (the local-assets?)
-							     "/static/3rdpty/x3dom/x3dom.css"
-							     "https://www.x3dom.org/download/1.8.3/x3dom.css"))))
+			  (:link :rel "stylesheet" :href (x3dom-css-url (the local-assets?)))))
                    (when (the use-x-ite?)
-                     (htm (:script :src (if (the local-assets?)
-                                            "/static/3rdpty/x_ite/x_ite.min.js"
-                                            *x-ite-url*)
+                     (htm (:script :src (x-ite-script-url (the local-assets?))
                                    :id "x-ite_script")
                           (:script (str (gwl-x-ite-helper/script)))))
                    (when (the use-svgpanzoom?)
