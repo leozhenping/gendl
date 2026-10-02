@@ -610,7 +610,7 @@ and moments for the brep. The moments are labeled as: :area-static-moments, :are
 :area-products-of-inertia, :area-second-moment-about-coordinate-axii, :volume-static-moments, 
 :volume-moments-of-inertia, :volume-products-of-inertia, and  :volume-second-moment-about-coordinate-axii.
 
-:&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"    precise-properties 
+:&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"    precise-properties :cached
     (&key (tolerance (the adaptive-tolerance)))
     (brep-compute-precise-properties *geometry-kernel* self tolerance))
 
@@ -623,7 +623,7 @@ and moments for the brep. The moments are labeled as: :area-static-moments, :are
     precise-properties-plist
     (&key (tolerance (the adaptive-tolerance)))
     (multiple-value-bind (area volume mass moments)
-	(brep-compute-precise-properties *geometry-kernel* self tolerance)
+	(the (precise-properties :tolerance tolerance))
       (list :area area :volume volume :mass mass :moments moments)))
 
    ("Plist with keys: :area, :volume, :barycenter. Returns the approximate area, volume, 
@@ -635,7 +635,7 @@ measured tens of times slower than precise-properties (it can be quicker on flat
 :&key ((edge-tess-tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed with respect to edge tessellation\")
       ((face-tess-tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed with respect to face tessellation\")"
 
-    properties 
+    properties :cached
     (&key (edge-tess-tolerance (the adaptive-tolerance))
           (face-tess-tolerance (the adaptive-tolerance)))
     (brep-compute-properties *geometry-kernel* self :edge-tess-tolerance edge-tess-tolerance 
