@@ -540,6 +540,44 @@ as it streams).
   -> Four -> One and three skins) and `inplace-new.sh` (a new pane
   draws, its pan and zoom live).
 
+## Tiles: a page's own sections in the sluice's layout (2026-10-02)
+
+- `sluice:assembly` takes `tiles`, a list of plists `(:object SECTION
+  :place PLACE :tab LABEL :order N)`, and `tabs`, the phone's tab labels
+  in order (nil: the tiles' own, then "Model" and "Parts").  Both are
+  INPUTS, so a host can pass them where the sluice's package is locked;
+  a host subclasses the assembly, makes its sections (base-html-div,
+  anything with a main-div) as children in its own package, and names
+  them in `tiles`.  GDL keys slot messages by name, so a host in another
+  package overrides `tiles`, `audience`, `skin` with its own symbols;
+  nothing needs exporting.
+- Places (`*tile-places*`): `:left` (a column of its own, `#sluice-left`,
+  24rem wide on a desk), `:aside-top` / `:aside-bottom` (above the tree,
+  under the inspector), `:under-panes` (`#sluice-under`, under the
+  grid).  The panes now stand in `#sluice-stage`, a column holding
+  `#sluice-panes` and `#sluice-under`; the aside divider shares the room
+  between the aside and the stage (a host's CSS that addressed
+  `#sluice-frame > #sluice-panes` says `#sluice-stage` now).
+- A tile is a section: the stream redraws it alone (proved: a counter
+  set from another thread redrew the tile with no request).
+- On a phone (under 48rem) a page with tiles shows one tab at a time
+  (`#sluice-tabs`, `*tabs-script*`, `sluiceTab('model')` from a page's
+  own script; the tab is kept per address in sessionStorage).  The
+  frame carries `data-tab`; styles.css holds the shared rules and
+  `tabs-css` writes the page's own (which regions and tiles show under
+  which tab).  The panes are never hidden outright, only moved off the
+  screen, so a drawing keeps its size and its renderer its state.
+- Layout rules for these parts are plain CSS in styles.css, not new
+  Tailwind classes: the compiled sluice.css holds only the classes its
+  build saw (a `md:w-96` there did nothing and the left column took the
+  whole width).
+- The svg renderer's resize now waits while its svg has no size (a
+  squeezed stage, a hidden tab): svg-pan-zoom fitted to zero gave
+  realZoom 0, an exception in zoomAtPoint and a hidden drawing -- the
+  intermittent pz-flow failure of the same day.
+- Proved by `tmp-shots/sluice/tiles-flow.sh` (desk and phone, every
+  tab; probe.js takes PROBE_W / PROBE_H / PROBE_MOBILE).
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport

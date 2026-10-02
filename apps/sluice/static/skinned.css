@@ -299,3 +299,11 @@ body .sluice-apply.sluice-pending {
 body .sluice-slider { background: var(--pl-line-soft); border-radius: var(--pl-radius-pill); }
 body .sluice-slider::-webkit-slider-thumb { background: var(--pl-accent); border-radius: var(--pl-radius-pill); }
 body .sluice-slider::-moz-range-thumb { background: var(--pl-accent); border-radius: var(--pl-radius-pill); }
+
+/* the phone's tabs on a page with tiles (styles.css) */
+body .sluice-tabs { background: var(--pl-panel); border-bottom: var(--pl-rule) solid var(--pl-line); }
+body .sluice-tabs button { color: var(--pl-ink-dim); font-family: var(--pl-font-label); font-weight: var(--pl-label-weight); text-transform: var(--pl-label-case); letter-spacing: var(--pl-label-tracking); }
+body .sluice-tabs button.sluice-tab-on { background: var(--pl-accent); color: var(--pl-accent-ink); }
+body #sluice-left { background: var(--pl-bg); border-color: var(--pl-line); }
+body .sluice-tile { background: var(--pl-panel); color: var(--pl-ink); }
+body #sluice-under { border-color: var(--pl-line); }

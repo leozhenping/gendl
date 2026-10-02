@@ -126,6 +126,28 @@
   "String. The page script that shows the menu bar's busy sign while a change
 is being worked on.")
 
+(defparameter *tabs-script* "
+(function () {
+  // the phone's tabs, on a page with tiles: the frame says which one is
+  // showing, the stylesheet does the rest (tabs-css, styles.css); a page
+  // may turn to a tab itself (sluiceTab('model') when a build is done)
+  var frame = document.getElementById('sluice-frame');
+  var key = 'sluice-tab:' + location.pathname;
+  window.sluiceTab = function (tab) {
+    if (!frame) return;
+    frame.setAttribute('data-tab', tab);
+    [].slice.call(document.querySelectorAll('#sluice-tabs button')).forEach(function (b) {
+      b.classList.toggle('sluice-tab-on', b.getAttribute('data-tab') === tab);
+    });
+    try { sessionStorage.setItem(key, tab); } catch (e) {}
+  };
+  var kept = null;
+  try { kept = sessionStorage.getItem(key); } catch (e) {}
+  if (kept && document.querySelector('#sluice-tabs button[data-tab=\"' + kept + '\"]')) window.sluiceTab(kept);
+})();
+"
+  "String. The page script for the phone's tabs, on a page with tiles.")
+
 (defparameter *in-place-script* "
 (function () {
   // a pane's cell leaves the grid: every cleanup inside it first (the
@@ -194,6 +216,20 @@ Development switch are gone, and the gdlAjax calls behind them are
 refused (ajax-callable-functions), since a crafted request can name any
 of them."
     audience :developer)
+
+   ("List of plists. Sections a page built on the sluice puts into its
+layout: each (:object SECTION :place PLACE :tab LABEL :order N), PLACE one
+of :left, :aside-top, :aside-bottom, :under-panes (see *tile-places* and
+normalize-tiles).  A page subclasses the assembly, makes its sections as
+children in its own package and names them here.  With any, a phone shows
+one tab at a time (tabs)."
+    tiles nil)
+
+   ("List of strings or nil. The phone's tabs, in order, by label: the tiles'
+own tabs and \"Model\" (the panes) and \"Parts\" (the tree and the
+inspector).  Nil: the tiles' tabs as they first stand, then Model and
+Parts."
+    tabs nil)
 
    ("Boolean. Whether File > Open offers to open an existing instance from a
 Lisp expression or a snapshot file.  Both EVALUATE what is typed, in the
@@ -310,9 +346,15 @@ panes without disturbing the ones that stay."
 
    ;; the pane grid's layout, by the number of panes
    (panes-class (case (the viewport-count)
-		  (1 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-1")
-		  (2 "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2")
-		  (t "grid min-h-0 min-w-0 flex-[62_1_0%] md:flex-1 grid-cols-2 auto-rows-fr")))
+		  (1 "grid min-h-0 min-w-0 flex-1 grid-cols-1")
+		  (2 "grid min-h-0 min-w-0 flex-1 grid-cols-2")
+		  (t "grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr")))
+
+   ;; the tiles, checked and in order (normalize-tiles, parameters.gdl)
+   (tile-specs (normalize-tiles (the tiles)))
+
+   ;; the phone's tabs, (key . label), when there are tiles
+   (tab-list (when (the tile-specs) (tab-labels (the tile-specs) (the tabs))))
 
    ;; the pane the tree and the menus talk to
    (viewport (the (viewports (min (the active-viewport-index)
@@ -395,18 +437,38 @@ panes without disturbing the ones that stay."
 	    ;; them either way.  A divider is dragged to share the room
 	    ;; between the two panes it names; split.js reads its axis
 	    ;; from the container, so each serves both layouts.
-	    (:div :id "sluice-frame" :class "flex min-h-0 flex-1 flex-col md:flex-row"
+	    ;; A page with tiles (the tiles input) has the phone's tabs
+	    ;; (*tabs-script*): the frame says which one is showing.
+	    (when (the tile-specs)
+	      (htm (:nav :id "sluice-tabs" :class "sluice-tabs"
+			 (dolist (tab (the tab-list))
+			   (htm (:button :type "button" :data-tab (car tab)
+					 :class (when (equal (car tab) (car (first (the tab-list)))) "sluice-tab-on")
+					 :onclick (format nil "sluiceTab('~a')" (car tab))
+					 (esc (cdr tab))))))
+		   (:style (str (tabs-css (the tile-specs))))))
+	    (:div :id "sluice-frame"
+		  :class (if (the tile-specs)
+			     "sluice-tabbed flex min-h-0 flex-1 flex-col md:flex-row"
+			     "flex min-h-0 flex-1 flex-col md:flex-row")
+		  :data-tab (when (the tile-specs) (car (first (the tab-list))))
+		  ;; the page's own column, at the left
+		  (when (find :left (the tile-specs) :key #'(lambda (spec) (getf spec :place)))
+		    (htm (:section :id "sluice-left"
+				   (str (tiles-html (the tile-specs) :left)))))
 		  (:aside :id "sluice-aside"
 			  :class "flex min-h-0 w-full flex-[38_1_0%] flex-row border-t border-gray-300 md:w-80 md:flex-none md:flex-col md:border-t-0 md:border-r"
+			  (str (tiles-html (the tile-specs) :aside-top))
 			  (:div :id "tree" :class "min-h-0 min-w-0 flex-[2_1_0%] overflow-auto bg-gray-200 py-1 text-sm md:flex-1"
 				(str (the tree main-div)))
 			  (:div :class "sluice-split" :data-split "tree"
 				:data-a "#tree" :data-b "#inspector" :data-key "sluice-split-tree"
 				:title "Drag to share the room between the tree and the inspector; double-click to give it back")
 			  (:div :id "inspector" :class "min-h-0 min-w-0 flex-[3_1_0%] overflow-auto border-l border-gray-300 bg-gray-50 text-[11px] md:flex-1 md:border-l-0 md:border-t"
-				(str (the inspector-section main-div))))
+				(str (the inspector-section main-div)))
+			  (str (tiles-html (the tile-specs) :aside-bottom)))
 		  (:div :class "sluice-split" :data-split "aside"
-			:data-a "#sluice-aside" :data-b "#sluice-panes" :data-key "sluice-split-aside"
+			:data-a "#sluice-aside" :data-b "#sluice-stage" :data-key "sluice-split-aside"
 			:data-min-a "160" :data-min-b "200"
 			:title "Drag to share the room between the tree and inspector and the viewports; double-click to give it back")
 		  ;; the pane grid lives in the body, NOT in a section of
@@ -416,15 +478,22 @@ panes without disturbing the ones that stay."
 		  ;; Here each viewport section updates alone; a change
 		  ;; of viewport-count adds and removes cells in place
 		  ;; (set-viewport-count!, send-pane-change!).
-		  (:main :id "sluice-panes" :class (the panes-class)
-			 (dolist (pane (list-elements (the viewports)))
-			   (str (pane-cell-html pane))))))
+		  ;; the stage: the pane grid, and under it whatever the
+		  ;; page puts there
+		  (:div :id "sluice-stage" :class "flex min-h-0 min-w-0 flex-[62_1_0%] flex-col md:flex-1"
+			(:main :id "sluice-panes" :class (the panes-class)
+			       (dolist (pane (list-elements (the viewports)))
+				 (str (pane-cell-html pane))))
+			(when (find :under-panes (the tile-specs) :key #'(lambda (spec) (getf spec :place)))
+			  (htm (:div :id "sluice-under"
+				     (str (tiles-html (the tile-specs) :under-panes))))))))
       (str (the menu menu-script))
       (unless (the design-mode?)
 	(htm (:script (str *inputs-script*))
 	     (:script (str *hover-script*))
 	     (:script (str *busy-script*))
-	     (:script (str *in-place-script*))))))
+	     (:script (str *in-place-script*))
+	     (when (the tile-specs) (htm (:script (str *tabs-script*))))))))
 
    (menu-clear-func #'(lambda()
 			(the (restore-slot-default! :ui-object))

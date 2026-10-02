@@ -212,18 +212,82 @@ html, body {
 }
 
 
-/* The frame's three parts and the order they stand in.  Stacked (a
-   narrow page): the panes, then the aside under them.  Side by side
-   (48rem and wider, the layout's own breakpoint): the aside, then the
-   panes.  The divider stands between them either way. */
+/* The frame's parts and the order they stand in.  Stacked (a narrow
+   page): the stage (the panes, and any tiles under them), then the
+   aside under it, then a page's own column (tiles at :left).  Side by
+   side (48rem and wider, the layout's own breakpoint): the page's
+   column, the aside, then the stage.  The divider stands between the
+   aside and the stage either way. */
 
-#sluice-panes { order: 1; }
+#sluice-stage { order: 1; }
 #sluice-frame > .sluice-split { order: 2; }
 #sluice-aside { order: 3; }
+#sluice-left { order: 4; }
 
 @media (min-width: 48rem) {
+    #sluice-left { order: 0; }
     #sluice-aside { order: 1; }
-    #sluice-panes { order: 3; }
+    #sluice-stage { order: 3; }
+}
+
+/* A page with tiles (assembly's tiles input): its own sections stand in
+   the frame, and a phone shows one tab at a time.  The frame carries
+   the tab (data-tab, *tabs-script*); which regions and tiles show under
+   which tab is the page's own (tabs-css, a style element in the page).
+   The panes are never hidden outright: off the screen instead, so a
+   drawing keeps its size and its renderer its state. */
+
+.sluice-tabs { display: none; }
+
+#sluice-left > .sluice-tile,
+#sluice-aside > .sluice-tile,
+#sluice-under > .sluice-tile { flex: none; }
+
+/* a tile stands on a panel of its own, whatever is behind it */
+.sluice-tile { background: rgb(255, 255, 255); color: rgb(17, 24, 39); }
+
+/* (plain rules, not Tailwind classes: the compiled sheet holds only the
+   classes its build saw) */
+#sluice-left
+{
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    width: 100%;
+    overflow: auto;
+    padding: 0.5rem;
+}
+
+#sluice-under
+{
+    flex: none;
+    max-height: 45%;
+    overflow: auto;
+    border-top: 1px solid rgb(209, 213, 219);
+}
+
+@media (min-width: 48rem) {
+    #sluice-left { width: 24rem; flex: none; border-right: 1px solid rgb(209, 213, 219); }
+}
+
+@media (max-width: 47.99rem) {
+    .sluice-tabs { display: flex; flex: none; z-index: 20; border-bottom: 1px solid rgb(209, 213, 219); background: rgb(243, 244, 246); }
+    .sluice-tabs button { flex: 1; padding: 0.6rem 0; font: inherit; background: none; border: 0; color: rgb(75, 85, 99); font-weight: 600; }
+    .sluice-tabs button.sluice-tab-on { background: rgb(54, 111, 197); color: white; }
+    #sluice-frame.sluice-tabbed { position: relative; }
+    #sluice-frame.sluice-tabbed > * { display: none; flex: 1 1 0%; width: 100%; }
+    #sluice-frame.sluice-tabbed > .sluice-split,
+    #sluice-frame.sluice-tabbed .sluice-split { display: none; }
+    #sluice-frame.sluice-tabbed .sluice-tile { display: none; }
+    #sluice-frame.sluice-tabbed > #sluice-stage { display: flex; position: absolute; left: -300vw; top: 0; width: 100vw; height: 100%; }
+    #sluice-frame.sluice-tabbed:not([data-tab="model"]) #sluice-panes { position: absolute; left: -300vw; top: 0; width: 100vw; height: 100%; }
+    #sluice-frame.sluice-tabbed:not([data-tab="parts"]) #tree,
+    #sluice-frame.sluice-tabbed:not([data-tab="parts"]) #inspector { display: none; }
+    #sluice-frame.sluice-tabbed > #sluice-aside { flex-direction: column; }
+    #sluice-frame.sluice-tabbed > #sluice-left,
+    #sluice-frame.sluice-tabbed #sluice-under { max-height: none; overflow: auto; }
+    #sluice-frame.sluice-tabbed #sluice-under { display: none; flex: 1 1 0%; border-top: 0; }
 }
 
 
@@ -295,7 +359,7 @@ body.splitting main, body.splitting iframe { pointer-events: none; }
     width: auto;
 }
 
-#sluice-frame[data-split-aside] > #sluice-panes { flex: var(--split-aside-b) 1 0%; }
+#sluice-frame[data-split-aside] > #sluice-stage { flex: var(--split-aside-b) 1 0%; }
 #sluice-aside[data-split-tree] > #tree { flex: var(--split-tree-a) 1 0%; }
 #sluice-aside[data-split-tree] > #inspector { flex: var(--split-tree-b) 1 0%; }
 

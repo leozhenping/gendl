@@ -119,3 +119,92 @@ drawn in it, for the stream to fill."
                   (:div :id dom-id :class (the-object pane div-class)
                         :style (the-object pane div-style)))
                 (the-object pane main-div)))))
+
+
+;;
+;; TILES: sections a page built on the sluice puts into the sluice's own
+;; layout (the assembly's tiles input).  A tile is a plist:
+;;
+;;   :object  a section the page made (a base-html-div, a sheet-section:
+;;            anything with a main-div), so the stream redraws it alone
+;;   :place   :left (a column of its own at the frame's left),
+;;            :aside-top or :aside-bottom (above the tree, under the
+;;            inspector), :under-panes (under the viewport grid)
+;;   :tab     the phone's tab it shows under (a label, "Prompt"); by
+;;            default "Model" under the panes, "Parts" in the aside, and
+;;            the place's name at the left
+;;   :order   where it stands among the tiles of its place
+;;
+;; On a page with tiles the phone (under 48rem) shows one tab at a time:
+;; the page's own tabs and the sluice's Model (the panes) and Parts (the
+;; tree and inspector).
+;;
+(defparameter *tile-places* '(:left :aside-top :aside-bottom :under-panes)
+  "List of keywords. Where a tile may stand.")
+
+(defun tab-key (label)
+  "String. The name a tab goes by in the page (its data-tab), from LABEL."
+  (string-downcase (substitute #\- #\Space (string-trim " " (princ-to-string label)))))
+
+(defun default-tab (place)
+  (case place
+    (:under-panes "Model")
+    ((:aside-top :aside-bottom) "Parts")
+    (t "More")))
+
+(defun normalize-tiles (tiles)
+  "List of plists. TILES with their places checked, their tabs keyed (and
+labelled, :label), in the order they stand.  A tile with no object, or at
+no place a tile may stand, is left out."
+  (stable-sort
+   (loop for spec in (ensure-list tiles)
+         for index from 0
+         for object = (and (consp spec) (getf spec :object))
+         for place = (and (consp spec) (getf spec :place :left))
+         for label = (and (consp spec) (or (getf spec :tab) (default-tab place)))
+         when (and object (member place *tile-places*))
+           collect (list :object object :place place
+                         :tab (tab-key label) :label (princ-to-string label)
+                         :order (let ((order (getf spec :order))) (if (realp order) order index))))
+   #'< :key #'(lambda (spec) (getf spec :order))))
+
+(defun tiles-html (specs place)
+  "String of HTML. The tiles of SPECS standing at PLACE, each in its
+wrapper (which carries its tab)."
+  (with-output-to-string (s)
+    (dolist (spec specs)
+      (when (eq (getf spec :place) place)
+        (format s "<div class=\"sluice-tile\" data-tab=\"~a\">~a</div>"
+                (getf spec :tab) (the-object (getf spec :object) main-div))))))
+
+(defun tab-labels (specs tabs)
+  "List of (key . label). The phone's tabs: TABS (labels) when given, else
+the tiles' own tabs as they first stand, then Model and Parts."
+  (let ((labels (or tabs
+                    (let ((own (remove-duplicates (mapcar #'(lambda (spec) (getf spec :label)) specs)
+                                                  :test #'string-equal :from-end t)))
+                      (append (remove-if #'(lambda (l) (member l '("Model" "Parts") :test #'string-equal)) own)
+                              (list "Model" "Parts"))))))
+    (mapcar #'(lambda (label) (cons (tab-key label) (princ-to-string label))) labels)))
+
+(defun tabs-css (specs)
+  "String of CSS. Which of the frame's regions and tiles show under each
+tab, on a phone; the rules every tabbed page shares are in styles.css."
+  (flet ((tabs-at (&rest places)
+           (remove-duplicates (loop for spec in specs
+                                    when (member (getf spec :place) places)
+                                      collect (getf spec :tab))
+                              :test #'string=)))
+    (with-output-to-string (s)
+      (format s "@media (max-width: 47.99rem) {~%")
+      (dolist (key (tabs-at :left))
+        (format s "#sluice-frame.sluice-tabbed[data-tab=\"~a\"] > #sluice-left { display: flex; }~%" key))
+      (dolist (key (cons "parts" (tabs-at :aside-top :aside-bottom)))
+        (format s "#sluice-frame.sluice-tabbed[data-tab=\"~a\"] > #sluice-aside { display: flex; }~%" key))
+      (dolist (key (cons "model" (tabs-at :under-panes)))
+        (format s "#sluice-frame.sluice-tabbed[data-tab=\"~a\"] > #sluice-stage { position: static; left: auto; width: auto; height: auto; }~%" key))
+      (dolist (key (tabs-at :under-panes))
+        (format s "#sluice-frame.sluice-tabbed[data-tab=\"~a\"] #sluice-under { display: block; }~%" key))
+      (dolist (key (remove-duplicates (mapcar #'(lambda (spec) (getf spec :tab)) specs) :test #'string=))
+        (format s "#sluice-frame.sluice-tabbed[data-tab=\"~a\"] .sluice-tile[data-tab=\"~a\"] { display: block; }~%" key key))
+      (format s "}~%"))))
