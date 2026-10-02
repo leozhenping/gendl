@@ -26,7 +26,42 @@
 			 (defgeneric ,input-sym (,parent-arg ,val-arg ,self-arg)))) input-slot-syms)))))
 
 
+;;
+;; A sequence child's quantification lives in methods of its own, not in
+;; its recorded inputs (the special keys are left out of child-inputs):
+;; child-types, number-of-elements, element-index-list, each specialized
+;; on the class, the child's name and t.  A redefinition that dropped the
+;; child left them behind, so an inherited child of that name went on
+;; being made with the old type and size (found 2026-10-02: the sluice's
+;; tree nodes, moved to a mixin, kept the old class's type until the
+;; image restarted).
+;;
+(defparameter *quantification-generics*
+  '(gdl-inputs::child-types gdl-inputs::number-of-elements gdl-inputs::element-index-list)
+  "List of symbols. The generic functions that carry a sequence child's
+type and size, apart from its inputs.")
+
+(defun remove-quantification-methods (name attr-sym &optional keep)
+  "Remove the quantification methods (*quantification-generics*) that the
+class NAME defines for its child ATTR-SYM, except those named in KEEP --
+the ones the class's current definition defines again."
+  (let ((class (find-class name nil)))
+    (when class
+      (dolist (generic *quantification-generics*)
+        (unless (member generic keep)
+          (when (fboundp generic)
+            (let ((method (find-method (symbol-function generic) nil
+                                       (list class (glisp:eql-specializer attr-sym) (find-class t))
+                                       nil)))
+              (when method
+                (remove-method (symbol-function generic) method)
+                (when *report-gdl-redefinitions?*
+                  (format t "~%Removed ~(~a~) for object ~a of object definition ~s~%"
+                          generic attr-sym name))))))))))
+
 (defun remove-input-methods (name attr-sym)
+  ;; a child that is gone takes its quantification with it
+  (remove-quantification-methods name attr-sym)
   (dolist (input (getf (child-inputs (find-class name)) attr-sym))
     (let* ((symbol-function
 	     (symbol-function 

@@ -253,6 +253,18 @@ item in the list following the :sequence keyword")))))
 	    (the-object ,self-arg (send (:apply (cons ,(make-keyword (symbol-name attr-sym)) 
 						      ,args-arg)))))))
                
+     ;; a child that stays but changes how it is quantified -- a
+     ;; sequence no longer, or :indices where it was :size -- loses the
+     ;; quantification methods its new definition does not define again
+     `(remove-quantification-methods
+       ',name ',attr-sym
+       ',(append (when (member (first part-quantify-expr) '(:size :radial :matrix))
+                   '(gdl-inputs::number-of-elements))
+                 (when (member (first part-quantify-expr) '(:size :radial :matrix :indices))
+                   '(gdl-inputs::child-types))
+                 (when (eql (first part-quantify-expr) :indices)
+                   '(gdl-inputs::element-index-list))))
+
      (when (member (first part-quantify-expr) '(:size :radial))
        `(defmethod gdl-inputs::number-of-elements ((self ,name) (,part-arg (eql ',attr-sym)) (child t))
 	  ,(second part-quantify-expr)))

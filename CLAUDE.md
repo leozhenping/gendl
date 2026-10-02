@@ -498,8 +498,11 @@ as it streams).
   outline does the same, through its `:more` Datastar action.
 - Hot-reloading `tree.gdl` over the old definition left the old `tree`
   class's `gdl-inputs::child-types` and `number-of-elements` methods in
-  place, so its nodes were still made as `tree`.  Restart, or remove
-  those methods by hand.
+  place, so its nodes were still made as `tree`.  Fixed in base the same
+  day: a redefinition now removes a sequence child's quantification
+  methods (`remove-quantification-methods`, expanders/inputs.lisp) when
+  the child goes, and the ones it no longer needs when its sequence
+  changes (`:size` to `:indices`, or no sequence at all).
 
 ## 3D browsers on demand, icons drawn inline (2026-10-02)
 
