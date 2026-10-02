@@ -577,6 +577,15 @@ as it streams).
   intermittent pz-flow failure of the same day.
 - Proved by `tmp-shots/sluice/tiles-flow.sh` (desk and phone, every
   tab; probe.js takes PROBE_W / PROBE_H / PROBE_MOBILE).
+- `head-html` and `body-html` (inputs, nil by default): what a host adds
+  to the head (its scripts and stylesheets, after the sluice's) and puts
+  at the top of the body above the menu bar (its own header, and the
+  elements that carry page-wide state such as Datastar signals).  Both
+  are written with the page and never redrawn; anything that changes
+  goes in a tile.  A tile whose script builds DOM inside it (an editor)
+  marks that part `data-ignore-morph`, or a stream patch strips it.
+- First host: the prompt lab's sheet (demos `prompt-lab-sheet`), the
+  lab as the sluice opened on a session's model.
 
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 

@@ -225,6 +225,16 @@ children in its own package and names them here.  With any, a phone shows
 one tab at a time (tabs)."
     tiles nil)
 
+   ("String of HTML or nil. What a page built on the sluice adds to the
+head: its scripts and stylesheets, after the sluice's own."
+    head-html nil)
+
+   ("String of HTML or nil. What a page built on the sluice puts at the top
+of the body, above the menu bar: its own header, and elements that carry
+page-wide state (Datastar signals).  Written when the page is, never
+redrawn: what changes goes in a tile."
+    body-html nil)
+
    ("List of strings or nil. The phone's tabs, in order, by label: the tiles'
 own tabs and \"Model\" (the panes) and \"Parts\" (the tree and the
 inspector).  Nil: the tiles' tabs as they first stand, then Model and
@@ -383,6 +393,8 @@ panes without disturbing the ones that stay."
        ;; the dividers that can be dragged
        (unless (the design-mode?)
 	 (htm (:script :src (static-ref "split.js") :defer "defer")))
+       ;; whatever a page built on the sluice adds to the head
+       (str (or (the head-html) ""))
        ;; A page whose script state has broken reloads itself -- but
        ;; at most once every 15 s: an error that recurs on every load
        ;; (a missing stylesheet collapsing a pane, 2026-09-08) used to
@@ -408,6 +420,8 @@ panes without disturbing the ones that stay."
       (:div :class "flex h-dvh flex-col" :style "height:100vh;height:100dvh"
             ;; the stream: what goes stale is pushed here
             :|data-init| (unless (the design-mode?) (the datastar-stream-attribute))
+	    ;; whatever a page built on the sluice puts above the menu bar
+	    (str (or (the body-html) ""))
 	    (:header :class "z-30 shrink-0 bg-[#dbe6fa] text-[15px]"
 		     (str (the menu main-div))
 		     ;; at the bar's right end while the server works on a
