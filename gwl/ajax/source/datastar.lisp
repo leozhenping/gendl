@@ -121,8 +121,29 @@ appended to the body, which removes itself)."
 gwl's own ajax-response exactly as /gdlAjax finds them, each patched into
 its element (inner mode, so the section's own div and id stay) between
 the gdlAjax contract's before and after calls."
-  (let ((response (make-object 'ajax-response :respondent sheet :req nil :ent nil)))
-    (loop for plist in (the-object response replace-lists)
+  (let* ((response (make-object 'ajax-response :respondent sheet :req nil :ent nil))
+         (stale (the-object response html-sections-stale))
+         (paths (mapcar #'(lambda (s) (reverse (the-object s section root-path))) stale))
+         ;; a section inside another stale section goes out inside that one:
+         ;; patched on its own as well it has no target left (the sluice's
+         ;; tree, whose every node is a section, warned at each redraw)
+         (outermost (loop for s in stale
+                          for path in paths
+                          unless (some #'(lambda (other)
+                                           (and (< (length other) (length path))
+                                                (equal other (subseq path 0 (length other)))))
+                                       paths)
+                            collect s)))
+    (loop for plist in (append (mapcar #'(lambda (s)
+                                           (let ((plist (the-object s replace-list)))
+                                             ;; an inner one keeps its script (gdlAjax would
+                                             ;; run it after the outer patch), not its html
+                                             (if (member s outermost)
+                                                 plist
+                                                 (list :dom-id (getf plist :dom-id)
+                                                       :js-to-eval (getf plist :js-to-eval)))))
+                                       stale)
+                               (the-object response fragment-replace-lists))
           for dom-id = (getf plist :dom-id)
           for html = (getf plist :inner-html)
           for js = (getf plist :js-to-eval)
@@ -153,7 +174,9 @@ Their html, if stale, still goes out."
   ;; events for whoever reads next, while no stream is open
   (pending nil)
   ;; one list of waiting events per open stream: (events)
-  (subscribers nil))
+  (subscribers nil)
+  ;; collections finished, for await-sheet-flush
+  (generation 0))
 
 (defvar *sheet-channels* (make-hash-table :test #'equal))
 (defvar *sheet-channels-lock* (bt2:make-lock :name "gwl sheet channels"))
@@ -194,6 +217,29 @@ action finds the stale sections itself."
         (setf (sheet-channel-dirty? channel) t)
         (bt2:condition-broadcast (sheet-channel-cv channel))))))
 
+(defun await-sheet-flush (sheet &key (timeout 60))
+  "Mark SHEET changed, as sheet-changed! does, and return once its stream
+has collected the change -- the events are then queued for every open
+stream -- or after TIMEOUT seconds.  A gdlAjax call whose answer is handed
+to the stream waits here, so the call ends when its redraw is on its way
+(the sluice's busy sign, gendl #47, follows the call) and not before the
+work has begun.  A collection already under way when the mark is made may
+not include it: then the next one is waited for."
+  (let ((channel (sheet-channel sheet :create? nil)))
+    (when channel
+      (bt2:with-lock-held ((sheet-channel-lock channel))
+        (let ((target (+ (sheet-channel-generation channel)
+                         (if (sheet-channel-collecting? channel) 2 1)))
+              (deadline (+ (get-internal-real-time) (* timeout internal-time-units-per-second))))
+          (setf (sheet-channel-dirty? channel) t)
+          (bt2:condition-broadcast (sheet-channel-cv channel))
+          (loop while (and (< (sheet-channel-generation channel) target)
+                           (sheet-channel-subscribers channel)
+                           (< (get-internal-real-time) deadline))
+                do (bt2:condition-wait (sheet-channel-cv channel) (sheet-channel-lock channel)
+                                       :timeout (max 0.05 (/ (- deadline (get-internal-real-time))
+                                                             internal-time-units-per-second)))))))))
+
 (defun sheet-send! (sheet &rest events)
   "Send EVENTS (strings from datastar-patch-event, datastar-signals-event,
 datastar-script-event) to every open stream of SHEET, as they are --
@@ -230,6 +276,7 @@ sections (outside the lock) and hand them to every open stream."
                                            (js-string-literal (format nil "gwl stream: ~a" condition))))))))
         (bt2:with-lock-held ((sheet-channel-lock channel))
           (setf (sheet-channel-collecting? channel) nil)
+          (incf (sheet-channel-generation channel))
           (if (sheet-channel-subscribers channel)
               (dolist (subscriber (sheet-channel-subscribers channel))
                 (setf (car subscriber) (append (car subscriber) events)))
@@ -378,6 +425,66 @@ of the stale sections and anything the action sent."
 
 
 ;;;
+;;; Redefinitions: a definition compiled again at the REPL, heard by the
+;;; pages that show its objects
+;;;
+
+;;; A define-object re-evaluates its defclass, which calls
+;;; reinitialize-instance on the class; the method below notes the class,
+;;; and half a second after the last such note (a file defines many
+;;; classes, and each class's message methods follow its defclass) the
+;;; hooks get the whole batch.  A page that shows objects -- the sluice --
+;;; registers a hook that refreshes what it shows (update!) and calls
+;;; sheet-changed!, so an open page follows the code with no Update! click.
+
+(defvar *class-redefinition-hooks* nil
+  "List of functions of one argument, the list of gdl classes redefined in
+one batch (see note-class-redefined).  Called from a thread of their own; a
+hook that fails is skipped.")
+
+(defparameter *redefinition-settle-seconds* 0.5
+  "Number. How long after the last redefinition the hooks are called.")
+
+(defvar *redefined-classes* nil)
+(defvar *redefinition-lock* (bt2:make-lock :name "gwl redefinitions"))
+(defvar *redefinition-due* nil
+  "Universal internal time at which the pending batch goes out, or nil.")
+
+(defun note-class-redefined (class)
+  "CLASS (a gdl class) was defined again: remember it, and start the
+thread that hands the batch to *class-redefinition-hooks* once
+redefinitions have stopped for *redefinition-settle-seconds*."
+  (when *class-redefinition-hooks*
+    (let ((start? nil))
+      (bt2:with-lock-held (*redefinition-lock*)
+        (pushnew class *redefined-classes*)
+        (setq start? (null *redefinition-due*))
+        (setq *redefinition-due* (+ (get-internal-real-time)
+                                    (round (* *redefinition-settle-seconds*
+                                              internal-time-units-per-second)))))
+      (when start?
+        (bt2:make-thread
+         #'(lambda ()
+             (loop
+               (let ((wait (bt2:with-lock-held (*redefinition-lock*)
+                             (- *redefinition-due* (get-internal-real-time)))))
+                 (if (> wait 0)
+                     (sleep (/ wait internal-time-units-per-second))
+                     (return))))
+             (let ((classes (bt2:with-lock-held (*redefinition-lock*)
+                              (prog1 *redefined-classes*
+                                (setq *redefined-classes* nil *redefinition-due* nil)))))
+               (dolist (hook *class-redefinition-hooks*)
+                 (ignore-errors (funcall hook classes)))))
+         :name "gwl redefinitions")))))
+
+(#+allegro excl:without-package-locks #-allegro progn
+ (defmethod reinitialize-instance :after ((class gdl-class) &rest initargs)
+   (declare (ignore initargs))
+   (ignore-errors (note-class-redefined class))))
+
+
+;;;
 ;;; The mixin
 ;;;
 
@@ -435,5 +542,6 @@ datastar-actions) with the page's signals, for a data-on attribute.
   (export '(datastar-mixin datastar-actions datastar-head-content datastar-stream-attribute
             datastar-action sheet-changed! sheet-send! sheet-streaming-p
             datastar-patch-event datastar-signals-event datastar-script-event
-            js-string-literal *datastar-request* *datastar-url*)
+            js-string-literal *datastar-request* *datastar-url*
+            *class-redefinition-hooks*)
           :gwl))

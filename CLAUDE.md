@@ -427,6 +427,21 @@ as it streams).
 - Behind cyclops an event stream needs its SSE relay (cyclops
   `source/sse-relay.lisp`, which keys on `Accept: text/event-stream`).
 - First user: the prompt lab's sheet (demos, `prompt-lab/prompt-lab-sheet/`).
+  Second: the SLUICE (2026-10-02): `sluice:assembly` mixes in
+  `datastar-mixin`, opens its stream from the page, and registers
+  `refresh-redefined!` on `*class-redefinition-hooks*`: a define-object
+  compiled again at the REPL (the CLOS `reinitialize-instance :after` on
+  `gdl-class`, batched half a second after the last one) `update!`s the
+  model of every open sluice of that class or its package, and the page
+  redraws with no Update! click.
+- A gdlAjax call handed to the stream WAITS for it (`await-sheet-flush`):
+  the reply goes when the stream has collected the change, so the call's
+  end is the redraw's (the sluice's busy sign, gendl #47).
+- A stale section inside another stale section is not patched on its
+  own (its HTML rides in the outer one; its jsToEval still runs).  What
+  still draws a console warning (PatchElementsNoTargetsFound) is a stale
+  section the page is not showing at all -- a node of a folded branch;
+  gdlAjax skipped those silently.
 - A page that shows an object it did not make as a child (a model made
   with `make-object` beside the page) hears of that object's changes
   only through a god-parent link: dependencies are recorded within one

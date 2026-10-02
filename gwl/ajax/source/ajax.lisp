@@ -88,7 +88,7 @@
 (defparameter *new-debug?* nil)
 
 ;; datastar.lisp, which loads after this file
-(declaim (ftype function sheet-streaming-p sheet-changed!))
+(declaim (ftype function sheet-streaming-p sheet-changed! await-sheet-flush))
 
 (defun gdlAjax (req ent)
   (let* ((query (request-query req))
@@ -367,7 +367,9 @@ a model's text can hold one), so it is split across two sections."
     ;; so the two never race for them.
     (let ((root (ignore-errors (the respondent root))))
       (if (and root (sheet-streaming-p root))
-          (progn (sheet-changed! root)
+          ;; the reply waits until the stream has the redraw, so the call
+          ;; ends when its result is on its way
+          (progn (await-sheet-flush root :timeout *ajax-timeout*)
                  (with-http-response ((the req) (the ent) :content-type "text/xml")
                    (with-http-body ((the req) (the ent))
                      (with-html-output (*html-stream* nil)
