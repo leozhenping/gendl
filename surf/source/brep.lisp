@@ -44,7 +44,15 @@ this uses a shared underlying brep object, it does not make a copy)"
     built-from nil)
    
    (native-pointer nil)
-   
+
+   ("GDL Surface object or nil. The surface this brep was made from, when a surface
+builds its own brep (a surface's <tt>brep</tt>, or a trimmed-surface's, which gives its
+<tt>basis-surface</tt>). When this is given and the brep has exactly one face, that face
+answers this object as its <tt>basis-surface</tt>, rather than a new surface object
+extracted from the kernel face, so the surface and its brep face share one surface
+object. Defaults to nil (breps from booleans, imports, etc.)."
+    source-surface nil)
+
    (%native-brep% (or (the native-pointer)
                       (if (the built-from)
                           (the built-from %native-brep%)
@@ -432,8 +440,17 @@ of this brep. Exact supported format will be documented here when ready."
     :layer (the-child index)
     :pseudo-inputs (layer)
     :%native-brep% (the %native-brep%)
-    :%native-face% (nth (the-child index) (the %native-faces%)))
-   
+    :%native-face% (nth (the-child index) (the %native-faces%))
+    ;;
+    ;; A one-face brep made from a surface hands the face that surface as
+    ;; its basis, so the chain surface -> brep -> face -> basis-surface
+    ;; ends at the surface itself (smlib #73).  Only for exactly one face:
+    ;; with more (end caps, sewing) we cannot say which face it is.
+    ;;
+    :%source-surface% (when (and (the source-surface)
+                                 (= (length (the %native-faces%)) 1))
+                        (the source-surface)))
+
    (face-triangles :type 'face-triangles
                    :sequence (:size (length (getf (the %triangle-data%) :vertex-index-counts)))
                    :triangle-data-in (the %triangle-data%))

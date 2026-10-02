@@ -102,6 +102,7 @@ the <tt>result-holes</tt> might return a non-NIL value while the <tt>island</tt>
   :hidden-objects
   (("GDL Brep Object. The Brep containing the face corresponding to this trimmed surface."
     brep :type 'brep
+    :source-surface (the basis-surface)
     :pass-down (%native-brep%))
    
 

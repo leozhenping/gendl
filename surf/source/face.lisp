@@ -24,12 +24,19 @@ and trimmed surface also mixes in face, so a trimmed-surface will answer all the
                 
                 "GDL Brep object. This is the brep object which contains this face object."
                 brep ;; FLAG -- should default to a new brep constructed from the %native-brep%
-                
+
+                ;;
+                ;; The surface the containing brep was made from, passed by the brep
+                ;; (its source-surface) when the brep is a surface's own one-face brep.
+                ;;
+                (%source-surface% nil)
+
                 ("GDL NURBS Surface. The underlying surface, before any trimming takes place.
 It is untrimmed, extending beyond the face's boundary, so whatever is computed from it
 (area, points, intersections) is of the whole basis and not of the face; use the brep for the
-trimmed geometry."
-                 basis-surface (the %extracted-basis%)))
+trimmed geometry. For the face of a surface's own brep this is that surface (for a
+trimmed-surface, its basis-surface); otherwise it is a surface extracted from the face."
+                 basis-surface (or (the %source-surface%) (the %extracted-basis%))))
 
   
   :computed-slots

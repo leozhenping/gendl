@@ -276,6 +276,7 @@ and the defaults come from the following parameters:
                                  :u-knot-vector u-knots :v-knot-vector v-knots 
                                  :u-degree u-degree :v-degree v-degree 
                                  :%schedule-finalization?% t))
+         :source-surface self
          :tessellation-parameters (the tessellation-parameters)
                                  
          :pass-down (brep-tolerance sew-and-orient-brep?)
