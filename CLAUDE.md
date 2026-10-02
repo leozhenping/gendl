@@ -516,9 +516,16 @@ as it streams).
   `use-x3dom?` / `use-x-ite?` now only mean "load it eagerly".
 - `sluice:assembly` loads neither (and no FontAwesome): a wireframe
   sluice page fetches about 200 KB where it fetched 2.4 MB; a pane
-  turned to x3dom adds 834 KB, to X_ITE 1.27 MB plus the X_ITE
-  components its scene names (the scene says `profile="Full"`, so X_ITE
-  fetches every component, about 5 MB more -- worth narrowing).
+  turned to x3dom adds 834 KB, to X_ITE about 1.7 MB (x_ite.min.js and
+  X_ITE's own fonts and icons).  The X_ITE scene says `profile=
+  "Interchange"` with components Shape 2 (LineProperties) and
+  Navigation 2 (Billboard), and Text 1 only when it holds a Text node
+  (257 KB and a font more); under `profile="Full"` X_ITE fetched every
+  component it has (CAD, DIS, HAnim, Geospatial ...), 5.5 MB for the
+  demo.  What the x3d lenses of geom-base and surf write is listed in
+  `scene-document` (viewport-renderer-x-ite.lisp): no NURBS node today;
+  a lens that learns a node outside the profile adds its component
+  there.
 - The sluice's icons are inline svg (`sluice::icon`, `*icons*` in
   `parameters.gdl`, class `sluice-icon sluice-icon-NAME`, one em, in
   `currentColor`; `.sluice-spin` turns the busy sign's).  A new icon is

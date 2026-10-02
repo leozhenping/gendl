@@ -227,11 +227,26 @@ is in. Defaults to the containing viewport's xr-session-mode."
                   (the bg-def) (get-x color) (get-y color) (get-z color)))
         ""))
 
-   ;; The scene as one standalone X3D XML document.  Profile Full, so
-   ;; whatever the lenses emit (NURBS from surf included) is in scope.
+   ;; The scene as one standalone X3D XML document.  PROFILE INTERCHANGE
+   ;; (2026-10-02), with the three components it lacks for what the
+   ;; lenses write: Shape 2 (LineProperties), Navigation 2 (Billboard),
+   ;; Text 1 (Text, FontStyle; declared only when the scene holds a
+   ;; Text node: X_ITE fetches 257 KB and its fonts for it).  Everything else the x3d lenses of
+   ;; geom-base and surf emit is in the profile: Shape, Appearance,
+   ;; Material, Transform, Group, Coordinate, IndexedLineSet,
+   ;; IndexedFaceSet, Box, Cone, Cylinder, Sphere, PixelTexture,
+   ;; MetadataString, Viewpoint, NavigationInfo, Background.  Profile
+   ;; Full had X_ITE fetch every component it has -- CAD, DIS, HAnim,
+   ;; Geospatial, particles, physics -- about 4 MB the scene never used.
+   ;; A lens that learns a node outside these says so here.
    (scene-document
     (string-append
-     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X3D profile=\"Full\" version=\"4.0\"><Scene>"
+     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><X3D profile=\"Interchange\" version=\"4.0\"><head><component name=\"Shape\" level=\"2\"/><component name=\"Navigation\" level=\"2\"/>"
+     (let ((contents (the scene-contents-x3d)))
+       (if (or (search "<Text " contents) (search "<Text>" contents))
+           "<component name=\"Text\" level=\"1\"/>"
+           ""))
+     "</head><Scene>"
      (the user-view-x3d)
      (the viewpoints-x3d)
      (the seat-x3d)
