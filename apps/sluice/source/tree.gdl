@@ -201,18 +201,20 @@ Converting to a string to avoid error."
        (when (the children?)
          (if (the closed?)
              (htm ((:span 
-                    :class "directory far fa-plus-square" 
+                    :class "directory"
                     :title "Expand"
 		    :style "cursor: default;"
-                    :onclick (unless (the design-mode?) (the (gdl-ajax-call :function-key :toggle-state!))))))
+                    :onclick (unless (the design-mode?) (the (gdl-ajax-call :function-key :toggle-state!))))
+                   (str (icon :plus-square))))
              (htm ((:span 
-                    :class "expanded far fa-minus-square"
+                    :class "expanded"
 		    :title "Collapse"
 		    :style "cursor: default;"
-                    :onclick (unless (the design-mode?)(the (gdl-ajax-call :function-key :toggle-state!))))))))
+                    :onclick (unless (the design-mode?)(the (gdl-ajax-call :function-key :toggle-state!))))
+                   (str (icon :minus-square))))))
 
        (unless (the children?)
-         (htm ((:span :class "leaf fab fa-envira"))))
+         (htm ((:span :class "leaf") (str (icon :leaf)))))
 
        ((:span :class "tree-node"
 	       :style (format nil "color: ~a; font-weight: ~a"
@@ -231,9 +233,10 @@ Converting to a string to avoid error."
        ;; whatever the click mode does with a node, its magnifier
        ;; inspects it
        (when (and (not (the design-mode?)) (the inspect-function))
-	 (htm ((:span :class "tree-inspect fas fa-search"
+	 (htm ((:span :class "tree-inspect"
 		      :title "Inspect"
-		      :onclick (funcall (the inspect-function) (the target-object))))))
+		      :onclick (funcall (the inspect-function) (the target-object)))
+		(str (icon :search)))))
 
 
        ;; if there are siblings, make them here (inside the li) -- the

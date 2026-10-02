@@ -111,7 +111,7 @@ its index when it is one of a sequence."
                       (htm (:div :class "cursor-pointer text-blue-700 hover:underline"
                                  :title "Fold away"
                                  :onclick (toggle nil)
-                                 (:i :class "fas fa-caret-down w-2.5")
+                                 (str (icon :caret-down :class "w-2.5"))
                                  (fmt "~d elements" (the cardinality)))
                            (dolist (element (list-elements (the elements)))
                              (htm (:div :class "flex gap-1.5 border-t border-gray-200"
@@ -247,9 +247,7 @@ one node is open again on coming back to it.  Settable."
               :onclick (unless (the design-mode?)
                          (the (gdl-ajax-call :function-key :set-slot!
                                              :arguments (list :slots-open? (not (the slots-open?))))))
-              (:i :class (if (the slots-open?)
-                             "fas fa-caret-down w-2.5"
-                             "fas fa-caret-right w-2.5"))
+              (str (icon (if (the slots-open?) :caret-down :caret-right) :class "w-2.5"))
               "Slots"
               (:span :class "font-normal text-gray-500" (fmt "~d" count)))
         (when (the slots-open?)

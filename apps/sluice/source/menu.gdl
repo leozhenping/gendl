@@ -596,7 +596,7 @@ non-exported symbols) ")
 							 :function-key :set-slot!
 							 :arguments (list (the slot-to-toggle)
 									  (not value))))))
-				    (when value (htm ((:i :class "fas fa-check"))))
+				    (when value (htm (str (icon :check))))
 				    (str (format nil " ~a" (the label)))))))))))
 
 
@@ -615,7 +615,7 @@ non-exported symbols) ")
 			    (the menu-object (gdl-ajax-call :function-key :set-click-mode!
 							    :arguments (list (the click-mode-key))))))
 	     (when (eql (the menu-object click-mode) (the click-mode-key))
-	       (htm ((:i :class "fas fa-check"))))
+	       (htm (str (icon :check))))
 	     (str (format nil " ~a..." (the label)))))))))
 
 
@@ -666,7 +666,7 @@ non-exported symbols) ")
 				     (string-append (or additional-script "") ajax-call
 						    (if (the reload-after?) " location.reload();" ""))))
 
-		      (when selected? (htm ((:i :class "fas fa-check"))))
+		      (when selected? (htm (str (icon :check))))
 		      (str (format nil " ~a" (the label))))))))))))
 
 

@@ -484,6 +484,38 @@ as it streams).
   place, so its nodes were still made as `tree`.  Restart, or remove
   those methods by hand.
 
+## 3D browsers on demand, icons drawn inline (2026-10-02)
+
+- A viewport pane rendering `:x3dom` or `:x-ite` loads its library the
+  first time it needs it when the page did not load it in its head:
+  `GDL.requireScript(url)` / `GDL.requireStyle(url)` in
+  `*viewport-renderers-js-baseline*` (one promise per address per page;
+  a failed load is forgotten so the next ask retries), called from the
+  renderer's `start`.  x3dom is then started by `x3dom.reload()` as
+  before; X_ITE's page helper is served at `/gwl-x-ite-helper.js`
+  (`publish-x-ite-helper`, on `*publishers*`).  The addresses come from
+  `x3dom-script-url`, `x3dom-css-url` and `x-ite-script-url` (by
+  `local-assets?`), which `base-html-page`'s head uses too.
+  `use-x3dom?` / `use-x-ite?` now only mean "load it eagerly".
+- `sluice:assembly` loads neither (and no FontAwesome): a wireframe
+  sluice page fetches about 200 KB where it fetched 2.4 MB; a pane
+  turned to x3dom adds 834 KB, to X_ITE 1.27 MB plus the X_ITE
+  components its scene names (the scene says `profile="Full"`, so X_ITE
+  fetches every component, about 5 MB more -- worth narrowing).
+- The sluice's icons are inline svg (`sluice::icon`, `*icons*` in
+  `parameters.gdl`, class `sluice-icon sluice-icon-NAME`, one em, in
+  `currentColor`; `.sluice-spin` turns the busy sign's).  A new icon is
+  one more entry in `*icons*`.
+- **The x3dom pane under Datastar (fixed the same day):** a stream
+  MORPHS a section where gdlAjax replaced it, so the `<x3d>` element
+  survived with the canvas x3dom had put inside it stripped, and x3dom,
+  seeing its element still there, never made it again: a blank pane on
+  every sluice since the sluice took Datastar.  The x3dom renderer's
+  cleanup now removes the element before the patch.  Any renderer or
+  widget whose script builds DOM inside a section has the same hazard:
+  park it and put it back (X_ITE's helper), remove it in its cleanup, or
+  mark it `data-ignore-morph`.
+
 ## Viewport panes: touch, wheel and the ↺ reset (2026-09-29)
 
 `viewport-html-div` (gwl-graphics) is the pane every sluice viewport

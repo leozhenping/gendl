@@ -74,7 +74,7 @@
 				       
 				       (when (>= (the-object child depth) 2)
 					 (htm ((:span :class "menu-right-icon")
-					       ((:i :class "fas fa-caret-right"))))))
+					       (str (icon :caret-right))))))
 				      (str (the-object child html))))
 				(str (the-object child html))))))))
 		   

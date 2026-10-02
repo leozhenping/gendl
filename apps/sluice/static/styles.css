@@ -145,7 +145,7 @@ html, body {
 .sluice-busy .sluice-busy-failed { display: none; }
 .sluice-busy[data-busy="failed"] { background: rgb(185, 28, 28); }
 .sluice-busy[data-busy="failed"] .sluice-busy-working,
-.sluice-busy[data-busy="failed"] .fa-spin { display: none; }
+.sluice-busy[data-busy="failed"] .sluice-spin { display: none; }
 .sluice-busy[data-busy="failed"] .sluice-busy-failed { display: inline; }
 
 
@@ -298,3 +298,22 @@ body.splitting main, body.splitting iframe { pointer-events: none; }
 #sluice-frame[data-split-aside] > #sluice-panes { flex: var(--split-aside-b) 1 0%; }
 #sluice-aside[data-split-tree] > #tree { flex: var(--split-tree-a) 1 0%; }
 #sluice-aside[data-split-tree] > #inspector { flex: var(--split-tree-b) 1 0%; }
+
+/* the inline icons (parameters.gdl, icon): one em, on the text's
+   baseline, in its colour */
+.sluice-icon
+{
+    display: inline-block;
+    vertical-align: -0.125em;
+    flex-shrink: 0;
+}
+
+.sluice-spin
+{
+    animation: sluice-spin 1s linear infinite;
+}
+
+@keyframes sluice-spin
+{
+    to { transform: rotate(360deg); }
+}

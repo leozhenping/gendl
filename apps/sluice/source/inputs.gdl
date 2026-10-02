@@ -376,7 +376,7 @@ way back to its default.")
                               :title "Back to the default"
                               :onclick (unless (the design-mode?)
                                          (the (gdl-ajax-call :function-key :reset!)))
-                              (:i :class "fas fa-undo-alt")))
+                              (str (icon :undo))))
                   (htm (:span)))
               (when error
                 (htm (:div :class "col-span-3 pt-0.5 text-[10px] text-red-700"
@@ -488,9 +488,7 @@ the heading turns it."
                      :onclick (unless (or (zerop count) (the design-mode?))
                                 (the (gdl-ajax-call :function-key :set-slot!
                                                     :arguments (list :open? (not (the open?))))))
-                     (:i :class (if (and (the open?) (plusp count))
-                                    "fas fa-caret-down w-2.5"
-                                    "fas fa-caret-right w-2.5"))
+                     (str (icon (if (and (the open?) (plusp count)) :caret-down :caret-right) :class "w-2.5"))
                      "Inputs"
                      (:span :class "font-normal text-gray-500" (fmt "~d" count)))
               (when (plusp modified)
@@ -498,7 +496,7 @@ the heading turns it."
                             :title "Put every changed input back to its default"
                             :onclick (unless (the design-mode?)
                                        (the (gdl-ajax-call :function-key :reset-all!)))
-                            (:i :class "fas fa-undo-alt")
+                            (str (icon :undo))
                             (fmt " reset ~d" modified))))
               ;; auto-apply: on, each change is sent as it is made; off,
               ;; the changes wait for Apply (gendl #47)

@@ -67,3 +67,29 @@ its date."
                       (or (char= (char name 1) #\%)
                           (char= (char name (1- (length name))) #\%))))))))
 
+
+
+;;
+;; The sluice's icons, drawn inline: a dozen glyphs did not need a
+;; webfont and its stylesheet (FontAwesome, ~190 KB a page).  Each is
+;; an svg one em square in the text's own colour, so a skin colours it
+;; as it colours the text around it.
+;;
+(defparameter *icons*
+  (list :check "<path d=\"M3 8.5l3.5 3.5L13 4.5\"/>"
+        :caret-right "<path d=\"M6 3.5l5 4.5-5 4.5z\" fill=\"currentColor\"/>"
+        :caret-down "<path d=\"M3.5 6h9L8 11z\" fill=\"currentColor\"/>"
+        :undo "<path d=\"M3.5 3.5v4h4\"/><path d=\"M3.8 7.5A5 5 0 1 1 5.2 12\"/>"
+        :search "<circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"M10.4 10.4L14 14\"/>"
+        :spinner "<path d=\"M8 2a6 6 0 1 0 6 6\" stroke-width=\"2\"/>"
+        :plus-square "<rect x=\"2.5\" y=\"2.5\" width=\"11\" height=\"11\" rx=\"1.5\"/><path d=\"M5.5 8h5M8 5.5v5\"/>"
+        :minus-square "<rect x=\"2.5\" y=\"2.5\" width=\"11\" height=\"11\" rx=\"1.5\"/><path d=\"M5.5 8h5\"/>"
+        :leaf "<path d=\"M3 13C3 7 7 3 13 3c0 6-4 10-10 10z\"/><path d=\"M3 13l6-6\"/>")
+  "Plist. The sluice's icons: a keyword to the inside of a 16-unit svg.")
+
+(defun icon (name &key class)
+  "String of HTML. The icon NAME (a key of *icons*) as an inline svg one em
+square, in the colour of the text around it, with CLASS added to its own
+sluice-icon and sluice-icon-NAME."
+  (format nil "<svg class=\"sluice-icon sluice-icon-~(~a~)~@[ ~a~]\" viewBox=\"0 0 16 16\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\">~a</svg>"
+          name class (getf *icons* name "")))

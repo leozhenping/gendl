@@ -215,12 +215,13 @@ switch sets it.  Defaults to t."
                                (list :logo :edit :tree :mode :view)
                                :all))
 
-   ;; the page loads BOTH X3D browsers, so a pane can switch between
-   ;; them live
-   (use-x3dom? t)
-   (use-x-ite? t)
+   ;; neither X3D browser in the head (x3dom 834 KB, X_ITE 1.27 MB): a
+   ;; pane loads the one it needs the first time it turns shaded
+   ;; (gwl-graphics' renderers, GDL.requireScript), so a page that stays
+   ;; in wireframe never pays for either
+   (use-x3dom? nil)
+   (use-x-ite? nil)
    (use-svgpanzoom? t)
-   (use-fontawesome? t)
    (use-tailwind? t)
    ;; The compiled Tailwind stylesheet from gendl's own tailwind/ build
    ;; (npm run build:sluice), which lands inside the gendl static tree
@@ -330,7 +331,7 @@ panes without disturbing the ones that stay."
 		     (unless (the design-mode?)
 		       (htm (:span :id "sluice-busy" :class "sluice-busy"
 				   :role "status" :aria-live "polite" :data-busy "false"
-				   (:i :class "fas fa-circle-notch fa-spin" :aria-hidden "true")
+				   (str (icon :spinner :class "sluice-spin"))
 				   (:span :class "sluice-busy-working" "Working...")
 				   (:span :class "sluice-busy-failed" "Failed")))))
 	    ;; Wide: the tree and inspector aside on the left, the panes
