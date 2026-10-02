@@ -37,6 +37,35 @@
 ;; and says "Failed" for a few seconds after one that did not answer
 ;; 200.  The look is the stylesheets' (sluice-busy, data-busy).
 ;;
+;;
+;; A definition compiled again at the REPL: every sluice with its page
+;; open whose model is of that class, or of the class's package (the
+;; developer's own code, whose classes the model's parts are), uncaches
+;; its model -- slots set by hand survive, as with the Update! link --
+;; and the stream sends what changed.  gwl calls this half a second
+;; after the last of a batch of redefinitions (*class-redefinition-hooks*).
+;;
+(defun refresh-redefined! (classes)
+  (let ((packages (remove-duplicates (mapcar #'(lambda (class) (symbol-package (class-name class))) classes)))
+        (sluices nil))
+    (maphash #'(lambda (key entry)
+                 (declare (ignore key))
+                 (let ((object (first entry)))
+                   (when (and (typep object 'assembly) (gwl:sheet-streaming-p object))
+                     (push object sluices))))
+             gwl::*instance-hash-table*)
+    (dolist (sluice sluices)
+      (let ((model (ignore-errors (the-object sluice root-object-object))))
+        (when (and model
+                   (or (some #'(lambda (class) (typep model class)) classes)
+                       (member (symbol-package (type-of model)) packages)))
+          ;; the model only: the sluice's tree and panes depend on it
+          ;; (it names the sluice its god-parent) and go stale with it
+          (ignore-errors (the-object model update!))
+          (gwl:sheet-changed! sluice))))))
+
+(pushnew 'refresh-redefined! gwl:*class-redefinition-hooks*)
+
 (defparameter *busy-script* "
 (function () {
   var sign = document.getElementById('sluice-busy');
@@ -92,7 +121,12 @@ is being worked on.")
 ;; them ever expired (the prompt lab's viewer, one per build and per
 ;; page load, 2026-10-01).  With it the session reaper clears an
 ;; instance idle for its session-duration.
-(define-object assembly (session-control-mixin base-html-page)
+;; datastar-mixin (gwl ajax/source/datastar.lisp): the page holds a
+;; stream, and whatever goes stale -- from its own controls, from another
+;; thread, from a definition compiled again at the REPL
+;; (refresh-redefined!) -- is pushed to it.  It also turns gwl's tree-wide
+;; response lock off.
+(define-object assembly (datastar-mixin session-control-mixin base-html-page)
 
   :input-slots
   ((title "Sluice")
@@ -210,7 +244,11 @@ panes without disturbing the ones that stay."
      (with-lhtml-string ()
        (:meta :name "description" :content "Sluice, the Gendl object browser")
        (:meta :name "author" :content "Genworks")
-       (:script (str (the viewport-renderers-js-baseline)))
+       ;; Datastar, the stream's client half and the viewport renderers'
+       ;; baseline; the baseline alone where there is no stream
+       (if (the design-mode?)
+           (htm (:script (str (the viewport-renderers-js-baseline))))
+           (str (the datastar-head-content)))
        (:link :href (static-ref "styles.css") :rel "stylesheet")
        (:link :href (static-ref "menu.css") :rel "stylesheet")
        ;; the skin: the tokens, the sluice said in them, the skin's own
@@ -245,6 +283,8 @@ panes without disturbing the ones that stay."
       ;; second wins.  Without any definite height the column is sized
       ;; by its content and a long tree scrolls the whole document.
       (:div :class "flex h-dvh flex-col" :style "height:100vh;height:100dvh"
+            ;; the stream: what goes stale is pushed here
+            :|data-init| (unless (the design-mode?) (the datastar-stream-attribute))
 	    (:header :class "z-30 shrink-0 bg-[#dbe6fa] text-[15px]"
 		     (str (the menu main-div))
 		     ;; at the bar's right end while the server works on a
