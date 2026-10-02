@@ -42,8 +42,27 @@ to this edge. The GDL edge object will be supplemented with a sequence of faces 
 with this edge."
 	       uv-curve 
 	       (surface)
-	       (let ((native-curve-iw (get-uv-curve-from-edge *geometry-kernel* (the %native-edge%)
-							      (the-object surface native-surface-iw))))
+	       (let ((native-curve-iw (or (get-uv-curve-from-edge *geometry-kernel* (the %native-edge%)
+							      (the-object surface native-surface-iw))
+                                  ;;
+                                  ;; A surface's own brep holds a kernel copy of the surface, so
+                                  ;; the surface's native pointer is not the face's.  The face
+                                  ;; answers the surface as its basis-surface (smlib #73), so
+                                  ;; find the adjacent face whose basis-surface it is (or, for a
+                                  ;; trimmed-surface passed in, whose basis it shares) and ask
+                                  ;; with that face's own native surface.
+                                  ;;
+                                  (let* ((basis (when (typep surface 'face)
+                                                  (the-object surface basis-surface)))
+                                         (face (find-if #'(lambda (face)
+                                                            (and face
+                                                                 (let ((face-basis (the-object face basis-surface)))
+                                                                   (or (eq face-basis surface)
+                                                                       (and basis (eq face-basis basis))))))
+                                                        (the faces))))
+                                    (when face
+                                      (get-uv-curve-from-edge *geometry-kernel* (the %native-edge%)
+                                                              (the-object face native-surface-iw)))))))
 		 (unless native-curve-iw
 		   (error "uv-curve: surface ~a is not a face adjacent to edge ~a; pass the brep face, e.g. (the brep (faces i))"
 			  surface self))
