@@ -330,7 +330,12 @@ changes, open until the browser goes."
           (unwind-protect
                ;; a day: past it the browser reconnects
                (with-http-response (req ent :content-type "text/event-stream" :timeout 86400)
-                 (with-http-body (req ent :headers '((:cache-control . "no-cache")
+                 (with-http-body (req ent :headers '(;; no-transform: a proxy that compresses
+                                                     ;; for a client accepting gzip holds
+                                                     ;; a compressed reply to its end, and
+                                                     ;; a stream has none (Cloudflare, in
+                                                     ;; front of the public labs, 2026-10-02)
+                                                     (:cache-control . "no-cache, no-transform")
                                                      (:x-accel-buffering . "no")))
                    (let ((stream (request-reply-stream req)))
                      (loop
@@ -413,7 +418,7 @@ of the stale sections and anything the action sent."
                  (let ((events (append (%take-pending! (sheet-channel sheet))
                                        (stale-section-patches sheet))))
                    (with-http-response (req ent :content-type "text/event-stream")
-                     (with-http-body (req ent :headers '((:cache-control . "no-cache")))
+                     (with-http-body (req ent :headers '((:cache-control . "no-cache, no-transform")))
                        (let ((stream (request-reply-stream req)))
                          (dolist (event events) (write-string event stream))))))))))))
 

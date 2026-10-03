@@ -440,6 +440,12 @@ as it streams).
   event.  CCL's zacl takes the keyword and never compressed.  Proven on
   the guild workshop, direct and through cyclops: a solids build on the
   prompt lab's sheet, live.
+- Both doors also say `Cache-Control: no-cache, no-transform`
+  (2026-10-02): through Cloudflare (the public labs) a browser's stream
+  -- which asks with gzip -- got nothing at all, not even headers, while
+  curl without gzip heard every keepalive; the CCL room stalled as the
+  Allegro one did, and cyclops compresses nothing, which left
+  Cloudflare's compression.  `no-transform` is what it honours.
 - Behind cyclops a minted session's stream reaches its backend by the
   iid: the session page's `?backend=` marker (from the redirect) makes
   the record, and `/gdlStream?iid=` and `/gdlAction?iid=` follow it.
