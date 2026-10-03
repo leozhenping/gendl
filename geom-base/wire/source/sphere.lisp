@@ -157,19 +157,35 @@
 		    (near-to? (the end-vertical-arc) pi/2)))
 
    
+   ;; The faces are meshed at no fewer than 36 facets per full turn,
+   ;; whatever the section counts say: those count the curves a line
+   ;; drawing shows, and a dome asked for with 4 of them shaded as a
+   ;; four-sided tent.
+   (polygon-horizontal-sections
+    (max (the number-of-horizontal-sections)
+	 (ceiling (* 36 (/ (min (abs (the horizontal-start-to-end-angle)) 2pi) 2pi)))))
+
+   (polygon-vertical-sections
+    (max (the number-of-vertical-sections)
+	 (ceiling (* 36 (/ (min (abs (the vertical-start-to-end-angle)) 2pi) 2pi)))))
+
    (polygon-points (let ((right-vector (the (face-normal-vector :right)))
+			 (horizontal-increment (/ (the horizontal-start-to-end-angle)
+						  (the polygon-horizontal-sections)))
+			 (vertical-increment (/ (the vertical-start-to-end-angle)
+						(the polygon-vertical-sections)))
 			 result)
-		     (dotimes (m (1+ (the number-of-horizontal-sections)) result)
+		     (dotimes (m (1+ (the polygon-horizontal-sections)) result)
 		       (let* ((tangent-vector (rotate-vector right-vector
 							     (+ (the start-horizontal-arc)
-								(* m (the horizontal-increment-angle)))
+								(* m horizontal-increment))
 							     (the (face-normal-vector :top))))
 			      (normal-vector (cross-vectors  tangent-vector (the (face-normal-vector :top))))
 			      inner-result)
-			 (dotimes (n (1+ (the number-of-vertical-sections)))
+			 (dotimes (n (1+ (the polygon-vertical-sections)))
 			   (let ((ray (rotate-vector tangent-vector
 						     (+ (the start-vertical-arc)
-							(* n (the parallel-angle)))
+							(* n vertical-increment))
 						     normal-vector)))
 			     (push (inter-line-sphere (the center) ray
 						      (the center) (the radius) ray) inner-result)))
