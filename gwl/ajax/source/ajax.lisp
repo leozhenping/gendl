@@ -289,6 +289,26 @@ idiom crawler.lisp already uses for the same kind of path."
     (when (and (>= (length segments) 2) (string-equal (first segments) "sessions"))
       (second segments))))
 
+(defvar *unknown-session-recoveries* nil
+  "List of functions of one argument, the request for a /sessions/ address
+whose instance is gone.  Each answers the address the visitor should be
+sent to instead -- the page that makes a fresh instance of what they were
+looking at -- or nil when the request is none of its business.  The first
+answer wins; with none, the visitor goes to *recovery-url-default*.  An
+application whose state outlives its page instances (it is named in the
+address's query, say) pushes a function here, so an expired, reaped or
+restarted page comes back as itself rather than as the site's front
+page.")
+
+(defun unknown-session-recovery (req)
+  "Where the application says the dead /sessions/ address of REQ belongs,
+or nil.  A recovery function that signals is passed over: this is the
+last handler on the path."
+  (dolist (recovery *unknown-session-recoveries*)
+    (let ((address (ignore-errors (funcall recovery req))))
+      (when (and (stringp address) (plusp (length address)))
+        (return address)))))
+
 (defun unknown-session (req ent)
   "Prefix fallback for /sessions/.  Live sessions are served by their
 per-instance exact publishes, and aserve's exact locator runs before
@@ -304,10 +324,11 @@ and is served the real page, exactly as if its exact publish had
 still been there.  restore-from-snap already does all of the
 session-control-mixin bookkeeping a fresh gwl-make-object would.
 
-Falls through to the original behavior -- redirect to
-*recovery-url-default* instead of a raw 404 -- whenever the flag is
-off, the path isn't a /sessions/<iid>/... shape, or no snapshot
-exists for that iid: apps that never call write-snapshot see no
+Otherwise the visitor is redirected: to the address an application's
+recovery function gives for the request (*unknown-session-recoveries*),
+which makes a fresh instance of what the dead one showed, or, when no
+application claims it, to *recovery-url-default* instead of a raw 404.
+Apps that never call write-snapshot and register no recovery see no
 change here at all."
   (let* ((uri-path (net.aserve::uri-path (net.aserve::request-uri req)))
          (iid (session-iid-from-path uri-path))
@@ -327,7 +348,8 @@ change here at all."
                   iid uri-path)
           (the-object restored (present-part req ent)))
         (with-http-response (req ent :response *response-found*)
-          (setf (reply-header-slot-value req :location) *recovery-url-default*)
+          (setf (reply-header-slot-value req :location)
+                (or (unknown-session-recovery req) *recovery-url-default*))
           (setf (reply-header-slot-value req :cache-control) "no-cache")
           (with-http-body (req ent))))))
 

@@ -493,6 +493,23 @@ as it streams).
   direction only (the object read must name the reader); either
   direction counts now.
 
+## A /sessions/ address whose instance is gone (2026-10-03)
+
+A page instance lives at `/sessions/<iid>/...` until it is cleared for
+idleness or the server restarts; a request for a dead one lands in
+`unknown-session` (ajax.lisp), the prefix fallback.  It restores from
+a snapshot where the app keeps them (`*ajax-snap-restore?*`), and
+otherwise redirects -- to the site's front page
+(`*recovery-url-default*`) unless an application claims the request:
+`gwl::*unknown-session-recoveries*` is a list of functions of the
+request, each answering the address that makes a fresh instance of
+what the dead one showed, or nil.  The mint redirect carries the
+original query onto the instance's address (`gwl-make-object`), so an
+application whose state outlives its pages and is named in the query
+can find it there: the prompt lab (demos) sends `?session=`,
+`?archive=` and `?d=` addresses back to its own doors.  To hot-load,
+eval the three forms, not the file (pitfall 5 above).
+
 ## What gdlAjax may call: the allowlist and the sluice's audience (2026-10-02)
 
 - gdlAjax calls whatever message the browser names, on whatever object
