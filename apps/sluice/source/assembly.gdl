@@ -212,9 +212,10 @@ leaving the grid, and another skin's stylesheets.")
 ;; pane's label.  The menu bar's Page menu holds what is the whole
 ;; page's: how many panes, and the skin.  The inspector
 ;; opens on the root object with its inputs on top (inputs.gdl), each
-;; one a live control.  The dividers between the aside and the panes,
-;; and between the tree and the inspector, can be dragged
-;; (static/split.js).  How it all looks is the skin's (skins.gdl).
+;; one a live control.  The dividers between the regions (a page's own
+;; column, the aside, the stage), between the tree and the inspector,
+;; between the panes and what is under them, and between the panes
+;; themselves can be dragged (static/split.js).  How it all looks is the skin's (skins.gdl).
 ;;
 
 ;; session-control-mixin: every hit on a published sluice mints an
@@ -380,8 +381,8 @@ panes without disturbing the ones that stay."
    ;; the pane grid's layout, by the number of panes
    (panes-class (case (the viewport-count)
 		  (1 "grid min-h-0 min-w-0 flex-1 grid-cols-1")
-		  (2 "grid min-h-0 min-w-0 flex-1 grid-cols-2")
-		  (t "grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr")))
+		  (2 "sluice-panes-cols grid min-h-0 min-w-0 flex-1 grid-cols-2")
+		  (t "sluice-panes-cols sluice-panes-rows grid min-h-0 min-w-0 flex-1 grid-cols-2 auto-rows-fr")))
 
    ;; the tiles, checked and in order (normalize-tiles, parameters.gdl)
    (tile-specs (normalize-tiles (the tiles)))
@@ -492,7 +493,12 @@ panes without disturbing the ones that stay."
 		  ;; the page's own column, at the left
 		  (when (find :left (the tile-specs) :key #'(lambda (spec) (getf spec :place)))
 		    (htm (:section :id "sluice-left"
-				   (str (tiles-html (the tile-specs) :left)))))
+				   (str (tiles-html (the tile-specs) :left)))
+			 (:div :class "sluice-split" :data-split "left"
+			       :data-a "#sluice-left" :data-b "#sluice-aside, #sluice-stage"
+			       :data-key "sluice-split-left"
+			       :data-min-a "200" :data-min-b "360"
+			       :title "Drag to share the room between this column and the rest; double-click to give it back")))
 		  (:aside :id "sluice-aside"
 			  :class "flex min-h-0 w-full flex-[38_1_0%] flex-row border-t border-gray-300 md:w-80 md:flex-none md:flex-col md:border-t-0 md:border-r"
 			  (str (tiles-html (the tile-specs) :aside-top))
@@ -519,10 +525,28 @@ panes without disturbing the ones that stay."
 		  ;; page puts there
 		  (:div :id "sluice-stage" :class "flex min-h-0 min-w-0 flex-[62_1_0%] flex-col md:flex-1"
 			(:main :id "sluice-panes" :class (the panes-class)
+			       ;; the dividers between the panes: spans, so that
+			       ;; the cells are the grid's only divs, and shown
+			       ;; when the grid has the columns or rows they part
+			       (:span :class "sluice-split" :data-split "cols" :data-split-axis "x"
+				      :data-a "#sluice-panes > div:nth-of-type(1)"
+				      :data-b "#sluice-panes > div:nth-of-type(2)"
+				      :data-key "sluice-split-cols"
+				      :title "Drag to share the room between the viewports; double-click to give it back")
+			       (:span :class "sluice-split" :data-split "rows" :data-split-axis "y"
+				      :data-a "#sluice-panes > div:nth-of-type(1)"
+				      :data-b "#sluice-panes > div:nth-of-type(3)"
+				      :data-key "sluice-split-rows"
+				      :title "Drag to share the room between the viewports; double-click to give it back")
 			       (dolist (pane (list-elements (the viewports)))
 				 (str (pane-cell-html pane))))
 			(when (find :under-panes (the tile-specs) :key #'(lambda (spec) (getf spec :place)))
-			  (htm (:div :id "sluice-under"
+			  (htm (:div :class "sluice-split" :data-split "under"
+				     :data-a "#sluice-panes" :data-b "#sluice-under"
+				     :data-key "sluice-split-under"
+				     :data-min-a "120" :data-min-b "80"
+				     :title "Drag to share the room between the viewports and what is under them; double-click to give it back")
+			       (:div :id "sluice-under"
 				     (str (tiles-html (the tile-specs) :under-panes))))))))
       (str (the menu menu-script))
       (unless (the design-mode?)
@@ -759,7 +783,7 @@ sent it.
 	(sheet-send! self (datastar-script-event
 			   (format nil "sluiceDropCell(~a)" (js-string-literal (pane-cell-id (cdr entry)))))))
       (sheet-send! self (datastar-script-event
-			 (format nil "document.getElementById('sluice-panes').className = ~a"
+			 (format nil "document.getElementById('sluice-panes').className = ~a; if (window.gdlSplit) gdlSplit.refresh()"
 				 (js-string-literal (the panes-class)))))
       (dolist (pane new)
 	(sheet-send! self (datastar-patch-event (pane-cell-html pane :empty? t)

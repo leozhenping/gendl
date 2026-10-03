@@ -96,6 +96,11 @@ body main > div {
    of its own: the gap it would add on one side is given back */
 body .sluice-split[data-axis="x"] { margin-left: calc(var(--pl-gap) * -1); }
 body .sluice-split[data-axis="y"] { margin-top: calc(var(--pl-gap) * -1); }
+/* the stage has no gap to give back; the dividers between the panes lie
+   over the grid, in the middle of its gap */
+body #sluice-stage > .sluice-split { margin-top: 0; }
+body main > .sluice-split[data-split="cols"] { margin-left: calc(var(--pl-gap) / 2); }
+body main > .sluice-split[data-split="rows"] { margin-top: calc(var(--pl-gap) / 2); }
 body .sluice-split::after {
   border: var(--pl-rule) solid var(--pl-line);
   border-radius: var(--pl-radius-pill);

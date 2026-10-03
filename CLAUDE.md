@@ -307,6 +307,25 @@ with `node --check` on a saved copy; the ready room has node.
   frame stacks under 48rem and one divider serves both layouts.  The
   frame's three parts are in order by id in `styles.css`, not by
   utility classes.
+- Six dividers since 2026-10-03: `left` (a page's own column against
+  the aside and the stage together), `aside`, `tree`, `under` (the
+  panes against the tiles under them), and `cols` and `rows` between
+  the panes.  Two things the pair of numbers needed for them.  A side
+  may name SEVERAL panes (`data-b="#sluice-aside, #sluice-stage"`),
+  measured as one: the column's rule is then a width in percent of the
+  frame (`calc(var(--split-left-a) / 100 * 1%)`), so the aside and the
+  stage go on sharing what is left by their own divider -- three
+  flex-grow numbers in one row would not compose.  And a divider
+  whose container is not a flex container says its axis
+  (`data-split-axis`): the two between the panes are spans laid over
+  the grid (the cells stay the grid's only divs, found by
+  `nth-of-type`), sizing the first column and the first row in
+  percent; the grid says by class which it has (`sluice-panes-cols`,
+  `sluice-panes-rows`, from `panes-class`), and `send-pane-change!`
+  calls `gdlSplit.refresh()` after a change of count.  Under 48rem a
+  page with tiles hides every divider and the script clears what it
+  set.  A drag is tested with real pointer input
+  (`Input.dispatchMouseEvent`), reading the panes' rectangles after.
 - A page that holds a sluice in a frame can wear the same skin and use
   the same script: the prompt lab (demos) does both.
 - `#.(gendl-boot:system-description :sluice)` in `package.gdl` needs

@@ -18,7 +18,9 @@
  *
  *   data-split   its NAME
  *   data-a       the pane on one side of it (a selector)
- *   data-b       the pane on the other
+ *   data-b       the pane on the other; either may name several panes
+ *                (a selector list), which then count as one: a column
+ *                against everything beside it
  *   data-scope   the element that is told the sizes; the divider's
  *                parent when not given
  *   data-container   the flex container the panes are laid out in,
@@ -26,6 +28,8 @@
  *   data-key     where the browser keeps the choice (localStorage);
  *                none, and nothing is kept
  *   data-min-a, data-min-b   the least each pane may be, in pixels
+ *   data-split-axis   "x" or "y", for a divider whose container is
+ *                     not a flex container (a grid's columns and rows)
  *
  * This script lays nothing out.  It tells the SCOPE how the room is
  * shared, and the stylesheet does the rest:
@@ -40,9 +44,9 @@
  *
  * Proportions, not pixels: the panes keep their shares when the window
  * changes.  The axis is read from the divider's container each time
- * (a row: x; a column: y), so a layout that stacks at one width and
- * sets side by side at another has one divider for both, and a share
- * kept for each.  The divider itself is told its axis (data-axis) for
+ * (a row: x; a column: y; or data-split-axis), so a layout that
+ * stacks at one width and sets side by side at another has one divider
+ * for both, and a share kept for each.  The divider itself is told its axis (data-axis) for
  * its cursor and its grip.
  *
  * Drag with the pointer; the arrow keys move a focused divider;
@@ -57,7 +61,13 @@
     try { return selector ? document.querySelector(selector) : null; } catch (e) { return null; }
   }
 
+  function findAll(selector) {
+    try { return selector ? [].slice.call(document.querySelectorAll(selector)) : []; } catch (e) { return []; }
+  }
+
   function axisOf(split) {
+    var fixed = split.getAttribute('data-split-axis');
+    if (fixed === 'x' || fixed === 'y') return fixed;
     var container = find(split.getAttribute('data-container')) || split.parentElement;
     if (!container) return 'x';
     var direction = getComputedStyle(container).flexDirection || 'row';
@@ -68,8 +78,8 @@
     var name = split.getAttribute('data-split');
     return {
       name: name,
-      a: find(split.getAttribute('data-a')),
-      b: find(split.getAttribute('data-b')),
+      a: findAll(split.getAttribute('data-a')),
+      b: findAll(split.getAttribute('data-b')),
       scope: find(split.getAttribute('data-scope')) || split.parentElement,
       key: split.getAttribute('data-key'),
       minA: Number(split.getAttribute('data-min-a')) || 80,
@@ -107,13 +117,24 @@
     p.scope.removeAttribute('data-split-' + p.name);
   }
 
-  // The two panes as they stand: where A begins and ends along the
+  // The room a side's panes take along the axis, from the first to the
+  // last of them; a pane that is not shown takes none.
+  function extent(panes, axis) {
+    var from = Infinity, to = -Infinity;
+    panes.forEach(function (pane) {
+      var r = pane.getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      from = Math.min(from, axis === 'x' ? r.left : r.top);
+      to = Math.max(to, axis === 'x' ? r.right : r.bottom);
+    });
+    return to > from ? { from: from, to: to } : null;
+  }
+
+  // The two sides as they stand: where A begins and ends along the
   // axis, how much the two have between them, and which comes first.
   function measure(p, axis) {
-    if (!p.a || !p.b) return null;
-    var ra = p.a.getBoundingClientRect(), rb = p.b.getBoundingClientRect();
-    var a = axis === 'x' ? { from: ra.left, to: ra.right } : { from: ra.top, to: ra.bottom };
-    var b = axis === 'x' ? { from: rb.left, to: rb.right } : { from: rb.top, to: rb.bottom };
+    var a = extent(p.a, axis), b = extent(p.b, axis);
+    if (!a || !b) return null;
     var sizeA = a.to - a.from, sizeB = b.to - b.from;
     if (sizeA + sizeB <= 0) return null;
     return { a: a, sizeA: sizeA, total: sizeA + sizeB, aFirst: a.from <= b.from };

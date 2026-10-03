@@ -223,9 +223,11 @@ html, body {
 #sluice-frame > .sluice-split { order: 2; }
 #sluice-aside { order: 3; }
 #sluice-left { order: 4; }
+#sluice-frame > .sluice-split[data-split="left"] { order: 4; }
 
 @media (min-width: 48rem) {
     #sluice-left { order: 0; }
+    #sluice-frame > .sluice-split[data-split="left"] { order: 0; }
     #sluice-aside { order: 1; }
     #sluice-stage { order: 3; }
 }
@@ -291,8 +293,10 @@ html, body {
 }
 
 
-/* Dividers that can be dragged (split.js): one between the aside and
-   the panes, one between the tree and the inspector.  A divider takes
+/* Dividers that can be dragged (split.js): between a page's own column
+   and the rest, between the aside and the stage, between the tree and
+   the inspector, between the panes and what a page puts under them, and
+   between the panes themselves.  A divider takes
    no room -- it is the seam itself, with a margin of four pixels
    around it to take hold of -- and shows a grip when the pointer
    finds it.  The script says how the two panes share their room (two
@@ -362,6 +366,74 @@ body.splitting main, body.splitting iframe { pointer-events: none; }
 #sluice-frame[data-split-aside] > #sluice-stage { flex: var(--split-aside-b) 1 0%; }
 #sluice-aside[data-split-tree] > #tree { flex: var(--split-tree-a) 1 0%; }
 #sluice-aside[data-split-tree] > #inspector { flex: var(--split-tree-b) 1 0%; }
+
+/* a page's own column against all the rest of the frame: its share of
+   the frame's width, so the aside and the stage go on sharing what is
+   left as they did */
+@media (min-width: 48rem) {
+    #sluice-frame[data-split-left="x"] > #sluice-left
+    {
+        flex: none;
+        width: calc(var(--split-left-a) / 100 * 1%);
+    }
+}
+
+/* the panes against what a page puts under them */
+#sluice-stage[data-split-under] > #sluice-panes { flex: var(--split-under-a) 1 0%; }
+
+#sluice-stage[data-split-under] > #sluice-under
+{
+    flex: var(--split-under-b) 1 0%;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+}
+
+/* and the last tile there fills the room it was given */
+#sluice-stage[data-split-under] > #sluice-under > .sluice-tile:last-child { flex: 1 0 auto; }
+
+/* between the panes: the grid's two columns, and its two rows when
+   there are more than two panes (the grid says which it has by class,
+   panes-class).  These dividers lie over the grid, on its seams; the
+   first column and the first row are sized, the second takes the
+   rest. */
+#sluice-panes { position: relative; }
+
+#sluice-panes > .sluice-split
+{
+    display: none;
+    position: absolute;
+}
+
+#sluice-panes.sluice-panes-cols > .sluice-split[data-split="cols"]
+{
+    display: block;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--split-cols-a, 5000) / 100 * 1%);
+    width: 0;
+}
+
+#sluice-panes.sluice-panes-rows > .sluice-split[data-split="rows"]
+{
+    display: block;
+    left: 0;
+    right: 0;
+    top: calc(var(--split-rows-a, 5000) / 100 * 1%);
+    height: 0;
+}
+
+#sluice-panes.sluice-panes-cols[data-split-cols]
+{
+    grid-template-columns: calc(var(--split-cols-a) / 100 * 1%) minmax(0, 1fr);
+}
+
+#sluice-panes.sluice-panes-rows[data-split-rows]
+{
+    grid-template-rows: calc(var(--split-rows-a) / 100 * 1%) minmax(0, 1fr);
+}
+
+body.splitting main > .sluice-split { pointer-events: auto; }
 
 /* the inline icons (parameters.gdl, icon): one em, on the text's
    baseline, in its colour */
