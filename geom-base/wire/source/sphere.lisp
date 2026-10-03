@@ -50,9 +50,9 @@
                  end-vertical-arc pi/2)
                 ("Number. Radius of inner hollow for a hollow sphere. Default is NIL, for a non-hollow sphere."
                  inner-radius nil)
-                ("Number. How many lines of latitude to show on the sphere in some renderings. Default value is 4."
+                ("Number. How many sections the horizontal arc is divided into: the lines of longitude (meridians) shown on the sphere in some renderings. Default value is 8."
                  number-of-horizontal-sections 8)
-                ("Number. How many lines of longitude to show on the sphere in some renderings. Default value is 4."
+                ("Number. How many sections the vertical arc is divided into: the lines of latitude (parallels) shown between them in some renderings. Default value is 8."
                  number-of-vertical-sections 8)
                 (inner? nil))
   
