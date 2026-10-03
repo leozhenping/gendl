@@ -286,6 +286,11 @@
 			:vector-effect "non-scaling-stroke"
 			:stroke-linejoin stroke-linejoin
 			:stroke stroke :fill fill :stroke-width stroke-width
+			;; the part's colour as a custom property too: a
+			;; page's stylesheet can then draw it in a colour
+			;; computed from it (a dark skin lifting a dark
+			;; colour), which it cannot from the attribute
+			:style (when (stringp stroke) (format nil "--part:~a" stroke))
 			:stroke-dasharray stroke-dasharray
 			:data-root-path (escape-string reference)
 			:onclick onclick
@@ -371,11 +376,13 @@ Returns (values family weight style)."
               (with-html-output (*stream*)
                 ((:circle :cx x :cy y
                           :r (number-round (max 0.1 (* (the crosshair-length) view-scale)) 4)
+                          :style (when (stringp color) (format nil "--part:~a" color))
                           :fill color :stroke "none"))))
             (with-html-output (*stream*)
               ((:path :d (format nil "M ~a ~a L ~a ~a" x y x y)
                       :vector-effect "non-scaling-stroke"
                       :stroke-linecap "round"
+                      :style (when (stringp color) (format nil "--part:~a" color))
                       :stroke color
                       :stroke-width (number-round (twice (the crosshair-length)) 4))))))))))
 

@@ -217,7 +217,8 @@ Converting to a string to avoid error."
          (htm ((:span :class "leaf") (str (icon :leaf)))))
 
        ((:span :class "tree-node"
-	       :style (format nil "color: ~a; font-weight: ~a"
+	       ;; --part: the colour again, for a skin to compute from
+	       :style (format nil "color: ~a; --part: ~:*~a; font-weight: ~a"
 			      (the tatu-color)
 			      (min (floor (* (the tatu-line-thickness) 300))
 				   900))

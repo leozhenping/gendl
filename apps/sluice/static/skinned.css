@@ -254,6 +254,25 @@ body .tree-node {
    and its name stay the same colour */
 body .tree-node[style*="#000000"] { color: var(--pl-ink) !important; }
 body .tree-node[style*="color"]:not([style*="#000000"]) { filter: var(--pl-viewport-filter); }
+
+/* a part's own colour, in the drawing and on its name in the tree, kept
+   within the lightness the skin allows (--pl-part-l-min, -max): the hue
+   stays, and on a dark ground a dark part is lifted while a light one is
+   left alone, where a filter that inverts turned the light ones dark.
+   The colour is the element's --part (the svg lens and the tree write
+   it).  Only where the browser computes a colour from another; elsewhere
+   the filter above is all there is. */
+@supports (color: oklch(from red l c h)) {
+  body main svg [style*="--part"]:not([stroke="none"]) {
+    stroke: oklch(from var(--part) clamp(var(--pl-part-l-min), l, var(--pl-part-l-max)) c h);
+  }
+  body main svg circle[style*="--part"] {
+    fill: oklch(from var(--part) clamp(var(--pl-part-l-min), l, var(--pl-part-l-max)) c h);
+  }
+  body .tree-node[style*="--part"]:not([style*="#000000"]) {
+    color: oklch(from var(--part) clamp(var(--pl-part-l-min), l, var(--pl-part-l-max)) c h) !important;
+  }
+}
 body .tree-node:hover,
 body .tree-node.sluice-lit {
   background: var(--pl-hover-bg);

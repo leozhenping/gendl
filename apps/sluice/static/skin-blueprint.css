@@ -54,6 +54,7 @@
   /* the drawing's black lines, turned to white ones; hues kept */
   --pl-viewport-bg: #0a2f5c;
   --pl-viewport-filter: invert(1) hue-rotate(180deg);
+  /* (replaced below, where the browser can lift a colour instead) */
   /* the sheet's grid: a line every twenty, a heavier one every hundred */
   --pl-viewport-image:
     linear-gradient(rgba(217, 232, 255, 0.10) 1px, transparent 1px),
@@ -61,4 +62,15 @@
     linear-gradient(rgba(217, 232, 255, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(217, 232, 255, 0.05) 1px, transparent 1px);
   --pl-viewport-image-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+}
+
+/* Where the browser computes one colour from another, no filter: every
+   part is drawn in its own hue, no darker than this, so the usual black
+   line is near white and a gold part stays gold.  (The filter turned the
+   light colours dark.) */
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --pl-viewport-filter: none;
+    --pl-part-l-min: 0.86;
+  }
 }

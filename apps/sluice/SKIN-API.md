@@ -155,6 +155,7 @@ stands alone.
 |---|---|
 | `--pl-viewport-bg` | the ground the model is drawn on |
 | `--pl-viewport-filter` | a CSS `filter` over the line drawing, and over a part's name in the tree where the part has a colour of its own |
+| `--pl-part-l-min`, `--pl-part-l-max` | the lightness (OKLCH, 0 to 1) a part's own colour is kept within, in the drawing and on its name in the tree; the hue stays.  A dark skin raises the minimum instead of inverting with the filter, which turned light parts dark.  Honoured where the browser computes a colour from another (`oklch(from ...)`); a skin that relies on it sets it inside the same `@supports`, as `skin-blueprint.css` does, and keeps the filter for the rest |
 | `--pl-viewport-image` | a `background-image` on that ground: a drawing sheet's grid |
 | `--pl-viewport-image-size` | its `background-size` |
 
@@ -226,8 +227,9 @@ means changing what is drawn rather than naming a colour:
 
 - **The shaded views.**  The X3D scenes behind a pane's *View >
   Graphics format > Shaded* draw their own ground inside the canvas.
-- **Colours a model gives its own parts.**  The filter turns them; no
-  token sets them.
+- **Colours a model gives its own parts.**  No token sets them; a skin
+  bounds their lightness (`--pl-part-l-min`, `-max`) or turns them with
+  the filter.
 - **The sluice's own markup.**  `skinned.css` says the sluice in the
   tokens from outside, by the utility classes its markup carries
   today.  Tokens in the markup itself would let that sheet go.

@@ -602,6 +602,23 @@ as it streams).
   (four zoom clicks hold, the svg never replaced; an x3dom pane made
   once and left alone for ten seconds) and `pane-menu-flow.sh`.
 
+## A part's colour on a dark skin (2026-10-03)
+
+- The svg lens writes a part's colour on its path as `style="--part:#..."`
+  beside the `stroke` attribute, and the sluice's tree does the same on a
+  node's name.  `skinned.css` then draws both as
+  `oklch(from var(--part) clamp(--pl-part-l-min, l, --pl-part-l-max) c h)`:
+  the part's hue, its lightness kept within what the skin allows.
+- Blueprint used `--pl-viewport-filter: invert(1) hue-rotate(180deg)`,
+  which turns black lines white but also turned a light part (a gold
+  tread) dark blue on the blue ground, in the drawing and the tree.  It
+  now sets `--pl-part-l-min: 0.86` and no filter, inside
+  `@supports (color: oklch(from red l c h))`; a browser without relative
+  colours keeps the filter.  The house look's bounds are 0 and 1: nothing
+  changes there.
+- A new lens that draws a coloured element writes `--part` too, or a
+  dark skin leaves it as the model gave it.
+
 ## Tiles: a page's own sections in the sluice's layout (2026-10-02)
 
 - `sluice:assembly` takes `tiles`, a list of plists `(:object SECTION
