@@ -152,7 +152,9 @@ function addVisible(event, level)
    (edit :type 'edit-menu)
    (tree :type 'tree-menu)
    (mode :type 'mode-menu)
-   (view :type 'view-menu)
+   ;; how many panes, and the skin: the whole page's.  How a pane draws
+   ;; is its own View menu's (viewport.gdl)
+   (page :type 'page-menu)
    (develop :type (if (the menu-object development-mode?)
 		      'develop-menu 'null-object))
    ))
@@ -474,103 +476,17 @@ non-exported symbols) ")
 			:function-key :set-expand-mode! :args (list :auto-close))))
 
 
-(define-object view-menu (menu-node)
-  :input-slots ((label "View"))
-  :objects ((camera-point-menu)
-            (menu-divider)
-            #+nil
-            (reset-zoom-menu :type (ecase (the menu-object :image-format)
-				     ((:png :jpeg) 'menu-function-node)
-				     ((:svg :x3dom :a-frame) 'immediate-function-node))
-			     ;;:label "Fit this little guy to the whole View right now!"
-			     :label "Fit to View!"
-			     :function-key (ecase (the menu-object :image-format)
-					     ((:png :jpeg) :reset-zoom!)
-					     ((:svg :x3dom :a-frame) nil))
-			     :js-text (ecase (the menu-object :image-format)
-					((:png :jpeg) nil)
-					(:svg "panZoomSVG1.reset();")
-					((:x3dom :a-frame) (the menu-object viewport-js-text))))
-	    (clear!-menu)
-	    (menu-divider-2 :type 'menu-divider) (graphics-format-menu) (hidden-lines-menu) (headset-menu)
-	    (menu-divider-3 :type 'menu-divider) (viewports-menu)
-	    (menu-divider-4 :type 'menu-divider) (skin-menu)))
-
-
-
-(define-object camera-point-menu (menu-node)
-  :computed-slots ((label "Perspective"))
-  :objects ((trimetric :type 'menu-function-node :label "Trimetric"
-		       :function-key :set-view! :args (list :trimetric))
-	    
-	    (top :type 'menu-function-node :label "Top"
-		 :function-key :set-view! :args (list :top))
-
-	    (front :type 'menu-function-node :label "Front"
-		   :function-key :set-view! :args (list :front))
-
-	    (left :type 'menu-function-node :label "Left"
-		  :function-key :set-view! :args (list :left))
-
-	    (bottom :type 'menu-function-node :label "Bottom"
-		    :function-key :set-view! :args (list :bottom))
-	    
-	    (rear :type 'menu-function-node :label "Rear"
-		  :function-key :set-view! :args (list :rear))
-
-	    (right :type 'menu-function-node :label "Right"
-		   :function-key :set-view! :args (list :right))))
+(define-object page-menu (menu-node)
+  :input-slots ((label "Page"))
+  :objects ((viewports-menu)
+	    (menu-divider)
+	    (skin-menu)))
 
 
 (define-object menu-divider (menu-node)
   :computed-slots ((html (with-cl-who-string ()
 			   ((:li :onmouseover "hideMenus(event);") :hr)))))
 
-
-(define-object clear!-menu  (menu-function-node)
-  :input-slots ((label "Clear!"))
-  :computed-slots ((function-key :clear!)))
-
-
-(define-object graphics-format-menu (menu-node)
-  :input-slots ((label "Graphics Format "))
-  :objects ((svg :type 'menu-function-node :label (getf (the image-format-plist) :svg)
-		 :function-key :set-image-format! :args  (list :svg))
-
-	    (x3dom :type 'menu-function-node :label (getf (the image-format-plist) :x3dom)
-		   :function-key :set-image-format! :args (list :x3dom))
-
-	    (x-ite :type 'menu-function-node :label (getf (the image-format-plist) :x-ite)
-		   :function-key :set-image-format! :args (list :x-ite))))
-
-;; The Wireframe pane's hidden-line treatment (base-view's remover): the
-;; plain wireframe, the visible edges only, or the hidden ones dashed.
-;; Removal is quadratic in the edges, so a host may open large models
-;; with :draw and leave :remove to this menu.
-(define-object hidden-lines-menu (menu-node)
-  :input-slots ((label "Hidden Lines ")
-		(title "How the Wireframe pane treats edges hidden behind solids"))
-  ;; (not draw / remove: remove is Common Lisp's, a reserved word here)
-  :objects ((lines-drawn :type 'menu-function-node :label "Draw"
-			 :title "The plain wireframe: every edge"
-			 :function-key :set-hidden-lines! :args (list :draw))
-	    (lines-removed :type 'menu-function-node :label "Remove"
-			   :title "Only the visible edges (slow on a large model)"
-			   :function-key :set-hidden-lines! :args (list :remove))
-	    (lines-dashed :type 'menu-function-node :label "Dashed"
-			  :title "The visible edges solid, the hidden ones dashed (slow on a large model)"
-			  :function-key :set-hidden-lines! :args (list :dashed))))
-
-;; The X_ITE pane's headset button starts one of two WebXR sessions.
-(define-object headset-menu (menu-node)
-  :input-slots ((label "Headset ")
-		(title "What the X_ITE pane's headset button starts"))
-  :objects ((vr :type 'menu-function-node :label "Virtual room"
-		:title "An immersive session: you sit in the scene, the model on a table ahead"
-		:function-key :set-xr-session-mode! :args (list :vr))
-	    (ar :type 'menu-function-node :label "Your room (passthrough)"
-		:title "A passthrough session: the model stands on the floor of the room you are in"
-		:function-key :set-xr-session-mode! :args (list :ar))))
 
 (define-object develop-menu (menu-node)
   :input-slots ((label "Develop"))

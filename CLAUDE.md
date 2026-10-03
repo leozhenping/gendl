@@ -279,7 +279,7 @@ with `node --check` on a saved copy; the ready room has node.
   contract, `source/skins.gdl` the code.  The look is tokens (CSS
   custom properties, `static/tokens.css`), a skin is one file
   `static/skin-<name>.css` that redefines them, found by a glob and
-  offered under View > Skin.  `static/skinned.css` says the sluice in
+  offered under Page > Skin.  `static/skinned.css` says the sluice in
   the tokens FROM OUTSIDE, by the utility classes the markup carries
   (Tailwind's utilities sit in a cascade layer, so rules outside any
   layer win at any specificity): a change to the markup's greys means
@@ -551,7 +551,8 @@ as it streams).
 
 ## The sluice's panes and skin change in place (2026-10-02)
 
-- View > Viewports and View > Skin no longer reload the page (the
+- Page > Viewports and Page > Skin (under View until 2026-10-02) no
+  longer reload the page (the
   synchronous call plus `location.reload()`, and `menu-function-node`'s
   `reload-after?`, are gone).
 - `set-viewport-count!` then `send-pane-change!`: a gone pane's cell
@@ -572,6 +573,34 @@ as it streams).
   on window, on pane 1's svg and on its X_ITE canvas survive One -> Two
   -> Four -> One and three skins) and `inplace-new.sh` (a new pane
   draws, its pan and zoom live).
+
+## A View menu on every pane; quiet calls under a stream (2026-10-02)
+
+- Each viewport pane has its OWN View menu, in its label
+  (`pane-menu-html`, viewport.gdl): Perspective, Graphics format, Hidden
+  lines (wireframe only), Headset (X_ITE only), Clear.  A `<details>`,
+  closed by `*pane-menu-script*`; each item calls `set-pane-view!` on the
+  assembly with the key, the pane's index and the value, which sets that
+  pane's slot and leaves the active pane alone.  The values are checked
+  against what the menu offers (`*pane-projections*`, `image-format-plist`),
+  and the public's allowlist admits the call by its key.
+- The menu bar's View menu is gone.  What was the whole page's is under
+  **Page**: Viewports (One, Two, Four) and Skin.  The public's bar is
+  logo, Edit, Tree, Mode, Page.  The active pane (click a pane's
+  "viewport N") is now only where a tree click draws.
+- QUIET CALLS.  A pane reports its pan, zoom, size and viewpoint by
+  gdlAjax calls named `...-quietly!`, whose reply the page throws away.
+  With a stream open those calls used to wake the stream, which redrew
+  the pane under the gesture: the svg's +/- zoomed once and stuck or
+  snapped back, x3dom flickered on a wheel zoom and blinked after a
+  reload (each redraw posting a viewpoint that caused the next).  Now
+  `gdlAjax` sees a quiet call by its name (`quiet-call?`), takes up the
+  staleness it made in the sections the object is or is inside
+  (`take-up-staleness!`), answers an empty document and does not wake
+  the stream.  A new self-reporting call of a renderer must be named
+  `-quietly!` to get this.  Proved by `tmp-shots/sluice/quiet-flow.sh`
+  (four zoom clicks hold, the svg never replaced; an x3dom pane made
+  once and left alone for ten seconds) and `pane-menu-flow.sh`.
 
 ## Tiles: a page's own sections in the sluice's layout (2026-10-02)
 

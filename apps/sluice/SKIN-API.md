@@ -13,7 +13,7 @@ a frame and lays itself out in the same tokens, as the prompt lab does
 
 A skin is one stylesheet, `static/skin-<name>.css`.  It is CSS only: no
 JavaScript, no markup, nothing on the server.  Drop the file into
-`apps/sluice/static/` and it is on the View menu, under Skin, at the
+`apps/sluice/static/` and it is on the Page menu, under Skin, at the
 next page; nothing else is edited.  `skin-blueprint.css` and
 `skin-plain.css` are two to read and copy.
 
@@ -184,8 +184,8 @@ alone outlives every such change.
 
 ## 5. Choosing a skin
 
-- **View > Skin** in the sluice's menu bar: the house look, every skin
-  found, and Classic.  The page is asked for again, wearing it.
+- **Page > Skin** in the sluice's menu bar: the house look, every skin
+  found, and Classic.  The page changes its stylesheets in place.
 - **`?skin=<name>`** on the address a sluice is opened at.
 - **`sluice:*default-skin*`**, what a sluice wears when nothing says
   otherwise: `"workstation"` as shipped; `"classic"` for the sluice as
@@ -224,8 +224,8 @@ addresses, in order, for what a `skin` input holds.
 Candidates for a later version, left out of this one because each
 means changing what is drawn rather than naming a colour:
 
-- **The shaded views.**  The X3D scenes behind *View > Graphics
-  Format > Shaded* draw their own ground inside the canvas.
+- **The shaded views.**  The X3D scenes behind a pane's *View >
+  Graphics format > Shaded* draw their own ground inside the canvas.
 - **Colours a model gives its own parts.**  The filter turns them; no
   token sets them.
 - **The sluice's own markup.**  `skinned.css` says the sluice in the

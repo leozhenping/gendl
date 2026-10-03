@@ -307,3 +307,21 @@ body .sluice-tabs button.sluice-tab-on { background: var(--pl-accent); color: va
 body #sluice-left { background: var(--pl-bg); border-color: var(--pl-line); }
 body .sluice-tile { background: var(--pl-panel); color: var(--pl-ink); }
 body #sluice-under { border-color: var(--pl-line); }
+
+/* a pane's own View menu (viewport.gdl): in the label's colours, its
+   list a menu like the bar's */
+body main .sluice-pane-menu > summary { border-color: currentColor; border-radius: var(--pl-radius); }
+body main .sluice-pane-menu[open] > summary { background: var(--pl-label-ink); color: var(--pl-label-bg); }
+body main .sluice-pane-list {
+  border: var(--pl-rule) solid var(--pl-line);
+  border-radius: var(--pl-radius);
+  background: var(--pl-panel);
+  color: var(--pl-ink);
+  box-shadow: var(--pl-shadow-raised);
+  font: 13px/1.5 var(--pl-font);
+}
+body main .sluice-pane-heading { color: var(--pl-ink-dimmer); font-family: var(--pl-font-label); text-transform: var(--pl-label-case); letter-spacing: var(--pl-label-tracking); }
+body main .sluice-pane-item:hover { background: var(--pl-accent); color: var(--pl-accent-ink); }
+body main .sluice-pane-list hr { border-top: var(--pl-rule) solid var(--pl-line-soft); }
+/* the check mark is an icon, not the drawing: no viewport filter */
+body main .sluice-pane-list svg { filter: none; }

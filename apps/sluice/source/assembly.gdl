@@ -80,6 +80,7 @@
    '(:perform-action! :set-expand-mode! :set-view! :set-image-format!
      :set-hidden-lines! :set-viewport-count! :set-active-viewport! :set-skin!
      :set-xr-session-mode! :toggle-state! :reset-zoom! :set-object-to-inspect!
+     (:set-pane-view! :projection-key :image-format :hidden-lines :xr-session-mode :clear)
      :set-node-root-path! :set-row-open! :message-evaluate :reset! :reset-all!
      :up-root! :reset-root! :dig-point :more-children!
      (:set-click-mode! :add-leaves :add-leaves* :draw-leaves :draw-node :add-node
@@ -182,12 +183,34 @@ is being worked on.")
   "String. The page script for the changes made in place: a pane's cell
 leaving the grid, and another skin's stylesheets.")
 
+(defparameter *pane-menu-script* "
+(function () {
+  // a pane's View menu (viewport.gdl, pane-menu-html) is a <details>:
+  // one open at a time, closed by a click outside it or by Escape
+  function closeAll (except) {
+    [].forEach.call(document.querySelectorAll('details.sluice-pane-menu[open]'), function (d) {
+      if (d !== except) d.open = false;
+    });
+  }
+  document.addEventListener('click', function (e) {
+    closeAll(e.target.closest && e.target.closest('details.sluice-pane-menu'));
+  });
+  document.addEventListener('toggle', function (e) {
+    if (e.target.matches && e.target.matches('details.sluice-pane-menu') && e.target.open) closeAll(e.target);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(null); });
+})();
+"
+  "String. The page script that closes the panes' View menus.")
+
 ;;
 ;; The page: a base-html-page laid out with Tailwind -- the menu bar
 ;; across the top, the tree and the inspector down the left, and one
 ;; or more viewport panes filling the rest.  Every pane is a standard
-;; viewport-html-div (see viewport.gdl); the tree and the menus act on
-;; the ACTIVE pane, chosen by clicking a pane's label.  The inspector
+;; viewport-html-div (see viewport.gdl) with a View menu of its own in
+;; its label; the tree acts on the ACTIVE pane, chosen by clicking a
+;; pane's label.  The menu bar's Page menu holds what is the whole
+;; page's: how many panes, and the skin.  The inspector
 ;; opens on the root object with its inputs on top (inputs.gdl), each
 ;; one a live control.  The dividers between the aside and the panes,
 ;; and between the tree and the inspector, can be dragged
@@ -262,7 +285,7 @@ public's menus, tree, inspector and panes call (*public-ajax-functions*)."
    ("String or nil. The skin this sluice wears: the name of a skin found in
 the static directory, \"workstation\" for the house look, \"classic\" for the
 sluice's own sheets alone (nil is the same).  Defaults to skin= on the
-address the page was asked for at, else to *default-skin*.  The View menu
+address the page was asked for at, else to *default-skin*.  The Page menu
 sets it, and the page changes its stylesheets in place."
     skin (or (cdr (assoc "skin" (the query-toplevel) :test #'string-equal))
 	     *default-skin*)
@@ -292,7 +315,7 @@ switch sets it.  Defaults to t."
    (menu-div-style nil)
    ;; the public's menu bar has no File menu and no Develop menu
    (menu-included-children (if (eq (the audience) :public)
-                               (list :logo :edit :tree :mode :view)
+                               (list :logo :edit :tree :mode :page)
                                :all))
 
    ;; neither X3D browser in the head (x3dom 834 KB, X_ITE 1.27 MB): a
@@ -349,7 +372,7 @@ switch sets it.  Defaults to t."
 
    (ui-object nil :settable)
 
-   ("Integer. How many viewport panes the page shows. Starts at 1; the View
+   ("Integer. How many viewport panes the page shows. Starts at 1; the Page
 menu offers 1, 2 and 4, through set-viewport-count!, which adds or removes
 panes without disturbing the ones that stay."
     viewport-count (length (list-elements (the viewports))))
@@ -507,6 +530,7 @@ panes without disturbing the ones that stay."
 	     (:script (str *hover-script*))
 	     (:script (str *busy-script*))
 	     (:script (str *in-place-script*))
+	     (:script (str *pane-menu-script*))
 	     (when (the tile-specs) (htm (:script (str *tabs-script*))))))))
 
    (menu-clear-func #'(lambda()
@@ -587,10 +611,10 @@ panes without disturbing the ones that stay."
 		(:p :class "mb-3"
 		    "The rendering mode is "
 		    (:i (:a :class "menu-show text-blue-700 underline" :href "#"
-			    :onclick (the (menu-control-js
-					   (list "the__view" "the__view__graphics-format-menu")))
+			    :onclick (format nil "event.preventDefault(); event.stopPropagation(); var d = document.getElementById(~a); if (d) d.open = true;"
+					     (js-string-literal (the-child pane-menu-id)))
 			    (fmt "~a" (getf (the image-format-plist) (the-child image-format)))))
-		    ". Wireframe is a pannable, zoomable SVG; the shaded modes are navigable X3D
+		    " (this viewport's View menu). Wireframe is a pannable, zoomable SVG; the shaded modes are navigable X3D
                      scenes, in either of two X3D browsers. The X_ITE scene offers a headset
                      button where WebXR is available."))))))
 
@@ -674,6 +698,28 @@ a page with neither wears it when it is next asked for.
                                    (with-output-to-string (s)
                                      (yason:encode (coerce (skin-links (the skin)) 'vector) s))
                                    (js-string-literal (skin-name (the skin)))))))))
+
+   ("Void. Sets how the pane INDEX draws, from its own View menu
+(viewport.gdl): KEY is :projection-key, :image-format, :hidden-lines or
+:xr-session-mode with VALUE, or :clear to empty its display list.  Values
+outside what the menu offers are ignored.  The active pane does not change.
+:arguments (key \"Keyword.\" index \"Integer. The pane, from 0.\")
+:&optional (value \"Keyword. The new value.\")"
+    set-pane-view!
+    (key index &optional value)
+    (let ((pane (when (and (integerp index) (<= 0 index) (< index (the viewport-count)))
+                  (the (viewports index)))))
+      (when pane
+        (case key
+          (:projection-key (when (member value *pane-projections*)
+                             (the-object pane (set-slot! :projection-key value))))
+          (:image-format (when (getf (the image-format-plist) value)
+                           (the-object pane (set-slot! :image-format value))))
+          (:hidden-lines (when (member value '(:draw :remove :dashed))
+                           (the-object pane (set-slot! :hidden-lines value))))
+          (:xr-session-mode (when (member value '(:vr :ar))
+                              (the-object pane (set-slot! :xr-session-mode value))))
+          (:clear (the-object pane clear!))))))
 
    (set-active-viewport!
     (index)

@@ -23,7 +23,7 @@
 ;; more and looks as it always did.
 ;;
 ;; Skins are found, not listed: a stylesheet dropped into static/ is on
-;; the View menu at the next page, with no change here.
+;; the Page menu at the next page, with no change here.
 ;;
 
 (defparameter *house-skin* "workstation"
@@ -133,7 +133,7 @@ skin's own for any other."
 
 (defun skin-choices ()
   "List of (name . label). Every look a sluice can be asked for, as the
-View menu offers them: the house look, the skins, the classic look."
+Page menu offers them: the house look, the skins, the classic look."
   (append (list (cons *house-skin* (or (let ((file (static-file "tokens.css")))
                                          (and file (token-value file "--pl-skin-label")))
                                        (string-capitalize *house-skin*))))

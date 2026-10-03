@@ -98,10 +98,10 @@ in the scene, or a passthrough session with the model on the room's floor."
 	       (the view-objects-root-paths-hash))
       (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))
 
-   ;; The pane wears a small label: which viewport it is, its format
-   ;; and its view; clicking the label of an inactive pane makes it
-   ;; the one the menus and the tree talk to.  The assembly hands this
-   ;; in as the viewport-html-div's header-html.
+   ;; The pane wears a small label: which viewport it is, its own View
+   ;; menu (pane-menu-html), its format and its view; clicking the label
+   ;; of an inactive pane makes it the one the tree talks to.  The
+   ;; assembly hands this in as the viewport-html-div's header-html.
    (pane-label-html
     (with-lhtml-string ()
       (:div :class "absolute left-1 top-1 z-10 flex items-center gap-2 rounded bg-white/80 px-2 py-0.5 text-xs shadow backdrop-blur select-none"
@@ -109,12 +109,13 @@ in the scene, or a passthrough session with the model on the room's floor."
 			      "font-semibold text-blue-700"
 			      "cursor-pointer text-gray-500 hover:text-blue-700")
 		   :title (if (the active?)
-			      "The active viewport: the tree and the menus act on it"
+			      "The active viewport: the tree acts on it"
 			      "Make this the active viewport")
 		   :onclick (unless (the active?)
 			      (the sluice (gdl-ajax-call :function-key :set-active-viewport!
 							 :arguments (list (the index)))))
 		   (fmt "viewport ~a" (1+ (the index))))
+	    (str (the pane-menu-html))
 	    (:span :class "text-gray-600"
 		   (fmt "~a~a~a &middot; ~(~a~)" (the format-label)
 				(if (eql (the xr-session-mode) :ar) " &middot; passthrough" "")
@@ -122,7 +123,56 @@ in the scene, or a passthrough session with the model on the room's floor."
 				(if (and (eql (the image-format) :svg) (not (eql (the hidden-lines) :draw)))
 				    (format nil " &middot; hidden lines ~(~a~)" (the hidden-lines))
 				    "")
-				(the projection-key)))))))
+				(the projection-key))))))
+
+   ;; The pane's own View menu: how THIS pane draws, whichever pane is
+   ;; active.  A <details>, so it opens with no script; *pane-menu-script*
+   ;; (assembly) closes it on a click elsewhere or Escape.  Each choice is
+   ;; set-pane-view! on the sluice, with the pane's index; the pane is
+   ;; redrawn by the stream, the menu closed with it.  Hidden lines are
+   ;; offered for the wireframe, the headset for X_ITE.
+   (pane-menu-id (format nil "~a-view-menu" (the dom-id)))
+
+   (pane-menu-html
+    (let ((index (the index)))
+      (flet ((item (key value label selected? &optional title)
+               (with-lhtml-string ()
+                 (:button :type "button" :title title
+                          :class (if selected? "sluice-pane-item sluice-selected" "sluice-pane-item")
+                          :onclick (string-append
+                                    "this.closest('details').open=false;"
+                                    (the sluice (gdl-ajax-call :function-key :set-pane-view!
+                                                               :arguments (list key index value))))
+                          (when selected? (htm (str (icon :check))))
+                          (str label))))
+             (heading (label) (with-lhtml-string () (:div :class "sluice-pane-heading" (str label)))))
+        (with-lhtml-string ()
+          (:details :class "sluice-pane-menu" :id (the pane-menu-id)
+                    (:summary :title "How this viewport draws" "View")
+                    (:div :class "sluice-pane-list"
+                          (str (heading "Perspective"))
+                          (dolist (view *pane-projections*)
+                            (str (item :projection-key view (string-capitalize view)
+                                       (eql view (the projection-key)))))
+                          (str (heading "Graphics format"))
+                          (loop for (format label) on (the sluice image-format-plist) by #'cddr
+                                do (str (item :image-format format label (eql format (the image-format)))))
+                          (when (eql (the image-format) :svg)
+                            (str (heading "Hidden lines"))
+                            (str (item :hidden-lines :draw "Draw" (eql (the hidden-lines) :draw)
+                                       "The plain wireframe: every edge"))
+                            (str (item :hidden-lines :remove "Remove" (eql (the hidden-lines) :remove)
+                                       "Only the visible edges (slow on a large model)"))
+                            (str (item :hidden-lines :dashed "Dashed" (eql (the hidden-lines) :dashed)
+                                       "The visible edges solid, the hidden ones dashed (slow on a large model)")))
+                          (when (eql (the image-format) :x-ite)
+                            (str (heading "Headset"))
+                            (str (item :xr-session-mode :vr "Virtual room" (eql (the xr-session-mode) :vr)
+                                       "An immersive session: you sit in the scene, the model on a table ahead"))
+                            (str (item :xr-session-mode :ar "Your room (passthrough)" (eql (the xr-session-mode) :ar)
+                                       "A passthrough session: the model stands on the floor of the room you are in")))
+                          (:hr)
+                          (str (item :clear nil "Clear" nil "Empty this viewport's display list")))))))))
 
   :functions
   (

@@ -229,8 +229,41 @@ ARGUMENTS (see ajax-callable-functions)."
       
       (quick-save self)
 
-      (respond-with-new-html-sections req ent respondent
-				      )))))
+      ;; A QUIET call (a pane remembering its own pan, zoom, size or
+      ;; viewpoint) changes what the server would draw next time, not what
+      ;; the page shows now.  The page throws such a reply's sections away;
+      ;; with a stream open the reply sends none, so the staleness the call
+      ;; made is taken up here and the stream is not woken -- or it redraws
+      ;; the pane under the gesture that is still going on (the svg's zoom
+      ;; snapping back, x3dom blinking, 2026-10-02).
+      (if (and (quiet-call? function)
+               (let ((root (ignore-errors (the-object respondent root))))
+                 (and root (sheet-streaming-p root))))
+          (progn (take-up-staleness! bashee)
+                 (respond-with-empty-document req ent))
+          (respond-with-new-html-sections req ent respondent))))))
+
+(defun quiet-call? (function)
+  "True for a gdlAjax function named as a quiet one: ...-quietly!."
+  (and function
+       (let ((name (string function)) (suffix "-QUIETLY!"))
+         (and (>= (length name) (length suffix))
+              (string-equal suffix name :start2 (- (length name) (length suffix)))))))
+
+(defun take-up-staleness! (object)
+  "Evaluate the html and script of the sections OBJECT is, or is inside,
+so that what a quiet call just made stale is not sent to the page."
+  (loop for node = object then (ignore-errors (the-object node parent))
+        while node
+        do (when (typep node 'sheet-section)
+             (ignore-errors (the-object node inner-html))
+             (ignore-errors (the-object node js-to-eval)))))
+
+(defun respond-with-empty-document (req ent)
+  (with-http-response (req ent :content-type "text/xml")
+    (with-http-body (req ent)
+      (with-html-output (*html-stream* nil)
+        (:document)))))
 
 
 

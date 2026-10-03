@@ -101,6 +101,9 @@ sluice-icon and sluice-icon-NAME."
 ;; loses cells in place when the number of panes changes
 ;; (send-pane-change!).
 ;;
+(defparameter *pane-projections* '(:trimetric :top :front :left :bottom :rear :right)
+  "List of keywords. The views a pane's View menu offers (viewport.gdl).")
+
 (defun pane-cell-id (dom-id)
   "String. The id of the grid cell that holds the pane whose section is
 DOM-ID."
