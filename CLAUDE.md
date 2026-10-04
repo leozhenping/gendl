@@ -741,6 +741,32 @@ viewer get what follows from it, nothing of their own.
   stands: switching format and back re-instantiates the renderer child
   and forgets its pose.
 
+## Time limits in a web request: glisp:with-deadline (2026-10-04)
+
+Do not put `bt:with-timeout` or `bt2:with-timeout` around anything an
+AllegroServe worker may run.  Both start a thread that sleeps and then
+interrupts the caller, and stop that thread only when the body ends
+normally; a body left by an error leaves the sleeper alive, and it
+interrupts the worker when its time is up, whatever the worker is doing
+by then.  On Clozure CL a worker interrupted while it waits for its next
+request can never be enabled again: `http-accept-thread` waits a day in
+`process-enable` for it and the server answers nothing from the moment
+that worker's turn comes round (25 workers, taken in turn).  The symptom
+is a server that stops answering some seconds or minutes after a
+request failed inside a timeout, with every thread asleep.
+
+`glisp:call-with-deadline` (seconds, a function of no arguments) and
+`glisp:with-deadline ((seconds) &body)` are the safe form: the sleeper
+is stopped however the body ends, and it interrupts nothing once the
+body has ended.  They signal `bt2:timeout`, a serious-condition, not an
+error: handle it by name.
+
+Two things that look like the fault and are not, when reading a stuck
+image: every idle worker on a healthy CCL image shows whostate "Reset"
+with `free` and `%%ioblock-close` on its stack (stale frames of a reset
+thread); and walking such a thread's frames from another thread faults.
+Read the accept thread's stack instead.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

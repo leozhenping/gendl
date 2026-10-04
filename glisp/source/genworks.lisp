@@ -932,3 +932,69 @@ to cl+ssl as the TLS hostname (SNI and certificate host check)."
 
 (defun increment-object-counter ()
   (bt2:atomic-integer-incf *object-counter-atomic*))
+
+
+;;
+;; A time limit that is safe in a web server's worker.
+;;
+;; bordeaux-threads' with-timeout starts a thread that sleeps and then
+;; interrupts the caller, and stops that thread only when its body ends
+;; NORMALLY: a body left by an error or a throw leaves the sleeper
+;; alive, and it interrupts the calling thread when its time is up,
+;; whatever that thread is doing by then.  On Clozure CL an AllegroServe
+;; worker interrupted while it waits for its next request never takes
+;; another, and the server stops answering when that worker's turn comes
+;; round.  Here the sleeper is stopped however the body ends, and it
+;; interrupts nothing once the body has ended.
+;;
+
+(define-condition deadline-reached ()
+  ((mark :initarg :mark :reader deadline-reached-mark)))
+
+(defun call-with-deadline (seconds function)
+  "Value of FUNCTION, a function of no arguments, called in this thread.
+Signals bt2:timeout, a serious-condition, in this thread if FUNCTION has
+not returned within SECONDS.  However FUNCTION is left -- a return, an
+error, a throw -- no timer is left behind to interrupt this thread
+later.
+
+:arguments (seconds \"Number\"
+            function \"Function of no arguments\")"
+  (let* ((caller (bt2:current-thread))
+         (lock (bt2:make-lock :name "glisp deadline"))
+         (state :running)               ; then :fired or :done, under the lock
+         (delivered? nil)
+         (mark (list seconds))
+         (sleeper
+           (bt2:make-thread
+            #'(lambda ()
+                (sleep seconds)
+                (bt2:with-lock-held (lock)
+                  (when (eq state :running)
+                    (setq state :fired)
+                    (bt2:interrupt-thread caller
+                                          #'(lambda ()
+                                              (setq delivered? t)
+                                              (signal 'deadline-reached :mark mark))))))
+            :name "glisp deadline")))
+    (unwind-protect
+         (handler-bind ((deadline-reached
+                          #'(lambda (condition)
+                              (when (eq (deadline-reached-mark condition) mark)
+                                (error 'bt2:timeout :length seconds)))))
+           (funcall function))
+      (let ((fired? (bt2:with-lock-held (lock)
+                      (prog1 (eq state :fired)
+                        (when (eq state :running) (setq state :done))))))
+        (if fired?
+            ;; the interrupt is on its way: let it land here, where it
+            ;; finds no handler, and not on whatever this thread does next
+            (loop repeat 200 until delivered? do (sleep 0.01))
+            (when (bt2:thread-alive-p sleeper)
+              (ignore-errors (bt2:destroy-thread sleeper))))))))
+
+(defmacro with-deadline ((seconds) &body body)
+  "Value of BODY.  Signals bt2:timeout if BODY takes longer than SECONDS.
+Use this, not bordeaux-threads' with-timeout, in anything a web request
+may run: see call-with-deadline."
+  `(call-with-deadline ,seconds #'(lambda () ,@body)))
