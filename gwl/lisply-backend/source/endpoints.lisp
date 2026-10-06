@@ -53,7 +53,7 @@
      :content-type "application/json"
      :function
      #'(lambda (req ent)
-	 (let* ((body-string (get-request-body req))
+	 (let* ((body-string (request-body-text req))
 		(json-input (when (plusp (length body-string))
 			      (with-input-from-string
 				  (ss body-string)
@@ -130,7 +130,7 @@ What we got was:
        :content-type "application/json"
        :function
        #'(lambda (req ent)
-	   (let* ((body-string (get-request-body req))
+	   (let* ((body-string (request-body-text req))
 		  (json-input (when (plusp (length body-string))
 				(with-input-from-string (ss body-string)
 				  (json:decode-json ss))))

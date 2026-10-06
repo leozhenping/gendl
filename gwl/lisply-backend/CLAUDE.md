@@ -402,88 +402,33 @@ Gendl guide.
 ```
 
 
-### Non-ASCII Strings and Symbols (UTF-8 Transport Footgun)
+### Non-ASCII in lisp_eval code and POSTed bodies (UTF-8)
 
-**The MCP `lisp_eval` transport delivers string literals to the Common Lisp
-lisply backends (gendl-ccl, gendl-sbcl, genworks-gdl-enterprise-smp) as raw
-UTF-8 _bytes_ treated as a sequence of 8-bit chars — NOT as decoded Unicode
-codepoints.** Anything compiled or loaded from a source file
-(`compile-file`, `ql:quickload`) decodes correctly with proper Unicode chars.
-The two representations don't compare equal.
+Since 2026-10-06 the lisply doors (`/lisply/lisp-eval`, `/lisply/tools/call`)
+and gwl's datastar action door read the request body through
+`gwl:request-body-text`, which decodes it as UTF-8, so a string literal
+typed into `lisp_eval` arrives as the characters you typed: `(length
+"kṛṣṇa")` is 5 and `(find-package "KṚṢṆA")` finds the package.
 
-This affects every CL lisply backend identically. It does NOT affect the
-Emacs Lisp lisply backend (skewed-emacs), which decodes UTF-8 correctly.
-
-#### Symptoms
-
-The string `"kṛṣṇa"` (5 chars in proper Unicode) arrives in the CL backend
-as 11 chars — the UTF-8 byte sequence treated as 8-bit chars:
-
-```lisp
-(map 'list #'char-code "kṛṣṇa")
-;; Via MCP transport: (107 225 185 155 225 185 163 225 185 135 97)  ← 11 bytes
-;; From source file:  (107 7771 7779 7751 97)                       ← 5 Unicode chars
-
-(length "kṛṣṇa")        ; via MCP → 11; from compile-file → 5
-(string-upcase "kṛṣṇa") ; via MCP → 11 chars of mangled bytes; from compile-file → "KṚṢṆA"
-```
-
-Concrete failure modes you will hit:
+**On an image built before that**, and on any other AllegroServe door
+that calls `get-request-body` with no `:external-format`, the body
+arrives one character per UTF-8 byte: `"kṛṣṇa"` is 11 characters of
+mojibake, `(find-package "KṚṢṆA")` is nil though the package exists, and
+a keyword typed with non-ASCII never matches one read from a source
+file.  Tell the images apart with `(length "é")`: 1 means decoded, 2
+means not.  The workaround there is to find the thing by an ASCII-only
+discriminator, then bind it:
 
 ```lisp
-(find-package "KṚṢṆA")     ; ⇒ NIL — the package exists, but name bytes don't match
-(find-package :|/kṛṣṇa|)     ; ⇒ NIL — same reason
-(gethash :|/kṛṣṇa| gwl:*instance-hash-table*) ; ⇒ NIL
+(let ((pkg (find-if (lambda (p) (and (= 5 (length (package-name p)))
+                                     (char= (char (package-name p) 0) #\K)))
+                    (list-all-packages))))
+  (find-symbol "ASSEMBLY" pkg))
 ```
 
-Even though `(list-all-packages)` shows `KṚṢṆA` and the hash table contains
-`:|/kṛṣṇa|`, you cannot look them up via a string or keyword literal you
-typed in MCP-submitted code.
-
-#### Workaround: enumerate, then bind
-
-Find the target by an ASCII-only discriminator (length, ASCII prefix, type
-check), then bind the actual object/symbol and use it:
-
-```lisp
-;; Find a package by enumeration on ASCII-only properties
-(let* ((pkg (find-if (lambda (p) (and (= 5 (length (package-name p)))
-                                      (char= (char (package-name p) 0) #\K)))
-                     (list-all-packages)))
-       (sym   (and pkg (find-symbol "ASSEMBLY" pkg)))
-       (class (and sym (find-class sym nil))))
-  (list :pkg-name (and pkg (package-name pkg))
-        :class class))
-
-;; Look up hash-table entries by maphash + ASCII discriminator
-(let (key)
-  (maphash (lambda (k v) (declare (ignore v))
-             (when (search "k" (symbol-name k) :test #'char-equal)
-               (setq key k)))
-           gwl:*instance-hash-table*)
-  (gethash key gwl:*instance-hash-table*))
-```
-
-The principle: never compare non-ASCII chars character-by-character or via
-`equal` / `string=` between a literal you typed in your MCP eval and a value
-loaded from source. Use length, ASCII prefix/suffix, type, package
-membership, or other proxies.
-
-#### Things that DO work normally
-
-- HTTP requests via Punycode hosts: `Host: xn--ka-pxszdub.com` works fine.
-- Reading or writing source files via skewed-emacs (Emacs Lisp): full Unicode.
-- `compile-file` and `ql:quickload` of source files containing non-ASCII
-  symbols: the file reader decodes UTF-8 correctly.
-- Referring to a non-ASCII-named package/symbol _if you have already bound
-  it_ to a regular Lisp variable in an earlier eval and reuse the binding.
-
-#### Where this matters in practice
-
-Several projects in this codebase use Sanskrit-named packages and symbols
-(e.g., the kṛṣṇa.com site → package `KṚṢṆA`, child objects like `saṅkīrtana`).
-Any time you want to interact with such a package or symbol via MCP
-`lisp_eval`, plan on the enumerate-then-bind pattern above.
+Compiled and loaded source files were never affected; the file reader
+decodes UTF-8.  Doors of your own: read bodies with
+`gwl:request-body-text`, never bare `get-request-body`.
 
 ### Common Gendl Operations
 

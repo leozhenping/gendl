@@ -767,6 +767,20 @@ with `free` and `%%ioblock-close` on its stack (stale frames of a reset
 thread); and walking such a thread's frames from another thread faults.
 Read the accept thread's stack instead.
 
+## Request bodies are UTF-8: gwl:request-body-text (2026-10-06)
+
+`get-request-body` with no `:external-format` hands back the body's
+bytes one character each (AllegroServe's `:octets` default; CCL and
+SBCL through zacl do the same), so a non-ASCII character in a POSTed
+prompt or in `lisp_eval` code arrived as two or three characters of
+mojibake, and a package or keyword typed that way never matched the one
+read from a file.  `gwl:request-body-text` (req) returns the body
+decoded as UTF-8, "" when there is none, and the raw one-byte-a-character
+text when the body is not well-formed UTF-8.  The lisply doors and the
+datastar action door use it; a door of your own that reads a body as
+text should too, never bare `get-request-body`.  A body that is binary
+(a picture) is not text at all: read the socket as octets instead.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

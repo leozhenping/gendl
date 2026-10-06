@@ -362,26 +362,12 @@ changes, open until the browser goes."
               (setf (sheet-channel-subscribers channel)
                     (remove subscriber (sheet-channel-subscribers channel) :test #'eq))))))))
 
-(defun %request-utf8-text (req)
-  "The request body as text, read as UTF-8 whatever the server decoded it
-as (zacl hands CCL a body one byte a character)."
-  (flet ((utf-8 (octets)
-           #+allegro (excl:octets-to-string octets :external-format :utf8)
-           #-allegro (babel:octets-to-string octets :encoding :utf-8)))
-    (let ((body (get-request-body req)))
-      (cond ((null body) "")
-            ((and (stringp body) (every #'(lambda (c) (< (char-code c) 256)) body))
-             (or (ignore-errors (utf-8 (map '(vector (unsigned-byte 8)) #'char-code body)))
-                 body))
-            ((stringp body) body)
-            (t (utf-8 body))))))
-
 (defun %request-signals (req)
   "Hash table. The page's signals: the JSON body of a POST, the datastar
 query parameter of a GET."
   (let ((text (if (eq (request-method req) :get)
                   (or (request-query-value "datastar" req) "")
-                  (%request-utf8-text req))))
+                  (request-body-text req))))
     (or (and (plusp (length text))
              (ignore-errors (let ((value (yason:parse text)))
                               (and (hash-table-p value) value))))

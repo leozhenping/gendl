@@ -1009,6 +1009,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:publish-uris
      #:with-all-servers
      #:web-drawing
+     ;; utilities.lisp (2026-10-06)
+     #:request-body-text
    
      #:infinite
    

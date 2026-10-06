@@ -46,6 +46,21 @@ A warning is given if an error condition occurs with **body**.
       (when socket
         (glisp:local-port socket)))))
 
+(defun request-body-text (req)
+  "The body of REQ as text, decoded as UTF-8; \"\" when there is none.
+
+`get-request-body' with no :external-format hands back the body's bytes
+one character each (AllegroServe's :octets default, and the same on CCL
+and SBCL through zacl), so a non-ASCII character in a POSTed prompt or
+in lisp_eval code arrived as two or three characters of mojibake.  Every
+door that reads a body as text goes through here.  A body that is not
+well-formed UTF-8 comes back as it was read, one character a byte."
+  (let ((raw (get-request-body req)))
+    (cond ((or (null raw) (zerop (length raw))) "")
+          ((every #'(lambda (char) (< (char-code char) 128)) raw) raw)
+          (t (or (ignore-errors (get-request-body req :external-format :utf-8))
+                 raw)))))
+
 (defun announce-server-port ()
   (let ((http-port (server-port :server *http-server*))
         (http-host-port (let ((value (uiop:getenv "HTTP_HOST_PORT")))
