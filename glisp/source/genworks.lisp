@@ -841,9 +841,13 @@ cl-smtp to your dependencies.~%"))
 
 
 ;;;
-;;; LOCAL PATCH to cl-smtp-20210228-git (the Quicklisp release), kept
-;;; here pending an upstream fix; remove it once the dist carries a
-;;; cl-smtp that passes :hostname itself (gendl issue #172).
+;;; LOCAL PATCH to cl-smtp (the Quicklisp release: 20210228, and
+;;; still 20241012 in the 2026-01-01 dist, checked 2026-10-08 -- that
+;;; release's smtp-handshake passes no :hostname either, and its two
+;;; function bodies are the ones below apart from :host and a
+;;; print-debug), kept here pending an upstream fix; remove it once
+;;; the dist carries a cl-smtp that passes :hostname itself (gendl
+;;; issue #172).
 ;;;
 ;;; cl-smtp's SMTP-HANDSHAKE upgrades the connection with
 ;;; cl+ssl:make-ssl-client-stream but never passes :hostname, in both
