@@ -28,6 +28,10 @@ your applications. We give an overview of the expected directory
 structure and available control files, followed by a reference for
 each of the functions included in the bootstrap module.
 
+(The control files described below carried the extension .isc until
+October 2026; they are .sexp now, same names, and cl-lite still reads
+a .isc file when no .sexp of that name exists.)
+
 
 1 Directory Structure
 =====================
@@ -56,7 +60,7 @@ Here is an example application directory, with three source files:
 ======================
 
 Within a source subdirectory, you may have a file called
-"file-ordering.isc" to enforce a certain ordering on the files. Here
+"file-ordering.sexp" to enforce a certain ordering on the files. Here
 is the contents of an example for the above application:
 
  ("package" "parameters")
@@ -69,7 +73,7 @@ lexigraphical ordering).
 Now our sample application directory looks like this:
 
   apps/yoyodyne/booster-rocket/source/assembly.lisp
-  apps/yoyodyne/booster-rocket/source/file-ordering.isc
+  apps/yoyodyne/booster-rocket/source/file-ordering.sexp
   apps/yoyodyne/booster-rocket/source/package.lisp
   apps/yoyodyne/booster-rocket/source/parameters.lisp
   apps/yoyodyne/booster-rocket/source/rules.lisp
@@ -78,21 +82,21 @@ Now our sample application directory looks like this:
 2.2 Ignoring some source files
 ==============================
 
-You may specify source files to be ignored with ignore-list.isc. For
+You may specify source files to be ignored with ignore-list.sexp. For
 example, say our application contains a test-parts.lisp file which
 should not be processed as part of a normal build.
 
 You can exclude test-parts.lisp from normal builds by adding a file
-called ignore-list.isc at the appropriate level. Here are the contents
-of an example ignore-list.isc:
+called ignore-list.sexp at the appropriate level. Here are the contents
+of an example ignore-list.sexp:
 
  ("test-parts")
 
 Now our sample application directory look like this:
 
   apps/yoyodyne/booster-rocket/source/assembly.lisp
-  apps/yoyodyne/booster-rocket/source/file-ordering.isc
-  apps/yoyodyne/booster-rocket/source/ignore-list.isc
+  apps/yoyodyne/booster-rocket/source/file-ordering.sexp
+  apps/yoyodyne/booster-rocket/source/ignore-list.sexp
   apps/yoyodyne/booster-rocket/source/package.lisp
   apps/yoyodyne/booster-rocket/source/parameters.lisp
   apps/yoyodyne/booster-rocket/source/rules.lisp
@@ -109,15 +113,15 @@ the following example:
   apps/yoyodyne/cockpit/
 
 Presumably each of these modules has its own source/ subdirectory, and
-probably its own package.lisp and file-ordering.isc file.
+probably its own package.lisp and file-ordering.sexp file.
 
 
 3.1 Enforcing ordering
 ======================
 
 You can enforce ordering on the modules themselves with a
-system-ordering.isc file; here are some sample contents of a
-system-ordering.isc file:
+system-ordering.sexp file; here are some sample contents of a
+system-ordering.sexp file:
 
  ("main-rocket" "booster-rocket")
 
@@ -126,7 +130,7 @@ Now our sample application directory look like this:
   apps/yoyodyne/booster-rocket/
   apps/yoyodyne/cockpit/
   apps/yoyodyne/main-rocket/
-  apps/yoyodyne/system-ordering.isc
+  apps/yoyodyne/system-ordering.sexp
 
 
 This will ensure that main-rocket gets processed first, followed by
@@ -137,13 +141,13 @@ not matter (although it will default to lexigraphical ordering).
 3.2 Ignoring some subdirectories
 ================================
 
-You may specify subdirectories to be ignored with ignore-list.isc. For
+You may specify subdirectories to be ignored with ignore-list.sexp. For
 example, say our application contains a test-parts/ directory which
 should not be loaded as part of a normal build.
 
 You can exclude test-parts/ from normal builds by adding a file called
-ignore-list.isc at the appropriate level. Here are the contents of an
-example ignore-list.isc:
+ignore-list.sexp at the appropriate level. Here are the contents of an
+example ignore-list.sexp:
 
  ("test-parts")
 
@@ -151,9 +155,9 @@ Now our sample application directory look like this:
 
   apps/yoyodyne/booster-rocket/
   apps/yoyodyne/cockpit/
-  apps/yoyodyne/ignore-list.isc
+  apps/yoyodyne/ignore-list.sexp
   apps/yoyodyne/main-rocket/
-  apps/yoyodyne/system-ordering.isc
+  apps/yoyodyne/system-ordering.sexp
   apps/yoyodyne/test-parts/
 
 

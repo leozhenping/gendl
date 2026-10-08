@@ -316,8 +316,8 @@ relatively flat, however.")
 
 	((:subsubsection :title "Enforcing Ordering")
 	 (:p "Within a source subdirectory, you may have a file called "
-	     (:texttt "file-ordering.isc")
-	     (:footnote (:texttt "isc") " stands for ``Intelligent Source Configuration''")
+	     (:texttt "file-ordering.sexp")
+	     (:footnote "The file holds one s-expression. These control files carried the extension " (:texttt "isc") ", for ``Intelligent Source Configuration'', until October 2026; cl-lite still reads a " (:texttt ".isc") " file when no " (:texttt ".sexp") " of that name exists.")
 	     " to enforce a certain ordering of the files. Here are
 the contents of an example for the above application:")
 	 (:verbatim  "(\"package\" \"parameters\")")
@@ -330,14 +330,14 @@ lexigraphical ordering).")
 
 	(:p "Now our sample application directory appears as in
 	Figure "
-	    (:ref "fig:yoyodyne-with-file-ordering-isc")
+	    (:ref "fig:yoyodyne-with-file-ordering-sexp")
 	    "."))
 	
 	((:boxed-figure :caption "Example project directory with file ordering configuration file"
-			:label "fig:yoyodyne-with-file-ordering-isc")
+			:label "fig:yoyodyne-with-file-ordering-sexp")
 	 (:verbatim "
   apps/yoyodyne/booster-rocket/source/assembly.gdl
-  apps/yoyodyne/booster-rocket/source/file-ordering.isc
+  apps/yoyodyne/booster-rocket/source/file-ordering.sexp
   apps/yoyodyne/booster-rocket/source/package.gdl
   apps/yoyodyne/booster-rocket/source/parameters.gdl
   apps/yoyodyne/booster-rocket/source/rules.gdl"))
@@ -357,14 +357,14 @@ file instead of actually compiling and loading the system. For example: "
 
 
 	(:p "In order to include a depends-on clause in your ASDF system file, create a file called "
-	    (:texttt "depends-on.isc")
+	    (:texttt "depends-on.sexp")
 	    " in the toplevel directory of your system. In this file,
 place a list of the systems your system depends on. This can be
 systems from your own local projects, or from third-party libraries.
 For example, if your system depends on the "
 	    (:texttt ":cl-json")
 	    " third-party library, you would have the following contents in your "
-	    (:texttt "depends-on.isc")
+	    (:texttt "depends-on.sexp")
 	    ": "
 	    (:verbatim "(:cl-json)")))
 

@@ -7,7 +7,7 @@ relative paths.  Nothing here is part of any build.
 
 `geom-base/lenses/source/vrml.lisp` and
 `surf/lenses/source/vrml.lisp` were already excluded from the build
-by ignore-list.isc entries ("vrml"), and the running images carry no
+by ignore-list.sexp entries ("vrml"), and the running images carry no
 `vrml` format class -- every VRML code path errored at runtime if
 reached.  Moved here outright; the dead runtime branches in
 gwl-graphics (application-mixin :vrml dispatch, base-html-graphics-sheet
@@ -25,7 +25,7 @@ forward.  yayao's sources reference yadd only in comments.  Moved
 alongside it: `regression/yayao/source/yadd-parser-regression.lisp`
 (it exercised yadd::doc-string-parser-mixin directly; the live
 yayao-regression harness is unaffected).  References pruned from
-gendl.asd / depends-on.isc / regression.asd, start.lisp
+gendl.asd / depends-on.sexp / regression.asd, start.lisp
 *features-to-initialize*, parameters.lisp *packages-to-lock* (:yadd
 -> :yayao), gwl defparameters.lisp *keys-to-preserve* (:/yadd ->
 :/yayao), and emacs/glime.lisp *internal-packages* (:yadd ->
