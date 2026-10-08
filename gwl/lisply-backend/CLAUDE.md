@@ -265,8 +265,8 @@ do this; a bare image does NOT start it by itself.
 ### Authoring "Demos"-Style Projects
 
 Convention used across `/projects/demos/` and similar sample/demo trees:
-system-per-directory layout — `name.asd` (serial), `depends-on.isc`,
-`source/` containing `package.lisp` + `.gdl` files + `file-ordering.isc`
+system-per-directory layout — `name.asd` (serial), `depends-on.sexp`,
+`source/` containing `package.lisp` + `.gdl` files + `file-ordering.sexp`
 — with AGPL license headers, and `gwl:define-package` for any web-facing
 package. See "Building Public Web UIs" above for the
 `session-control-mixin` requirement that applies to any of these with a

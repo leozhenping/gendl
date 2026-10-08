@@ -92,13 +92,13 @@
   (:export #:assembly))
 " (the project-name)))))
 
-;; The file-ordering.isc file object
+;; The file-ordering.sexp file object
 (define-object file-ordering-file (file-base)
-  :documentation (:description "Represents the file-ordering.isc file")
+  :documentation (:description "Represents the file-ordering.sexp file")
   
   :input-slots
   ((name "file-ordering")
-   (extension "isc"))
+   (extension "sexp"))
   
   :computed-slots
   ((file-content "(\"package\")")))

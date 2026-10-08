@@ -35,8 +35,9 @@
    the :create-fasl? argument to cl-lite.
 
    For the :author, :version, and :license arguments in the generated
-   .asd file, the files author.isc, version.isc, and license.isc,
-   respectively, are consulted, if they exist. They are searched for
+   .asd file, the files author.sexp, version.sexp, and license.sexp,
+   respectively, are consulted, if they exist (a legacy .isc file of
+   the same name is read when no .sexp exists; see `metadata-file'). They are searched for
    first in the codebase toplevel directory (the pathname argument to
    this function), then in the (user-homedir-pathname). The version
    defaults to the current ISO-8601 date without dashes,
@@ -175,11 +176,30 @@ given as keyword args to this function)."
 
 
 
+(defun metadata-file (pathname)
+  "Pathname or nil. PATHNAME names a codebase metadata file by its
+legacy extension, e.g. #p\"depends-on.isc\"; answers the same name
+with the extension sexp when that file exists, else the .isc file when
+it exists, else nil.  Since 2026-10-07 the metadata files of a cl-lite
+codebase (author, version, license, description, depends-on,
+defsystem-depends-on, additional-asd-code, around-compile,
+file-ordering, ignore-list, system-ordering) are .sexp files; a .isc
+file is still read for compatibility, and a .sexp beside it wins."
+  (let ((sexp (make-pathname :type "sexp" :defaults pathname)))
+    (cond ((probe-file sexp) sexp)
+          ((probe-file pathname) pathname))))
+
+(defun metadata-sexpr-from-file (pathname)
+  "The first s-expression in the metadata file `metadata-file' finds
+for PATHNAME, or nil when there is none."
+  (let ((file (metadata-file pathname)))
+    (when file (glisp:sexpr-from-file file))))
+
 (define-object codebase-directory-node (directory-node)
 
   :documentation (:description "Models a filesystem directory for use by the cl-lite program.")
 
-  :functions ((read-isc-file 
+  :functions ((read-metadata-file 
 	       (name)
 	       (let ((files-to-check 
 		      (mapcar #'(lambda(path)
@@ -187,19 +207,19 @@ given as keyword args to this function)."
 						   (merge-pathnames name path)))
 			      (list (the pathname) (user-homedir-pathname)))))
 		 (dolist (file files-to-check)
-		   (when (probe-file file)
-		     (return (glisp:sexpr-from-file file)))))))
+		   (when (metadata-file file)
+		     (return (metadata-sexpr-from-file file)))))))
 
   :input-slots
   (
    (description (concatenate 'string
 			     "The Gendl™ "
-			     (or (the (read-isc-file "description"))
+			     (or (the (read-metadata-file "description"))
 				 (format nil "~a Subsystem" (the local-name)))))
-   (author (or (the (read-isc-file "author")) "Genworks International"))
-   (version (or (the (read-isc-file "version"))
+   (author (or (the (read-metadata-file "author")) "Genworks International"))
+   (version (or (the (read-metadata-file "version"))
 		(replace-substring (iso-8601-date (get-universal-time)) "-" "")))
-   (license (or (the (read-isc-file "license"))
+   (license (or (the (read-metadata-file "license"))
 		"Affero Gnu Public License (http://www.gnu.org/licenses/)"))
 
    ("Plist of keywords and lists of strings. Maps directory names to their default type classifications."
@@ -324,7 +344,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    ;; This has to be able to be a string in case it has e.g. #-allegro
    ;; conditionals in it.
    ;;
-   (asdf-depends-on (let ((sexpr (glisp:sexpr-from-file 
+   (asdf-depends-on (let ((sexpr (metadata-sexpr-from-file 
 				  (merge-pathnames (make-pathname :name "depends-on"
 								  :type "isc")
 						   (the ppathname)))))
@@ -333,10 +353,26 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 
 
    (asdf-defsystem-depends-on
-    (let ((sexpr (glisp:sexpr-from-file (merge-pathnames (make-pathname :name "defsystem-depends-on"
+    (let ((sexpr (metadata-sexpr-from-file (merge-pathnames (make-pathname :name "defsystem-depends-on"
 									:type "isc")
 							 (the ppathname)))))
       (if (stringp sexpr) (format nil "%%remove%%~a%%remove%%" sexpr) sexpr)))
+
+   ;;
+   ;; The :around-compile of the generated system.  Every Gendl
+   ;; codebase compiles under the double-float reader convention
+   ;; through gendl-asdf:around-compile, so the image's global
+   ;; *read-default-float-format* need not be changed for its sake.
+   ;; An around-compile.sexp in the codebase directory overrides the
+   ;; default; one holding nil omits the option, as gendl-asdf's own
+   ;; must (its package does not exist until it is loaded).
+   ;;
+   (asdf-around-compile
+    (let ((file (merge-pathnames (make-pathname :name "around-compile" :type "isc")
+				 (the ppathname))))
+      (if (metadata-file file)
+	  (metadata-sexpr-from-file file)
+	  "gendl-asdf:around-compile")))
 
 
 
@@ -344,8 +380,8 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 			       (merge-pathnames (make-pathname :name "additional-asd-code"
 							       :type "isc")
 						(the ppathname))))
-			  (when (probe-file asd-code-file)
-			    (with-open-file (in asd-code-file :external-format :utf-8)
+			  (when (metadata-file asd-code-file)
+			    (with-open-file (in (metadata-file asd-code-file) :external-format :utf-8)
 			      (let (result)
 				(let (*read-eval*)
 				  (do ((form (read in nil nil) (read in nil nil)))
@@ -383,6 +419,8 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 		:depends-on ,(the asdf-depends-on)
 		,@(when (the asdf-defsystem-depends-on)
                     `(:defsystem-depends-on ,(the asdf-defsystem-depends-on)))
+		,@(when (the asdf-around-compile)
+                    `(:around-compile ,(the asdf-around-compile)))
 		;;
 		;; FLAG -- maybe can get rid of binaries and need to call (the compile-and-load)
 		;;
@@ -555,7 +593,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    source-files-to-ignore)
 
   :computed-slots
-  ((ordering-bias (glisp:sexpr-from-file (make-pathname
+  ((ordering-bias (metadata-sexpr-from-file (make-pathname
 				    :directory (pathname-directory (the :pathname))
 				    :device (the :device)
 				    :name "file-ordering"
@@ -564,10 +602,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    ;;
    ;; FLAG -- read this info once in the parent directory object, not here for each file!
    ;;
-   ;; FLAG -- convert to use read-isc-file function
+   ;; FLAG -- convert to use read-metadata-file function
    ;;
    ;;
-   (ignore-list (glisp:sexpr-from-file (make-pathname
+   (ignore-list (metadata-sexpr-from-file (make-pathname
 					:directory (pathname-directory (the :pathname))
 					:device (the :device)
 					:name "ignore-list"
@@ -670,16 +708,16 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
   :computed-slots
   (
    ;;
-   ;; FLAG -- convert to use read-isc-file function. 
+   ;; FLAG -- convert to use read-metadata-file function. 
    ;;
-   (ordering-bias (glisp:sexpr-from-file
+   (ordering-bias (metadata-sexpr-from-file
 		   (make-pathname
 		    :directory (pathname-directory (the :pathname))
 		    :device (the :device)
 		    :name "system-ordering"
 		    :type "isc")))
 
-   (ignore-list (glisp:sexpr-from-file 
+   (ignore-list (metadata-sexpr-from-file 
 		 (make-pathname
 		  :directory (pathname-directory (the :pathname))
 		  :device (the :device)

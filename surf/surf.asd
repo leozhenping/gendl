@@ -6,7 +6,8 @@
  "The Gendl™ NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260909" :depends-on (:geom-base) :components
+ :version "20261007" :depends-on (:geom-base) :around-compile
+ "gendl-asdf:around-compile" :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")

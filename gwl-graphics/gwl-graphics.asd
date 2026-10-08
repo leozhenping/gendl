@@ -6,7 +6,8 @@
  "The Gendl™ GWL embedded graphics support" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260905" :depends-on (:geom-base :gwl) :components
+ :version "20261007" :depends-on (:geom-base :gwl) :around-compile
+ "gendl-asdf:around-compile" :components
  ((:file "gwl/source/viewport-renderer-mixin")
   (:file "gwl/source/viewport-renderer-svg")
   (:file "gwl/source/viewport-renderer-x3dom")

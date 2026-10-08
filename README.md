@@ -99,6 +99,15 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
   (gwl:announce-server-port) ;; if unsure of port numbers
 ```
 
+Loading Gendl sets the image's `*read-default-float-format*` to
+`double-float` (the convention The ICAD System shipped with: `0.1`
+reads as a double, as Gendl's geometry computes) and says so once.
+To load Gendl as a library into an image whose other programs expect
+the ANSI default, push `:gendl-keep-float-format` onto `*features*`
+first; Gendl's own code compiles and prints under its convention
+either way, and `glisp:with-default-float-format` binds it around
+code of your own that expects it.
+
 Now you can do a quick sanity check by visiting:
 
   [http://localhost:9080/geysr](http://localhost:9080/geysr)

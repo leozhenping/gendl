@@ -781,6 +781,37 @@ datastar action door use it; a door of your own that reads a body as
 text should too, never bare `get-request-body`.  A body that is binary
 (a picture) is not text at all: read the socket as octets instead.
 
+## The float reader default: ICAD's convention, scoped (2026-10-07)
+
+Gendl reads and prints floats under `*read-default-float-format*` =
+`double-float`, as The ICAD System shipped its Lisp image: `0.1` in a
+Gendl image is a double, matching the geometry's arithmetic.  Three
+things carry that convention, and only the last changes the image:
+
+- **Compiling Gendl source:** every cl-lite-generated `.asd` carries
+  `:around-compile "gendl-asdf:around-compile"` (gendl-asdf/source),
+  which binds the format around each file's compilation.  A codebase's
+  `around-compile.sexp` overrides the string; `nil` omits the option
+  (gendl-asdf's own, whose package does not exist yet).  `base` now
+  depends on `gendl-asdf`.  A hand-written `.asd` for Gendl code wants
+  the same line.
+- **Reading and printing at run time:** `with-format` (both
+  definitions), `read-safe-string` and the lisply `lisp-eval` door bind
+  it, so a lens never writes `1.5d0` into an SVG and a form field or an
+  agent's `0.1` is a double, whatever the global.  Lenses that want
+  single-float output (x3d, scad) rebind inside, as before.
+  `glisp:with-default-float-format` is the macro for the same purpose
+  in app code.
+- **The image's global value:** `glisp:ensure-default-float-format`,
+  called when `base` loads (presets.lisp) and by `gdl:initialize`,
+  sets it through `glisp:set-default-float-format` (global and
+  per-thread on every platform) unless `:gendl-keep-float-format` is
+  on `*features*`, and prints one line the first time it changes a
+  value that was not double already.  Push the feature before loading
+  to use Gendl as a library in an image that keeps the ANSI default;
+  then only floats in your own source and at your own REPL read as
+  singles.  `set-default-float-format` itself stays unconditional.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

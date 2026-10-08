@@ -5,7 +5,7 @@
 ;;;
 ;;; The dir list used to be hand-maintained here and went stale (it
 ;;; missed apps/yayao, apps/graphs, apps/legacy/ta2, gendl-asdf and
-;;; glisp, among others), which is how gendl.asd and depends-on.isc
+;;; glisp, among others), which is how gendl.asd and depends-on.sexp
 ;;; were able to drift apart.  It is now DERIVED by scanning for .asd
 ;;; files, so a new subsystem is picked up the moment it has one.
 ;;;

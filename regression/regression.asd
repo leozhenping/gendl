@@ -5,7 +5,8 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261002" :depends-on (:lift) :components
+ :serial t :version "20261007" :depends-on (:lift) :around-compile
+ "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters")
   (:file "utils/source/define-regression-tests")

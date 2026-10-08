@@ -6,8 +6,9 @@
  "The Gendl™ object browser (sluice): geysr on the modern page, with X_ITE and x3dom viewports"
  :author "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20260929" :depends-on (:gwl-graphics)
- :defsystem-depends-on (:gendl-asdf) :components
+ :version "20261007" :depends-on (:gwl-graphics)
+ :defsystem-depends-on (:gendl-asdf) :around-compile
+ "gendl-asdf:around-compile" :components
  ((:gdl "source/package") (:gdl "source/parameters")
   (:gdl "source/skins") (:gdl "source/assembly")
   (:gdl "source/initialize") (:gdl "source/inputs")

@@ -85,6 +85,9 @@ What we got was:
 				 (let ((*package*
                                              (setq eval-package
                                                    (lisply-find-package requested-package)))
+                                               ;; the REPL convention of a Gendl image,
+                                               ;; whatever the global default
+                                               (*read-default-float-format* 'double-float)
 				       (*standard-output*
 					 *standard-output*))
 				   (eval
@@ -97,7 +100,7 @@ What we got was:
 	     (with-http-body (req ent)
 	       (let ((json-alist
 		       `(("success" . ,success)
-			 ("result" . ,(format nil "~s" result))
+			 ("result" . ,(glisp:with-default-float-format (format nil "~s" result)))
 			 ("stdout" . ,stdout-string)
                              ;; the package the code was read and evaluated in,
                              ;; as a REPL prompt would show it

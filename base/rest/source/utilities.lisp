@@ -54,7 +54,10 @@ the `#.' reader macro. Throws an error if evaluation would have occured.
 "
   (if (not (stringp string)) string
     (when (not (zerop (length string)))
-      (let ((*read-eval* nil))
+      ;; Read under Gendl's double-float convention whatever the
+      ;; image's global default (see glisp:with-default-float-format).
+      (let ((*read-eval* nil)
+            (*read-default-float-format* 'double-float))
         (read-from-string string)))))
 
 (defun alist2plist (alist)

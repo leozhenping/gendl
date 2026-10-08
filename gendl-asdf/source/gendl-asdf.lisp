@@ -10,6 +10,26 @@
 (in-package :cl-user)
 
 ;;;
+;;; The around-compile hook of every cl-lite-generated system
+;;; (:around-compile "gendl-asdf:around-compile" in the .asd, unless
+;;; the codebase's around-compile.sexp says otherwise): a Gendl source
+;;; file is compiled with *read-default-float-format* bound to
+;;; double-float, the convention its float literals are written in
+;;; (The ICAD System shipped its Lisp image set that way), without the
+;;; image's global value being touched.  The global is set separately,
+;;; and optionally, by glisp:ensure-default-float-format when base
+;;; loads.  This package names no asdf symbol, per the contract below.
+;;;
+
+(defpackage :gendl-asdf (:use :cl) (:export #:around-compile))
+
+(defun gendl-asdf:around-compile (thunk)
+  "Calls THUNK, the compilation of one source file of a Gendl
+codebase, with *read-default-float-format* bound to double-float."
+  (let ((*read-default-float-format* 'double-float))
+    (funcall thunk)))
+
+;;;
 ;;; Defines the ASDF component classes (asdf::gdl, asdf::gendl,
 ;;; asdf::lisp, asdf::table) which let ASDF parse .asd files carrying
 ;;; (:gdl ...) / (:gendl ...) components (e.g. apps/geysr/geysr.asd,

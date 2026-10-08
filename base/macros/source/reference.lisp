@@ -140,7 +140,11 @@ view transforms, view scales, etc.
 	)
 	
 	
-    `(let ((*%format%* (make-instance ',format ,@args)))
+    `(let ((*%format%* (make-instance ',format ,@args))
+           ;; A lens reads and prints floats under Gendl's double-float
+           ;; convention whatever the image's global default (see
+           ;; glisp:with-default-float-format).
+           (*read-default-float-format* 'double-float))
        (let ((*stream* (if (or (stringp ,stream-or-file) (pathnamep ,stream-or-file))
                          (open ,stream-or-file 
 			       :if-does-not-exist (or (format-slot if-does-not-exist) :create)

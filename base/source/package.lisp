@@ -28,8 +28,10 @@ If you are interested in this effort we would love to hear from you at open-sour
   (defun gendl-boot:system-description (system-designator &optional (errorp t))
     (let (description (home (gendl-boot:system-home system-designator errorp)))
       (when home 
-	(let ((description-file (merge-pathnames "description.isc" home)))
-	  (when (probe-file description-file)
+	;; description.sexp since 2026-10-07; description.isc read for compatibility
+	(let ((description-file (or (probe-file (merge-pathnames "description.sexp" home))
+				    (probe-file (merge-pathnames "description.isc" home)))))
+	  (when description-file
 	    (setq description
 		  (with-open-file (in description-file) (read in))))))
       (or description (format nil "~a Subsystem" system-designator))))
@@ -361,6 +363,8 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:make-versioned-features
    #:set-default-character-width
    #:set-default-float-format
+   #:ensure-default-float-format
+   #:with-default-float-format
    #:set-default-package
    #:set-defpackage-behavior
    #:set-local-compiler-tweaks

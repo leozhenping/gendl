@@ -36,7 +36,7 @@ This will create:
 - /projects/xfer/ivory-tower/init.lisp
 - /projects/xfer/ivory-tower/source/
 - /projects/xfer/ivory-tower/source/package.lisp
-- /projects/xfer/ivory-tower/source/file-ordering.isc
+- /projects/xfer/ivory-tower/source/file-ordering.sexp
 - /projects/xfer/ivory-tower/source/assembly.lisp
 
 ## Project Structure
