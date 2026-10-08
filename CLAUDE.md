@@ -802,15 +802,22 @@ things carry that convention, and only the last changes the image:
   single-float output (x3d, scad) rebind inside, as before.
   `glisp:with-default-float-format` is the macro for the same purpose
   in app code.
-- **The image's global value:** `glisp:ensure-default-float-format`,
-  called when `base` loads (presets.lisp) and by `gdl:initialize`,
-  sets it through `glisp:set-default-float-format` (global and
-  per-thread on every platform) unless `:gendl-keep-float-format` is
-  on `*features*`, and prints one line the first time it changes a
-  value that was not double already.  Push the feature before loading
-  to use Gendl as a library in an image that keeps the ANSI default;
-  then only floats in your own source and at your own REPL read as
-  singles.  `set-default-float-format` itself stays unconditional.
+- **The image's global value:** set by the IMAGE BUILDS only
+  (`docker/build-build/generate-gendl-image.lisp` and
+  `build-scripts/common/generate.lisp` call
+  `glisp:set-default-float-format`, global and per-thread on every
+  platform, before saving), so every image Genworks ships has the
+  convention and `0.1` at its REPL is a double.  Loading Gendl as a
+  library (`ql:quickload`) leaves the global alone since 2026-10-08
+  (the user's ruling: people load Gendl into their existing CL image);
+  neither `presets.lisp` nor `gdl:initialize` touches it any more, so
+  in such an image only floats in the user's own source and REPL read
+  as singles, and they call `set-default-float-format` themselves if
+  they want the convention image-wide.  A probe of this: load the tree
+  from source in a bare Lisp of a Gendl image, PUSHING the tree onto
+  `ql:*local-project-directories*` (replacing the list drops the
+  image's `local-projects`, among them the named-readtables fork SBCL
+  needs), and check the global after quickload and `start-gendl!`.
 
 ## The lisply_search corpus rides in the image
 

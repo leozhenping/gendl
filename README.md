@@ -99,14 +99,15 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
   (gwl:announce-server-port) ;; if unsure of port numbers
 ```
 
-Loading Gendl sets the image's `*read-default-float-format*` to
-`double-float` (the convention The ICAD System shipped with: `0.1`
-reads as a double, as Gendl's geometry computes) and says so once.
-To load Gendl as a library into an image whose other programs expect
-the ANSI default, push `:gendl-keep-float-format` onto `*features*`
-first; Gendl's own code compiles and prints under its convention
-either way, and `glisp:with-default-float-format` binds it around
-code of your own that expects it.
+Loading Gendl this way leaves the image's `*read-default-float-format*`
+alone: Gendl's own code compiles, reads and prints under its
+`double-float` convention (the one The ICAD System shipped with: `0.1`
+reads as a double, as Gendl's geometry computes) whatever the global
+value is.  The Gendl images Genworks builds set the global to
+`double-float` image-wide, so `0.1` at their REPL is a double; to have
+the same in an image of your own call `(glisp:set-default-float-format)`,
+or bind it around code written for Gendl with
+`glisp:with-default-float-format`.
 
 Now you can do a quick sanity check by visiting:
 

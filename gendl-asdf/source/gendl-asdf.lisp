@@ -23,11 +23,19 @@
 
 (defpackage :gendl-asdf (:use :cl) (:export #:around-compile))
 
-(defun gendl-asdf:around-compile (thunk)
-  "Calls THUNK, the compilation of one source file of a Gendl
+;;; Defined once rather than with a toplevel defun: gdl:initialize
+;;; re-keys the ASDF fasl cache, after which the first .asd that names
+;;; gendl-asdf in :defsystem-depends-on has this file compiled again,
+;;; and CCL warns of a duplicate definition when a defun it already
+;;; loaded from this file is compiled from it a second time.
+(eval-when (:load-toplevel :execute)
+  (unless (fboundp 'gendl-asdf:around-compile)
+    (setf (fdefinition 'gendl-asdf:around-compile)
+          (lambda (thunk)
+            "Calls THUNK, the compilation of one source file of a Gendl
 codebase, with *read-default-float-format* bound to double-float."
-  (let ((*read-default-float-format* 'double-float))
-    (funcall thunk)))
+            (let ((*read-default-float-format* 'double-float))
+              (funcall thunk))))))
 
 ;;;
 ;;; Defines the ASDF component classes (asdf::gdl, asdf::gendl,

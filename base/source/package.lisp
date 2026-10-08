@@ -363,7 +363,6 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:make-versioned-features
    #:set-default-character-width
    #:set-default-float-format
-   #:ensure-default-float-format
    #:with-default-float-format
    #:set-default-package
    #:set-defpackage-behavior

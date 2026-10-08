@@ -17,3 +17,15 @@
              ,@body))))
      t))
 
+;;
+;; cl-pdf 20231021 (the release in Quicklisp dists from 2023-10 on,
+;; 2026-01-01 included) calls extended-ascii-p from pdf.lisp when it
+;; writes a name object ("/Catalog"), but defines it only in
+;; pdf-parser.lisp, which cl-pdf.asd does not compile: the first page
+;; written dies with an undefined function.  Found 2026-10-08 moving
+;; the vendored dist forward.  The definition is the parser's own.
+;;
+(unless (fboundp 'extended-ascii-p)
+  (setf (fdefinition 'extended-ascii-p)
+        (lambda (char) (<= 128 (char-code char) 253))))
+

@@ -398,57 +398,30 @@ hash tables.
   "Void. Makes double-float the image's *read-default-float-format*,
 globally and in every thread, as The ICAD System shipped its Lisp
 image: `0.1' read anywhere is then a double, matching the double-float
-arithmetic of Gendl's geometry.  Unconditional.  Loading base and
-`gdl:initialize' go through `ensure-default-float-format', which honors
-the :gendl-keep-float-format feature; `with-default-float-format' binds
-the convention around a form instead."
+arithmetic of Gendl's geometry.
+
+The Gendl image builds call this before saving the image, so every
+image Genworks ships carries the convention.  Loading Gendl as a
+library (`ql:quickload') leaves the image's value alone, since
+2026-10-08: Gendl's own code compiles under the convention through the
+around-compile hook of every generated .asd (`gendl-asdf:around-compile'),
+and its lenses (`with-format'), `read-safe-string' and the lisply door
+bind it where they read and print.  Call this yourself to have the
+convention image-wide in an image of your own; `with-default-float-format'
+binds it around a form instead."
   #+allegro (tpl:setq-default *read-default-float-format* 'double-float)
   #+ccl (ccl::def-standard-initial-binding *read-default-float-format* 'double-float)
   #+sbcl (setf (sb-ext:symbol-global-value '*read-default-float-format*) 'double-float)
   (setq *read-default-float-format* 'double-float))
-
-(defvar *default-float-format-announced?* nil
-  "Boolean. Whether `ensure-default-float-format' has said its one line
-in this image.")
-
-(defun ensure-default-float-format ()
-  "Void. Called when base loads and by gdl:initialize.  Sets the image's
-*read-default-float-format* to double-float (`set-default-float-format')
-unless :gendl-keep-float-format is on *features*, and says so once on
-*standard-output* when it changes a value that was not double-float
-already.
-
-Push :gendl-keep-float-format onto *features* BEFORE loading Gendl to
-leave the ANSI default (single-float) alone, as a library loaded into
-an image whose other programs did not ask for the change.  Gendl's own
-code is right either way: every cl-lite-generated system compiles
-under the double-float convention through its around-compile hook
-(`gendl-asdf:around-compile'), and the output lenses (`with-format'),
-`read-safe-string' and the lisply door bind it where they read and
-print.  What the feature changes is the reading of floats in YOUR
-source and at YOUR REPL: compile source written for Gendl inside
-`with-default-float-format', or give its system the same around-compile
-hook, if it expects `0.1' to be a double."
-  (cond ((member :gendl-keep-float-format *features*)
-         (unless *default-float-format-announced?*
-           (setq *default-float-format-announced?* t)
-           (format t "~&;; Gendl: :gendl-keep-float-format is on *features*; *read-default-float-format* is left as ~s.~%"
-                   *read-default-float-format*)))
-        (t
-         (unless (or *default-float-format-announced?*
-                     (eq *read-default-float-format* 'double-float))
-           (setq *default-float-format-announced?* t)
-           (format t "~&;; Gendl: *read-default-float-format* set to DOUBLE-FLOAT image-wide, the ICAD convention.  Push :gendl-keep-float-format onto *features* before loading Gendl to leave it alone; see glisp:ensure-default-float-format.~%"))
-         (set-default-float-format))))
 
 (defmacro with-default-float-format (&body body)
   "Evaluates BODY with *read-default-float-format* bound to
 double-float, Gendl's convention, whatever the image's global value:
 `0.1' reads as a double, and a double prints without a d0 marker.
 Gendl's lenses (`with-format'), `read-safe-string' and the lisply door
-use it; so may a program that keeps the ANSI default image-wide
-(:gendl-keep-float-format) around the reading or compiling of source
-written for Gendl."
+use it; so may a program that loaded Gendl as a library, around the
+reading or compiling of source written for Gendl.  See
+`set-default-float-format'."
   `(let ((*read-default-float-format* 'double-float)) ,@body))
 
 

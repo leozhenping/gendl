@@ -66,7 +66,6 @@
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
   (glisp::set-genworks-source-home-if-known)
   (glisp::set-gendl-source-home-if-known)
-  (glisp:ensure-default-float-format)
   (glisp:set-defpackage-behavior)
   (glisp:set-default-package)
   (glisp:set-window-titles)

@@ -148,6 +148,12 @@
          (impl (if (search "clozure" impl) "ccl" impl)))
     (merge-pathnames (format nil "gdl-~a" impl) *staging*)))
 
+;;; The ICAD convention, image-wide: every image Genworks ships reads
+;;; 0.1 as a double.  Loading Gendl as a library does not set this
+;;; (base/source/genworks.lisp, set-default-float-format); the image
+;;; build does, here, and the saved image carries it on every platform.
+(glisp:set-default-float-format)
+
 (format t "~&Saving ~a...~%" *gendl-executable*)
 
 ;;; The build's exit-on-error hook must not ride into the image: a
