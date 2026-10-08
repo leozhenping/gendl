@@ -216,6 +216,14 @@ NOT:
    reference fails the bare-image load with "no package named
    ASDF/SYSTEM" (gendl pipeline 15933). Go through `glisp:system-home`,
    or `(when (find-package :asdf) (funcall (read-from-string ...)))`.
+   The same rule binds every LIBRARY in the image's fasl bundles: the
+   dist's cffi names `asdf:load-op` inside a restart in functions.lisp,
+   and that one reference failed the bare-image load of the first bundle
+   on CCL (pipeline 16272, 2026-10-08) and the Allegro generate of gdl
+   3916 the day genworks/quicklisp's old cffi fork, which carried a
+   run-time lookup instead, was retired as 'only a uffi rename'.  The
+   patched cffi lives in genworks/quicklisp `local-projects/` with a
+   LOCAL-PATCHES.md; a dist move keeps that fork, or re-applies it.
 7. **A new static tree an app ships needs an assemble-gdl-home line
    AND a template-maps line**, not only a `gdl-app` staging rule: the
    Gendl images' `gdl/` folder is assembled by

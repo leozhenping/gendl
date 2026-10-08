@@ -52,8 +52,15 @@ codebase, with *read-default-float-format* bound to double-float."
 ;;; asdf:: symbol gets dumped with its home package name
 ;;; (ASDF/INTERFACE under ASDF 3), and SBCL's fasl loader then dies
 ;;; with SIMPLE-PACKAGE-ERROR before any load-time package trickery
-;;; can help -- this broke CI pipeline 15688.  (CCL's loader happens to
-;;; be lenient here; do not rely on that.)  So every asdf symbol below
+;;; can help -- this broke CI pipeline 15688.  CCL's loader is no more
+;;; lenient (NO-SUCH-PACKAGE from %fasl-nvpackage): what looked like
+;;; leniency was the cffi fork in genworks/quicklisp's local-projects,
+;;; whose functions.lisp found asdf:load-op at run time; the day the
+;;; fork was retired for the dist's cffi, the bare-image load died on
+;;; cffi's own reference (pipeline 16272), and the patch came back as
+;;; local-projects/cffi-20260101-git (LOCAL-PATCHES.md there).  The
+;;; rule holds for every library in the bundles, not only this file.
+;;; So every asdf symbol below
 ;;; is manufactured at load time from strings, and in an image without
 ;;; ASDF this file deliberately does nothing: the classes would be
 ;;; useless there anyway.  The previous fake-asdf-package /
