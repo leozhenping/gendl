@@ -769,6 +769,18 @@ is stopped however the body ends, and it interrupts nothing once the
 body has ended.  They signal `bt2:timeout`, a serious-condition, not an
 error: handle it by name.
 
+The other two timeout forms in the images do NOT have the fault
+(audited 2026-10-14, a body left by an error then a 2.5 s sleep on all
+three rooms: nothing interrupted): Franz's `mp:with-timeout` on Allegro
+scopes its clock event inside the catch, and zacl's `sys:with-timeout`
+on CCL (`ccl-timers.lisp`, what `glisp:with-timeout` and
+`with-error-handling :timeout` expand to) dequeues its timer request in
+an unwind-protect.  Two things to know about zacl's: the timer request
+takes an unsigned FIXNUM of seconds, so `(glisp:with-timeout (0.5 ...))`
+is a type error on CCL at once -- whole seconds only there; and a saved
+image comes up without its periodic task until
+`glisp:initialize-multiprocessing` reinstalls it.
+
 Two things that look like the fault and are not, when reading a stuck
 image: every idle worker on a healthy CCL image shows whostate "Reset"
 with `free` and `%%ioblock-close` on its stack (stale frames of a reset

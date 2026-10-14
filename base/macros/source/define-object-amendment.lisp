@@ -82,8 +82,26 @@ future GenDL release."
 		        (append required-input-slot-syms settable-input-slot-syms 
 			        settable-defaulted-input-slot-syms settable-computed-slot-syms))))
            
-             (supers (remove-duplicates (append (glisp:direct-superclass-names class) mixin-list)
-                                        :from-end t))
+             ;; vanilla-mixin goes LAST, as define-object puts it, and is
+             ;; left out when another super already inherits it.  A type
+             ;; defined with no mixins has (vanilla-mixin) as its direct
+             ;; supers, and an amendment that appended a mixin AFTER it
+             ;; made an inconsistent class precedence list and left the
+             ;; class broken -- its gdl-acc accessors no longer applied
+             ;; until the type was defined again (found 2026-10-10).
+             (supers (let* ((merged (remove-duplicates
+                                     (append (glisp:direct-superclass-names class) mixin-list)
+                                     :from-end t))
+                            (others (remove 'vanilla-mixin merged)))
+                       (if (or (not (member 'vanilla-mixin merged))
+                               (some #'(lambda(mixin)
+                                         (let ((class (find-class mixin nil)))
+                                           (and class
+                                                (member (find-class 'vanilla-mixin)
+                                                        (all-superclasses class)))))
+                                     others))
+                           others
+                           (append others (list 'vanilla-mixin)))))
 
 	     (class (gensym)))
            
