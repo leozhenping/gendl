@@ -12,7 +12,7 @@
 (defpackage :gendl-boot (:export #:system-description #:system-home))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  #-(or allegro lispworks sbcl ccl abcl clisp clasp)   (error "
+  #-(or allegro lispworks sbcl ccl abcl clisp clasp egcl)   (error "
 
 D'oh! GenDL is not yet supported on ~a. If you would like to try porting it, start with this file,
 gdl/base/common/genworks.lisp. 
@@ -312,12 +312,16 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   ))
 
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) (error "Need package for mop:validate-superclass for currently running lisp.~%")
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) (error "Need package for mop:validate-superclass for currently running lisp.~%")
 (defpackage :com.genworks.lisp
   (:documentation #.(gendl-boot:system-description :glisp))
   (:use :common-lisp)
   (:shadow #:intern)
   (:nicknames :glisp)
+  ;; EGCL (2026-10-16) installs no MOP package yet -- its EGCL-MOP is
+  ;; specified, not built -- so validate-superclass stays glisp's own
+  ;; symbol there, with no method behind it.
+  #-egcl
   (:import-from #+(or allegro abcl) :mop #+lispworks :hcl #+sbcl :sb-mop  #+ccl :ccl #+(or ecl clasp clisp) :clos
 		#:validate-superclass)
   (:export 

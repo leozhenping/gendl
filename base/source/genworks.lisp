@@ -21,7 +21,7 @@
 (defparameter *text-element-type*
   #+allegro nil
   #-allegro 'base-char
-  #-(or allegro sbcl ccl)
+  #-(or allegro sbcl ccl egcl)
   (error "*with-format-element-type* needs a value for ~a.~%"
 	 (lisp-implementation-type))
 "Element-type. The default for the :element-type format-slot
@@ -36,8 +36,8 @@
     #+ccl (pathname-type ccl:*.fasl-pathname*)
     #+abcl "abcl"
     #+clisp "fas"
-    #+clasp (pathname-type (compile-file-pathname "test.lisp"))
-    #-(or allegro lispworks sbcl ccl abcl clasp clisp) (error "Need fasl extension string for the currently running lisp.~%"))
+    #+(or clasp egcl) (pathname-type (compile-file-pathname "test.lisp"))
+    #-(or allegro lispworks sbcl ccl abcl clasp clisp egcl) (error "Need fasl extension string for the currently running lisp.~%"))
 
 #+nil
 (defparameter *external-text-format*
@@ -78,7 +78,7 @@
 
 
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for command-line-arguments in currently running lisp.~%")
 (defun basic-command-line-arguments ()
   #+allegro (sys:command-line-arguments :application nil)
@@ -87,16 +87,19 @@
   #+ccl (ccl::command-line-arguments)
   #+abcl extensions:*command-line-argument-list*
   #+ecl (loop for n from 0 below (si:argc) collect (si:argv n))
-  #+clasp (uiop:command-line-arguments)
+  #+(or clasp egcl) (uiop:command-line-arguments)
   #+clisp (coerce (ext:argv) 'list)
   )
 
 
-#-(or allegro lispworks cmu sbcl ccl abcl ecl clisp) 
+#-(or allegro lispworks cmu sbcl ccl abcl ecl clisp egcl) 
 (error "Need implementation for executable-homedir-pathname for currently running lisp.~%")
 (defun executable-homedir-pathname ()
   #+allegro (translate-logical-pathname "sys:")
   #+sbcl (make-pathname :name nil :type nil :defaults sb-ext:*core-pathname*)
+  ;; EGCL: uiop's argument list starts at the script arguments, so the
+  ;; executable's directory is not in it; the working directory stands in.
+  #+egcl (uiop/os:getcwd)
   #+(or lispworks ccl ecl clisp)
   (let* ((exe (first (glisp:basic-command-line-arguments)))
 	 (exe-dir (pathname-directory exe)))
@@ -133,7 +136,7 @@
 ;;         redefinition warnings until we get a better handle on
 ;;         things.
 ;;
-#-(or allegro lispworks sbcl clisp) 
+#-(or allegro lispworks sbcl clisp egcl) 
 (warn "Need parameter for redefinition warnings for currently running lisp.~%")
 
 (let (#+(or allegro lispworks clisp)
@@ -157,12 +160,12 @@
 	  original-redefinition-warnings)))
 
 
-#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for current-directory for currently running lisp.~%")
 (defun current-directory ()
   #+allegro (excl:current-directory)
   #+lispworks (sys:current-directory)
-  #+(or sbcl abcl ecl clisp)  *default-pathname-defaults*
+  #+(or sbcl abcl ecl clisp egcl)  *default-pathname-defaults*
   #+clasp (ext:getcwd)
   #+cmu (second (multiple-value-list (unix:unix-current-directory)))
   #+ccl (ccl:current-directory)
@@ -323,7 +326,7 @@ error when asked for the precedence list of an unfinalized class)."
 ;;
 ;; FLAG -- add missing options e.g. :key-or-value for LW.
 ;;
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for make-weak-hash-table for currently running lisp.~%")
 #+ecl (warn "Need weak-hash-tables for ECL, or we will be running out of memory in web apps.~%")
 (defun make-weak-hash-table (&rest args &key (weakness :key-and-value) &allow-other-keys)
@@ -349,7 +352,7 @@ error when asked for the precedence list of an unfinalized class)."
            #+lispworks :weak-kind #+lispworks (ecase weakness
 						(:key-and-value :both)
 						(:key :key) (:value :value))
-	   #+(or sbcl abcl) :weakness #+(or sbcl abcl) (ecase weakness
+	   #+(or sbcl abcl egcl) :weakness #+(or sbcl abcl egcl) (ecase weakness
 							 (:key-and-value :key-and-value)
 							 (:key :key) (:value :value))
 	   #+clisp :weak #+clisp (ecase weakness
@@ -380,10 +383,10 @@ hash tables.
     new))
 
 
-#-(or allegro lispworks sbcl ccl clasp clisp abcl) 
+#-(or allegro lispworks sbcl ccl clasp clisp abcl egcl) 
 (error "Need implementation for package-documentation for the currently running Lisp.~%")
 (defun package-documentation (package)
-  #+(or allegro lispworks ccl clasp clisp) (documentation (find-package package) t)
+  #+(or allegro lispworks ccl clasp clisp egcl) (documentation (find-package package) t)
   #+sbcl (sb-kernel:package-doc-string (find-package package))
   #+abcl (format nil "Please find how to get documentation for ~a" (find-package package))
   )
@@ -485,12 +488,12 @@ reading or compiling of source written for Gendl.  See
 #-(and allegro mswindows)
 (defun set-window-titles ())
 
-#-(or allegro lispworks abcl clozure sbcl clasp) (warn "Find out how to get the source-pathname  in current lisp.")
+#-(or allegro lispworks abcl clozure sbcl clasp egcl) (warn "Find out how to get the source-pathname  in current lisp.")
 #-sbcl
 (defun source-pathname ()
   #+allegro excl:*source-pathname*
   #+lispworks dspec:*source-pathname*
-  #+(or clasp sbcl) (or *compile-file-truename* *load-truename*)
+  #+(or clasp sbcl egcl) (or *compile-file-truename* *load-truename*)
   #+ccl (translate-logical-pathname ccl:*loading-file-source-file*)
   #+clisp (error "need source-pathname in clisp~%")
   #+abcl (extensions:source-pathname)
