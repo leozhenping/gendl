@@ -180,8 +180,9 @@
      ,@(when doc (list doc))))
 
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for class-direct-superclasses for currently running lisp.~%")
+#-egcl
 (defun direct-superclasses (class)
   "Return a list of the direct superclasses."
   (#+(or allegro abcl) mop:class-direct-superclasses
@@ -191,14 +192,27 @@
    #+(or ecl clasp clisp) clos:class-direct-superclasses
    class))
 
+;; EGCL (2026-10-16): no class-direct-superclasses yet -- atgreen/evergreen#371.
+#+egcl
+(defun direct-superclasses (class)
+  "Return a list of the direct superclasses."
+  (error "glisp:direct-superclasses of ~s: EGCL exposes no class-direct-superclasses (atgreen/evergreen#371)." class))
+
 
 (defun direct-superclass-names (class)
   "Return a list of names of the direct superclasses."
   (mapcar #'gl-class-name
           (direct-superclasses class)))
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp)
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for class-precedence-list for currently running lisp.~%")
+;; EGCL finalizes at defclass and has the precedence list as a bare
+;; builtin of its bootstrap; the finalization check has nothing to call.
+#+egcl
+(defun class-precedence-list (class)
+  "Return the class precedence list, most specific first."
+  (cl-user::class-precedence-list class))
+#-egcl
 (defun class-precedence-list (class)
   "Return the class precedence list, most specific first, finalizing
 CLASS first if necessary (some implementations, e.g. SBCL, signal an
@@ -222,8 +236,14 @@ error when asked for the precedence list of an unfinalized class)."
    #+(or ecl clasp clisp) clos:class-precedence-list
    class))
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp)
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for generic-function-methods for currently running lisp.~%")
+;; EGCL (2026-10-16): no generic-function-methods yet -- atgreen/evergreen#371.
+#+egcl
+(defun generic-function-methods (gf)
+  "Return the list of methods of the generic function GF."
+  (error "glisp:generic-function-methods of ~s: EGCL exposes no generic-function-methods (atgreen/evergreen#371)." gf))
+#-egcl
 (defun generic-function-methods (gf)
   "Return the list of methods of the generic function GF."
   (#+(or allegro abcl) mop:generic-function-methods
@@ -236,11 +256,11 @@ error when asked for the precedence list of an unfinalized class)."
 
 
 
-#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for eql-specializer for currently running lisp.~%")
 (defun eql-specializer (attr-sym)
   #+(or allegro abcl) (mop:intern-eql-specializer attr-sym)
-  #+(or lispworks cmu) (list 'eql attr-sym)
+  #+(or lispworks cmu egcl) (list 'eql attr-sym)
   #+sbcl (sb-mop:intern-eql-specializer attr-sym)
   #+ccl (ccl:intern-eql-specializer attr-sym)
   #+(or ecl clasp clisp) (clos:intern-eql-specializer attr-sym)
@@ -251,7 +271,7 @@ error when asked for the precedence list of an unfinalized class)."
 
 (defun find-feature (feature) (find feature *features*))
 
-#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation of featurep for currently running lisp.~%")
 ;;
 ;; FLAG -- for full-featured featurep, use uiop:featurep
@@ -270,11 +290,12 @@ error when asked for the precedence list of an unfinalized class)."
   (#-cmu class-name #+cmu mop:class-name class))
 
 
-#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp) 
+#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for method-specializers for currently running lisp.~%")
 (defun gl-method-specializers (method)
   "Return a list of method specializers for the given method."
   (#+(or allegro abcl) mop:method-specializers  
+   #+egcl cl-user::method-specializers
    #+lispworks hcl:method-specializers
    #+cmu pcl:method-specializers 
    #+sbcl sb-mop:method-specializers 
