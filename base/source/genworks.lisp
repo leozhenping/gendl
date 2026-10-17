@@ -206,13 +206,12 @@
 
 #-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for class-precedence-list for currently running lisp.~%")
-;; EGCL finalizes at defclass, and its CLASS-PRECEDENCE-LIST is a builtin
-;; whose symbol lives in COMMON-LISP (not EGCL-MOP, as of #380); the
-;; finalization check has nothing to do.
+;; EGCL finalizes at defclass, so the finalization check has nothing to
+;; do; EGCL-MOP exports CLASS-PRECEDENCE-LIST since atgreen/evergreen#383.
 #+egcl
 (defun class-precedence-list (class)
   "Return the class precedence list, most specific first."
-  (cl::class-precedence-list class))
+  (egcl-mop:class-precedence-list class))
 #-egcl
 (defun class-precedence-list (class)
   "Return the class precedence list, most specific first, finalizing
