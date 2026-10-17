@@ -430,12 +430,13 @@ You can set it manually with (glisp:set-gs-path <path-to-gs-executable>).~%"))
 
 
 (defun class-slots (class)
-  #-(or allegro lispworks sbcl ccl clasp) (error "Need implementation for class-slots for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl) (error "Need implementation for class-slots for currently running lisp.~%")
   (#+allegro mop:class-slots
    #+lispworks hcl:class-slots 
    #+sbcl sb-mop:class-slots 
    #+ccl ccl:class-slots
    #+clasp clos:class-slots
+   #+egcl egcl-mop:class-slots
    class))
 
 ;;
@@ -662,12 +663,13 @@ are no longer supported by glisp:match-regexp.~%"))
 
 
 (defun slot-definition-name (slot-definition)
-  #-(or allegro lispworks sbcl ccl clasp) (error "Need implementation for slot-definition-name for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
   (#+allegro mop:slot-definition-name
    #+lispworks hcl:slot-definition-name 
    #+sbcl sb-mop:slot-definition-name 
    #+ccl ccl:slot-definition-name
    #+clasp clos:slot-definition-name
+   #+egcl egcl-mop:slot-definition-name
    slot-definition))
 
 (defun snap-folder ()

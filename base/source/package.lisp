@@ -318,11 +318,8 @@ If you are interested in this effort we would love to hear from you at open-sour
   (:use :common-lisp)
   (:shadow #:intern)
   (:nicknames :glisp)
-  ;; EGCL (2026-10-16) installs no MOP package yet -- its EGCL-MOP is
-  ;; specified, not built -- so validate-superclass stays glisp's own
-  ;; symbol there, with no method behind it.
-  #-egcl
   (:import-from #+(or allegro abcl) :mop #+lispworks :hcl #+sbcl :sb-mop  #+ccl :ccl #+(or ecl clasp clisp) :clos
+                #+egcl :egcl-mop
 		#:validate-superclass)
   (:export 
    ;;

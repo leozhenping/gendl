@@ -192,11 +192,11 @@
    #+(or ecl clasp clisp) clos:class-direct-superclasses
    class))
 
-;; EGCL (2026-10-16): no class-direct-superclasses yet -- atgreen/evergreen#371.
+;; EGCL: the EGCL-MOP package, installed by atgreen/evergreen#380 (2026-10-17).
 #+egcl
 (defun direct-superclasses (class)
   "Return a list of the direct superclasses."
-  (error "glisp:direct-superclasses of ~s: EGCL exposes no class-direct-superclasses (atgreen/evergreen#371)." class))
+  (egcl-mop:class-direct-superclasses class))
 
 
 (defun direct-superclass-names (class)
@@ -206,12 +206,13 @@
 
 #-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for class-precedence-list for currently running lisp.~%")
-;; EGCL finalizes at defclass and has the precedence list as a bare
-;; builtin of its bootstrap; the finalization check has nothing to call.
+;; EGCL finalizes at defclass, and its CLASS-PRECEDENCE-LIST is a builtin
+;; whose symbol lives in COMMON-LISP (not EGCL-MOP, as of #380); the
+;; finalization check has nothing to do.
 #+egcl
 (defun class-precedence-list (class)
   "Return the class precedence list, most specific first."
-  (cl-user::class-precedence-list class))
+  (cl::class-precedence-list class))
 #-egcl
 (defun class-precedence-list (class)
   "Return the class precedence list, most specific first, finalizing
@@ -238,11 +239,10 @@ error when asked for the precedence list of an unfinalized class)."
 
 #-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for generic-function-methods for currently running lisp.~%")
-;; EGCL (2026-10-16): no generic-function-methods yet -- atgreen/evergreen#371.
 #+egcl
 (defun generic-function-methods (gf)
   "Return the list of methods of the generic function GF."
-  (error "glisp:generic-function-methods of ~s: EGCL exposes no generic-function-methods (atgreen/evergreen#371)." gf))
+  (egcl-mop:generic-function-methods gf))
 #-egcl
 (defun generic-function-methods (gf)
   "Return the list of methods of the generic function GF."
@@ -260,7 +260,8 @@ error when asked for the precedence list of an unfinalized class)."
 (error "Need implementation for eql-specializer for currently running lisp.~%")
 (defun eql-specializer (attr-sym)
   #+(or allegro abcl) (mop:intern-eql-specializer attr-sym)
-  #+(or lispworks cmu egcl) (list 'eql attr-sym)
+  #+(or lispworks cmu) (list 'eql attr-sym)
+  #+egcl (egcl-mop:intern-eql-specializer attr-sym)
   #+sbcl (sb-mop:intern-eql-specializer attr-sym)
   #+ccl (ccl:intern-eql-specializer attr-sym)
   #+(or ecl clasp clisp) (clos:intern-eql-specializer attr-sym)
@@ -295,7 +296,7 @@ error when asked for the precedence list of an unfinalized class)."
 (defun gl-method-specializers (method)
   "Return a list of method specializers for the given method."
   (#+(or allegro abcl) mop:method-specializers  
-   #+egcl cl-user::method-specializers
+   #+egcl cl::method-specializers
    #+lispworks hcl:method-specializers
    #+cmu pcl:method-specializers 
    #+sbcl sb-mop:method-specializers 
