@@ -229,8 +229,12 @@ The command line was: ~%~%~s~%" command result error command-line)))))
 
 
 
-#-(or allegro lispworks sbcl ccl abcl clasp clisp) (error "Need implementation for get-pid for currently running lisp~%")
+;; EGCL keeps its POSIX bindings in a module (lib/posix.lisp); require it
+;; before the reader meets EGCL-POSIX:GETPID below.
+#+egcl (eval-when (:compile-toplevel :load-toplevel :execute) (require :egcl-posix))
+#-(or allegro lispworks sbcl ccl abcl clasp clisp egcl) (error "Need implementation for get-pid for currently running lisp~%")
 (defun get-pid ()
+  #+egcl (egcl-posix:getpid)
   #+allegro (excl.osi:getpid) 
   #+lispworks (multiple-value-bind (status pid) 
                   (system:call-system-showing-output "echo $PPID" 
