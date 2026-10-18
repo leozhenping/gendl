@@ -82,7 +82,7 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 
 (defun client-test (port &key bypass?)
   (when bypass? (return-from client-test port))
-  #-(or ccl sbcl)
+  #-(or ccl sbcl egcl)
   (multiple-value-bind (result error)
       (ignore-errors
        (glisp:with-timeout (3 (error "AllegroServe port probe timed out on port ~a.
@@ -91,10 +91,16 @@ Perhaps a zombie process is holding port ~a?~%" port port))
     (declare (ignore result))
     (when (or (typep error #-allegro 'error #+allegro 'excl:socket-error)
               (typep error #-allegro 'error #+allegro 'simple-error)) port))
-  #+(or ccl sbcl)
+  ;; EGCL: usocket's EGCL backend listens and closes cleanly, and the
+  ;; HTTP probe above relies on GLISP:WITH-TIMEOUT, which has no deadline there.
+  #+(or ccl sbcl egcl)
   (let* ((result
           (handler-case
-              (let ((sock (usocket:socket-listen "127.0.0.1" port)))
+              ;; usocket's EGCL backend listens on octet sockets only: a
+              ;; CHARACTER listener signals UNIMPLEMENTED, which this probe
+              ;; would read as a busy port for ever.
+              (let ((sock (usocket:socket-listen "127.0.0.1" port
+                                                 #+egcl :element-type #+egcl '(unsigned-byte 8))))
                 (usocket:socket-close sock))
             (usocket:address-in-use-error (e) (declare (ignore e)) :in-use)
             (t (e) (declare (ignore e)) :unknown))))
