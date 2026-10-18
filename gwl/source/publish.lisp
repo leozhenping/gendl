@@ -62,19 +62,23 @@
   #+allegro (if (eql excl:*current-case-mode* :case-sensitive-lower)
 		(string-downcase string) string))
 
-(defun publish-dgdl-funcs (server)
-  
+(defun publish-favicon (server)
+  "Publish the default /favicon.ico on SERVER."
   (publish-file :path "/favicon.ico"
                 :server server
                 :file (format nil "~a"
 			      (if glisp:*genworks-source-home*
 				  (merge-pathnames "gwl/static/gwl/images/favicon.ico" glisp:*gendl-source-home*)
-				  (merge-pathnames "static/gwl/images/favicon.ico" glisp:*gdl-home*))))
+				  (merge-pathnames "static/gwl/images/favicon.ico" glisp:*gdl-home*)))))
 
-  
+(pushnew 'publish-favicon *publishers*)
 
-
-
+(defun publish-dgdl-funcs (server)
+  "Publish the dgdl remote-object doors on SERVER (/make-remote-object,
+/send-remote-message, /send-remote-output, /fetch-remote-input,
+/unbind-slots, /delete-remote-object), which multi-server GDL uses to
+reach objects on another server.  Not published by default; see
+ENABLE-DGDL!."
   (publish :path "/fetch-remote-input"
 	   :server server
 	   :function
@@ -280,7 +284,28 @@
             :encode nil))
 )
 
-(pushnew 'publish-dgdl-funcs *publishers*)
+;;; dgdl is OPT-IN (2026-10-18).  The remote-object doors accept remote
+;;; object calls from any client that can reach the server, so a server
+;;; that does not use multi-server GDL should not publish them.  An image
+;;; that does -- e.g. a build manager and its agents -- calls
+;;; (gwl:enable-dgdl!) before (gendl:start-gendl!), or sets
+;;; gwl:*publish-dgdl?* true before this file loads.
+
+(defvar *publish-dgdl?* nil
+  "True when this image publishes the dgdl remote-object doors on every
+server (see ENABLE-DGDL!).  NIL by default.")
+
+(defun enable-dgdl! (&key (publish-now t))
+  "Opt this image in to the dgdl remote-object doors: they join
+*PUBLISHERS*, so every later start publishes them, and with PUBLISH-NOW
+(the default) they are published on the servers at once.  Returns T."
+  (setq *publish-dgdl?* t)
+  (pushnew 'publish-dgdl-funcs *publishers*)
+  (when publish-now
+    (with-all-servers (server) (publish-dgdl-funcs server)))
+  t)
+
+(when *publish-dgdl?* (pushnew 'publish-dgdl-funcs *publishers*))
 
 (defun send-remote-message (args-list)
   (when *debug?*

@@ -1009,6 +1009,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*virtual-host-registry*
      #:*virtual-path-registry*
      #:*publishers*
+     #:*publish-dgdl?*
+     #:enable-dgdl!
      #:publish-uris
      #:with-all-servers
      #:web-drawing
