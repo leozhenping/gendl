@@ -168,7 +168,7 @@ ARGUMENTS (see ajax-callable-functions)."
          (function (let ((func (getf plist :|function|)))
 		     (if (stringp func) (read-safe-string func) func)))
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
-		    (when jsvals (read-from-string jsvals))))
+		    (when jsvals (read-safe-string jsvals))))
          (arguments (getf plist :|arguments|)))
     (declare (ignorable %session-alive%))
     (when *debug?* (print-variables query))
