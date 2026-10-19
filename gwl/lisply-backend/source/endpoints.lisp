@@ -35,6 +35,18 @@ header-slot-value."
                                    :done))))
   "Guards every /lisply endpoint (see *LISPLY-SECRET*).")
 
+(defun decode-lisply-request (body-string)
+  "BODY-STRING decoded as JSON, its object keys interned the way the
+endpoints look them up (\"code\" -> :CODE): cl-json's own default key
+conversion, bound here rather than taken from the global setting.  An
+application loaded into the same image may change that setting for its
+own requests; one that set it to IDENTITY turned \"code\" into :|code|,
+and lisp-eval found no code and answered NIL for everything."
+  (let ((json:*json-identifier-name-to-lisp* #'json:camel-case-to-lisp)
+        (json:*json-symbols-package* (find-package :keyword)))
+    (with-input-from-string (ss body-string)
+      (json:decode-json ss))))
+
 (defun initialize-lisply-endpoints ()
   "Set up standard Lisply endpoints, each but the ping behind *lisply-authorizer*."
   
@@ -90,9 +102,7 @@ header-slot-value."
      #'(lambda (req ent)
 	 (let* ((body-string (request-body-text req))
 		(json-input (when (plusp (length body-string))
-			      (with-input-from-string
-				  (ss body-string)
-				(json:decode-json ss))))
+			      (decode-lisply-request body-string)))
 		(code (rest (assoc :CODE json-input)))
 			  (requested-package
                           (or (rest (assoc :PACKAGE json-input))
@@ -172,8 +182,7 @@ What we got was:
        #'(lambda (req ent)
 	   (let* ((body-string (request-body-text req))
 		  (json-input (when (plusp (length body-string))
-				(with-input-from-string (ss body-string)
-				  (json:decode-json ss))))
+				(decode-lisply-request body-string)))
 		  (name (rest (assoc :NAME json-input)))
 		  (arguments (rest (assoc :ARGUMENTS json-input))))
 	     (multiple-value-bind (content error-p)
