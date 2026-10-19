@@ -96,11 +96,7 @@ Perhaps a zombie process is holding port ~a?~%" port port))
   #+(or ccl sbcl egcl)
   (let* ((result
           (handler-case
-              ;; usocket's EGCL backend listens on octet sockets only: a
-              ;; CHARACTER listener signals UNIMPLEMENTED, which this probe
-              ;; would read as a busy port for ever.
-              (let ((sock (usocket:socket-listen "127.0.0.1" port
-                                                 #+egcl :element-type #+egcl '(unsigned-byte 8))))
+              (let ((sock (usocket:socket-listen "127.0.0.1" port)))
                 (usocket:socket-close sock))
             (usocket:address-in-use-error (e) (declare (ignore e)) :in-use)
             (t (e) (declare (ignore e)) :unknown))))
