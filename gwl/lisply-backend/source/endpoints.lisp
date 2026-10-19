@@ -47,11 +47,12 @@ and lisp-eval found no code and answered NIL for everything."
     (with-input-from-string (ss body-string)
       (json:decode-json ss))))
 
-(defun initialize-lisply-endpoints ()
-  "Set up standard Lisply endpoints, each but the ping behind *lisply-authorizer*."
+(defun publish-lisply-endpoints (server)
+  "Publish the standard Lisply endpoints on SERVER, each but the ping
+behind *lisply-authorizer*.  A publisher: ENABLE-LISPLY! puts it on
+*PUBLISHERS*."
   
-  (with-all-servers
-      (server)
+  (progn
 
       ;; Basic ping endpoint for alive test.  Left open even when a
       ;; secret is set: it answers only "pong", and container
@@ -233,5 +234,33 @@ What we got was:
        :content-type "text/markdown")))
 
 
+(defun initialize-lisply-endpoints ()
+  "Publish the standard Lisply endpoints on every server now.  This
+does not opt the image in for later server starts; ENABLE-LISPLY! does
+both."
+  (with-all-servers (server) (publish-lisply-endpoints server)))
 
-(initialize-lisply-endpoints)
+
+;;; Lisply is OPT-IN (2026-10-19).  /lisply/lisp-eval evaluates the Lisp
+;;; it is sent, so an image that does not serve an MCP client should not
+;;; publish it; until now every image did, from the moment GWL loaded,
+;;; open to anyone who could reach the server unless a lisply secret was
+;;; configured.  An image that does serve one -- a container started by
+;;; docker/build-build/start-services.lisp, for instance -- calls
+;;; (gendl-lisply:enable-lisply!) once its servers are up, or sets
+;;; gendl-lisply:*publish-lisply?* true before this file loads.
+
+(defvar *publish-lisply?* nil
+  "True when this image publishes the Lisply endpoints on every server
+(see ENABLE-LISPLY!).  NIL by default.")
+
+(defun enable-lisply! (&key (publish-now t))
+  "Opt this image in to the Lisply endpoints: they join *PUBLISHERS*, so
+every later start publishes them, and with PUBLISH-NOW (the default) they
+are published on the servers at once.  Returns T."
+  (setq *publish-lisply?* t)
+  (pushnew 'publish-lisply-endpoints *publishers*)
+  (when publish-now (initialize-lisply-endpoints))
+  t)
+
+(when *publish-lisply?* (pushnew 'publish-lisply-endpoints *publishers*))

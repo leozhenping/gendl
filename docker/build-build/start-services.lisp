@@ -114,8 +114,10 @@
       ;; (telnetd:telnetd :port (uiop:getenv "TELNET_PORT"))
       )
 
-    (format t "Initializing Lisply Endpoints...~%")
-    (gendl-lisply:initialize-lisply-endpoints)
+    ;; Lisply is opt-in in gendl; a container serves MCP clients, so it
+    ;; opts in here.
+    (format t "Enabling Lisply Endpoints...~%")
+    (gendl-lisply:enable-lisply!)
 
     (format t "Gendl Container Startup is Complete.~%")
 

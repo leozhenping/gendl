@@ -51,6 +51,26 @@ These endpoint paths are configurable via variables in the backend
 implementation to allow alignment with the MCP wrapper configuration.
 
 
+## Turning the Endpoints On
+
+The endpoints are opt-in: loading GWL publishes none of them.  An image
+that serves an MCP client calls
+
+    (gendl-lisply:enable-lisply!)
+
+once its HTTP servers are up.  That publishes the endpoints on every
+server at once and adds them to `gwl:*publishers*`, so every later
+server start publishes them too.  The containers built from this
+repository do so in `docker/build-build/start-services.lisp`.  Setting
+`gendl-lisply:*publish-lisply?*` true before GWL loads has the same
+effect for later starts, and `(gendl-lisply:initialize-lisply-endpoints)`
+publishes them once, on the servers that exist now.
+
+An application that loads GWL and starts its own servers -- a deployed
+web application, for instance -- serves no `/lisply` endpoint unless it
+asks for one.
+
+
 ## Securing the Endpoints
 
 `lisp-eval` evaluates any Lisp it is sent, so a server whose port can
