@@ -62,14 +62,18 @@ NIL, the environment variable `GENDL_LISPLY_SECRET` is set, or
 container supplies the secret at run time and rotating it needs no
 restart; a named file that cannot be read keeps the endpoints closed) -- every `/lisply`
 endpoint answers only a request carrying that value in the
-`X-Lisply-Secret` header, and answers 403 to any other.  With neither
+`X-Lisply-Secret` header, and answers 403 to any other.  The one
+exception is `/lisply/ping-lisp`, which stays open so that container
+healthchecks and monitors need no secret; it answers only `pong`.  With neither
 set the endpoints stay open, as before; keep such a server's port off
 any network you do not control, and do not route `/lisply` to it from a
 public proxy.
 
-Give the MCP wrapper the same value: `--admin-secret <secret>
---admin-secret-header X-Lisply-Secret` (or `LISPLY_ADMIN_SECRET` in its
-environment), and it sends the header on every request.
+Give the MCP wrapper the same value: `--admin-secret-file <file>
+--admin-secret-header X-Lisply-Secret` (the wrapper reads the file
+itself and re-reads it when it changes), or `--admin-secret <secret>`
+(or `LISPLY_ADMIN_SECRET` in its environment), and it sends the header
+on every request.
 
 ## Using with an AI Agent
 

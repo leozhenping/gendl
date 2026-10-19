@@ -36,16 +36,17 @@ header-slot-value."
   "Guards every /lisply endpoint (see *LISPLY-SECRET*).")
 
 (defun initialize-lisply-endpoints ()
-  "Set up standard Lisply endpoints, each behind *lisply-authorizer*."
+  "Set up standard Lisply endpoints, each but the ping behind *lisply-authorizer*."
   
   (with-all-servers
       (server)
 
-      ;; Basic ping endpoint for alive test
+      ;; Basic ping endpoint for alive test.  Left open even when a
+      ;; secret is set: it answers only "pong", and container
+      ;; healthchecks, watchdogs and dashboards ask it without one.
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* *lisply-ping-endpoint*)
        :server server
-       :authorizer *lisply-authorizer*
        :content-type "text/plain"
        :function
        #'(lambda(req ent)
