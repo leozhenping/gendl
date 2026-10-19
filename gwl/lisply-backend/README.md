@@ -51,6 +51,26 @@ These endpoint paths are configurable via variables in the backend
 implementation to allow alignment with the MCP wrapper configuration.
 
 
+## Securing the Endpoints
+
+`lisp-eval` evaluates any Lisp it is sent, so a server whose port can
+be reached by anyone else should require a shared secret.  When
+`gendl-lisply:*lisply-secret*` is a non-empty string -- or, when it is
+NIL, the environment variable `GENDL_LISPLY_SECRET` is set, or
+`GENDL_LISPLY_SECRET_FILE` names a file whose first line is the secret
+(all read on each request, the file again whenever it changes, so a
+container supplies the secret at run time and rotating it needs no
+restart; a named file that cannot be read keeps the endpoints closed) -- every `/lisply`
+endpoint answers only a request carrying that value in the
+`X-Lisply-Secret` header, and answers 403 to any other.  With neither
+set the endpoints stay open, as before; keep such a server's port off
+any network you do not control, and do not route `/lisply` to it from a
+public proxy.
+
+Give the MCP wrapper the same value: `--admin-secret <secret>
+--admin-secret-header X-Lisply-Secret` (or `LISPLY_ADMIN_SECRET` in its
+environment), and it sends the header on every request.
+
 ## Using with an AI Agent
 
 See the [lisply-mcp

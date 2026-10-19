@@ -5,8 +5,38 @@
 ;; Define supported Lisply endpoints for common Gendl operations
 ;; including those needed for Lisply handshaking e.g. /lisply/tools/list
 
+(defun %lisply-request-header (req name)
+  "The value of request header NAME, case-insensitively, from REQ's
+non-standard-header alist, or NIL -- without the memoizing lookup of
+header-slot-value."
+  (dolist (cell (net.aserve::request-headers req))
+    (when (string-equal (string (car cell)) name)
+      (return (cdr cell)))))
+
+(defun lisply-authorized-p (req)
+  "T when no secret is required, or REQ carries it as X-Lisply-Secret."
+  (let ((secret (lisply-secret)))
+    (cond ((null secret) t)
+          ((eq secret :unavailable) nil)      ; a secret file was named but cannot be read
+          (t (let ((given (%lisply-request-header req "x-lisply-secret")))
+               (and (stringp given) (string= given secret)))))))
+
+(defparameter *lisply-authorizer*
+  (make-instance 'net.aserve:function-authorizer
+                 :function (lambda (req ent auth)
+                             (declare (ignore auth))
+                             (if (lisply-authorized-p req)
+                                 t
+                                 (progn
+                                   (with-http-response (req ent :response *response-forbidden*
+                                                                :content-type "text/plain")
+                                     (with-http-body (req ent)
+                                       (write-string "Forbidden." *html-stream*)))
+                                   :done))))
+  "Guards every /lisply endpoint (see *LISPLY-SECRET*).")
+
 (defun initialize-lisply-endpoints ()
-  "Set up standard Lisply endpoints."
+  "Set up standard Lisply endpoints, each behind *lisply-authorizer*."
   
   (with-all-servers
       (server)
@@ -15,6 +45,7 @@
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* *lisply-ping-endpoint*)
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "text/plain"
        :function
        #'(lambda(req ent)
@@ -25,6 +56,7 @@
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/resources/list")
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "application/json"
        :function
        #'(lambda(req ent)
@@ -35,6 +67,7 @@
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/prompts/list")
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "application/json"
        :function
        #'(lambda(req ent)
@@ -50,6 +83,7 @@
      :path (concatenate 'string *lisply-endpoint-prefix*
 			*lisply-eval-endpoint*)
      :server server
+     :authorizer *lisply-authorizer*
      :content-type "application/json"
      :function
      #'(lambda (req ent)
@@ -116,6 +150,7 @@ What we got was:
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/tools/list")
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "application/json"
        :function
        #'(lambda(req ent)
@@ -130,6 +165,7 @@ What we got was:
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/tools/call")
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "application/json"
        :function
        #'(lambda (req ent)
@@ -152,6 +188,7 @@ What we got was:
       (publish
        :path (concatenate 'string *lisply-endpoint-prefix* "/docs/list")
        :server server
+       :authorizer *lisply-authorizer*
        :content-type "application/json"
        :function
        #'(lambda(req ent)
@@ -173,6 +210,7 @@ What we got was:
       (publish-file
        :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-lisply-md")
        :server server
+       :authorizer *lisply-authorizer*
        :file "/src/gendl/gwl/lisply-backend/CLAUDE.md"
        :content-type "text/markdown")
 
@@ -180,6 +218,7 @@ What we got was:
       (publish-file
        :path (concatenate 'string *lisply-endpoint-prefix* "/docs/claude-gendl-md")
        :server server
+       :authorizer *lisply-authorizer*
        :file "/src/gendl/CLAUDE.md"
        :content-type "text/markdown")))
 
