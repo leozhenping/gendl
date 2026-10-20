@@ -22,7 +22,7 @@
 
 
 (defun chase-up-trickle-down (slot-symbol self args)
-  (let ((keyword (make-keyword slot-symbol)))
+  (let ((keyword (symbol-keyword slot-symbol)))
     (let ((parent (the-object self parent)))
       ;;
       ;; FLAG -- make sure 'args' below is correct - it was removed in 1590 p002.lisp (which is now gone). 
@@ -43,7 +43,7 @@
 
 
 (defun trickle-down-basis (self slot args)
-  (let ((keyword (make-keyword slot)))
+  (let ((keyword (symbol-keyword slot)))
     (let (*error-on-not-handled?* (parent (the parent)))
       (cond ((null parent) (not-handled self keyword args))
             (;;(member keyword (the-object parent %trickle-down-slots%))

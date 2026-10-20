@@ -67,14 +67,14 @@
                                         (list message cat))
                                     (let ((keys 
 					   (if *sort-children?*
-					       (safe-sort (mapcar #'make-keyword 
+					       (safe-sort (mapcar #'symbol-keyword 
 								  (category-messages cat class))
 							  #'string<)
-					       (mapcar #'make-keyword 
+					       (mapcar #'symbol-keyword 
 								  (category-messages cat class)))))
                                       keys)))
                         *message-categories*))
-               (otherwise (let ((messages (mapcar #'make-keyword 
+               (otherwise (let ((messages (mapcar #'symbol-keyword 
                                                   (category-messages category class))))
                             (mapcan #'(lambda(message)
                                         (list message category))

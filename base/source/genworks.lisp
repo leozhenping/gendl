@@ -692,7 +692,8 @@ host Lisp.  On unsupported Lisps this degrades to a no-op token."
   #+sbcl (sb-thread:make-mutex :name name)
   #+ccl (ccl:make-lock name)
   #+allegro (mp:make-process-lock :name name)
-  #-(or sbcl ccl allegro) name)
+  #+egcl (egcl-thread:make-mutex :name name :recursive t)
+  #-(or sbcl ccl allegro egcl) name)
 
 (defmacro with-recursive-lock-held ((lock) &body body)
   "Evaluate BODY holding LOCK (made by MAKE-RECURSIVE-LOCK).  Reentrant
@@ -700,21 +701,24 @@ in the same thread on all supported Lisps."
   #+sbcl `(sb-thread:with-recursive-lock (,lock) ,@body)
   #+ccl `(ccl:with-lock-grabbed (,lock) ,@body)
   #+allegro `(mp:with-process-lock (,lock) ,@body)
-  #-(or sbcl ccl allegro) `(progn ,lock ,@body))
+  #+egcl `(egcl-thread:with-mutex (,lock) ,@body)
+  #-(or sbcl ccl allegro egcl) `(progn ,lock ,@body))
 
 (defun current-thread ()
   "Return an object identifying the current thread (EQ-comparable)."
   #+sbcl sb-thread:*current-thread*
   #+ccl ccl:*current-process*
   #+allegro mp:*current-process*
-  #-(or sbcl ccl allegro) nil)
+  #+egcl (egcl-thread:current-thread)
+  #-(or sbcl ccl allegro egcl) nil)
 
 (defun thread-yield ()
   "Politely yield the processor to other runnable threads."
   #+sbcl (sb-thread:thread-yield)
   #+ccl (ccl:process-allow-schedule)
   #+allegro (mp:process-allow-schedule)
-  #-(or sbcl ccl allegro) nil)
+  #+egcl (egcl-thread:thread-yield)
+  #-(or sbcl ccl allegro egcl) nil)
 
 
 

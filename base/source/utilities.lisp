@@ -126,13 +126,51 @@ Optionally a different test than #'eql can be specified with the :test keyword a
 
 
 
+(defvar *symbol-keyword-memo* (make-hash-table :test #'eq)
+  "Symbol -> the keyword `make-keyword' makes of it.  Filled on demand under
+`*symbol-keyword-memo-lock*'; a symbol's name never changes, so an entry
+is never stale.")
+
+(defvar *symbol-keyword-memo-lock* (make-recursive-lock "gdl symbol keywords"))
+
+(defun keyword-of-one (item)
+  "The keyword `make-keyword' makes of the single argument ITEM: what the
+general path gives, which upcases ITEM's name, drops one leading colon,
+and drops a second if the first left one."
+  (let ((keyword (%make-keyword item)))
+    (let ((name (symbol-name keyword)))
+      (if (and (plusp (length name)) (eql (char name 0) #\:))
+          (%make-keyword name)
+          keyword))))
+
+(defun symbol-keyword (symbol)
+  "The keyword `make-keyword' makes of SYMBOL, remembered per symbol.  The
+hot callers -- message-list, the trickle-down chase -- call this directly;
+anything that is not a symbol goes the single-argument way."
+  (if (symbolp symbol)
+      (or (with-recursive-lock-held (*symbol-keyword-memo-lock*)
+            (gethash symbol *symbol-keyword-memo*))
+          (let ((keyword (keyword-of-one symbol)))
+            (with-recursive-lock-held (*symbol-keyword-memo-lock*)
+              (setf (gethash symbol *symbol-keyword-memo*) keyword))))
+      (keyword-of-one symbol)))
+
 (defun make-keyword (&rest strings)
   "Keyword symbol. Converts given strings to a keyword.
 If any of the given arguments is not a string, it will be converted to one with 
  (format nil \"~a\" string).
 
 :arguments (strings \"&rest Strings\")"
-  (%make-keyword (apply #'string-append (mapcar #'(lambda(string) (string (%make-keyword string))) strings))))
+  ;; One symbol is the common call, thousands of times a page: every
+  ;; message-list turns a class's message symbols into keywords, and every
+  ;; trickle-down chase its slot symbol.  A symbol's keyword never changes,
+  ;; so it is made once and remembered.  One string is next, and skips the
+  ;; general path's list, apply and concatenation.
+  (cond ((and strings (null (cdr strings)) (symbolp (first strings)))
+         (symbol-keyword (first strings)))
+        ((and strings (null (cdr strings)))
+         (keyword-of-one (first strings)))
+        (t (%make-keyword (apply #'string-append (mapcar #'(lambda(string) (string (%make-keyword string))) strings))))))
 
 
 (defun make-keyword-sensitive (string) (glisp:intern string :keyword))
