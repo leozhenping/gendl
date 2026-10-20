@@ -131,7 +131,7 @@ Optionally a different test than #'eql can be specified with the :test keyword a
 `*symbol-keyword-memo-lock*'; a symbol's name never changes, so an entry
 is never stale.")
 
-(defvar *symbol-keyword-memo-lock* (make-recursive-lock "gdl symbol keywords"))
+(defvar *symbol-keyword-memo-lock* (glisp:make-recursive-lock "gdl symbol keywords"))
 
 (defun keyword-of-one (item)
   "The keyword `make-keyword' makes of the single argument ITEM: what the
@@ -148,10 +148,10 @@ and drops a second if the first left one."
 hot callers -- message-list, the trickle-down chase -- call this directly;
 anything that is not a symbol goes the single-argument way."
   (if (symbolp symbol)
-      (or (with-recursive-lock-held (*symbol-keyword-memo-lock*)
+      (or (glisp:with-recursive-lock-held (*symbol-keyword-memo-lock*)
             (gethash symbol *symbol-keyword-memo*))
           (let ((keyword (keyword-of-one symbol)))
-            (with-recursive-lock-held (*symbol-keyword-memo-lock*)
+            (glisp:with-recursive-lock-held (*symbol-keyword-memo-lock*)
               (setf (gethash symbol *symbol-keyword-memo*) keyword))))
       (keyword-of-one symbol)))
 
