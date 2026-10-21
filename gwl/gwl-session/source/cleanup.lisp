@@ -12,6 +12,9 @@
 (defvar *session-local-published-files* (make-hash-table :test #'equal))
 (defvar *instances-cleared-since-flush* 0)
 
+;; gwl/ajax/source/ajax.lisp
+(declaim (ftype function forget-ajax-calls!))
+
 (eval-when (compile load eval) (export 'clear-old-timers))
 
 (define-object old-timers ()
@@ -176,6 +179,7 @@ the object hierarchy rooted at the instance, as well as all associated published
 
 
 (defun clear-instance-from-hash (id)
+  (forget-ajax-calls! id)
   (when (not (keywordp id))
     (setq id (make-keyword id)))
   (remhash id *instance-hash-table*))

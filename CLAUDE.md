@@ -521,15 +521,33 @@ eval the three forms, not the file (pitfall 5 above).
 ## What gdlAjax may call: the allowlist and the sluice's audience (2026-10-02)
 
 - gdlAjax calls whatever message the browser names, on whatever object
-  it names.  `base-html-sheet` now has an input `ajax-callable-functions`
-  (`:any`, the default, as before), read on the ROOT sheet: a list of
+  it names.  `base-html-sheet` has an input `ajax-callable-functions`,
+  read on the ROOT sheet.  Since 2026-10-20 its default is `:emitted`
+  (`gwl:*ajax-callable-default*`): a call is admitted when the page
+  itself rendered it -- every `gdl-ajax-call` registers its function
+  key on the session as it is written out (`register-ajax-call!`; a
+  rendered `set-slot!` registers as `(:set-slot! SLOT)`) -- or when it
+  is one of `gwl:*viewport-ajax-functions*`, what every viewport pane
+  posts from its own script.  A page may instead give a list of
   function keywords, or `(:fn arg1 arg2 ...)` entries admitting a call
-  only when its first argument is one of those (`(:set-slot! :open?)`).
+  only when its first argument is one of those (`(:set-slot! :open?)`),
+  or say `:any`, which admits everything as every page did before.
   Anything else gets a 403 and an empty `<document>`, logged to
   `*error-output*` (`ajax-call-allowed?`, ajax.lisp).  A call naming no
   function, which only sets form fields, is always admitted.  The check
-  is by function name alone, not by which object is named.
-  `gwl:*viewport-ajax-functions*` is what every viewport pane posts.
+  is by function name alone, not by which object is named.  An app that
+  builds its own gdlAjax calls by hand (not through `gdl-ajax-call` or
+  `GWL_CALL_KV`'s pane functions) lists them or says `:any`; a 403 in
+  the log with a function the page does render means a hot-loaded
+  server whose pages were rendered before the load -- reload the page.
+- Two more doors shut the same day: gdlAjax answers 400 to a session id
+  of any shape but letters, digits, hyphens and underscores
+  (`valid-instance-id?`; `restore-from-snap` builds a file name from
+  it), and gdlAjax and gdlAction refuse a request body over
+  `gwl:*ajax-max-body-bytes*` (4 MiB) with 413, or of undeclared length
+  with 411, before reading any of it (`request-body-admissible?`,
+  which also drops keep-alive so `with-http-body` does not read the
+  body to keep the connection).
 - `sluice:assembly` has an `audience` input: `:developer` (the default:
   everything, File > Open included) or `:public`: `open-from-expression?`
   nil, no File or Develop menu (`menu-included-children`, and the

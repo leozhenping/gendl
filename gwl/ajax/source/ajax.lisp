@@ -34,7 +34,7 @@
 
 
 (defun restore-from-snap (iid)
-  (when *ajax-snap-restore?*
+  (when (and *ajax-snap-restore?* (valid-instance-id? iid))
     (let ((new-self
            (let ((snap-file 
                   (merge-pathnames 
@@ -89,14 +89,18 @@
 
 ;;
 ;; The allowlist.  gdlAjax calls whatever message the browser names, on
-;; whatever object of the tree it names, with whatever arguments it sends:
-;; a page that serves the public names what may be called in its root
-;; sheet's ajax-callable-functions (base-html-sheet; :any, the default,
-;; is everything, as before).  Each entry is a function's keyword, or a
-;; list (KEYWORD FIRST-ARGUMENT ...) admitting the function only with one
-;; of those first arguments -- set-slot! wants that, since unrestricted it
-;; sets any slot of any object.  A call that only submits form fields
-;; names no function and passes.
+;; whatever object of the tree it names, with whatever arguments it sends,
+;; so the root sheet's ajax-callable-functions (base-html-sheet) says what
+;; may be called.  By default (*ajax-callable-default*, :emitted) that is
+;; what the page itself rendered: every gdl-ajax-call registers its
+;; function on the page's session as it is written out (register-ajax-call!),
+;; and the viewport panes' own calls, written by hand in their scripts, are
+;; *viewport-ajax-functions*.  A page may instead list its calls, or say
+;; :any, as before.  Each entry is a function's keyword, or a list (KEYWORD
+;; FIRST-ARGUMENT ...) admitting the function only with one of those first
+;; arguments -- set-slot! wants that, since unrestricted it sets any slot
+;; of any object; a rendered set-slot! registers as (:set-slot! SLOT).  A
+;; call that only submits form fields names no function and passes.
 ;;
 (defparameter *viewport-ajax-functions*
   '(:set-view-transform-quietly! :sync-container-size-quietly!
@@ -107,24 +111,116 @@
   "The calls a viewport-html-div's own panes make (pose, size, reset, a
 click on a drawn object), for a page's ajax-callable-functions.")
 
+(defvar *ajax-emitted-calls* (make-hash-table :test #'equal)
+  "Hash table. A session's instance id (a string) to the allowlist entries
+its page has rendered with gdl-ajax-call.  Filled by register-ajax-call!,
+read by ajax-call-allowed? for a page whose ajax-callable-functions is
+:emitted, and emptied for a session by clear-instance-from-hash.")
+
+(defvar *ajax-emitted-calls-lock* (bt:make-lock "ajax emitted calls"))
+
+(defun ajax-call-entry (function arguments)
+  "The allowlist entry for a call of FUNCTION with ARGUMENTS: set-slot! is
+admitted one slot at a time, (:set-slot! SLOT); anything else by its keyword."
+  (if (and (eq function :set-slot!) arguments)
+      (list :set-slot! (first arguments))
+      function))
+
+(defun register-ajax-call! (sheet function arguments)
+  "Record that SHEET's page rendered a gdlAjax call of FUNCTION with
+ARGUMENTS, under the instance id the call will carry, so that
+ajax-call-allowed? admits it when the page's allowlist is :emitted."
+  (let ((iid (and sheet function (ignore-errors (the-object sheet instance-id)))))
+    (when iid
+      (let ((entry (ajax-call-entry function arguments)))
+        (bt:with-lock-held (*ajax-emitted-calls-lock*)
+          (pushnew entry (gethash (string iid) *ajax-emitted-calls*) :test #'equal))))))
+
+(defun emitted-ajax-calls (root)
+  "The entries registered for ROOT's session."
+  (let ((iid (ignore-errors (the-object root instance-id))))
+    (when iid
+      (bt:with-lock-held (*ajax-emitted-calls-lock*)
+        (gethash (string iid) *ajax-emitted-calls*)))))
+
+(defun forget-ajax-calls! (iid)
+  "Drop the entries registered for the session IID (a string or keyword)."
+  (when iid
+    (bt:with-lock-held (*ajax-emitted-calls-lock*)
+      (remhash (string iid) *ajax-emitted-calls*))))
+
+(defun ajax-entry-admits? (entry function arguments)
+  (if (consp entry)
+      (and (eq (first entry) function)
+           (member (first arguments) (rest entry)))
+      (eq entry function)))
+
 (defun ajax-call-allowed? (root function arguments)
   "True when the root sheet ROOT admits a gdlAjax call of FUNCTION with
-ARGUMENTS (see ajax-callable-functions)."
+ARGUMENTS (see ajax-callable-functions and *ajax-callable-default*)."
   (let ((allowed (handler-case (the-object root ajax-callable-functions)
-                   (error () :any))))
-    (or (eq allowed :any)
-        (null function)
-        (some #'(lambda (entry)
-                  (if (consp entry)
-                      (and (eq (first entry) function)
-                           (member (first arguments) (rest entry)))
-                      (eq entry function)))
-              (ensure-list allowed)))))
+                   (error () *ajax-callable-default*))))
+    (flet ((admitted-by (entries)
+             (some #'(lambda (entry) (ajax-entry-admits? entry function arguments))
+                   (ensure-list entries))))
+      (or (eq allowed :any)
+          (null function)
+          (if (eq allowed :emitted)
+              (or (admitted-by *viewport-ajax-functions*)
+                  (admitted-by (emitted-ajax-calls root)))
+              (admitted-by allowed))))))
+
+(defun valid-instance-id? (iid)
+  "True for an instance id of the shape make-new-instance-id makes, or that
+an application may set: one to 128 letters, digits, hyphens or underscores.
+Anything else names no session and must not reach the snap folder, where
+restore-from-snap builds a file name from it."
+  (and (stringp iid) (<= 1 (length iid) 128)
+       (every #'(lambda (c) (or (alphanumericp c) (char= c #\-) (char= c #\_))) iid)))
+
+(defun respond-bad-request (req ent why)
+  "Answer REQ with 400 and say WHY on *error-output*."
+  (format *error-output* "~&~a: ~a; answering 400.~%"
+          (net.aserve::uri-path (net.aserve::request-uri req)) why)
+  (with-http-response (req ent :response *response-bad-request*)
+    (with-http-body (req ent))))
+
+(defparameter *response-payload-too-large* (net.aserve::make-resp 413 "Payload Too Large"))
+(defparameter *response-length-required* (net.aserve::make-resp 411 "Length Required"))
+
+(defun request-body-admissible? (req ent &key (limit *ajax-max-body-bytes*))
+  "True when REQ carries no body, or one whose declared length is within
+LIMIT bytes.  Otherwise REQ is answered here -- 411 for a body of
+undeclared length, 413 for one over LIMIT -- before any of it is read, the
+connection is closed rather than kept alive with the body still unread,
+and the answer is nil."
+  (if (not (member (request-method req) '(:post :put :patch)))
+      t
+      (let* ((declared (header-slot-value req :content-length))
+             (length (and declared (ignore-errors (parse-integer declared :junk-allowed t)))))
+        (if (and length (<= 0 length limit))
+            t
+            (progn
+              (format *error-output* "~&~a: request body ~a refused (limit ~a bytes); answering ~a.~%"
+                      (net.aserve::uri-path (net.aserve::request-uri req))
+                      (if length (format nil "of ~a bytes" length) "of undeclared length")
+                      limit (if length 413 411))
+              (with-http-response (req ent :response (if length *response-payload-too-large* *response-length-required*))
+                ;; with-http-body reads the whole body of a kept-alive
+                ;; connection before the headers go out, which is the
+                ;; cost being refused: drop keep-alive, so the reply says
+                ;; Connection: close and nothing more is read
+                (setf (net.aserve::request-reply-strategy req)
+                      (remove :keep-alive (net.aserve::request-reply-strategy req)))
+                (with-http-body (req ent)))
+              nil)))))
 
 ;; datastar.lisp, which loads after this file
 (declaim (ftype function sheet-streaming-p sheet-changed! await-sheet-flush))
 
 (defun gdlAjax (req ent)
+  ;; the body's length is checked before request-query reads it
+  (unless (request-body-admissible? req ent) (return-from gdlAjax nil))
   (let* ((query (request-query req))
          (query-plist (gwl::assoc-list-to-plist query))
          (plist (progn (when *debug?* (print-variables query-plist))
@@ -148,6 +244,11 @@ ARGUMENTS (see ajax-callable-functions)."
          (raw-fields (getf query-plist :|raw-fields|))
          (iid (getf plist :|iid|))
 
+         ;; an id of another shape names no session and must not reach the
+         ;; snap folder (restore-from-snap builds a file name from it)
+         (%iid-ok% (unless (valid-instance-id? iid)
+                     (return-from gdlAjax (respond-bad-request req ent "malformed session id"))))
+
          (self (first (gethash (make-keyword-sensitive iid) gwl:*instance-hash-table*)))
 
 	 (self (or self (restore-from-snap iid)))
@@ -170,7 +271,7 @@ ARGUMENTS (see ajax-callable-functions)."
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
 		    (when jsvals (read-safe-string jsvals))))
          (arguments (getf plist :|arguments|)))
-    (declare (ignorable %session-alive%))
+    (declare (ignorable %iid-ok% %session-alive%))
     (when *debug?* (print-variables query))
 
 

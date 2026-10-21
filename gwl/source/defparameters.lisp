@@ -27,6 +27,19 @@
 (defparameter *max-id-value* 999 "Integer. The maximum number to use for the randomly-generated 
 instance ids for URI identifiers. Defaults to 999." )
 
+(defparameter *ajax-callable-default* :emitted
+  "Keyword :emitted or :any. What a root sheet's ajax-callable-functions is
+when the page says nothing.  :emitted (the default) admits the calls the
+page itself rendered with gdl-ajax-call, plus *viewport-ajax-functions*,
+the viewport panes' own calls; :any admits every message, as before.  Set
+it to :any image-wide for an application that builds its own gdlAjax
+calls and has not been given an allowlist.")
+
+(defparameter *ajax-max-body-bytes* (* 4 1024 1024)
+  "Integer. The longest request body gdlAjax and gdlAction accept, in
+bytes.  A longer one is refused with 413 before any of it is read, and a
+body of undeclared length (chunked) with 411.  Default 4 MiB.")
+
 
 (defparameter *server* nil)
 

@@ -921,6 +921,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*developing?*
      #:*mime-file-types*
      #:*max-id-value*
+     #:*ajax-callable-default*
+     #:*ajax-max-body-bytes*
      #:*server*
      #:*query-plist*
      #:*field-plist*

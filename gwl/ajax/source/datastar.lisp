@@ -379,6 +379,7 @@ with the page's signals (a hash table), when FN is one of its
 datastar-actions.  With a stream open the answer is 204 and the stream
 carries what changed; without one the answer is itself an event stream
 of the stale sections and anything the action sent."
+  (unless (request-body-admissible? req ent) (return-from gdl-action nil))
   (let* ((sheet (%sheet-for-request req))
          (name (request-query-value "fn" req))
          (key (and sheet name
@@ -542,5 +543,6 @@ datastar-actions) with the page's signals, for a data-on attribute.
             js-string-literal *datastar-request* *datastar-url*
             *class-redefinition-hooks*
             ;; ajax.lisp's allowlist, kept with the rest of what a public page needs
-            *viewport-ajax-functions* ajax-callable-functions)
+            *viewport-ajax-functions* ajax-callable-functions
+            register-ajax-call! valid-instance-id? request-body-admissible?)
           :gwl))

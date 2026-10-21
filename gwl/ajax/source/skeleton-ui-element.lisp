@@ -145,6 +145,9 @@ are the child of a base-ajax-sheet.
 
 
 
+;; ajax.lisp, which loads after this file
+(declaim (ftype function register-ajax-call!))
+
 (define-object skeleton-ui-element ()
   
   :documentation (:description "Basic mixin to support constructing a gdl ajax call 
@@ -504,6 +507,8 @@ running the Javascript interpreter to evaluate (the js-to-eval), if any.
 	  (quiet? nil)
 	  (null-event? nil))
     
+    ;; what the page renders, the page may call: see ajax-call-allowed?
+    (when function-key (register-ajax-call! respondent function-key arguments))
     (let ((string-1 (the (encode-ajax-args :bashee bashee
 					   :respondent respondent
 					   :function-key function-key
