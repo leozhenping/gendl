@@ -104,8 +104,11 @@
             (apply #'write-iges-file* *geometry-kernel* buffer-file 
                    :quiet? t :units units :units-scale units-scale :tolerance tolerance 
                    :write-analytic-curves? analytic-curves? entity-plist)
-            (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8))))
-              (with-open-file (in buffer-file :element-type '(unsigned-byte 8))
+            (let ((buffer (make-string 4096)))
+              ;; the kernel writes ASCII; copy it as characters, which every Lisp's
+                ;; character stream takes (an octet vector on a character stream
+                ;; passes on Allegro only)
+                (with-open-file (in buffer-file)
                 (do ((count (read-sequence buffer in) (read-sequence buffer in)))
                     ((<= count 0))
                   (write-sequence buffer *stream* :end count))))
@@ -135,9 +138,11 @@
       (with-format-slots (%assembly% step-ap)
 	(smlib::write-hw-file-assembly *geometry-kernel* buffer-file %assembly% :step-ap step-ap))
       
-      (let ((buffer (make-array 4096 
-				:element-type '(unsigned-byte 8))))
-	(with-open-file (in buffer-file :element-type '(unsigned-byte 8))
+      (let ((buffer (make-string 4096)))
+	;; the kernel writes ASCII; copy it as characters, which every Lisp's
+                ;; character stream takes (an octet vector on a character stream
+                ;; passes on Allegro only)
+                (with-open-file (in buffer-file)
 	  (do ((count (read-sequence buffer in) 
 		      (read-sequence buffer in)))
 	      ((<= count 0))
@@ -198,9 +203,11 @@
                    :units-scale units-scale :tolerance tolerance 
                    :write-analytic-curves? analytic-curves? 
                    entity-plist)
-            (let ((buffer (make-array 4096 
-                                      :element-type '(unsigned-byte 8))))
-              (with-open-file (in buffer-file :element-type '(unsigned-byte 8))
+            (let ((buffer (make-string 4096)))
+              ;; the kernel writes ASCII; copy it as characters, which every Lisp's
+                ;; character stream takes (an octet vector on a character stream
+                ;; passes on Allegro only)
+                (with-open-file (in buffer-file)
                 (do ((count (read-sequence buffer in) 
                             (read-sequence buffer in)))
                     ((<= count 0))
@@ -257,8 +264,11 @@
                                  ((null line))
                                (write-string line *stream*)
                                (write-char #\newline *stream*)))
-                         (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8))))
-                           (with-open-file (in buffer-file :element-type '(unsigned-byte 8))
+                         (let ((buffer (make-string 4096)))
+                           ;; the kernel writes ASCII; copy it as characters, which every Lisp's
+                ;; character stream takes (an octet vector on a character stream
+                ;; passes on Allegro only)
+                (with-open-file (in buffer-file)
                              (do ((count (read-sequence buffer in) (read-sequence buffer in)))
                                  ((<= count 0))
                                (write-sequence buffer *stream* :end count)))))
