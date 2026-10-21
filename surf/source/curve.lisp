@@ -884,7 +884,6 @@ are equal.
 (define-object null-decomposed-curves (null-object)
   :objects
   ((curves :type 'null-object :sequence (:size 0))))
-o
 
 
 ;; Alternative native algorithm to try for cases where
