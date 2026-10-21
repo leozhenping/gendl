@@ -520,7 +520,10 @@ reading or compiling of source written for Gendl.  See
   #+abcl (extensions:source-pathname)
   )
 
-#+sbcl
+;; A macro on SBCL and EGCL: the source file is captured when the file is
+;; compiled; the function above, called while a fasl loads, would answer the
+;; fasl's own path in the output cache (where the regression seeds are not).
+#+(or sbcl egcl)
 (defmacro source-pathname ()
   `,(or *compile-file-truename* *load-truename*))
 
