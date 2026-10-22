@@ -615,9 +615,10 @@ reading or compiling of source written for Gendl.  See
 ;;   Allegro (SMP + non-SMP): (excl:atomic-conditional-setf place new old) => boolean
 ;;   SBCL: (sb-ext:compare-and-swap (car x) old new) => OLD value, not boolean
 ;;   CCL:  (ccl::%rplaca-conditional x old new) / %rplacd-conditional => boolean
+;;   EGCL: (egcl-ext:cas (car x) old new) => OLD value, as SBCL (2026-10-22)
 ;;
 
-#-(or allegro sbcl ccl)
+#-(or allegro sbcl ccl egcl)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
@@ -635,7 +636,11 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")) (n (gensym "NEW")))
     `(let ((,c ,cons) (,o ,old) (,n ,new))
        (excl:atomic-conditional-setf (car ,c) ,n ,o)))
-  #-(or allegro sbcl ccl)
+  #+egcl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (egcl-ext:cas (car ,c) ,o ,new))))
+  #-(or allegro sbcl ccl egcl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (car ,c) ,o) (setf (car ,c) ,new) t))))
@@ -654,7 +659,11 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")) (n (gensym "NEW")))
     `(let ((,c ,cons) (,o ,old) (,n ,new))
        (excl:atomic-conditional-setf (cdr ,c) ,n ,o)))
-  #-(or allegro sbcl ccl)
+  #+egcl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (egcl-ext:cas (cdr ,c) ,o ,new))))
+  #-(or allegro sbcl ccl egcl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (cdr ,c) ,o) (setf (cdr ,c) ,new) t))))
