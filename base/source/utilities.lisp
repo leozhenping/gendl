@@ -649,10 +649,17 @@ or `~/genworks/gendl/emacs/glime.lisp`.
     readtable))
 
 (defun clear-metaclass-caches ()
-  (do-all-symbols (symbol)
-    (let ((class (find-class symbol nil)))
-      (when (eq (class-of class) (find-class 'gdl-class))
-	(clear-caches class)))))
+  "Clear the message caches of every class of metaclass gdl-class.  Until
+2026-10-21 this visited every symbol of every package with find-class on
+each; now it walks *gdl-classes*, which gdl-class's initialize-instance
+fills.  On a native Lisp the old walk looked instantaneous; on EGCL it was
+23,807 clear-caches calls and most of a geom-base load."
+  (let ((gdl-class (find-class 'gdl-class)))
+    (maphash (lambda (class flag)
+               (declare (ignore flag))
+               (when (eq (class-of class) gdl-class)
+                 (clear-caches class)))
+             *gdl-classes*)))
 
 #+nil
 (defun evaluate-if-handled (object message &rest args)

@@ -69,6 +69,19 @@
 	(settable-cache class) nil
 	(objects-cache class) nil
 	(hidden-objects-cache class) nil))
+
+
+;; Every gdl-class instance made so far, so that clearing their caches
+;; (clear-metaclass-caches, after each define-object) walks the classes and
+;; not every symbol of every package (2026-10-21).  A class stays here once
+;; made, as (find-class name) keeps it anyway; one left behind by
+;; (setf (find-class name) nil) only has its empty caches cleared again.
+(defvar *gdl-classes* (make-hash-table :test #'eq)
+  "gdl-class instance -> t, every one initialized so far.")
+
+(defmethod initialize-instance :after ((class gdl-class) &rest initargs)
+  (declare (ignore initargs))
+  (setf (gethash class *gdl-classes*) t))
   
   
 
