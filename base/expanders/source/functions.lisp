@@ -120,7 +120,10 @@
            ;; thread-safety included.  What the body reads is recorded
            ;; against the whole message, so any change empties the
            ;; table.  The table itself must take concurrent use: CCL's
-           ;; tables do by default; SBCL's must be made synchronized.
+           ;; tables do by default; SBCL's and EGCL's must be made
+           ;; synchronized (EGCL's spec leaves concurrent use of an
+           ;; unsynchronized table undefined, and four reader threads
+           ;; read back wrong values from one).
            ;; Two threads missing on the same key both compute it, and
            ;; the last store stands.  All the values are kept and
            ;; returned, as an uncached function returns them.
@@ -142,7 +145,7 @@ but its lambda list ~s takes more than one argument. Use :cached
                                 ;; = is no hash-table test; equalp
                                 ;; compares numbers by =.
                                 (make-hash-table :test ',(if (eql test '=) 'equalp test)
-                                                 #+sbcl :synchronized #+sbcl t))))
+                                                 #+(or sbcl egcl) :synchronized #+(or sbcl egcl) t))))
                   (multiple-value-bind (,value ,found?) (gethash ,key ,table)
                     (values-list
                      (if ,found? ,value
