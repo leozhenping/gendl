@@ -805,6 +805,26 @@ with `free` and `%%ioblock-close` on its stack (stale frames of a reset
 thread); and walking such a thread's frames from another thread faults.
 Read the accept thread's stack instead.
 
+## Quicklisp in a Gendl image: gdl:load-quicklisp, never setup.lisp (2026-10-25)
+
+The images carry no ASDF and no Quicklisp; the systems the build
+loaded (zacl's quri, usocket, cl+ssl and the rest) live in the image
+as compiled code, listed in `gdl::*already-loaded-systems*`.
+`(gdl:load-quicklisp)` brings Quicklisp in through
+`gdl/program/load-ql.lisp`, which registers every one of those
+systems IMMUTABLE (`asdf:register-immutable-system`), so a later
+`ql:quickload` builds only what is new.  Loading the bundled tree's
+`setup.lisp` directly skips that: ASDF then sees quri and the others as
+unloaded, recompiles them over the running image, and quri's
+`effective_tld_names.dat` is looked for at the build's `/src/quicklisp`
+path, which does not exist -- and on SBCL the contribs are not found
+either.  Proved 2026-10-25 in fresh `gornskew/gendl:devo-ccl` and
+`devo-sbcl` containers: through `gdl:load-quicklisp`, quri is immutable,
+Dexador quickloads and fetches over https, and `(require :sb-cltl2)`
+works; through `setup.lisp`, the quickload fails as described.  Any
+program or harness that wants Quicklisp in a Gendl image calls
+`gdl:load-quicklisp` first.
+
 ## Outbound HTTP: glisp:http-request (2026-10-25)
 
 `glisp:http-request` (glisp/source/http.lisp) is the one client call
