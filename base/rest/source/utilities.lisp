@@ -721,13 +721,17 @@ finds :dark-slate-gray."
     timezone))
 
 
-(defun iso-8601-date (universal-time &key include-time? (time-zone (local-timezone)))
+(defun iso-8601-date (universal-time &key include-time? time-zone)
   "String. Returns the ISO8601 formatted date and possibly time from a
 Common Lisp universal time integer, e.g. 2007-11-30 or
-2007-11-30T13:45:10" 
-  (multiple-value-bind (seconds minutes hours date month year day daylight-savings? timezone)
-      (decode-universal-time universal-time time-zone)
-    (declare (ignore day daylight-savings? timezone))
+2007-11-30T13:45:10.  Without :time-zone the result is local time,
+daylight saving included; a :time-zone is a fixed offset in hours
+west of Greenwich, as for decode-universal-time, and ignores daylight
+saving." 
+  (multiple-value-bind (seconds minutes hours date month year)
+      (if time-zone
+          (decode-universal-time universal-time time-zone)
+          (decode-universal-time universal-time))
     (format nil "~a-~2,,,'0@a-~2,,,'0@a~a" year month date
             (if include-time? (format nil "T~2,,,'0@a:~2,,,'0@a:~2,,,'0@a" hours minutes seconds) ""))))
 
