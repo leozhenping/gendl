@@ -6,8 +6,9 @@
  "The Gendl™  Common Lisp Portability" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261007" :depends-on
+ :version "20261025" :depends-on
  (:base :bordeaux-threads :cl-ppcre #+sbcl :sb-posix #-allegro :cl-base64  #-allegro :babel #-allegro :cl-smtp)
  :around-compile "gendl-asdf:around-compile" :components
  ((:file "source/parameters") (:file "source/genworks")
-  (:file "source/initialize") (:file "source/zzinit")))
+  (:file "source/http") (:file "source/initialize")
+  (:file "source/zzinit")))

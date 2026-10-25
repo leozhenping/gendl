@@ -805,6 +805,39 @@ with `free` and `%%ioblock-close` on its stack (stale frames of a reset
 thread); and walking such a thread's frames from another thread faults.
 Read the accept thread's stack instead.
 
+## Outbound HTTP: glisp:http-request (2026-10-25)
+
+`glisp:http-request` (glisp/source/http.lisp) is the one client call
+for app code on every implementation: `(values body status headers)`,
+the body a UTF-8 string (or octets with `:binary? t`), an error status
+returned like any other, the headers an alist of lower-case names.
+`:content` is a string or octets (with `:content-type`) or an alist
+sent as a UTF-8 form; `:basic-auth` a cons; `:connect-timeout` 10 and
+`:read-timeout` 30 by default.
+
+- The client: Franz's AllegroServe client on Allegro CL; elsewhere
+  Dexador when the program has loaded it, otherwise zaserve's
+  AllegroServe client.  `glisp:*http-backend*` (`:aserve`,
+  `:dexador`) forces one; `glisp:http-backend` says which the next
+  call takes.  Glisp depends on neither: their symbols are looked up
+  at call time, spelled through `string` so they read in either case
+  mode.  An app that wants Dexador lists it in its own dependencies.
+- The aserve path always asks for bytes and decodes UTF-8 itself:
+  zaserve's client ignores `:external-format` and read text as
+  Latin-1.  It passes `:timeout` (the read limit) to both aserve
+  clients: on Allegro 11 `:read-timeout` alone did not bound the wait
+  for a response, `:timeout` does; Franz's also gets
+  `:connect-timeout`.  zaserve has the one limit only.
+- On CCL the aserve path's read timeout needs zacl with the socket
+  timeouts (dcooper/zacl ba2a6c7, in genworks/quicklisp since
+  2026-10-23); images built before that hold a silent peer forever.
+- Proved 2026-10-25 by a probe of ten checks (a local AllegroServe
+  plus Stripe's test API: UTF-8 body, form and JSON posts, basic auth, a 404
+  returned, binary, both timeouts at 3 s, https to Stripe's test API
+  with a good key and a bad one): Franz on Allegro 11 modern, zaserve
+  on SBCL and Dexador on CCL 10 of 10; zaserve on CCL 9 of 10 on an
+  image without ba2a6c7 (the read timeout).
+
 ## Request bodies are UTF-8: gwl:request-body-text (2026-10-06)
 
 `get-request-body` with no `:external-format` hands back the body's

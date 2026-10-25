@@ -466,6 +466,9 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:setgid
 
    #:send-letter
+   #:http-request
+   #:http-backend
+   #:*http-backend*
    #:copy-file
 
    #:increment-object-counter
