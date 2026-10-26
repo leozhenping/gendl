@@ -199,7 +199,28 @@ objects followed by the segment bundles."
 
 (defun hidden-line-polygons (object)
   "List of polygons (lists of 3D points) meshing OBJECT's faces, or nil for an
-object with no faces."
+object with no faces.  A base-object keeps its mesh (%hidden-line-polygons%)
+until its inputs change; asked at another *hidden-line-sections* than the one
+it was made at, the mesh is made afresh and not kept."
+  (if (typep object 'base-object)
+      (let ((kept (the-object object %hidden-line-polygons%)))
+        (if (eql (car kept) *hidden-line-sections*)
+            (cdr kept)
+            (mesh-polygons object)))
+      (mesh-polygons object)))
+
+;; The mesh is in global coordinates, so one serves every view.  As a
+;; computed slot it is dropped by the dependency tracker whenever
+;; something it was made from changes, a set-slot! from the browser
+;; included.  Meshing a sphere or torus is the costly part of a
+;; hidden-line drawing on an implementation that runs this code slowly.
+(define-object-amendment base-object ()
+  :computed-slots
+  ((%hidden-line-polygons% (cons *hidden-line-sections* (mesh-polygons self)))))
+
+(defun mesh-polygons (object)
+  "List of polygons meshing OBJECT's faces at *hidden-line-sections*, made
+afresh; see hidden-line-polygons."
   (cond ((not (typep object 'gdl::gdl-basis)) nil)
         ((typep object 'box) (box-polygons object))
         ((typep object 'cylinder) (cylinder-polygons object))
