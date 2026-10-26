@@ -910,6 +910,58 @@ things carry that convention, and only the last changes the image:
   image's `local-projects`, among them the named-readtables fork SBCL
   needs), and check the global after quickload and `start-gendl!`.
 
+## Two kernels, one switch: classic and MOP
+
+Gendl has two object kernels that read the same `define-object`
+source.  The CLASSIC kernel is `base/` and is the default:
+`define-object` expands into a `defclass` of metaclass `gdl-class` and
+a method per message on `gdl-slots::NAME`.  The MOP kernel is
+`gendl-mop/` (system `:gendl-mop`, loaded by the `gendl` system), an
+alternate that uses a bit more of the MOP: the definition is held as
+metaobjects and installed at load time by `ensure-object`, so a type
+is composed, inspected, amended and redefined at run time as data,
+with no compile of anything but the one message body that changed.
+`gendl-mop/README.md` is the reference.  Gendl's own systems are
+classic; nothing selects the MOP kernel unless asked to.
+
+- **The switch is `gdl:*kernel*`** (`:classic`, the default; `:mop`;
+  `:dynamic`), read at MACROEXPANSION time by the four defining macros
+  only: `define-object`, `define-object-amendment`, `define-format`,
+  `define-lens` (`base/macros/source/kernel.lisp`; each kernel
+  registers its expanders with `gdl:register-kernel`).  So a compiled
+  file is bound to the kernel it was compiled under.  `(let
+  ((gdl:*kernel* :mop)) (load "app.lisp"))` for a file, a `:kernel
+  :mop` clause on one definition, `GENDL_KERNEL=mop` in a container's
+  environment for an image (read by `gdl:initialize`).
+- **`:dynamic` is the run-time switch:** the expansion is a call that
+  reads `*kernel*` again when the fasl is LOADED and runs that kernel's
+  expansion (the classic one through the compiler); `:dynamic` at load
+  time means `:classic`.
+- **The reference macros do not switch.**  `the`, `the-object`,
+  `write-the`, `write-env`, `format-slot` keep their classic expansion;
+  the MOP kernel installs, once per message name, a bridge method on
+  `gdl-slots::NAME` (and `gdl-format::NAME`, `gdl-output::NAME`)
+  specialized on `gmop-object`.  So classic-compiled code reaches MOP
+  objects and MOP bodies reach classic objects through the same
+  generics; MOP slots are named in `gdl-acc`, so `slot-value` and
+  `format-slot` spell the same on both.  `make-object` dispatches on
+  the metaclass (`gdl::kernel-make-object`), `list-elements` asks
+  `gdl::kernel-aggregate-p`, `with-format` makes its format with
+  `make-object`.
+- **Limits, stated:** one tree, one kernel (a MOP object's children
+  must be MOP types: `cross-kernel-child`; dependency edges do not
+  cross kernels); a type cannot change kernels in place (CLOS refuses
+  to change a metaclass: `(setf (find-class 'x) nil)` first); the
+  sluice over a MOP tree is untried, though `message-list` answers its
+  classic arguments since 2026-10-13; no geometry under the MOP kernel
+  yet (`base-object` is the next lane).
+- **Proof:** `gendl-mop/tests/smoke.lisp`, 166 checks, run with
+  `(let ((gdl:*kernel* :mop)) (load ...))`.  Test the kernel in a
+  throwaway container of the image (`docker run -it
+  genworks/gendl:devo-ccl` with the source tree mounted,
+  `gdl:load-quicklisp` for ASDF), not in an image others are using:
+  hot-compiling base files there disturbs everything running in it.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
