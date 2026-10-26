@@ -602,6 +602,11 @@ polygon it cannot clip."
 (defun edge-key (a b) (if (< a b) (cons a b) (cons b a)))
 
 (defun hlr-push-triangle (scene ids occludes?)
+  (let ((triangle (hlr-make-triangle scene ids occludes?)))
+    (when triangle (vector-push-extend triangle (hlr-scene-triangles scene)))))
+
+(defun hlr-make-triangle (scene ids occludes?)
+  "The scene triangle for vertex IDS, or nil for one seen edge-on."
   (let* ((xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene)) (ds (hlr-scene-ds scene))
          (a (aref ids 0)) (b (aref ids 1)) (c (aref ids 2))
          (x0 (aref xs a)) (y0 (aref ys a)) (d0 (aref ds a))
@@ -613,12 +618,11 @@ polygon it cannot clip."
       (let* ((pa (/ (- (* (- d1 d0) (- y2 y0)) (* (- d2 d0) (- y1 y0))) det))
              (pb (/ (- (* (- x1 x0) (- d2 d0)) (* (- x2 x0) (- d1 d0))) det))
              (pc (- d0 (* pa x0) (* pb y0))))
-        (vector-push-extend (make-hlr-triangle :a a :b b :c c
-                                               :xmin (min x0 x1 x2) :xmax (max x0 x1 x2)
-                                               :ymin (min y0 y1 y2) :ymax (max y0 y1 y2)
-                                               :pa pa :pb pb :pc pc
-                                               :occludes? occludes?)
-                            (hlr-scene-triangles scene))))))
+        (make-hlr-triangle :a a :b b :c c
+                           :xmin (min x0 x1 x2) :xmax (max x0 x1 x2)
+                           :ymin (min y0 y1 y2) :ymax (max y0 y1 y2)
+                           :pa pa :pb pb :pc pc
+                           :occludes? occludes?)))))
 
 (defun hlr-add-mesh (scene object polygons crease-angle
                      &key (occludes? t) (candidates? t) self-visible? silhouettes-only?)
@@ -627,15 +631,71 @@ crease, silhouette and boundary edges onto the candidates -- only the
 silhouettes when SILHOUETTES-ONLY?.  With OCCLUDES? nil the triangles only
 supply split points (an exact test hides instead).  Values: the 2D bounding
 box of the mesh, xmin xmax ymin ymax."
-  (let* ((triangles (let (result)
-                      (dolist (polygon polygons (nreverse result))
-                        (dolist (triangle (triangulate-polygon polygon))
-                          (let ((ids (map 'vector #'(lambda (point) (hlr-vertex-id scene point)) triangle)))
-                            (unless (or (= (aref ids 0) (aref ids 1))
-                                        (= (aref ids 1) (aref ids 2))
-                                        (= (aref ids 0) (aref ids 2)))
-                              (push ids result)))))))
-         (triangles (coerce triangles 'vector))
+  (multiple-value-bind (triangles candidates xmin xmax ymin ymax)
+      (hlr-mesh-build scene object (hlr-mesh-ids scene polygons) crease-angle
+                      :occludes? occludes? :candidates? candidates?
+                      :self-visible? self-visible? :silhouettes-only? silhouettes-only?)
+    (hlr-mesh-install scene triangles candidates)
+    (values xmin xmax ymin ymax)))
+
+;;
+;; hlr-add-mesh in stages, so that several threads can share the work: the
+;; points prepared (triangulated, keyed, projected) and the meshes built run
+;; an object to a thread; giving out vertex ids and installing the built
+;; meshes stay in one thread, in object order, so the scene is the same.
+;;
+
+(defun hlr-mesh-prepare (scene polygons)
+  "POLYGONS triangulated, each triangle a list of point records #(point key x
+y depth), in the order hlr-mesh-ids takes them.  Touches nothing shared."
+  (let (result)
+    (dolist (polygon polygons (nreverse result))
+      (dolist (triangle (triangulate-polygon polygon))
+        (push (mapcar #'(lambda (point)
+                          (multiple-value-bind (x y d) (hlr-project scene point)
+                            (vector point (hlr-vertex-key point) x y d)))
+                      triangle)
+              result)))))
+
+(defun hlr-prepared-vertex-id (scene record)
+  "hlr-vertex-id for a point record from hlr-mesh-prepare."
+  (or (gethash (aref record 1) (hlr-scene-vertex-ids scene))
+      (let ((id (vector-push-extend (aref record 0) (hlr-scene-points scene))))
+        (vector-push-extend (aref record 2) (hlr-scene-xs scene))
+        (vector-push-extend (aref record 3) (hlr-scene-ys scene))
+        (vector-push-extend (aref record 4) (hlr-scene-ds scene))
+        (setf (gethash (aref record 1) (hlr-scene-vertex-ids scene)) id))))
+
+(defun hlr-mesh-ids (scene polygons &optional (prepared nil prepared?))
+  "The vertex-id triangles of POLYGONS (or of their PREPARED records), giving
+new points ids in SCENE; triangles with a repeated vertex are left out."
+  (let (result)
+    (flet ((keep (ids)
+             (unless (or (= (aref ids 0) (aref ids 1))
+                         (= (aref ids 1) (aref ids 2))
+                         (= (aref ids 0) (aref ids 2)))
+               (push ids result))))
+      (if prepared?
+          (dolist (triangle prepared)
+            (keep (map 'vector #'(lambda (record) (hlr-prepared-vertex-id scene record)) triangle)))
+          (dolist (polygon polygons)
+            (dolist (triangle (triangulate-polygon polygon))
+              (keep (map 'vector #'(lambda (point) (hlr-vertex-id scene point)) triangle))))))
+    (nreverse result)))
+
+(defun hlr-mesh-install (scene triangles candidates)
+  "Put a built mesh's TRIANGLES and CANDIDATES (in the order made) into SCENE."
+  (dolist (triangle triangles) (vector-push-extend triangle (hlr-scene-triangles scene)))
+  (dolist (candidate candidates) (push candidate (hlr-scene-candidates scene))))
+
+(defun hlr-mesh-build (scene object triangles crease-angle
+                       &key (occludes? t) (candidates? t) self-visible? silhouettes-only?)
+  "The mesh of vertex-id TRIANGLES built as hlr-add-mesh builds it, reading
+SCENE's points but changing nothing shared.  Values: the scene triangles and
+the candidates, each in the order made, and the 2D box xmin xmax ymin ymax."
+  (let* ((triangles (coerce triangles 'vector))
+         (made-triangles nil)
+         (made-candidates nil)
          (count (length triangles))
          (normals nil)
          (facing nil)
@@ -703,7 +763,8 @@ box of the mesh, xmin xmax ymin ymax."
             (let ((x (aref xs (aref ids k))) (y (aref ys (aref ids k))))
               (setq xmin (if xmin (min xmin x) x) xmax (if xmax (max xmax x) x)
                     ymin (if ymin (min ymin y) y) ymax (if ymax (max ymax y) y))))
-          (hlr-push-triangle scene ids occludes?)))
+          (let ((triangle (hlr-make-triangle scene ids occludes?)))
+            (when triangle (push triangle made-triangles)))))
       ;; Candidate edges.
       (when candidates?
         (let ((cos-crease (cos crease-angle)))
@@ -734,9 +795,10 @@ box of the mesh, xmin xmax ymin ymax."
                                                                    (aref points (cdr key)))
                                                      :object object
                                                      :self-visible? self-visible?)
-                                 (hlr-scene-candidates scene)))))
+                                 made-candidates))))
                    edge-map)))
-      (values (or xmin 0d0) (or xmax 0d0) (or ymin 0d0) (or ymax 0d0)))))
+      (values (nreverse made-triangles) (nreverse made-candidates)
+              (or xmin 0d0) (or xmax 0d0) (or ymin 0d0) (or ymax 0d0)))))
 
 (defun hlr-add-wire (scene object)
   "OBJECT's wireframe lines and curves as candidates (it has no faces, so it
@@ -753,6 +815,81 @@ never occludes).  Returns true when it contributed anything."
         (push (make-hlr-candidate :kind :bezier :points (copy-list curve) :object object)
               (hlr-scene-candidates scene))))
     any?))
+
+(defun hlr-feed-in-threads (scene objects projection-vector immune-objects)
+  "Feed OBJECTS into SCENE as compute-hidden-lines' own loop does, its object
+at a time, but with the meshes' points prepared and the meshes built
+*hidden-line-threads* objects at a time.  Values: the pass-through and
+clipped objects, each pushed in the order that loop pushes them."
+  (let* ((plan (mapcar #'(lambda (object)
+                           ;; the loop's own decisions, made up front
+                           (cond ((or (not (typep object 'base-object)) (member object immune-objects))
+                                  (list :pass object))
+                                 ((and (brep-object? object) (hidden-line-polygons object))
+                                  (list :brep object (hidden-line-polygons object) nil))
+                                 (t (let ((polygons (hidden-line-polygons object)))
+                                      (if polygons
+                                          (list :mesh object polygons (hlr-exact-info object projection-vector))
+                                          (list :wire object))))))
+                       objects))
+         (meshes (coerce (remove-if-not #'(lambda (entry) (member (first entry) '(:brep :mesh))) plan) 'vector))
+         (count (length meshes))
+         (prepared (make-array count))
+         (built (make-array count))
+         (ids (make-array count))
+         pass-through clipped-objects)
+    ;; the points of every mesh, in threads
+    (hlr-parallel-indices count #'(lambda (index worker)
+                                    (declare (ignore worker))
+                                    (setf (aref prepared index) (hlr-mesh-prepare scene (third (aref meshes index))))))
+    ;; vertex ids, in order
+    (dotimes (index count)
+      (setf (aref ids index) (hlr-mesh-ids scene nil (aref prepared index))))
+    ;; the meshes, in threads
+    (hlr-parallel-indices count
+                          #'(lambda (index worker)
+                              (declare (ignore worker))
+                              (destructuring-bind (kind object polygons exact) (aref meshes index)
+                                (declare (ignore polygons))
+                                (setf (aref built index)
+                                      (multiple-value-list
+                                       (if (eq kind :brep)
+                                           (hlr-mesh-build scene object (aref ids index) (object-crease-angle object)
+                                                           :silhouettes-only? t)
+                                           (hlr-mesh-build scene object (aref ids index) (object-crease-angle object)
+                                                           :occludes? (null exact)
+                                                           :candidates? (or (null exact) (eq (getf exact :kind) :torus))
+                                                           :self-visible? (and exact t))))))))
+    ;; installed, with everything else, in object order
+    (let ((index -1))
+      (dolist (entry plan)
+        (destructuring-bind (kind object &optional polygons exact) entry
+          (declare (ignore polygons))
+          (ecase kind
+            (:pass (push object pass-through))
+            (:brep
+             (destructuring-bind (triangles candidates &rest box) (aref built (incf index))
+               (declare (ignore box))
+               (hlr-mesh-install scene triangles candidates))
+             (hlr-add-wire scene object)
+             (push object clipped-objects))
+            (:mesh
+             (destructuring-bind (triangles candidates xmin xmax ymin ymax) (aref built (incf index))
+               (hlr-mesh-install scene triangles candidates)
+               (when exact
+                 (let ((pad (* 0.01 (max (- xmax xmin) (- ymax ymin)))))
+                   (push (make-hlr-occluder :object object
+                                            :xmin (- xmin pad) :xmax (+ xmax pad)
+                                            :ymin (- ymin pad) :ymax (+ ymax pad)
+                                            :hidden-fn (getf exact :hidden-fn))
+                         (hlr-scene-occluders scene)))
+                 (dolist (candidate (getf exact :candidates))
+                   (push candidate (hlr-scene-candidates scene)))))
+             (push object clipped-objects))
+            (:wire (if (hlr-add-wire scene object)
+                       (push object clipped-objects)
+                       (push object pass-through)))))))
+    (values pass-through clipped-objects)))
 
 
 ;;
@@ -1036,44 +1173,47 @@ lists of four bezier control points."
                                #'(lambda (index worker)
                                    (declare (ignore worker))
                                    (hidden-line-polygons (aref meshed index)))))))
-    ;; Feed the scene.
-    (dolist (object objects)
-      ;; anything that is not a base-object has no lines or faces to
-      ;; offer, and passes through like an immune object
-      (cond ((or (not (typep object 'base-object))
-                 (member object immune-objects))
-             (push object pass-through))
-            ((and (brep-object? object) (hidden-line-polygons object))
-             ;; A brep's display tessellation is not conforming (T-junctions
-             ;; leave most triangle edges with one sharer), so its mesh edges
-             ;; would all read as boundaries.  The mesh occludes and gives
-             ;; the silhouettes of curved faces; the lines are the brep's
-             ;; own edges, its wireframe.
-             (hlr-add-mesh scene object (hidden-line-polygons object) (object-crease-angle object)
-                           :silhouettes-only? t)
-             (hlr-add-wire scene object)
-             (push object clipped-objects))
-            (t (let ((polygons (hidden-line-polygons object)))
-                 (if polygons
-                     (let ((exact (hlr-exact-info object projection-vector)))
-                       (multiple-value-bind (xmin xmax ymin ymax)
-                           (hlr-add-mesh scene object polygons (object-crease-angle object)
-                                         :occludes? (null exact)
-                                         :candidates? (or (null exact) (eq (getf exact :kind) :torus))
-                                         :self-visible? (and exact t))
-                         (when exact
-                           (let ((pad (* 0.01 (max (- xmax xmin) (- ymax ymin)))))
-                             (push (make-hlr-occluder :object object
-                                                      :xmin (- xmin pad) :xmax (+ xmax pad)
-                                                      :ymin (- ymin pad) :ymax (+ ymax pad)
-                                                      :hidden-fn (getf exact :hidden-fn))
-                                   (hlr-scene-occluders scene)))
-                           (dolist (candidate (getf exact :candidates))
-                             (push candidate (hlr-scene-candidates scene)))))
-                       (push object clipped-objects))
-                     (if (hlr-add-wire scene object)
-                         (push object clipped-objects)
-                         (push object pass-through)))))))
+    ;; Feed the scene (in threads: hlr-feed-in-threads, the same feeding).
+    (if (> *hidden-line-threads* 1)
+        (multiple-value-setq (pass-through clipped-objects)
+          (hlr-feed-in-threads scene objects projection-vector immune-objects))
+        (dolist (object objects)
+          ;; anything that is not a base-object has no lines or faces to
+          ;; offer, and passes through like an immune object
+          (cond ((or (not (typep object 'base-object))
+                     (member object immune-objects))
+                 (push object pass-through))
+                ((and (brep-object? object) (hidden-line-polygons object))
+                 ;; A brep's display tessellation is not conforming (T-junctions
+                 ;; leave most triangle edges with one sharer), so its mesh edges
+                 ;; would all read as boundaries.  The mesh occludes and gives
+                 ;; the silhouettes of curved faces; the lines are the brep's
+                 ;; own edges, its wireframe.
+                 (hlr-add-mesh scene object (hidden-line-polygons object) (object-crease-angle object)
+                               :silhouettes-only? t)
+                 (hlr-add-wire scene object)
+                 (push object clipped-objects))
+                (t (let ((polygons (hidden-line-polygons object)))
+                     (if polygons
+                         (let ((exact (hlr-exact-info object projection-vector)))
+                           (multiple-value-bind (xmin xmax ymin ymax)
+                               (hlr-add-mesh scene object polygons (object-crease-angle object)
+                                             :occludes? (null exact)
+                                             :candidates? (or (null exact) (eq (getf exact :kind) :torus))
+                                             :self-visible? (and exact t))
+                             (when exact
+                               (let ((pad (* 0.01 (max (- xmax xmin) (- ymax ymin)))))
+                                 (push (make-hlr-occluder :object object
+                                                          :xmin (- xmin pad) :xmax (+ xmax pad)
+                                                          :ymin (- ymin pad) :ymax (+ ymax pad)
+                                                          :hidden-fn (getf exact :hidden-fn))
+                                       (hlr-scene-occluders scene)))
+                               (dolist (candidate (getf exact :candidates))
+                                 (push candidate (hlr-scene-candidates scene)))))
+                           (push object clipped-objects))
+                         (if (hlr-add-wire scene object)
+                             (push object clipped-objects)
+                             (push object pass-through))))))))
     (setq pass-through (nreverse pass-through)
           clipped-objects (nreverse clipped-objects))
     ;; Grid the occluders.
