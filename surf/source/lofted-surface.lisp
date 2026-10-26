@@ -130,7 +130,7 @@ the SMLib make-skinned-surface routine. Default is nil"
                          :profile-curves (mapsend (the curves) :copy-new)
                          :synchronized? (the synchronized?)
                          :spine-curve (if (the spine)
-                                          (the spine native-curve)
+                                          (kernel-native-curve (the geometry-kernel) (the spine))
                                         (error "You must give a rail-1 in this case."))
                          :spine-parameters (the spine-parameters)
                          :align-profiles? (the align-profiles?)

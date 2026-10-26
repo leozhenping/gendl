@@ -39,14 +39,14 @@ for this parametric curve"
    
    (curve-knots-remove :type 'curve
                        :native-curve (tooccl  (the geometry-kernel) 
-                                              (the curve-in native-curve)
+                                              (kernel-native-curve (the geometry-kernel) (the curve-in))
                                               :tolerance (the tolerance)))
    
    (curve-knots-interval-scaled 
     :type 'curve
     :native-curve (curve-knot-scale (the geometry-kernel) 
                                     ;;(the curve-knots-remove copy native-curve) 
-                                    (the curve-in copy native-curve) 
+                                    (kernel-native-curve (the geometry-kernel) (the curve-in copy)) 
                                     :u-min (the u-min)
                                     :u-max (the u-max)))))
 

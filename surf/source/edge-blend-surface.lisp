@@ -109,7 +109,7 @@ The local start and end directions of this surface at any point along curve-1 an
                            
                            (surface-uv (the curve-1-uv (point param)))
                            
-                           (surface-iso (make-object 'iso-curve
+                           (surface-iso (make-object 'iso-curve :geometry-kernel (the geometry-kernel)
                                                      :u-or-v (the curve-1-u-or-v)
                                                      :surface (the surface-1)
                                                      :parameter (funcall (the curve-1-accessor) surface-uv)))
@@ -126,7 +126,7 @@ The local start and end directions of this surface at any point along curve-1 an
    (f-tangent-2 #'(lambda(param)
                     (let* ((surface-uv (the curve-2-uv (point param)))
                            
-                           (surface-iso (make-object 'iso-curve
+                           (surface-iso (make-object 'iso-curve :geometry-kernel (the geometry-kernel)
                                                      :u-or-v (the curve-2-u-or-v)
                                                      :surface (the surface-2)
                                                      :parameter (funcall (the curve-2-accessor) surface-uv)))

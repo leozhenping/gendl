@@ -113,13 +113,13 @@ be between the u-min and u-max of the surface-in."
    
    (%native-surfaces% (split-surface-at-param
                        (the geometry-kernel) 
-                       :native-surface (the surface-in native-surface)
+                       :native-surface (kernel-native-surface (the geometry-kernel) (the surface-in))
                        :u-or-v (ecase (the u-or-v) (:u :u) (:v :v))
                        :parameter (the pinned-parameter)))
    
    (native-surface (ecase (the keep-side) 
-                     (:left (the (surfaces 0) native-surface))
-                     (:right (the (surfaces 1) native-surface)))))
+                     (:left (kernel-native-surface (the geometry-kernel) (the (surfaces 0))))
+                     (:right (kernel-native-surface (the geometry-kernel) (the (surfaces 1)))))))
   
   :hidden-objects
   ((surfaces :type 'surface

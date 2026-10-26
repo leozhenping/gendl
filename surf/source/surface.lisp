@@ -75,7 +75,7 @@ Root-path is ~s~%" (the root-path)))
    
    (native-surface-iw 
     (or (the native-pointer)
-        (cond ((the built-from) (the built-from native-surface-iw))
+        (cond ((the built-from) (kernel-native-surface-iw (the geometry-kernel) (the built-from)))
               ((null (the native-surface)) 
                (error "No native-surface instantiated"))
               (t (make-b-spline-surface* 
@@ -163,7 +163,10 @@ and the defaults come from the following parameters:
    
   
   :computed-slots
-  (
+  (;; this surface's native as other kernels see it (kernel-native-surface),
+   ;; made afresh whenever the native itself is
+   (%native-conversions% (progn (the native-surface) (make-hash-table :test #'equal)))
+
    ;;
    ;; FLAG -- make sure this doesn't step on b-spline-surface inputs
    ;;
@@ -271,7 +274,7 @@ and the defaults come from the following parameters:
     :surface (multiple-value-bind (control-points weights u-knots v-knots 
                                    u-degree v-degree)
                  (the b-spline-data)
-               (make-object 'b-spline-surface :control-points control-points 
+               (make-object 'b-spline-surface :geometry-kernel (the geometry-kernel) :control-points control-points 
                             :weights weights 
                                  :u-knot-vector u-knots :v-knot-vector v-knots 
                                  :u-degree u-degree :v-degree v-degree 
@@ -286,7 +289,7 @@ and the defaults come from the following parameters:
     swapped-uv-surface :type 'surface
                        :native-surface (let ((copy (the fresh-copy)))
                                          (funcall (read-from-string "smlib::surface-swap-uv")
-                                                  (the-object copy native-surface)))))
+                                                  (kernel-native-surface (the geometry-kernel) copy)))))
   :functions
   ((%min-max-x-y-z%
     (&optional (tolerance *zero-epsilon*))
@@ -323,7 +326,7 @@ and the defaults come from the following parameters:
                (multiple-value-bind 
                    (control-points weights u-knots 
                     v-knots u-degree v-degree) (the b-spline-data)
-                 (make-object 'b-spline-surface
+                 (make-object 'b-spline-surface :geometry-kernel (the geometry-kernel)
                               :control-points control-points
                               :weights weights
                               :u-knot-vector u-knots

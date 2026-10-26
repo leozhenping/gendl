@@ -127,7 +127,7 @@ It may run either way; it is used running from the start of curve-bottom to curv
 It may run either way; it is used running from the end of curve-bottom to curve-top." curve-right)
 
   :computed-slots
-  ((native-surface (the extended-v-max native-surface))
+  ((native-surface (kernel-native-surface (the geometry-kernel) (the extended-v-max)))
 
    ;;
    ;; The boundary curves as used, oriented by their end points (a
@@ -169,11 +169,11 @@ It may run either way; it is used running from the end of curve-bottom to curve-
    ;; is a null-object for a curve that is itself a reverse or a copy.
    ;;
    (reversed-left :type 'curve
-                  :native-curve (curve-reverse (the geometry-kernel) (the curve-left native-curve)))
+                  :native-curve (curve-reverse (the geometry-kernel) (kernel-native-curve (the geometry-kernel) (the curve-left))))
    (reversed-right :type 'curve
-                   :native-curve (curve-reverse (the geometry-kernel) (the curve-right native-curve)))
+                   :native-curve (curve-reverse (the geometry-kernel) (kernel-native-curve (the geometry-kernel) (the curve-right))))
    (reversed-top :type 'curve
-                 :native-curve (curve-reverse (the geometry-kernel) (the curve-top native-curve)))
+                 :native-curve (curve-reverse (the geometry-kernel) (kernel-native-curve (the geometry-kernel) (the curve-top))))
 
    (suport-curve-u :type 'linear-curve
                    :start (the oriented-bottom (point 0.5))

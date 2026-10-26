@@ -52,7 +52,7 @@
                                (the surface %native-face%)
                                *display-tolerance*
                                (mapcar #'(lambda(curve)
-                                           (the-object curve native-curve-iw))
+                                           (kernel-native-curve-iw (the geometry-kernel) curve))
                                        (list-elements (the curves)))
                                nil))))
   

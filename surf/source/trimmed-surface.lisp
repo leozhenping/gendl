@@ -28,13 +28,13 @@ Normally should be in clockwise orientation; if not, please specify <tt>reverse-
    (%native-brep%
     (let ((island-3d (when (the island)
 		       (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-								       (the-object curve native-curve)
+								       (kernel-native-curve (the geometry-kernel) curve)
 								       :schedule-finalization? nil))
 			       (if (listp (the island)) (the island) (list (the island))))))
                          
           (holes-3d (mapcar #'(lambda (hole) 
                                 (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-                                                                                (the-object curve native-curve)
+                                                                                (kernel-native-curve (the geometry-kernel) curve)
                                                                                 :schedule-finalization? nil))
                                         (if (listp hole) hole (list hole))))
                             (the holes)))
@@ -89,7 +89,7 @@ the <tt>result-holes</tt> might return a non-NIL value while the <tt>island</tt>
    
    ;;(%curves-to-draw% (the face %curves-to-draw%))
    
-   (native-surface-iw (when (the basis-surface) (the basis-surface native-surface-iw)))
+   (native-surface-iw (when (the basis-surface) (kernel-native-surface-iw (the geometry-kernel) (the basis-surface))))
    
    
    (%curves-to-draw% (the brep %curves-to-draw%))
@@ -186,13 +186,13 @@ NOTE: the interface for this object is still under development so please stay ap
    (%native-brep%
     (let ((island-3d (when (the island)
 		       (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-								       (the-object curve native-curve)
+								       (kernel-native-curve (the geometry-kernel) curve)
 								       :schedule-finalization? nil))
 			       (if (listp (the island)) (the island) (list (the island))))))
                          
           (holes-3d (mapcar #'(lambda (hole) 
                                 (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-                                                                                (the-object curve native-curve)
+                                                                                (kernel-native-curve (the geometry-kernel) curve)
                                                                                 :schedule-finalization? nil))
                                         (if (listp hole) hole (list hole))))
                             (the holes)))

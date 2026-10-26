@@ -6,15 +6,15 @@
  "The Gendl™ NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261007" :depends-on (:geom-base) :around-compile
+ :version "20261026" :depends-on (:geom-base) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
   (:file "source/geometry-kernel-object-mixin")
-  (:file "source/curve") (:file "source/arc-curve")
-  (:file "source/linear-curve") (:file "source/surface")
-  (:file "source/brep") (:file "source/3d-curve")
-  (:file "source/approximated-curve")
+  (:file "source/kernel-natives") (:file "source/curve")
+  (:file "source/arc-curve") (:file "source/linear-curve")
+  (:file "source/surface") (:file "source/brep")
+  (:file "source/3d-curve") (:file "source/approximated-curve")
   (:file "source/approximated-subsurface")
   (:file "source/b-spline-curve") (:file "source/b-spline-surface")
   (:file "source/basic-surface") (:file "source/blended-solid")

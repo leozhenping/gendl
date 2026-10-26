@@ -15,16 +15,13 @@
 (define-object surface-grid-points (geometry-kernel-mixin base-object)
   
   :computed-slots
-  (( test-quad (smlib::approximated-surface-with-quads (the geometry-kernel)  (the test-surf native-surface)  :tolerance 0.01 :tolerance-method 1))
+  (( test-quad (smlib::approximated-surface-with-quads (the geometry-kernel)  (kernel-native-surface (the geometry-kernel) (the test-surf))  :tolerance 0.01 :tolerance-method 1))
 
    
    
    
    (points (surf-grid-points (the geometry-kernel) 
-                             (the test-surf
-                                 
-                              ;; test 
-                               native-surface)
+                             (kernel-native-surface (the geometry-kernel) (the test-surf))
                              :u-parameters '(0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0)
                              :v-parameters '(0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0))))
 

@@ -223,7 +223,7 @@ center-minus-point), the last four nil without curvature."
   "N_CrvArcLength (n_gprcle).  CURVE is the Gendl curve object, as for the
 SMLib kernel."
   (with-batten (get-curve-total-length)
-    (batten::crv-arc-length (the-object curve native-curve)
+    (batten::crv-arc-length (kernel-native-curve geometry-kernel curve)
                             (to-double-float u1) (to-double-float u2)
                             (to-double-float tolerance) (%bk-tolerance-flag tolerance-type))))
 

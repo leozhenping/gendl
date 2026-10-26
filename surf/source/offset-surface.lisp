@@ -36,7 +36,7 @@ Defaults to *3d-approximation-tolerance-default*."
 
   :computed-slots
   ((native-surface (make-offset-surface  (the geometry-kernel)
-                                         :surface (the surface-in native-surface)
+                                         :surface (kernel-native-surface (the geometry-kernel) (the surface-in))
                                          :offset-distance (the distance)
                                          :u-degree (the u-degree)
                                          :v-degree (the v-degree)

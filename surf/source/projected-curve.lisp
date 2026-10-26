@@ -119,7 +119,7 @@ Defaults to nil, which uses the default of the geometry kernel."
    
    (native-curve-uv  (if (= (length (the native-curves-uv)) 1) 
                          (first (the native-curves-uv))
-                       (the composed native-curve)))
+                       (kernel-native-curve (the geometry-kernel) (the composed))))
      
    (built-from (the 3d-curve)))
 

@@ -150,9 +150,9 @@ control over any deformation."
   ((native-surface 
     (make-extended-surface 
      (the geometry-kernel) 
-     :surface (the surface native-surface) 
+     :surface (kernel-native-surface (the geometry-kernel) (the surface)) 
      :direction (the direction)
-     :curve (the curve native-curve)
+     :curve (kernel-native-curve (the geometry-kernel) (the curve))
      :direction (the direction)
      :which-end (the which-end)
      :continuity (if (the deformation-param)

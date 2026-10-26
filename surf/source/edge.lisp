@@ -43,7 +43,7 @@ with this edge."
 	       uv-curve 
 	       (surface)
 	       (let ((native-curve-iw (or (get-uv-curve-from-edge (the geometry-kernel) (the %native-edge%)
-							      (the-object surface native-surface-iw))
+							      (kernel-native-surface-iw (the geometry-kernel) surface))
                                   ;;
                                   ;; A surface's own brep holds a kernel copy of the surface, so
                                   ;; the surface's native pointer is not the face's.  The face
@@ -62,11 +62,11 @@ with this edge."
                                                         (the faces))))
                                     (when face
                                       (get-uv-curve-from-edge (the geometry-kernel) (the %native-edge%)
-                                                              (the-object face native-surface-iw)))))))
+                                                              (kernel-native-surface-iw (the geometry-kernel) face)))))))
 		 (unless native-curve-iw
 		   (error "uv-curve: surface ~a is not a face adjacent to edge ~a; pass the brep face, e.g. (the brep (faces i))"
 			  surface self))
-		 (make-object 'curve :native-curve-iw native-curve-iw)))))
+		 (make-object 'curve :geometry-kernel (the geometry-kernel) :native-curve-iw native-curve-iw)))))
 
 
 

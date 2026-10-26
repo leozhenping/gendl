@@ -42,7 +42,7 @@ trimmed-surface, its basis-surface); otherwise it is a surface extracted from th
   :computed-slots
   (
    (outline-objects nil)
-   (native-surface-iw (the %extracted-basis% native-surface-iw))
+   (native-surface-iw (kernel-native-surface-iw (the geometry-kernel) (the %extracted-basis%)))
    (%native-island-curves% (extract-face-island-curves (the geometry-kernel) (the %native-face%)))
    (%native-hole-curves% (extract-face-hole-curves (the geometry-kernel) (the %native-face%)))
    

@@ -66,14 +66,14 @@
             :radius (the default-radius)
             :segment-1 (cond ((the-child first?) (first (the chained-segments)))
                              ((and (the closed?) (the-child last?)) 
-                              (make-object 'trimmed-curve 
+                              (make-object 'trimmed-curve :geometry-kernel (the geometry-kernel) 
                                            :built-from (the-child previous composed)
                                            :u1 (+ (the-child previous composed u1)
                                                   (* 0.5 (- (the-child previous composed u2)
                                                             (the-child previous composed u1))))))
                              (t (the-child previous composed)))
             :segment-2 (if (and (the (closed?)) (the-child last?))
-                           (make-object 'trimmed-curve 
+                           (make-object 'trimmed-curve :geometry-kernel (the geometry-kernel) 
                                         :built-from (the-child previous composed)
                                         :u2 (- (the-child previous composed u2)
                                                (* 0.5 (- (the-child previous composed u2)

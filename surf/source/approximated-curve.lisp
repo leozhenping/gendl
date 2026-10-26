@@ -408,7 +408,7 @@ The default is nil." match-parameterization? nil))
   :computed-slots
   ((results (make-approximated-curve 
              (the geometry-kernel)
-             :curve (the curve-in native-curve-iw)
+             :curve (kernel-native-curve-iw (the geometry-kernel) (the curve-in))
              :tolerance (to-double-float (the tolerance))
              :match-parameterization? (the match-parameterization?)
              :pinned-parameters (sort 

@@ -59,7 +59,7 @@ knots with degree-fold mutiplicity."
    )
   
   :computed-slots
-  ((%decomposed-native-curves% (decomposed-curves (the geometry-kernel) (the curve-in native-curve))))
+  ((%decomposed-native-curves% (decomposed-curves (the geometry-kernel) (kernel-native-curve (the geometry-kernel) (the curve-in)))))
   
   :objects
   (("Sequence of GDL curve objects. The resulting segment curves after decomposition."

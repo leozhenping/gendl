@@ -116,7 +116,7 @@ A <tt>nil</tt> value indicates that no data reduction is to be attempted. Defaul
               :knot-multiplicity (the knot-multiplicity)
               :tolerance (the tolerance)))
 
-            (t (the linear-curve native-curve)))))
+            (t (kernel-native-curve (the geometry-kernel) (the linear-curve))))))
    
    (%renderer-info% (list :vrml? t :view-default :top))
    

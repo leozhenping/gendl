@@ -108,7 +108,7 @@ Root-path is ~s~%" (the root-path)))
 this is not a surface-curve, this will return an error."
     uv-curve (error "This curve is not on any surface"))   
    
-   (native-curve-iw (cond ((the built-from) (the built-from copy-new native-curve-iw))
+   (native-curve-iw (cond ((the built-from) (kernel-native-curve-iw (the geometry-kernel) (the built-from copy-new)))
                           ((null (the native-curve)) (error "No native-curve instantiated"))
                           (t (make-b-spline-curve* (the geometry-kernel) (the native-curve) 
                                                    :schedule-finalization? t))))
@@ -153,7 +153,11 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
 
   
   :computed-slots
-  ((measure (let ((tolerance (or (the tolerance)
+  (;; this curve's native as other kernels see it (kernel-native-curve), made
+   ;; afresh whenever the native itself is
+   (%native-conversions% (progn (the native-curve) (make-hash-table :test #'equal)))
+
+   (measure (let ((tolerance (or (the tolerance)
                                  *display-tolerance*)))
               (* tolerance (curve-extent (the geometry-kernel) (the native-curve)))))
 
@@ -277,26 +281,26 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
    
    
    
-   (face-curves (list :top (make-object 'linear-curve
+   (face-curves (list :top (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                         :start (the tight-box (vertex :top :front :left))
                                         :end (the tight-box (vertex :top :rear :right)))
-                      :bottom (make-object 'linear-curve
+                      :bottom (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                         :start (the tight-box (vertex :bottom :front :left)) 
                                         :end (the tight-box (vertex :bottom :rear :right)))
 
-                      :left (make-object 'linear-curve
+                      :left (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                         :start (the tight-box (vertex :left :bottom :front))
                                         :end (the tight-box (vertex :left :top :rear)))
 
-                      :right (make-object 'linear-curve
+                      :right (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                           :start (the tight-box (vertex :right :bottom :front))
                                           :end (the tight-box (vertex :right :top :rear)))
 
-                      :rear (make-object 'linear-curve
+                      :rear (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                          :start (the tight-box (vertex :rear :left :bottom))  
                                          :end (the tight-box (vertex :rear :right :top)))
 
-                      :front (make-object 'linear-curve
+                      :front (make-object 'linear-curve :geometry-kernel (the geometry-kernel)
                                           :start (the tight-box (vertex :front :left :bottom))  
                                           :end (the tight-box (vertex :front :right :top)))))
    
@@ -388,7 +392,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
    
    (copy-new
     (&key (finalize? t))
-    (make-object 'curve :native-curve-iw (iw-copy-curve (the geometry-kernel) (the native-curve-iw) 
+    (make-object 'curve :geometry-kernel (the geometry-kernel) :native-curve-iw (iw-copy-curve (the geometry-kernel) (the native-curve-iw) 
                                                         :finalize? finalize?)))
    
 
@@ -595,7 +599,7 @@ length approximation. Scaled to curve exent.\")"
             parameter-2 \"Number. The end parameter\")"
     trim
     (parameter-1 parameter-2)
-    (make-object 'trimmed-curve :built-from self :u1 parameter-1 :u2 parameter-2))
+    (make-object 'trimmed-curve :geometry-kernel (the geometry-kernel) :built-from self :u1 parameter-1 :u2 parameter-2))
    
    ("Surface Point. Given a 3D point, returns the point(s) projected normally onto the curve.
 
@@ -802,7 +806,7 @@ are equal.
     
     tangent-points 
     (vector)
-    (the (curve-solves (make-object 'linear-curve :start (make-point 0 0 0) :end vector) :normalize)))
+    (the (curve-solves (make-object 'linear-curve :geometry-kernel (the geometry-kernel) :start (make-point 0 0 0) :end vector) :normalize)))
    
    ("Plist. The returned plist contains information about the minimum distance from this curve to the curve given as the argument.
 

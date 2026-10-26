@@ -66,7 +66,7 @@
                           ((<= (the %u2%) (the %u1%))
                            (error "In ~s ~s (built-from ~s), u2 is not greater than u1. Cannot Trim." self (the strings-for-display) (the built-from)))
                           (t (let ((native-curve-iw 
-                                    (iw-copy-curve (the geometry-kernel) (the built-from native-curve-iw)
+                                    (iw-copy-curve (the geometry-kernel) (kernel-native-curve-iw (the geometry-kernel) (the built-from))
                                                    :finalize? t
                                                    )))
                                (let ((u-min (the built-from u-min))

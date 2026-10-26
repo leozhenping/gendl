@@ -39,7 +39,7 @@ a central axis and axis point."
   :computed-slots ((%native-brep% (the (components 0) brep  %native-brep%))
                    
                    (native-surface (if (eql (the components number-of-elements) 1)
-                                       (the (components 0) native-surface)
+                                       (kernel-native-surface (the geometry-kernel) (the (components 0)))
                                      (error "Revolved-surface, when given a multiple-component curve, is a brep 
 which contains a sequence of faces. It is not an actual surface itself. If given a single-component curve,
 revolved-surface will be a surface as well as a containing brep."))))
@@ -73,7 +73,7 @@ revolved-surface will be a surface as well as a containing brep."))))
   
   :computed-slots
   ((native-surface (make-revolved-surface (the geometry-kernel) 
-                                          :curve (the curve native-curve) 
+                                          :curve (kernel-native-curve (the geometry-kernel) (the curve)) 
                                           :axis-point (the axis-point) 
                                           :axis-vector (the axis-vector)
                                           :arc (radians-to-degrees (the arc))
