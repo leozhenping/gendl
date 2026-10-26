@@ -389,9 +389,13 @@ lines pass through untouched.  See hidden-line-remover."
 
    ;; With hidden-lines on, the view draws the remover's segment
    ;; bundles in place of the objects themselves.
-   (object-array (if (eql (the hidden-lines) :draw)
-                     (the %wire-object-array%)
-                     (the hidden-line-remover segment-array))))
+   (object-array (progn
+                   ;; with *drawing-threads*, the objects' display geometry
+                   ;; made several at a time first (see prefetch-display-geometry)
+                   (prefetch-display-geometry (the %wire-object-array%))
+                   (if (eql (the hidden-lines) :draw)
+                       (the %wire-object-array%)
+                       (the hidden-line-remover segment-array)))))
   
   :hidden-objects
   ((border-box :type 'box)

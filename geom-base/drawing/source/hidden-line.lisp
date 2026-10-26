@@ -107,6 +107,27 @@ safety lets several threads fill at once; a kernel that serializes its entry
     (mapcar #'(lambda (symbol) (cons symbol (symbol-value symbol)))
             (remove-if-not #'boundp symbols))))
 
+(defparameter *drawing-threads* 1
+  "Integer. Threads a view uses to have its objects' display geometry (their
+%lines-to-draw% and %curves-to-draw%, kept in their own slots) made before it
+draws them.  1 (the default) leaves each to be made as the drawing reaches
+it.  The drawing is the same either way.")
+
+(defun prefetch-display-geometry (objects &key (threads *drawing-threads*))
+  "Have OBJECTS' display lines and curves made, THREADS objects at a time, so
+that drawing them finds them made.  A failure is left for the drawing to meet
+and report as usual."
+  (when (> threads 1)
+    (let ((objects (coerce (remove-if-not #'(lambda (object) (typep object 'base-object)) objects) 'vector)))
+      (ignore-errors
+       (hlr-parallel-indices (length objects)
+                             #'(lambda (index worker)
+                                 (declare (ignore worker))
+                                 (let ((object (aref objects index)))
+                                   (ignore-errors (the-object object %lines-to-draw%))
+                                   (ignore-errors (the-object object %curves-to-draw%))))
+                             :threads threads)))))
+
 (defun hlr-parallel-indices (count function &key (threads *hidden-line-threads*))
   "Call FUNCTION on each index below COUNT, spread over THREADS threads (the
 calling one among them), each taking every THREADS-th index.  FUNCTION gets
