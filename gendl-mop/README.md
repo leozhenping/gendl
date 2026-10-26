@@ -25,8 +25,8 @@ any other object system was consulted or used.
 
 Contents: the thesis · what is where · how the clauses map ·
 redefinition at run time · the run-time surface · the kernel switch ·
-the bridge · trying it · what is not there yet · what the book changed
-· sources.
+the bridge · the MAP · trying it · what is not there yet · what the
+book changed · sources.
 
 ## The thesis: from a second-class object system to a first-class one
 
@@ -131,7 +131,7 @@ and in `:input-slots` a string may also precede a bare symbol.
 | `:computed-slots` `(name expr)`, `... :settable`, `... :uncached` | `:computed` | memoized with dependency tracking; `:uncached` recomputes on every read, its reads charged to the caller |
 | `:functions`, `:methods` `(name (lambda-list) body...)`, `(name :cached (lambda-list) body...)` | `:function` | applied, never cached, unless `:cached` (`-eql`, `-eq`, `-=`, `-equal`, `-equalp`): then memoized per argument key in a table that empties when anything the body read changes; `call-next-message` reaches the inherited definition with new arguments |
 | `:objects`, `:hidden-objects` `(name :type form :sequence (:size n) / (:indices list) :parameters plist :pass-down (names) :pseudo-inputs (names) :key form ...)` | `:object`, `:hidden-object` | the child (or an aggregate of children) is the memoized value; `:type` defaults to a type named like the child, and must name a MOP type (`cross-kernel-child` otherwise); each `:key form` is a thunk evaluated with `self` the parent and `child` the child, memoized in the child's own cell, so dependencies cross the boundary with no special case and the child survives a change to its inputs; the size or index list is evaluated in the aggregate's own cell, so a change keeps the aggregate and the elements already made; `:pseudo-inputs` become inputs of that instance alone; every object message trickles down |
-| `:trickle-down-slots (names)` | class option | union over the precedence list, with the object messages |
+| `:trickle-down-slots (names)` | class option | union over the precedence list, with the object messages; a name a descendant's type does not define at all is answered by the nearest ancestor that lists it (part/whole defaulting), as in the classic kernel |
 | `:documentation plist` | class option | kept on the class, answered by `documentation` |
 | `:kernel keyword` | the switch | read by the macro, not by this kernel: which kernel the definition is for (below) |
 
@@ -341,6 +341,24 @@ What does not cross: a MOP object's children must be MOP types
 dependency edges are recorded within a kernel only -- one tree, one
 kernel.
 
+## The MAP
+
+Andrew K. Wolven's Meta-Attribute Protocol (his MAP document,
+https://github.com/awolven/adhoc/blob/master/docs/ADHOC-and-MAP.pdf)
+is a proposed list of attribute classes for CLOS -- inputs,
+attributes, components and their declarations -- implemented, as the
+document recommends, on the Metaobject Protocol with attribute classes
+as slot-definition classes.  `release-notes/2026-10-26-gendl-and-the-map.org`
+is Gendl's account of it: the vocabulary correspondence, where Gendl
+departs and why, and where this kernel stands closer than the classic
+one.  In short, this kernel's mechanics are the MAP's own -- a message
+is a slot (`slot-value`, `(setf slot-value)`, `slot-boundp` mean
+what the document says they mean), the attribute classes are
+`message-spec` metaobjects, a definition can lose a message -- while
+on the one difference of principle, message names that are immune to
+package, it stands with the classic kernel.  `tests/map.lisp` checks
+the account under each kernel.
+
 ## Trying it
 
 A Gendl image carries the kernel (the `gendl` system loads it).  At
@@ -352,7 +370,9 @@ the REPL, with the source tree at hand:
 ```
 
 The test prints each check and ends with a tally, and signals if any
-failed; it refuses to run under another kernel.  To develop the
+failed; it refuses to run under another kernel.  `tests/map.lisp` is
+the second test, the MAP account above, and loads under either kernel
+(bind `gdl:*kernel*` to `:classic` or `:mop`).  To develop the
 kernel itself, hot-load it into a private image of your own
 (`(gdl:load-quicklisp)` brings ASDF; `(asdf:load-system :gendl-mop
 :force t)` after the base files the switch lives in) rather than one
@@ -393,6 +413,12 @@ In the order it would be worth doing:
    can define, read back, diff and amend object types over
    `lisp_eval`; a JSON spelling of a spec is a small step.
 9. C3 as the default, once Gendl's own source is tried under it.
+10. The MAP's attribute classes this kernel lacks (release note
+    above): noticers on settable slots, as a flag on a settable
+    message's spec run by `set-slot!`; a `:slots` clause for ordinary
+    CLOS slots, which `ensure-object` already carries through a
+    redefinition, and a `:metaclass` option; multi-dimensional
+    `:size` and an `indices` message on elements.
 
 ## What the book changed in the design
 

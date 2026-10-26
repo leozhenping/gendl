@@ -1,0 +1,251 @@
+
+
+* Gendl and the Meta-Attribute Protocol (MAP)
+
+  Informational.  Where Gendl stands relative to a proposed standard
+  in this area, for anyone who knows the proposal or is curious about
+  standards for attribute-based object systems.  Gendl is not changing
+  to meet it; this note says where the two agree, where they differ,
+  and why Gendl does what it does.
+
+** The reference
+
+   The MAP is Andrew K. Wolven's "Meta-Attribute Protocol": "a
+   suggested list of attribute classes that can be implemented in CLOS"
+   on top of the Metaobject Protocol, set out in a document of his
+   (©2021 Andrew K. Wolven):
+
+     https://github.com/awolven/adhoc/blob/master/docs/ADHOC-and-MAP.pdf
+
+   The document itself is not reproduced here; read it there.  It
+   names ICAD, Flavors and Gendl as the lineage of the ideas.  Gendl
+   predates it and was not designed against it; the correspondence
+   below exists because both descend from the same ICAD vocabulary.
+   What the document does not describe is not compared here.
+
+   Everything below holds for both of Gendl's kernels, the classic one
+   and the =gendl-mop= alternate (=gendl-mop/README.md=), except where
+   a kernel is named; the section "Where the gendl-mop kernel stands
+   closer" says what that kernel does that the classic one does not.
+   =gendl-mop/tests/map.lisp= checks it all, under each kernel in turn.
+
+** Vocabulary
+
+   | MAP                                          | Gendl                                                  |
+   |----------------------------------------------+--------------------------------------------------------|
+   | =defobject=                                  | =define-object=                                        |
+   | =:inputs= / ordinary input (no form)         | =:input-slots= / required input (a bare symbol)        |
+   | optional input (with a form)                 | optional input =(name default)=                        |
+   | defaulting input =:defaulting=               | =(name default :defaulting)=                           |
+   | =:attributes= / ordinary attribute           | =:computed-slots= / computed slot                      |
+   | uncached attribute =:uncached=               | =(name expr :uncached)=                                |
+   | modifiable attribute =:modifiable=           | =(name expr :settable)=                                |
+   | =:components= / ordinary component           | =:objects= / child object                              |
+   | aggregate component =:aggregate (:size n)=   | =:sequence (:size n)=                                  |
+   | aggregate component =:aggregate (:indices l)= | =:sequence (:indices l)=                              |
+   | provided inputs (keyword/expression pairs)   | the child's input clauses                              |
+   | pseudo-input                                 | =:pseudo-inputs=                                       |
+   | =:descending= on an attribute                | =:trickle-down-slots= on the ancestor                  |
+   | part/whole defaulting                        | every object message trickles down                     |
+   | =send=                                       | =the-object=                                           |
+   | =the=                                        | =the=                                                  |
+   | =the-part= (the variable =part=)             | =the-child=                                            |
+   | =(send obj (parts 7))=                       | =(the-object obj (parts 7))=                           |
+   | =superior=                                   | =parent=                                               |
+   | =root=, =children=, =root-path=, =aggregate= | =root=, =children=, =root-path=, =aggregate=           |
+   | =indices=                                    | =index=                                                |
+   | =(setf (the a) v)=, =(setf (slot-value o 'a) v)= | =(the (set-slot! :a v))=                           |
+   | =make-instance= with slot symbols as initargs | =make-object= with keywords                           |
+   | =:slots= (ordinary CLOS slots)               | none                                                   |
+   | =:metaclass=                                 | none                                                   |
+   | noticers =(:noticer ...)=                    | none                                                   |
+
+** Where Gendl departs
+
+*** Message names are not package-qualified
+
+    This is the one difference of principle.
+
+    In the MAP an attribute is a CLOS slot named by the symbol written
+    in the =defobject=, so =(the one)= is =(slot-value self 'one)= and the
+    message is whatever symbol the reader produced: =my:length= and
+    =your:length= are two attributes, and an object could carry both.
+
+    In Gendl a message name is a name, not a symbol.  Every kernel
+    interns it by its =symbol-name= into Gendl's own packages
+    (=gdl-slots=, =gdl-inputs=, =gdl-acc=; =base/macros/source/reference.lisp=,
+    =base/expanders/source/inputs.lisp=; in =gendl-mop=,
+    =source/specs.lisp=), so =(the length)= written in any package is
+    the same message as =(the length)= written in any other, and
+    =make-object= names an input with the keyword =:length=.  Messages
+    behave the way keyword symbols do: immune to the package of the
+    file that spelled them.
+
+    Why Gendl keeps this: a message is an object's interface, not its
+    implementation.  Mixins written in different packages meet on one
+    object and must agree on what =length= means there; a child's
+    inputs, =:pass-down= lists, trickle-downs and =the-child= chains
+    cross package boundaries on every line of a real model; the object
+    browser, the lenses and an agent speaking lisply address messages
+    by keyword and would have to be told a package for each.  Two
+    messages named =length= on one object, distinguished only by who
+    wrote them, is a naming error made expressible, not a capability.
+    Gendl's reserved-word check (=*packages-to-lock*=) exists for the
+    opposite reason: so that a package does NOT silently redefine a
+    message another package owns.
+
+*** Inputs a child is given must be declared
+
+    In the MAP any keyword/expression pair in a component definition
+    is answered by the child whether or not the child's class defines such
+    an input; an undeclared one is a "pseudo-input", answered uncached.
+
+    In Gendl a child's inputs are checked against the child's type when
+    the parent is compiled, and a name the type does not declare is a
+    warning; to give a child an input its type lacks, name it in
+    =:pseudo-inputs= on the =:objects= clause, after which it is an
+    input of that child like any other, cached and settable.  The check
+    catches a misspelled input at compile time, which in a generative
+    model is otherwise a silently ignored value.
+
+*** Setting a non-settable slot warns and sets, by default
+
+    The MAP makes =(setf slot-value)= of an ordinary attribute an
+    error.  Gendl's =set-slot!= on a message that is not settable
+    follows =gdl:*override-non-settables?*=, whose default is =t=: a
+    warning, and the value is set.  Bind it to =nil= for the error.
+    The default is historical and is kept because models in the field
+    rely on it.
+
+    Related, and where the two kernels differ from each other: a
+    subclass may shadow an input with a computed slot (both agree with
+    the MAP there), and a value then given for that name to the root
+    object -- the document's =(make-instance 'bar 'one 2)=, which the
+    MAP refuses --
+    is accepted by =make-object= under both kernels: the classic kernel
+    stores it as a set value and answers it, the =gendl-mop= kernel
+    answers the computed slot and ignores it.  Neither signals.
+
+*** Setting, restoring and updating
+
+    The MAP sets through =setf= on =the= or on =slot-value=.  Gendl sets
+    through messages: =set-slot!=, =set-slots!=, =toggle-slot!=; it
+    also has what the MAP does not name: =restore-slot-default!= (back
+    to the formula; a set value otherwise stays, as in the MAP), and
+    =update!=.  The =gendl-mop= kernel additionally makes =(setf
+    (slot-value obj 'gdl-acc::a) v)= the same as =set-slot!=, and
+    =slot-boundp= mean "computed", since there a message IS a slot.
+
+*** Trickle-down is declared on the ancestor, by name
+
+    The MAP's =:descending= property on an attribute, and its rule that
+    component names always descend, are Gendl's =:trickle-down-slots=
+    clause and its rule that object names always trickle down.  Same
+    semantics, different spelling: Gendl lists the names in a clause of
+    the ancestor rather than flagging each definition.  A descendant's
+    =:defaulting= input prefers the ancestor's value over its own
+    default, and a descendant that defines nothing of that name gets
+    the trickle-down too; both as the MAP's defaulting inputs behave.
+
+*** Aggregates: one dimension, one index
+
+    The open-source Gendl's =:sequence= takes =(:size n)= for one
+    dimension or =(:indices list)=; an element answers =index=, one
+    value.  The MAP's =:size= may be a list of dimensions and an
+    element answers =indices=, a list.  =:matrix= and =:radial=
+    sequences are part of Genworks GDL, not the open-source Gendl.
+    The =:type= form may yield a class object under both kernels, as
+    the MAP allows, as well as a symbol naming the type or, in Gendl,
+    a list of symbols for an anonymous mixin.
+
+*** Functions and methods
+
+    The MAP has no attribute class with a lambda list.  Gendl's
+    =:functions= and =:methods= (with =:cached= variants keyed on their
+    arguments) are outside the MAP's vocabulary, as are =:query-slots=.
+
+*** Not carried: noticers, =:slots=, =:metaclass=, =component-definition=
+
+    Gendl has no noticer on a settable slot; a side effect of setting
+    is written where the set is done, and what must follow a change is
+    expressed as a dependency and recomputed on demand.  =define-object=
+    has no clause for ordinary CLOS slots and no =:metaclass= option: a
+    Gendl type is a CLOS class of metaclass =gdl-class= (=gmop-class=
+    under =gendl-mop=) and may be used as a method specializer, but its
+    slots are its messages.  There is no =component-definition= message;
+    the nearest things are =slot-source= and, under =gendl-mop=,
+    =message-spec=.
+
+*** Amendment
+
+    The MAP describes no amendment of a definition.  Gendl's
+    =define-object-amendment= merges new clauses into the type as it
+    stands (since 2026-10-26 at load time, so a stale amendment fasl
+    cannot put an older class state back); it cannot remove a message.
+    The =gendl-mop= kernel adds =remove-message=.
+
+** Where the two agree
+
+   Lazy, memoized attributes with dependency tracking and invalidation
+   on set; a set value survives invalidation, a computed one does not;
+   uncached attributes recomputed on every read; optional inputs with
+   a form re-evaluated when what it read changes; defaulting inputs
+   answered by the nearest ancestor; components as nested
+   specifications whose provided inputs are evaluated with =self= the
+   parent and the child in hand; aggregates by size or by index list
+   with =list-elements=; reference chaining; shadowing of an input by
+   an attribute in a subclass; =root=, =superior=/=parent=, =children=,
+   =root-path=.
+
+** Where the gendl-mop kernel stands closer
+
+   The document recommends implementing the MAP on the Meta-Object
+   Protocol: attribute classes as slot-definition classes, an
+   attribute as a CLOS slot customized to compute and cache.  That is
+   the =gendl-mop= kernel's architecture, and not the classic
+   kernel's, so on the mechanics it stands where the MAP does:
+
+   - A message is a slot.  =(slot-value obj 'gdl-acc::two)= is =(the
+     two)=, =(setf (slot-value obj 'gdl-acc::one) 10)= sets it with
+     dependency maintenance -- the document's own first example runs
+     as written, with the slot named in =gdl-acc= -- and =slot-boundp=
+     says whether it has been computed.  Under the classic kernel
+     =slot-value= on a message slot returns the kernel's storage, not
+     the value.
+   - The attribute classes are slot-definition metaobjects: a type's
+     direct slot definitions are its message specs (=message-spec=,
+     with the category, the body as a form, and the flags the MAP's
+     declarations express), gathered by CLOS's own =compute-slots=.
+     The MAP's =component-definition= built-in, "an object with
+     metadata, similar to a class, which partially describes the
+     behavior of the object", is =message-spec= on the child's clause.
+   - A definition can lose a message (=remove-message=), and can be
+     composed, inspected and amended at run time as data
+     (=ensure-object=, =amend-object=, =mix-objects=), which the MAP
+     does not ask for.
+   - Part/whole defaulting: a name a descendant's type does not define
+     is answered by the nearest ancestor that passes it down, as under
+     the classic kernel (since 2026-10-26; before that the =gendl-mop=
+     kernel answered only names the type declared).
+
+   What it does not do, and could: noticers on settable slots; a
+   =:slots= clause for ordinary CLOS slots (the metaclass already
+   carries them through redefinition) and a =:metaclass= option
+   (=gmop-class= is subclassable); multi-dimensional =:size= and an
+   =indices= message.  These are listed in
+   =gendl-mop/README.md= under "What is not there yet".
+
+   What it does not do, and will not: package-qualified message names.
+   The =gendl-mop= kernel names its slots in =gdl-acc= by the message's
+   =symbol-name= (=source/specs.lisp=), as the classic kernel does, for
+   the reasons given above.
+
+** The tests
+
+   =gendl-mop/tests/map.lisp=: one section per MAP concept, loaded
+   with =gdl:*kernel*= bound to =:classic= and again to =:mop=
+   (45 checks under the classic kernel, 53 under =gendl-mop=, the
+   extra eight being the slot protocol and =remove-message=).  Beside
+   the checks, a few probes print what each kernel does where this
+   note reports rather than asserts.  Run 2026-10-26 on Clozure CL
+   1.13, SBCL 2.6.9 and Allegro CL 11.0: 0 failures.

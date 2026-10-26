@@ -961,6 +961,21 @@ classic; nothing selects the MOP kernel unless asked to.
   genworks/gendl:devo-ccl` with the source tree mounted,
   `gdl:load-quicklisp` for ASDF), not in an image others are using:
   hot-compiling base files there disturbs everything running in it.
+- **The MAP (2026-10-26):** Andrew K. Wolven's Meta-Attribute Protocol
+  (his MAP document; the release note gives where to read it) is a
+  proposed standard in this area, referenced, not copied.  Refer
+  publicly to the MAP document only, never to any implementation of
+  it other than Gendl's own.
+  `release-notes/2026-10-26-gendl-and-the-map.org` is Gendl's account
+  of it, informational and unapologetic: the vocabulary
+  correspondence, where Gendl departs (the one difference of
+  principle: message names are immune to package, under both
+  kernels), and where the `gendl-mop` kernel stands closer than the
+  classic one (a message is a slot; the attribute classes are
+  slot-definition metaobjects; `remove-message`).  `gendl-mop/tests/map.lisp`
+  checks the account under each kernel (45 checks classic, 53 MOP).
+  Keep the note current when either kernel changes its answer to a
+  MAP concept, and never put the MAP's text into the tree.
 
 ## The lisply_search corpus rides in the image
 
