@@ -613,6 +613,16 @@
 
 (define-vanilla-wrapper reduce-curve-degree (native-curve tolerance))
 
+(defmethod make-conic-curve ((geometry-kernel vanilla-geometry-kernel) p0 t0 p2 t2 p)
+  ;;
+  ;; The SMLib kernel's method lives on smlib::make-conic-curve, a generic of
+  ;; its own, so hand the call to it when that is loaded.
+  ;;
+  (let ((smlib-method (and (find-package :smlib) (find-symbol "MAKE-CONIC-CURVE" :smlib))))
+    (if (and smlib-method (not (eq smlib-method 'make-conic-curve)) (fboundp smlib-method))
+        (funcall smlib-method geometry-kernel p0 t0 p2 t2 p)
+        (error "Don't know how to do ~a using ~s.~%" 'make-conic-curve geometry-kernel))))
+
 (define-vanilla-wrapper gprcap (curve &key tolerance))
 
 (define-vanilla-wrapper poly-brep-get-brep-mesh (native-poly-brep))

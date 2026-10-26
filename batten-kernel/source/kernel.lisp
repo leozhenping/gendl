@@ -1,0 +1,81 @@
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+;;;
+;;; The Batten geometry kernel: Gendl's surf objects on Batten, the portable
+;;; Common Lisp port of NLib.  It implements the part of surf's
+;;; geometry-kernel protocol that NLib carries -- NURBS curves and surfaces
+;;; -- so those objects work on every implementation with no foreign
+;;; library.  Breps, solids, booleans and intersections stay with the SMLib
+;;; kernel; here they fall through to vanilla-geometry-kernel's errors.
+;;;
+;;; GDL's SMLib kernel answers the same protocol through NLib's C, and Batten
+;;; is NLib bit for bit, so where both kernels call the same NLib routine
+;;; they return the same numbers.  This file mirrors that kernel's
+;;; conventions exactly (weights, sentinels, control points handed back
+;;; unweighted) for that reason.
+;;;
+;;; A native curve or surface here is a batten:curve or batten:surface.
+;;; There is no separate C++ ("iw") object: native-curve-iw is the curve.
+;;;
+
+(in-package :surf)
+
+(defclass batten-geometry-kernel (vanilla-geometry-kernel) ()
+  (:documentation "Geometry kernel for Gendl's NURBS curves and surfaces, in
+portable Common Lisp (Batten, a bit-identical port of NLib)."))
+
+(defmethod make-geometry-kernel ((type (eql :batten)) &key (in-memory t) (host nil) (login nil) (password nil))
+  (declare (ignore in-memory host login password))
+  (setq *geometry-kernel* (make-instance 'batten-geometry-kernel)))
+
+;;;
+;;; Gendl points (simple vectors of doubles) <-> Batten points
+;;; ((simple-array double-float (3)))
+;;;
+
+(defun %bk-point (point)
+  "Batten point from a Gendl 3D point or vector."
+  (batten:make-point (get-x point) (get-y point) (get-z point)))
+
+(defun %bk-gdl-point (point)
+  "Gendl 3D point from a Batten point, NLib's sentinels (+no-z+ and the like)
+reading as 0, as the SMLib kernel's nlib-point-to-gdl does."
+  (flet ((coord (x) (if (= (abs x) most-positive-double-float) 0 x)))
+    (make-vector (coord (aref point 0)) (coord (aref point 1)) (coord (aref point 2)))))
+
+(defun %bk-gdl-cpoint (cpoints i)
+  "Gendl (x y z w) from row I of a Batten cpoint-array, unweighted as the
+SMLib kernel's nlib-cpoint-to-gdl does: +no-w+ reads as weight 1, sentinel
+coordinates as 0, and a weighted point is multiplied by 1/w."
+  (flet ((coord (x) (if (= (abs x) most-positive-double-float) 0 x)))
+    (let ((x (coord (aref cpoints i 0)))
+          (y (coord (aref cpoints i 1)))
+          (z (coord (aref cpoints i 2)))
+          (w (let ((w (aref cpoints i 3))) (if (= (abs w) most-positive-double-float) 1 w))))
+      (let ((point (make-vector x y z)))
+        (when (/= w 1)
+          (setq point (scalar*vector (/ 1 w) point)))
+        (make-vector (get-x point) (get-y point) (get-z point) w)))))
+
+(defmacro with-batten ((routine) &body body)
+  "BODY, under C's float environment, with a Batten nurbs-error turned into a
+Gendl error naming ROUTINE (as the SMLib kernel reports NLib's error codes)."
+  `(handler-case (batten::with-c-float-environment ,@body)
+     (batten:nurbs-error (e)
+       (error "Failed in ~a: the NLib error was ~s (in ~s)."
+              ',routine (batten:nurbs-error-code e) (batten:nurbs-error-routine e)))))
+
+(defun %bk-parameterization (parameterization)
+  "NLib's flag for a Gendl parameterization keyword (get-parameterization-flag)."
+  (ecase parameterization
+    (:uniform batten::+uniform+) (:chord-length batten::+chordlength+)
+    (:centripetal batten::+centripetal+) (:inherited batten::+inherited+)))
+
+(defun %bk-tolerance-flag (tolerance-type)
+  (ecase tolerance-type (:absolute batten::+absolute+) (:relative batten::+relative+)))

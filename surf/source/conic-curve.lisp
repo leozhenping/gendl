@@ -43,13 +43,10 @@ and a point on the curve."
 		point-on-curve)
 		
   :computed-slots
-  ((native-curve (funcall 
-		  (symbol-function
-		   (read-from-string "smlib::make-conic-curve"))
-		  *geometry-kernel* 
-		  (the start-point) (the start-tangent) 
-		  (the end-point) (the end-tangent)
-		  (the point-on-curve)))))
+  ((native-curve (make-conic-curve *geometry-kernel*
+                                   (the start-point) (the start-tangent)
+                                   (the end-point) (the end-tangent)
+                                   (the point-on-curve)))))
 
 
 
