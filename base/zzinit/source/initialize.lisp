@@ -64,6 +64,7 @@
   (when (fboundp 'cl-user::setup-cl+ssl) (funcall #'cl-user::setup-cl+ssl))
   
   (pushnew (make-keyword (format nil "gendl-~a" *gendl-version*)) *features*)
+  (set-kernel-from-environment)  ; GENDL_KERNEL -> gdl:*kernel* (macros/source/kernel.lisp)
   (glisp::set-genworks-source-home-if-known)
   (glisp::set-gendl-source-home-if-known)
   (glisp:set-defpackage-behavior)

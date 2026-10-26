@@ -8,8 +8,26 @@
 
 (in-package :gdl)
 
-(defmacro define-format (name mixin-list &key slots functions documentation)
+(defmacro define-format (name mixin-list &key slots functions documentation kernel)
   "Standard-class [Macro]. Defines a standard GDL output format for use with GDL views.
+The expansion is the current kernel's (gdl:*kernel*, or KERNEL;
+base/macros/source/kernel.lisp); the classic one is %define-format%.
+
+:arguments (name \"Symbol.\"
+            mixin-list \"List of symbols.\")
+:&key (documentation \"Plist containing keys and strings for author, description, etc.\"
+       slots \"List of lists or symbols. If a list, the list should contain a symbol, a default value, and optionally a documentation string. If
+a symbol, this is the name of the slot and there will be no default value.\"
+       functions \"List of format-function definitions. Each definition is made up of a symbol, an argument-list, and a body.\"
+       kernel \"Keyword or nil. The kernel this definition is for, over gdl:*kernel*.\")"
+  (kernel-expansion :define-format name mixin-list
+                    (list :slots slots :functions functions :documentation documentation)
+                    (definition-origin) kernel))
+
+
+(defmacro %define-format% (name mixin-list &key slots functions documentation)
+  "The classic kernel's define-format: a defclass of metaclass
+gdl-format-class and a method on gdl-format::NAME per format function.
 
 :arguments (name \"Symbol.\"
             mixin-list \"List of symbols.\")
@@ -67,8 +85,25 @@ a symbol, this is the name of the slot and there will be no default value.\"
    methods))
 
 
-(defmacro define-lens (format-and-object mixin-lists &key (skin t) output-functions amend? documentation)
+(defmacro define-lens (format-and-object mixin-lists &key (skin t) output-functions amend? documentation kernel)
   "Void [Macro]. Defines output-functions for the combination of the given output-format and GDL object. 
+The expansion is the current kernel's (gdl:*kernel*, or KERNEL;
+base/macros/source/kernel.lisp); the classic one is %define-lens%.
+
+:arguments (format-and-object \"List of two symbols. The first should name an output-format previously 
+defined with `define-format`, and the second should name a GDL object previously defined with `define-object`.\"
+            mixin-list \"NIL. This is not supported and should be left as NIL or an empty list for now.\")
+:&key ((skin t) \"Name of a skin defined with define-skin.\"
+      (output-functions \"List of format-function definitions.\")
+      (kernel \"Keyword or nil. The kernel this definition is for, over gdl:*kernel*.\"))"
+  (kernel-expansion :define-lens format-and-object mixin-lists
+                    (list :skin skin :output-functions output-functions :amend? amend? :documentation documentation)
+                    (definition-origin) kernel))
+
+
+(defmacro %define-lens% (format-and-object mixin-lists &key (skin t) output-functions amend? documentation)
+  "The classic kernel's define-lens: a method on gdl-output::NAME
+specialized on (format object skin) per output function. 
 
 :arguments (format-and-object \"List of two symbols. The first should name an output-format previously 
 defined with `define-format`, and the second should name a GDL object previously defined with `define-object`.\"

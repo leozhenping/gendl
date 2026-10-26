@@ -12,8 +12,13 @@
   "Supplements or alters an existing GDL object definition. Syntax is similar to that for `define-object`.
 Note that there is currently no way to undefine messages defined with this macro, other than redefining the 
 original object or restarting the GDL session. Support for surgically removing messages will be added in a
-future GenDL release."  
-  `(%define-object-amendment% ,name ,mixin-list ,@(merge-common-keys spec-plist)))
+future GenDL release.
+
+The expansion is the current kernel's (gdl:*kernel*, or the amendment's
+own :kernel clause; base/macros/source/kernel.lisp).  The classic
+expansion is %define-object-amendment%."  
+  (multiple-value-bind (kernel spec-plist) (kernel-clause spec-plist)
+    (kernel-expansion :define-object-amendment name mixin-list spec-plist (definition-origin) kernel)))
 
 
 ;;

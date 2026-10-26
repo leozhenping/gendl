@@ -6,7 +6,7 @@
  "The Gendl™ Base Core Kernel Engine" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261007" :depends-on (:uiop :gendl-asdf) :around-compile
+ :version "20261012" :depends-on (:uiop :gendl-asdf) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/genworks")
   (:file "source/presets") (:file "source/parameters")
@@ -16,7 +16,7 @@
   (:file "expanders/source/computed-slots")
   (:file "expanders/source/functions")
   (:file "expanders/source/methods")
-  (:file "expanders/source/objects")
+  (:file "expanders/source/objects") (:file "macros/source/kernel")
   (:file "macros/source/reference")
   (:file "macros/source/message-utils")
   (:file "macros/source/define-object")

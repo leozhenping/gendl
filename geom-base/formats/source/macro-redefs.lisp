@@ -130,7 +130,7 @@ A bare 3D object writes a blank pdf page; draw it through a
 
   (let ((flag (gensym))
         (pdf-out (gensym "PDF-OUT")))
-    `(let ((*%format%* (make-instance ',format ,@args))
+    `(let ((*%format%* (make-object ',format ,@args)) ; by the format's kernel (kernel-make-object)
 	   (file? (or (stringp ,stream-or-file) (pathnamep ,stream-or-file)))
            ;; A lens reads and prints floats under Gendl's double-float
            ;; convention whatever the image's global default (see

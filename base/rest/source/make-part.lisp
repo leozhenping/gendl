@@ -60,16 +60,27 @@ The argument ~s, and its value ~s, have been ignored
   "GDL Object. Instantiates an object with specified initial values for input-slots.
 
 :arguments (object-name \"Symbol. Should name a GDL object type.\"
-            arguments \"spliced-in plist. A plist of keyword symbols and values for initial `input-slots`.\")"
+            arguments \"spliced-in plist. A plist of keyword symbols and values for initial `input-slots`.\")
 
-  
+The work is done by kernel-make-object (base/macros/source/kernel.lisp),
+chosen by the metaclass of the type: the classic kernel's method is below,
+the MOP kernel's is in gendl-mop/, a format's makes a format instance."
+  (apply #'kernel-make-object
+         (if (typep object-type 'class) object-type (find-class object-type))
+         args))
+
+
+(defmethod kernel-make-object ((class t) &rest args)
+  "The classic kernel's make-object: a make-instance with every input
+given as a set value, the root and the toplevel inputs recorded, then
+initialize-instance!."
   (let (*notify-cons*
         (keys (plist-keys args))
         (vals (plist-values args)))
     (let ((object (apply #'make-instance 
-                         object-type 
+                         class
                          :allow-other-keys t ;; FLAG -- tell me again why we should allow other keys? 
-                         (append (list :%name% (list (format nil "~a" object-type) nil t)
+                         (append (list :%name% (list (format nil "~a" (class-name class)) nil t)
                                        :%parent% (list nil nil t)
 				       :%god-parents% (getf args :god-parents))
                                  (mapcan #'(lambda(key val)

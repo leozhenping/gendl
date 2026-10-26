@@ -309,6 +309,10 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:*patch-url-base*
 	   #:*warn-on-invalid-toplevel-inputs?
 	   #:*invalid-aggregate-behavior*
+	   ;; the kernel switch (base/macros/source/kernel.lisp)
+	   #:*kernel*
+	   #:register-kernel
+	   #:call-next-message
 	   ))
 
 

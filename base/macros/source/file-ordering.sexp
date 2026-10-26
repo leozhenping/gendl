@@ -19,4 +19,4 @@
 ;; <http://www.gnu.org/licenses/>.
 ;; 
 
-("reference" "message-utils" "define-object" "defaulting" "unimplemented")
+("kernel" "reference" "message-utils" "define-object" "defaulting" "unimplemented")

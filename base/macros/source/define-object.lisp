@@ -11,8 +11,14 @@
 
 (defmacro define-object (name mixin-list &rest spec-plist)
   "Defines a standard GDL object. Please see the document USAGE.TXT for an 
-overview of `define-object` syntax."
-  `(%define-object% ,name ,mixin-list ,@(merge-common-keys spec-plist)))
+overview of `define-object` syntax.
+
+The expansion is the current kernel's: gdl:*kernel* names it, or the
+definition's own :kernel clause does (base/macros/source/kernel.lisp is
+the switch, gendl-mop/README.md the other kernel).  The classic
+expansion is %define-object%."
+  (multiple-value-bind (kernel spec-plist) (kernel-clause spec-plist)
+    (kernel-expansion :define-object name mixin-list spec-plist (definition-origin) kernel)))
 
 
 (defmacro %define-object% (name mixin-list 

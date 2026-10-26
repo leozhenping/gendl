@@ -140,7 +140,7 @@ view transforms, view scales, etc.
 	)
 	
 	
-    `(let ((*%format%* (make-instance ',format ,@args))
+    `(let ((*%format%* (make-object ',format ,@args)) ; by the format's kernel (kernel-make-object)
            ;; A lens reads and prints floats under Gendl's double-float
            ;; convention whatever the image's global default (see
            ;; glisp:with-default-float-format).

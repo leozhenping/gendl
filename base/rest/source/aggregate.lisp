@@ -17,6 +17,12 @@ yet documented).
 :arguments (args \"(&rest). Standard reference chain applicable to the element.\")"
   `(the-object %object% ,@args))
 
+;; The classic answer to the question list-elements and its kin ask
+;; (base/macros/source/kernel.lisp); the MOP kernel adds a method for its
+;; own aggregate class.
+(defmethod kernel-aggregate-p ((object t))
+  (typep object 'quantification))
+
 (defmacro list-elements (aggregate &optional expression filter)
   "List of GDL Objects [Macro]. Returns a listing of the elements of an aggregate, 
 with an optional `the-element` expression and filter. If an expression is given,
@@ -27,16 +33,16 @@ of the objects themselves is returned.
 :&optional (expression \"Expression using `the-element`. Similar to a `the-object` reference.\"
             filter     \"Function of one argument. Can be used to filter the result list.\")"
   (cond ((and expression filter)
-         `(let ((%objects% (if (typep ,aggregate 'quantification) (the-object ,aggregate :list-elements)
+         `(let ((%objects% (if (kernel-aggregate-p ,aggregate) (the-object ,aggregate :list-elements)
                              (the-object ,aggregate :children))))
             (mapcar #'(lambda(%object%) ,expression)
                     (remove-if-not #'(lambda(%object%) ,filter) %objects%))))
         (expression
          `(mapcar #'(lambda(%object%)
                       ,expression)
-                  (if (typep ,aggregate 'quantification) (the-object ,aggregate :list-elements)
+                  (if (kernel-aggregate-p ,aggregate) (the-object ,aggregate :list-elements)
                     (the-object ,aggregate :children))))
-        (t `(if (typep ,aggregate 'quantification) (the-object ,aggregate :list-elements)
+        (t `(if (kernel-aggregate-p ,aggregate) (the-object ,aggregate :list-elements)
               (the-object ,aggregate :children)))))
 
 (defmacro le (&rest arguments) `(list-elements ,@arguments))
