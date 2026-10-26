@@ -352,6 +352,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:eql-specializer
    #:executable-homedir-pathname
    #:featurep
+   #:finalize-class-tree
    #:find-feature-version
    #:gl-class-name
    #:gl-method-specializers

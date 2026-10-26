@@ -237,6 +237,58 @@ error when asked for the precedence list of an unfinalized class)."
    class))
 
 #-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
+(error "Need implementation for finalize-class-tree for currently running lisp.~%")
+;; EGCL finalizes at defclass, so there is nothing to finalize.
+#+egcl
+(defun finalize-class-tree (class)
+  "Void.  On EGCL every class is finalized at defclass already."
+  (declare (ignore class)))
+#-egcl
+(defun finalize-class-tree (class)
+  "Void.  Finalize CLASS and every class below it that is not finalized
+yet and can be (no forward-referenced class above it).
+
+Redefining a class brings its subclasses up to date, but CCL, coming to
+a subclass that is not finalized, only finalizes that one and goes no
+further down, so finalized classes below it keep their old slots.  CCL
+can finalize a class while a superclass of it is not: in a cold load of
+geom-base, cone is finalized when cone.lisp loads while cylinder is not
+yet, so an amendment adding a computed slot to base-object left cone
+without it in the built image.  define-object-amendment calls this
+before it redefines a class."
+  (let ((seen (make-hash-table :test #'eq)))
+    (labels ((finalized-p (class)
+               (#+(or allegro abcl) mop:class-finalized-p
+                #+lispworks clos:class-finalized-p
+                #+sbcl sb-mop:class-finalized-p
+                #+ccl ccl:class-finalized-p
+                #+(or ecl clasp clisp) clos:class-finalized-p
+                class))
+             ;; A forward-referenced class is never finalized and is not
+             ;; a standard-class, so this stops at one.
+             (finalizable-p (class)
+               (or (finalized-p class)
+                   (and (typep class 'standard-class)
+                        (every #'finalizable-p (direct-superclasses class)))))
+             (walk (class)
+               (unless (gethash class seen)
+                 (setf (gethash class seen) t)
+                 (when (and (not (finalized-p class)) (finalizable-p class))
+                   (#+(or allegro abcl) mop:finalize-inheritance
+                    #+lispworks clos:finalize-inheritance
+                    #+sbcl sb-mop:finalize-inheritance
+                    #+ccl ccl:finalize-inheritance
+                    #+(or ecl clasp clisp) clos:finalize-inheritance
+                    class))
+                 (mapc #'walk (#+(or allegro abcl) mop:class-direct-subclasses
+                               #+lispworks clos:class-direct-subclasses
+                               #+sbcl sb-mop:class-direct-subclasses
+                               #+ccl ccl:class-direct-subclasses
+                               #+(or ecl clasp clisp) clos:class-direct-subclasses
+                               class)))))
+      (walk class))))
+
+#-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl)
 (error "Need implementation for generic-function-methods for currently running lisp.~%")
 #+egcl
 (defun generic-function-methods (gf)

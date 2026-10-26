@@ -133,6 +133,10 @@ future GenDL release."
            (setf (quantified-hidden-objects ,class) ',new-quantified-hidden-objects)
            (setf (trickle-down-slots ,class) ',new-trickle-down-slots)
            (setf (settable-slots ,class) ',new-settable-slots)
+
+           ;; So that the defclass below reaches every class under this
+           ;; one (see glisp:finalize-class-tree).
+           (glisp:finalize-class-tree ,class)
          
            (eval-when (:compile-toplevel :load-toplevel :execute) (glisp:begin-redefinitions-ok))
 
