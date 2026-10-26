@@ -81,6 +81,59 @@ noise between the copies still closes up instead of reading as a boundary.")
 edge or curve against an analytic occluder; 40 halvings of a unit parameter
 reach 1e-12.")
 
+(defparameter *hidden-line-threads* 1
+  "Integer. Threads the hidden-line remover works with: the objects' meshes
+are made, and the edges classified, that many at a time.  1 (the default)
+runs everything in the calling thread.  The drawing is the same either way:
+each edge's pieces are recorded in the order a single thread records them.
+Meshes come from the objects' own cached slots, which structural thread
+safety lets several threads fill at once; a kernel that serializes its entry
+(SMLib) gains nothing from the threads but loses nothing either.")
+
+
+;;
+;; Working in several threads.  A new thread does not see the caller's
+;; dynamic bindings, so each worker starts with the caller's values of the
+;; specials the remover and the geometry it asks for depend on.
+;;
+
+(defun hlr-special-bindings ()
+  "Alist (symbol . value) of the caller's bindings a worker should share."
+  (let ((symbols (list* '*hidden-line-sections* '*hidden-line-crease-angle* '*hidden-line-curve-chords*
+                        '*hidden-line-vertex-quantum* '*hidden-line-bisections* '*read-default-float-format*
+                        (remove nil (mapcar #'(lambda (name) (and (find-package :surf) (find-symbol name :surf)))
+                                            (list (string '#:*geometry-kernel*)
+                                                  (string '#:*convert-natives-across-kernels?*)))))))
+    (mapcar #'(lambda (symbol) (cons symbol (symbol-value symbol)))
+            (remove-if-not #'boundp symbols))))
+
+(defun hlr-parallel-indices (count function &key (threads *hidden-line-threads*))
+  "Call FUNCTION on each index below COUNT, spread over THREADS threads (the
+calling one among them), each taking every THREADS-th index.  FUNCTION gets
+the index and the worker's number.  The first error a worker meets is
+signaled in the calling thread once all have finished."
+  (let* ((threads (max 1 (min threads count)))
+         (bindings (hlr-special-bindings))
+         (failure nil)
+         (lock (bt:make-lock "hidden-line workers")))
+    (flet ((work (worker)
+             (handler-case
+                 (do ((index worker (+ index threads))) ((>= index count))
+                   (funcall function index worker))
+               (error (e) (bt:with-lock-held (lock) (unless failure (setq failure e)))))))
+      (let ((others (let (made)
+                      (dotimes (worker (1- threads) (nreverse made))
+                        (let ((worker (1+ worker)))
+                          (push (bt:make-thread
+                                 #'(lambda ()
+                                     (progv (mapcar #'car bindings) (mapcar #'cdr bindings)
+                                       (work worker)))
+                                 :name (format nil "hidden-line ~d" worker))
+                                made))))))
+        (work 0)
+        (mapc #'bt:join-thread others)
+        (when failure (error failure))))))
+
 
 ;;
 ;; The GDL side: the segment bundles and the remover that holds them.
@@ -970,6 +1023,19 @@ lists of four bezier control points."
                                 :view-transform view-transform
                                 :snap-to snap-to))
         pass-through clipped-objects)
+    ;; With threads, have the objects' meshes made (and kept in their slots)
+    ;; several at a time first; feeding the scene below then finds them made.
+    ;; A failure here is left for the feeding to meet and report as usual.
+    (when (> *hidden-line-threads* 1)
+      (let ((meshed (coerce (remove-if-not #'(lambda (object) (and (typep object 'base-object)
+                                                                   (not (member object immune-objects))))
+                                           objects)
+                            'vector)))
+        (ignore-errors
+         (hlr-parallel-indices (length meshed)
+                               #'(lambda (index worker)
+                                   (declare (ignore worker))
+                                   (hidden-line-polygons (aref meshed index)))))))
     ;; Feed the scene.
     (dolist (object objects)
       ;; anything that is not a base-object has no lines or faces to
@@ -1030,14 +1096,16 @@ lists of four bezier control points."
              (cell-width (/ (max (- xmax xmin) 1d-300) cells-per-side))
              (cell-height (/ (max (- ymax ymin) 1d-300) cells-per-side))
              (grid (make-array (list cells-per-side cells-per-side) :initial-element nil))
+             ;; Each thread marks the triangles it has gathered in a STAMPS
+             ;; array of its own, with its own counter in the car of a box.
              (stamps (make-array count :element-type 'fixnum :initial-element -1))
-             (stamp 0)
+             (stamp-box (list 0))
              (results (make-hash-table)))
         (labels ((cell-x (x) (max 0 (min (1- cells-per-side) (floor (/ (- x xmin) cell-width)))))
                  (cell-y (y) (max 0 (min (1- cells-per-side) (floor (/ (- y ymin) cell-height)))))
-                 (nearby-triangles (sxmin sxmax symin symax)
-                   (incf stamp)
-                   (let ((nearby nil))
+                 (nearby-triangles (stamps stamp-box sxmin sxmax symin symax)
+                   (let ((stamp (incf (car stamp-box)))
+                         (nearby nil))
                      (loop for i from (cell-x sxmin) to (cell-x sxmax)
                            do (loop for j from (cell-y symin) to (cell-y symax)
                                     do (dolist (index (aref grid i j))
@@ -1134,8 +1202,9 @@ lists of four bezier control points."
               (loop for i from (cell-x (hlr-triangle-xmin triangle)) to (cell-x (hlr-triangle-xmax triangle))
                     do (loop for j from (cell-y (hlr-triangle-ymin triangle)) to (cell-y (hlr-triangle-ymax triangle))
                              do (push index (aref grid i j))))))
-          ;; Classify each candidate.
-          (dolist (candidate (hlr-scene-candidates scene))
+          ;; Classify each candidate: CLASSIFY gathers with the STAMPS given
+          ;; and records each piece through EMIT.
+          (flet ((classify (candidate stamps stamp-box emit)
             (let* ((points (hlr-candidate-points candidate))
                    (object (hlr-candidate-object candidate))
                    (sxmin nil) (sxmax nil) (symin nil) (symax nil))
@@ -1146,7 +1215,7 @@ lists of four bezier control points."
               ;; BLOCKING: the nearby triangles that can hide anything.  An
               ;; analytic primitive's mesh only supplies split points, so
               ;; testing a point against its triangles can never succeed.
-              (let* ((nearby (nearby-triangles sxmin sxmax symin symax))
+              (let* ((nearby (nearby-triangles stamps stamp-box sxmin sxmax symin symax))
                      (blocking (remove-if-not #'hlr-triangle-occludes? nearby))
                      (occluders (nearby-occluders sxmin sxmax symin symax)))
                 (ecase (hlr-candidate-kind candidate)
@@ -1164,7 +1233,7 @@ lists of four bezier control points."
                                     (t (add-vectors pa (scalar*vector u (subtract-vectors pb pa)))))))
                        (dolist (piece (merge-pieces pieces))
                          (when (> (- (second piece) (first piece)) 1d-9)
-                           (record object (third piece)
+                           (funcall emit object (third piece)
                                    (list (point-at (first piece)) (point-at (second piece)))
                                    nil))))))
                   (:bezier
@@ -1185,7 +1254,27 @@ lists of four bezier control points."
                      (dolist (piece (merge-pieces pieces))
                        (let ((sub (bezier-sub points (first piece) (second piece))))
                          (when (and sub (> (- (second piece) (first piece)) 1d-9))
-                           (record object (third piece) sub t)))))))))))
+                           (funcall emit object (third piece) sub t)))))))))))
+            (let ((candidates (coerce (hlr-scene-candidates scene) 'vector)))
+              (if (or (<= *hidden-line-threads* 1) (< (length candidates) 2))
+                  (map nil #'(lambda (candidate) (classify candidate stamps stamp-box #'record)) candidates)
+                  ;; Each worker classifies with stamps of its own and keeps
+                  ;; each candidate's pieces; they are recorded afterwards in
+                  ;; candidate order, as the single thread records them.
+                  (let ((recorded (make-array (length candidates) :initial-element nil))
+                        (worker-stamps (make-array *hidden-line-threads* :initial-element nil)))
+                    (hlr-parallel-indices
+                     (length candidates)
+                     #'(lambda (index worker)
+                         (let ((own (or (aref worker-stamps worker)
+                                        (setf (aref worker-stamps worker)
+                                              (cons (make-array count :element-type 'fixnum :initial-element -1)
+                                                    (list 0)))))
+                               (calls nil))
+                           (classify (aref candidates index) (car own) (cdr own)
+                                     #'(lambda (&rest args) (push args calls)))
+                           (setf (aref recorded index) (nreverse calls)))))
+                    (map nil #'(lambda (calls) (dolist (args calls) (apply #'record args))) recorded))))))
         (list :clipped (mapcar #'(lambda (object)
                                    (let ((entry (or (gethash object results) (list nil nil nil nil))))
                                      (list object
