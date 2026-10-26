@@ -79,6 +79,62 @@ a reference box's :right and :rear face normals."
   (with-batten (make-conic-curve)
     (batten::create-conic-arc (%bk-point p0) (%bk-point t0) (%bk-point p2) (%bk-point t2) (%bk-point p))))
 
+(defun %bk-point-array (points)
+  "A Batten point-array of Gendl POINTS."
+  (let ((array (batten:make-point-array (length points))) (i 0))
+    (dolist (point points array)
+      (setf (aref array i 0) (to-double-float (get-x point))
+            (aref array i 1) (to-double-float (get-y point))
+            (aref array i 2) (to-double-float (get-z point)))
+      (incf i))))
+
+(defmethod interpolate-curve ((geometry-kernel batten-geometry-kernel) points degree parameterization
+                              &key vectors vector-type interpolant?
+                                   (tolerance *3d-approximation-tolerance-default*)
+                                   (knot-multiplicity :single)
+                                   (closed? (coincident-point? (first points) (lastcar points))))
+  "The SMLib kernel's fitting, routine for routine.  Not an interpolant: the
+approximation N_FitCrvApprox (n_fitcae; closed when the ends meet), then
+N_CrvRemoveAllKnots (n_toocrr) within TOLERANCE.  An interpolant: without
+VECTORS, N_FitCrvApproxClosedConditions (n_fitgcc) closed or N_FitCrvInterp
+(n_fitgci) open; with them, by VECTOR-TYPE, N_FitCrvFirstDeriv (n_fitcfd,
+:tangents), N_FitCrvPtsNormals (n_fitptn, :normals) or N_FitCrvDerivs
+(n_fitgcd, :first-last, the end vectors scaled to the data's chord length)."
+  (let* ((n (1- (length points)))
+         (pts (%bk-point-array points))
+         (tolerance (to-double-float tolerance))
+         (par (%bk-parameterization parameterization)))
+    (let ((curve
+            (with-batten (interpolate-curve)
+              (cond ((null interpolant?)
+                     (batten::fit-crv-approx pts n (if closed? 1 0) (if closed? 2 1) degree tolerance
+                                             (ecase knot-multiplicity
+                                               (:single batten::+single+) (:multiple batten::+multiple+))))
+                    ((null vectors)
+                     (if closed?
+                         (progn
+                           (unless (coincident-point? (first points) (lastcar points))
+                             (error "First and last point must be coincident for a closed curve fit."))
+                           (batten::fit-crv-approx-closed-conditions pts n degree nil 0 par))
+                         (batten::fit-crv-interp pts n degree par)))
+                    (t
+                     (ecase vector-type
+                       (:tangents (batten::fit-crv-first-deriv pts (%bk-point-array vectors) n degree
+                                                               batten::+tangent+ par))
+                       (:normals (batten::fit-crv-pts-normals pts (%bk-point-array vectors) n degree))
+                       (:first-last
+                        (let ((chord (let ((total 0))
+                                       (mapc #'(lambda (p q) (setq total (+ total (3d-distance p q))))
+                                             points (rest points))
+                                       total)))
+                          (batten::fit-crv-derivs pts n degree
+                                                  (%bk-point (scalar*vector chord (unitize-vector (first vectors))))
+                                                  (%bk-point (scalar*vector chord (unitize-vector (second vectors))))
+                                                  par)))))))))
+      (if (null interpolant?)
+          (with-batten (remove-knots-from-curve) (batten::crv-remove-all-knots curve tolerance))
+          curve))))
+
 ;;; ------------------------------------------------------------ the "iw" side
 
 ;;; The SMLib kernel keeps a C++ curve beside the NLib one; here there is one

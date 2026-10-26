@@ -49,19 +49,24 @@ reading as 0, as the SMLib kernel's nlib-point-to-gdl does."
   (flet ((coord (x) (if (= (abs x) most-positive-double-float) 0 x)))
     (make-vector (coord (aref point 0)) (coord (aref point 1)) (coord (aref point 2)))))
 
-(defun %bk-gdl-cpoint (cpoints i)
-  "Gendl (x y z w) from row I of a Batten cpoint-array, unweighted as the
-SMLib kernel's nlib-cpoint-to-gdl does: +no-w+ reads as weight 1, sentinel
+(defun %bk-gdl-cpoint* (x y z w)
+  "Gendl (x y z w) from a homogeneous control point, unweighted as the SMLib
+kernel's nlib-cpoint-to-gdl does: +no-w+ reads as weight 1, sentinel
 coordinates as 0, and a weighted point is multiplied by 1/w."
   (flet ((coord (x) (if (= (abs x) most-positive-double-float) 0 x)))
-    (let ((x (coord (aref cpoints i 0)))
-          (y (coord (aref cpoints i 1)))
-          (z (coord (aref cpoints i 2)))
-          (w (let ((w (aref cpoints i 3))) (if (= (abs w) most-positive-double-float) 1 w))))
-      (let ((point (make-vector x y z)))
-        (when (/= w 1)
-          (setq point (scalar*vector (/ 1 w) point)))
-        (make-vector (get-x point) (get-y point) (get-z point) w)))))
+    (let ((w (if (= (abs w) most-positive-double-float) 1 w))
+          (point (make-vector (coord x) (coord y) (coord z))))
+      (when (/= w 1)
+        (setq point (scalar*vector (/ 1 w) point)))
+      (make-vector (get-x point) (get-y point) (get-z point) w))))
+
+(defun %bk-gdl-cpoint (cpoints i)
+  "%bk-gdl-cpoint* of row I of a Batten cpoint-array."
+  (%bk-gdl-cpoint* (aref cpoints i 0) (aref cpoints i 1) (aref cpoints i 2) (aref cpoints i 3)))
+
+(defun %bk-gdl-net-cpoint (net i j)
+  "%bk-gdl-cpoint* of control point [I][J] of a Batten cpoint-net."
+  (%bk-gdl-cpoint* (aref net i j 0) (aref net i j 1) (aref net i j 2) (aref net i j 3)))
 
 (defmacro with-batten ((routine) &body body)
   "BODY, under C's float environment, with a Batten nurbs-error turned into a

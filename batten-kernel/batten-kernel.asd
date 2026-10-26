@@ -8,4 +8,5 @@
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
  :version "20261026" :depends-on (:surf :batten) :around-compile
  "gendl-asdf:around-compile" :components
- ((:file "source/kernel") (:file "source/curves")))
+ ((:file "source/kernel") (:file "source/curves")
+  (:file "source/surfaces")))
