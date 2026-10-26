@@ -22,8 +22,6 @@ A warning is given if an error condition occurs with **body**.
 
 :&rest (body \"Body of code to be wrapped\")"
   
-  (declare (ignore timeout-body))
-  
   (if error? `(progn ,@body)
     (let ((values '+values+ #+nil (gensym)) (error '+error+ #+nil (gensym))
           (condition '+condition+))
@@ -39,8 +37,18 @@ A warning is given if an error condition occurs with **body**.
                          (progn (warn "~a" ,error)
                            (values nil ,error))
                        (apply #'values ,values)))))
-        (if timeout 
-            (error "Need implementation for timeout in with-error-handling.~%")
+        (if timeout
+            ;; A deadline from glisp (see call-with-deadline), which loads
+            ;; after base and brings bordeaux-threads with it.  Base stays
+            ;; free of both, so the names are looked up when a caller is
+            ;; expanded, and a caller compiled before glisp is loaded is
+            ;; refused as it always was.
+            (let ((timeout-condition (and (find-package '#:bt2)
+                                          (find-symbol (string '#:timeout) '#:bt2))))
+              (unless (and timeout-condition (fboundp 'glisp:with-deadline))
+                (error "with-error-handling's :timeout needs glisp loaded before this form is compiled.~%"))
+              `(handler-case (glisp:with-deadline (,timeout) ,code)
+                 (,timeout-condition () ,timeout-body)))
           code)))))
 
 
