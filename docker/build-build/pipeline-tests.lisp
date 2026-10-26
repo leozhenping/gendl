@@ -1,5 +1,17 @@
 (in-package :gdl-user)
 
+;;; An unhandled error anywhere below is a failed run.  Without this the
+;;; Lisp enters its debugger, reads the rest of this script as debugger
+;;; input, and exits 0 at the end of it -- which quick-test took for a
+;;; pass (pipeline 16464, where the regression system did not compile).
+(setf *debugger-hook*
+      (lambda (condition hook)
+        (declare (ignore hook))
+        (format *error-output* "~&PIPELINE TESTS FAILED: ~a~%" condition)
+        (finish-output *error-output*)
+        #+ccl (ccl:quit 1)
+        #+sbcl (sb-ext:exit :code 1 :abort t)
+        #+allegro (excl:exit 1 :no-unwind t)))
 
 
 (let ((tmp-regression (translate-logical-pathname "~/tmp/regression/")))
