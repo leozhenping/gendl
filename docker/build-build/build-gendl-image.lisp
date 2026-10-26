@@ -122,15 +122,21 @@
   (format t "~&Loading ~a...~%" system)
   (ql:quickload system))
 
-(dolist (system *needed-systems*)
-  (format t "~&Bundling ~a...~%" system)
-  (asdf:operate 'asdf:monolithic-compile-bundle-op system))
+;;; ONE monolithic bundle over all of them, so every fasl is in it once,
+;;; in dependency order.  A monolithic bundle per system (as until
+;;; 2026-10-26) carried each system's dependencies again, and phase 2
+;;; loading the batten-kernel bundle after gendl's re-loaded base's
+;;; fasls over gwl's: base's with-error-handling (no :timeout) replaced
+;;; gwl's, and the regression suite no longer compiled.
+;;; (defsystem does not evaluate its options, hence the eval)
+(eval `(asdf:defsystem "gendl-image" :depends-on ,*needed-systems*))
+
+(format t "~&Bundling ~{~a~^, ~} as one...~%" *needed-systems*)
+(asdf:operate 'asdf:monolithic-compile-bundle-op "gendl-image")
 
 (with-open-file (out (merge-pathnames "gendl-fasls.sexp" *staging*)
                      :direction :output :if-exists :supersede)
-  (pprint (mapcar (lambda (system)
-                    (asdf:output-file 'asdf:monolithic-compile-bundle-op system))
-                  *needed-systems*)
+  (pprint (list (asdf:output-file 'asdf:monolithic-compile-bundle-op "gendl-image"))
           out))
 
 ;;; What the saved image will already contain, so that load-ql.lisp
@@ -140,7 +146,7 @@
                      :direction :output :if-exists :supersede)
   (let ((*print-case* :downcase))
     (pprint (remove-if (lambda (name)
-                         (member name '("deflate" "asdf" "quicklisp") :test #'string-equal))
+                         (member name '("deflate" "asdf" "quicklisp" "gendl-image") :test #'string-equal))
                        (asdf/operate:already-loaded-systems))
             out)))
 
