@@ -180,7 +180,14 @@ gdl-slots::MESSAGE, so SEND reaches objects of either kernel."
       (return-from send (apply (glisp:intern name :gdl-slots) object args)))
     (multiple-value-bind (chain class-chain) (find-chain object name)
       (when (null chain)
-        (error 'no-such-message :object object :message name))
+        ;; Not a message of this type: the nearest ancestor that
+        ;; trickles the name down answers it (the MAP's part/whole
+        ;; defaulting; the classic kernel's method on gdl-basis does the
+        ;; same), the dependency recorded on the ancestor's cell.
+        (let ((source (trickle-down-source object name)))
+          (if source
+              (return-from send (apply #'send source name args))
+              (error 'no-such-message :object object :message name))))
       (let ((spec (first chain)))
         (case (message-category spec)
           (:function
