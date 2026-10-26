@@ -301,15 +301,23 @@ other servers. Bailing.~&"))
 (in-package :ccl)
 
 
+;;
+;; The %windows-sleep form below uses CCL's #_ and #$, which other
+;; readers refuse even inside a false #+.  Read it with a COPY of the
+;; readtable carrying dummy #_ and #$, and put the original back after
+;; it (compile-file and load bind *readtable* around this file, so the
+;; switch stays inside it).  Defining them in the session's own
+;; readtable and setting them to NIL afterwards, as this did, left empty
+;; #_ and #$ entries behind on SBCL, and named-readtables then refused
+;; to merge that readtable (declt, loaded into a Gendl image).
+;;
 #-(and ccl windows-target)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *set-_?* nil)
-  (defparameter *set-$?* nil)
+  (defparameter *readtable-outside-windows-sleep* *readtable*)
+  (setq *readtable* (copy-readtable))
   (unless (get-dispatch-macro-character #\# #\_)
-    (setq *set-_?* t)
     (set-dispatch-macro-character #\# #\_ #'(lambda(s subchar arg) (declare (ignore s subchar arg))nil)))
   (unless (get-dispatch-macro-character #\# #\$)
-    (setq *set-$?* t)
     (set-dispatch-macro-character #\# #\$ #'(lambda(s subchar arg) (declare (ignore s subchar arg)) nil))))
 
 #+(and ccl windows-target)
@@ -336,8 +344,7 @@ other servers. Bailing.~&"))
 
 #-(and ccl windows-target)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (when *set-_?* (set-dispatch-macro-character #\# #\_ nil))
-  (when *set-$?* (set-dispatch-macro-character #\# #\$ nil)))
+  (setq *readtable* *readtable-outside-windows-sleep*))
 
 
 
