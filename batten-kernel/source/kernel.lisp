@@ -44,6 +44,14 @@ state, so one instance serves every object.")
   (declare (ignore in-memory host login password))
   (setq *geometry-kernel* *batten-geometry-kernel*))
 
+;;; Loaded into an image whose only kernel is the skeleton (or none yet),
+;;; Batten becomes the global one, so free Gendl has NURBS curves and
+;;; surfaces from the start; surf's initialize keeps a kernel already set.
+;;; A real kernel already in place (SMLib, in GDL) stays the global one.
+(when (or (null *geometry-kernel*)
+          (eq (class-of *geometry-kernel*) (find-class 'vanilla-geometry-kernel)))
+  (setq *geometry-kernel* *batten-geometry-kernel*))
+
 ;;;
 ;;; Gendl points (simple vectors of doubles) <-> Batten points
 ;;; ((simple-array double-float (3)))

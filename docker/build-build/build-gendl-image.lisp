@@ -110,7 +110,13 @@
 
 (quicklisp-client:register-local-projects)
 
-(defparameter *needed-systems* (list :setup-cl+ssl :zacl :gendl))
+;;; With Batten where Quicklisp can find it (its dist, or a local project),
+;;; the image carries surf and the Batten kernel too, Batten its default
+;;; geometry kernel; without it, the image is built as before.
+(defparameter *needed-systems*
+  (append (list :setup-cl+ssl :zacl :gendl)
+          (when (or (asdf:find-system "batten" nil) (ql-dist:find-system "batten"))
+            (list :batten-kernel))))
 
 (dolist (system *needed-systems*)
   (format t "~&Loading ~a...~%" system)
