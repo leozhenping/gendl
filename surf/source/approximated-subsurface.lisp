@@ -28,7 +28,7 @@
    )
   
   :computed-slots
-  ((native-surface (make-approximated-subsurface *geometry-kernel*
+  ((native-surface (make-approximated-subsurface (the geometry-kernel)
                                                  :surface (the surface-in)
                                                  :curve-top (the %curve-top-dropped%)
                                                  :curve-bottom (the %curve-bottom-dropped%)

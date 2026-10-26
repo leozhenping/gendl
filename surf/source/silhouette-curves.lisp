@@ -9,7 +9,7 @@
 (in-package :surf)
 
 
-(define-object silhouette-curves (base-object)
+(define-object silhouette-curves (geometry-kernel-mixin base-object)
 
   ;;
   ;; FLAG -- detect if surface is a face and take its basis surface.
@@ -24,7 +24,7 @@
   ((curves-and-uv-curves 
     (multiple-value-list 
      (surface-create-silhouette-curves  
-      *geometry-kernel*
+      (the geometry-kernel)
       :surface (if (typep (the surface) 'face)
                    (the surface basis-surface)
                  (the surface))
@@ -48,7 +48,7 @@
                    
    (trimmed-curves-native 
     (when (typep (the surface) 'face)
-      (make-trimmed-iso-curves *geometry-kernel*
+      (make-trimmed-iso-curves (the geometry-kernel)
                                (the surface %native-face%)
                                *display-tolerance*
                                (mapcar #'(lambda(curve)

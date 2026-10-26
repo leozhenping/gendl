@@ -72,7 +72,7 @@ revolved-surface will be a surface as well as a containing brep."))))
   :input-slots (curve (axis-point (the center)) (axis-vector (the (face-normal-vector :top))) (arc 2pi))
   
   :computed-slots
-  ((native-surface (make-revolved-surface *geometry-kernel* 
+  ((native-surface (make-revolved-surface (the geometry-kernel) 
                                           :curve (the curve native-curve) 
                                           :axis-point (the axis-point) 
                                           :axis-vector (the axis-vector)

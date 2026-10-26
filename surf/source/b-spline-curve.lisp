@@ -122,7 +122,7 @@ If any of the weights are different from 1.0, it is Rational."
      )
   
     :computed-slots
-    ((native-curve (make-b-spline-curve *geometry-kernel* (if (the local?) 
+    ((native-curve (make-b-spline-curve (the geometry-kernel) (if (the local?) 
 							      (mapcar #'(lambda(point) (the (local-to-global point))) 
 								      (the control-points))
 							      (the control-points))

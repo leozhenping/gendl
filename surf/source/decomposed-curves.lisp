@@ -8,7 +8,7 @@
 
 (in-package :surf)
 
-(define-object decomposed-curves (base-object)
+(define-object decomposed-curves (geometry-kernel-mixin base-object)
   
   :documentation (:description "Given an input curve, creates a sequence of curve segments that do not contain 
 knots with degree-fold mutiplicity."
@@ -59,7 +59,7 @@ knots with degree-fold mutiplicity."
    )
   
   :computed-slots
-  ((%decomposed-native-curves% (decomposed-curves *geometry-kernel* (the curve-in native-curve))))
+  ((%decomposed-native-curves% (decomposed-curves (the geometry-kernel) (the curve-in native-curve))))
   
   :objects
   (("Sequence of GDL curve objects. The resulting segment curves after decomposition."

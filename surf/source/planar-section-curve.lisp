@@ -62,7 +62,7 @@ Default is *angle-tolerance-radians-default*."
    (native-curve-iw% (getf (the results-plist) :3d-curve))
    
    (results-plist (multiple-value-bind (3d-curves uv-curves 3d-approximation-tolerance angle-tolerance-radians)
-                      (intersect-surface-with-plane *geometry-kernel* 
+                      (intersect-surface-with-plane (the geometry-kernel) 
                                                     (the surface)(the plane-normal)(the plane-point)
                                                     :3d-approximation-tolerance (the 3d-approximation-tolerance)
                                                     :angle-tolerance-radians (the angle-tolerance-radians)
@@ -102,7 +102,7 @@ Default is *angle-tolerance-radians-default*."
       (error "This curve is not on that surface.")))))
 
 
-(define-object planar-section-curves (base-object)
+(define-object planar-section-curves (geometry-kernel-mixin base-object)
   
   :documentation (:description "Produces multiple curves by sectioning a surface or a brep with a plane.
 If a single result is expected, use planar-section-curve instead."
@@ -179,7 +179,7 @@ Default is *angle-tolerance-radians-default*."
       (cond ((the surface)
              
              (multiple-value-bind (3d-curves uv-curves 3d-approximation-tolerance angle-tolerance-radians)
-                 (intersect-surface-with-plane *geometry-kernel* (the surface) (the plane-normal) (the plane-point)
+                 (intersect-surface-with-plane (the geometry-kernel) (the surface) (the plane-normal) (the plane-point)
                                                :3d-approximation-tolerance (the 3d-approximation-tolerance)
                                                :angle-tolerance-radians (the angle-tolerance-radians)
                                                :finalize-on self)
@@ -187,7 +187,7 @@ Default is *angle-tolerance-radians-default*."
                      :3d-approximation-tolerance 3d-approximation-tolerance :angle-tolerance-radians angle-tolerance-radians)))
             ((the brep)
              (multiple-value-bind (3d-curves uv-curves faces)
-                 (brep-planar-section-curves *geometry-kernel*
+                 (brep-planar-section-curves (the geometry-kernel)
                                              (the brep %native-brep%)
                                              (the plane-point)
                                              (the plane-normal)

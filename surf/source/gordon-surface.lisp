@@ -26,7 +26,7 @@ C_i(u) at v[i], i=0,...,k, and C_j(v) at u[j], j= 0,...,l."
    v-degree-tensor v-parameters)
      
   :computed-slots ((native-surface 
-                    (smlib::make-gordon-surface *geometry-kernel* 
+                    (smlib::make-gordon-surface (the geometry-kernel) 
                                                 (mapsend (the  u-curves) :copy-new) 
                                                 (mapsend (the  v-curves) :copy-new) 
                                                 (the  u-parameters) 
@@ -47,7 +47,7 @@ C_i(u) at v[i], i=0,...,k, and C_j(v) at u[j], j= 0,...,l."
   
   (u-curves u-degree u-degree-tensor u-parameters v-curves v-degree v-degree-tensor v-parameters)
      
-  :computed-slots ((native-surface (smlib::gordon-surf-with-direct-parameters *geometry-kernel* 
+  :computed-slots ((native-surface (smlib::gordon-surf-with-direct-parameters (the geometry-kernel) 
                                                                (the  u-curves) 
                                                                (the  v-curves) 
                                                                (the  u-parameters) 

@@ -12,5 +12,5 @@
   
   :input-slots (curve-in (tolerance *3d-approximation-tolerance-default*))
   
-  :computed-slots ((native-curve (gprcap  *geometry-kernel* (the curve-in native-curve) 
+  :computed-slots ((native-curve (gprcap  (the geometry-kernel) (the curve-in native-curve) 
                                           :tolerance (the tolerance)))))

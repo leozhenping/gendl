@@ -169,11 +169,11 @@ It may run either way; it is used running from the end of curve-bottom to curve-
    ;; is a null-object for a curve that is itself a reverse or a copy.
    ;;
    (reversed-left :type 'curve
-                  :native-curve (curve-reverse *geometry-kernel* (the curve-left native-curve)))
+                  :native-curve (curve-reverse (the geometry-kernel) (the curve-left native-curve)))
    (reversed-right :type 'curve
-                   :native-curve (curve-reverse *geometry-kernel* (the curve-right native-curve)))
+                   :native-curve (curve-reverse (the geometry-kernel) (the curve-right native-curve)))
    (reversed-top :type 'curve
-                 :native-curve (curve-reverse *geometry-kernel* (the curve-top native-curve)))
+                 :native-curve (curve-reverse (the geometry-kernel) (the curve-top native-curve)))
 
    (suport-curve-u :type 'linear-curve
                    :start (the oriented-bottom (point 0.5))

@@ -64,7 +64,7 @@ surface object, it does not make a copy)"
    (%schedule-finalization?% t)
    
    (native-surface
-    (let ((surface (get-nurbs-from-surface *geometry-kernel* (the native-surface-iw))))
+    (let ((surface (get-nurbs-from-surface (the geometry-kernel) (the native-surface-iw))))
       (unless surface
 	(error "native-surface attempted from apparently null-pointer native-surface-iw
 
@@ -79,7 +79,7 @@ Root-path is ~s~%" (the root-path)))
               ((null (the native-surface)) 
                (error "No native-surface instantiated"))
               (t (make-b-spline-surface* 
-                  *geometry-kernel*
+                  (the geometry-kernel)
                   (the native-surface)
                   :schedule-finalization? (the %schedule-finalization?%))))))
    
@@ -181,9 +181,9 @@ and the defaults come from the following parameters:
       
    (basis-surface self)
    
-   (iso-curves (list :u (get-iso-curves *geometry-kernel* self 
+   (iso-curves (list :u (get-iso-curves (the geometry-kernel) self 
                                         :u (getf (the isos) :n-u))
-                     :v (get-iso-curves *geometry-kernel* self 
+                     :v (get-iso-curves (the geometry-kernel) self 
                                         :v (or (getf (the isos) :n-v)))))
    
    ;;
@@ -341,7 +341,7 @@ and the defaults come from the following parameters:
 :&key ((desired-accuracy 0.000001) \"Number. Desired accuracy of result. Should not be smaller than 0.00000001 (10e-08).\")"
     area 
     (&key (desired-accuracy 0.000001))
-    (surface-area *geometry-kernel* (the native-surface-iw) desired-accuracy))
+    (surface-area (the geometry-kernel) (the native-surface-iw) desired-accuracy))
    
    #+allegro
    ("List of Surface points. Returns the given 3D point dropped normally to this surface.
@@ -350,7 +350,7 @@ and the defaults come from the following parameters:
 :&key  ((3d-tolerance *3d-tolerance-default*) \"The tolerance used for dropping.\")"
     dropped-points
     (point &key (3d-tolerance *3d-tolerance-default*))
-    (let ((uv-pairs (surface-drop-point *geometry-kernel* self point 
+    (let ((uv-pairs (surface-drop-point (the geometry-kernel) self point 
                                         :3d-tolerance 3d-tolerance)))
       (mapcar #'(lambda(uv-pair) 
                   (make-surface-point :uv-point (make-point (first uv-pair) 
@@ -385,7 +385,7 @@ surface, as close as possible to the given 3D point.
 :&key  ((3d-tolerance *3d-tolerance-default*) \"The tolerance used for dropping.\")"
     dropped-point
     (point &key (3d-tolerance *3d-tolerance-default*))
-    (let ((uv-pairs (surface-drop-point *geometry-kernel* self point 
+    (let ((uv-pairs (surface-drop-point (the geometry-kernel) self point 
                                         :3d-tolerance 3d-tolerance)))
       (first (sort
               (mapcar #'(lambda(uv-pair) 
@@ -421,7 +421,7 @@ distance from this surface to the curve given as the argument.
     (curve operation)
     (let ((result 
            (first 
-            (global-surface-curve-solve *geometry-kernel* self 
+            (global-surface-curve-solve (the geometry-kernel) self 
                                         :curve curve :operation-type operation))))
       (when result
         (destructuring-bind (parameter surface-u surface-v)  result
@@ -462,7 +462,7 @@ distance from this surface to the surface given as the argument.
    (surface-solve
     (surface operation)
     (destructuring-bind (surface-u surface-v other-surface-u other-surface-v) 
-        (first (global-surface-surface-solve *geometry-kernel* self 
+        (first (global-surface-surface-solve (the geometry-kernel) self 
                                              :other-surface surface 
                                              :operation-type operation))
       (let ((point-on-surface 
@@ -505,7 +505,7 @@ values and actual radius of curvature.
             v \"Number. The V parameter for the surface point.\")"
     radius-of-curvature
     (u v)
-    (surface-evaluate-geometric *geometry-kernel* self u v))
+    (surface-evaluate-geometric (the geometry-kernel) self u v))
    
    
    ("List of Surface points. Returns the given point projected along 
@@ -516,7 +516,7 @@ the given vector intersected with the surface.
     
     projected-points
     (point vector)
-    (let ((parameter-pairs (surface-global-line-intersect *geometry-kernel* 
+    (let ((parameter-pairs (surface-global-line-intersect (the geometry-kernel) 
                                                           self point vector)))
       (mapcar 
        #'(lambda(parameter-pair)
@@ -533,7 +533,7 @@ along the given vector intersected with the surface.
     
     projected-point
     (point vector)
-    (let ((parameter-pair (first (surface-global-line-intersect *geometry-kernel* 
+    (let ((parameter-pair (first (surface-global-line-intersect (the geometry-kernel) 
                                                                 self point vector))))
       (make-surface-point :uv-point (make-point (first parameter-pair) 
                                                 (second parameter-pair))
@@ -545,7 +545,7 @@ along the given vector intersected with the surface.
 for parameter space for this surface."
     domain
     ()
-    (surface-get-domain-components *geometry-kernel* self))
+    (surface-get-domain-components (the geometry-kernel) self))
    
    
    ("Number. Returns minimum U component of the surface parameter space."
@@ -584,14 +584,14 @@ Returns six values which are the control points, the weights, the u-knots,
 the v-knots, the u-degree, and the v-degree of the surface."
     b-spline-data
     ()
-    (get-surface-b-spline-data *geometry-kernel* (the native-surface)))
+    (get-surface-b-spline-data (the geometry-kernel) (the native-surface)))
    
    
    ("3D Point. The point on the surface corresponding to the given u and v 
 parameter values."
     point
     (u v)
-    (%get-point-on-surface *geometry-kernel* (the native-surface) u v))
+    (%get-point-on-surface (the geometry-kernel) (the native-surface) u v))
    
       
    ("3D Vector. The surface normal vector at the given u and v values. 
@@ -601,7 +601,7 @@ The 3D point, the U tangent, and the V tangent at the given parameter value."
     (u v)
     (with-pinned-values ((u (the u-min) (the u-max))
                          (v (the v-min) (the v-max)))
-      (get-surface-normal *geometry-kernel* (the native-surface) u v)))
+      (get-surface-normal (the geometry-kernel) (the native-surface) u v)))
    
    #+allegro
    ("Surface point. Returns the first point of intersection between 
@@ -613,7 +613,7 @@ use for intersecting.\")"
     curve-intersection-point
     (curve &key (3d-tolerance *3d-tolerance-default*)) 
     (let ((triplet (first (get-surface-curve-intersection-points 
-                           *geometry-kernel* self curve :3d-tolerance 3d-tolerance))))
+                           (the geometry-kernel) self curve :3d-tolerance 3d-tolerance))))
       (when triplet (make-surface-point 
                      :parameter (first triplet)
                      :uv-point (make-point (second triplet) (third triplet))
@@ -630,7 +630,7 @@ to use for intersecting.\")"
     curve-intersection-points
     (curve &key (3d-tolerance *3d-tolerance-default*)) 
     (let ((triplets (get-surface-curve-intersection-points 
-                     *geometry-kernel* self curve :3d-tolerance 3d-tolerance)))
+                     (the geometry-kernel) self curve :3d-tolerance 3d-tolerance)))
       (mapcar #'(lambda(triplet)
                   (make-surface-point 
                    :parameter (first triplet)
@@ -646,8 +646,8 @@ to use for intersecting.\")"
   
   :computed-slots 
   ((%native-brep% 
-    (let ((brep (make-brep *geometry-kernel* :tolerance (the brep-tolerance))))
-      (make-faces-from-surface *geometry-kernel* brep (the surface) 
+    (let ((brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
+      (make-faces-from-surface (the geometry-kernel) brep (the surface) 
                                :continuity-type :c0
                                :end-caps? (the end-caps?))
 
@@ -657,7 +657,7 @@ to use for intersecting.\")"
           (format t "sew-and-orient status is: ~a.~%" status)))
 
       (unless (the brep-tolerance)
-        (brep-reset-tolerance *geometry-kernel* brep))
+        (brep-reset-tolerance (the geometry-kernel) brep))
                     
       brep))))
 

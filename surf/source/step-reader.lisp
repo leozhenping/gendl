@@ -8,7 +8,7 @@
 
 (in-package :surf)
 
-(define-object step-reader (base-object)
+(define-object step-reader (geometry-kernel-mixin base-object)
   
   :documentation (:description "This object will reflect the contents of a STEP file containing
 points, curves, surfaces, and/or trimmed surfaces as sequences of GDL objects. Currently all
@@ -51,7 +51,7 @@ If some trimmed surfaces or B-reps are blanked, they are grouped into a second, 
                 )
   
   :computed-slots
-  ((data (read-step-file* *geometry-kernel* (let ((file (namestring (translate-logical-pathname (the file-name)))))
+  ((data (read-step-file* (the geometry-kernel) (let ((file (namestring (translate-logical-pathname (the file-name)))))
 					      (if (probe-file file) file (error "~a: file not found.~%" file)))
                           :finalize-on self
                           :make-all-surfaces-trimmed? (the make-all-surfaces-trimmed?)

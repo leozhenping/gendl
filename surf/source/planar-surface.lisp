@@ -38,7 +38,7 @@
    "3D point. Rear-right corner of the planar surface." p11)
 
   :computed-slots
-  ((native-surface (make-planar-surface *geometry-kernel* (the p00) (the p01) (the p10) (the p11)))))
+  ((native-surface (make-planar-surface (the geometry-kernel) (the p00) (the p01) (the p10) (the p11)))))
 
 (define-object test-planar-surface (planar-surface)
   :computed-slots

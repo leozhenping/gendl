@@ -43,8 +43,8 @@ trimmed-surface, its basis-surface); otherwise it is a surface extracted from th
   (
    (outline-objects nil)
    (native-surface-iw (the %extracted-basis% native-surface-iw))
-   (%native-island-curves% (extract-face-island-curves *geometry-kernel* (the %native-face%)))
-   (%native-hole-curves% (extract-face-hole-curves *geometry-kernel* (the %native-face%)))
+   (%native-island-curves% (extract-face-island-curves (the geometry-kernel) (the %native-face%)))
+   (%native-hole-curves% (extract-face-hole-curves (the geometry-kernel) (the %native-face%)))
    
 
    (%lines-to-draw% (progn (append 
@@ -74,15 +74,15 @@ trimmed-surface, its basis-surface); otherwise it is a surface extracted from th
    (v-iso-curves (the basis-surface v-iso-curves))
    
    (%reconstructed-trimmed-iso-curves-native%
-    (make-trimmed-iso-curves *geometry-kernel* (the %native-face%) *display-tolerance*
-                             (mapcar #'(lambda (curve) (make-b-spline-curve* *geometry-kernel* curve 
+    (make-trimmed-iso-curves (the geometry-kernel) (the %native-face%) *display-tolerance*
+                             (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel) curve 
                                                                              :schedule-finalization? t
                                                                              ))
                                      (append (list-elements (the u-iso-curves) (the-element native-curve))
                                              (list-elements (the v-iso-curves) (the-element native-curve))))
                              nil))
    
-   (%native-edges% (get-edges-from-face *geometry-kernel* (the %native-face%)))
+   (%native-edges% (get-edges-from-face (the geometry-kernel) (the %native-face%)))
    
    (brep-id (the brep %unique-id%))
    
@@ -93,7 +93,7 @@ trimmed-surface, its basis-surface); otherwise it is a surface extracted from th
   ((%extracted-basis%
     :type 'surface
     :display-controls (when (the brep isos) (list :isos (the brep isos))) ;;(list :isos (list :n-u 8 :n-v 8))
-    :native-surface-iw (get-surface-from-face *geometry-kernel* (the %native-face%)))
+    :native-surface-iw (get-surface-from-face (the geometry-kernel) (the %native-face%)))
    
    (%extracted-island%
     :type 'curve
@@ -121,7 +121,7 @@ trimmed-surface, its basis-surface); otherwise it is a surface extracted from th
   
   :functions
   ((trim-curves-to-face
-    (curves) (make-trimmed-iso-curves *geometry-kernel* (the %native-face%) 0 curves nil))
+    (curves) (make-trimmed-iso-curves (the geometry-kernel) (the %native-face%) 0 curves nil))
    
    
    ("Number. Returns the area of the face. 
@@ -230,7 +230,7 @@ The moments are labeled as: :area-static-moments, :area-moments-of-inertia, :are
     precise-properties 
     (&key (desired-accuracy 0.000001) (origin (make-point 0 0 0))
           (estimated-area 0.0) (face-thickness 0.0))
-    (face-compute-precise-properties *geometry-kernel* (the %native-face%) desired-accuracy origin estimated-area face-thickness))))
+    (face-compute-precise-properties (the geometry-kernel) (the %native-face%) desired-accuracy origin estimated-area face-thickness))))
 
 
 

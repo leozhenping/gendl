@@ -27,7 +27,7 @@ from brep and torus."
 
 
   :computed-slots ((%native-brep%
-		    (let ((brep (make-brep  *geometry-kernel* 
+		    (let ((brep (make-brep  (the geometry-kernel) 
 					    :tolerance (the brep-tolerance))))
                       (let ((x-vector (the (face-normal-vector :right)))
                             (y-vector (the (face-normal-vector :rear)))
@@ -37,7 +37,7 @@ from brep and torus."
                               (origin-y (get-y center))
                               (origin-z (get-z center)))
                                         
-                          (add-torus-primitive  *geometry-kernel*
+                          (add-torus-primitive  (the geometry-kernel)
 						brep
 						(the major-radius)
 						(the minor-radius)
@@ -51,7 +51,7 @@ from brep and torus."
 						(get-y y-vector)
 						(get-z y-vector))))
                       (unless (the brep-tolerance)
-                        (brep-reset-tolerance  *geometry-kernel* brep)) brep))
+                        (brep-reset-tolerance  (the geometry-kernel) brep)) brep))
 
 		   (%curves-to-draw% (call-next-method))
 		   ))

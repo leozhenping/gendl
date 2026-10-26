@@ -34,7 +34,7 @@ created as spherical surfaces. BS Contact does not appear to have this problem."
   ((center (make-point 0 0 0) :defaulting))
   
   :computed-slots
-  ((native-surface (make-spherical-surface *geometry-kernel* (the center) (the radius) 0 180 
+  ((native-surface (make-spherical-surface (the geometry-kernel) (the center) (the radius) 0 180 
                                            (radians-to-degrees (the end-horizontal-arc)) 2 2))))
 
 

@@ -18,7 +18,7 @@
                                                 max-edge-uv-trim-curve-gap
                                                 max-vertex-edge-gap
                                                 max-vertex-face-gap)
-                                             (brep-validate-and-update-tolerances *geometry-kernel*
+                                             (brep-validate-and-update-tolerances (the geometry-kernel)
                                                                                   (if (the brep)
                                                                                       (the brep %native-brep%)
                                                                                       (the %old-native-brep%)))

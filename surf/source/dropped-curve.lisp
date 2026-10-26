@@ -86,13 +86,13 @@ was the actual dropped-curve.
   :computed-slots
   ((native-curve-uv (multiple-value-bind (control-points weights knots degree)
                         (get-b-spline-curve*-data 
-                         *geometry-kernel* 
-                         (let ((dropped-curves (drop-curve *geometry-kernel* (the curve-in) (the surface))))
+                         (the geometry-kernel) 
+                         (let ((dropped-curves (drop-curve (the geometry-kernel) (the curve-in) (the surface))))
                            (if (consp (rest dropped-curves))
                                (error "Dropping resulted in multiple curve segments. Dropped-curves is not yet implemented.
 Please contact Genworks so we can expedite implementing this and provide a patch.")
                              (first dropped-curves))))
-                      (make-b-spline-curve *geometry-kernel* control-points weights degree knots)))
+                      (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
 
    (built-from (the 3d-curve)))
   

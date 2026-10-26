@@ -105,7 +105,7 @@ Defaults to nil, which uses the default of the geometry kernel."
   :computed-slots
   (
    (native-curves-uv (let ((projected-curves 
-                            (project-curve *geometry-kernel* (the curve-in) 
+                            (project-curve (the geometry-kernel) (the curve-in) 
                                            (the surface) (the projection-vector)
                                            (when (the approximation-tolerance)
                                              (the approximation-tolerance))
@@ -113,8 +113,8 @@ Defaults to nil, which uses the default of the geometry kernel."
                                              (the angle-tolerance-radians)))))
                        (mapcar #'(lambda(curve)
                                    (multiple-value-bind (control-points weights knots degree)
-                                       (get-b-spline-curve*-data *geometry-kernel* curve)
-                                     (make-b-spline-curve *geometry-kernel* control-points weights degree knots)))
+                                       (get-b-spline-curve*-data (the geometry-kernel) curve)
+                                     (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
                                projected-curves)))
    
    (native-curve-uv  (if (= (length (the native-curves-uv)) 1) 

@@ -63,19 +63,19 @@ from brep and cylinder"
 
 (define-object simple-cylinder-solid (brep cylinder)
   :computed-slots
-  ((%native-brep% (let ((brep (make-brep *geometry-kernel* :tolerance (the brep-tolerance))))
+  ((%native-brep% (let ((brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
                     (let ((x-vector (the (face-normal-vector :right)))
                           (y-vector (the (face-normal-vector :bottom)))
                           (corner (the (face-center :front))))
                       (let ((origin-x (get-x corner))
                             (origin-y (get-y corner))
                             (origin-z (get-z corner)))
-                        (add-cone-primitive *geometry-kernel* brep (the length) (the radius-1) (the radius-2) 0 (the arc)
+                        (add-cone-primitive (the geometry-kernel) brep (the length) (the radius-1) (the radius-2) 0 (the arc)
                                             origin-x origin-y origin-z
                                             (get-x x-vector) (get-y x-vector) (get-z x-vector)
                                             (get-x y-vector) (get-y y-vector) (get-z y-vector))))
 
-                    (unless (the brep-tolerance) (brep-reset-tolerance *geometry-kernel* brep))
+                    (unless (the brep-tolerance) (brep-reset-tolerance (the geometry-kernel) brep))
                     
                     brep))))
                                     

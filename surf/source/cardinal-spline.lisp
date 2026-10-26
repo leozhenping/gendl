@@ -26,7 +26,7 @@ default to 0.0)."
 Default is <tt>:uniform</tt>."
 		 parameterization :uniform))
 
-  :computed-slots ((native-curve-iw (make-cardinal-spline *geometry-kernel* 
+  :computed-slots ((native-curve-iw (make-cardinal-spline (the geometry-kernel) 
 							  :periodic? (the periodic?)
 							  :tension-params (the tension-params)
 							  

@@ -66,7 +66,7 @@
                           ((<= (the %u2%) (the %u1%))
                            (error "In ~s ~s (built-from ~s), u2 is not greater than u1. Cannot Trim." self (the strings-for-display) (the built-from)))
                           (t (let ((native-curve-iw 
-                                    (iw-copy-curve *geometry-kernel* (the built-from native-curve-iw)
+                                    (iw-copy-curve (the geometry-kernel) (the built-from native-curve-iw)
                                                    :finalize? t
                                                    )))
                                (let ((u-min (the built-from u-min))
@@ -79,7 +79,7 @@
                                  (when (or (< u1 u-min) (> u2 u-max))
                                    (error "Trim parameters out of range"))
                         
-                                 (iw-trim-curve *geometry-kernel* native-curve-iw u1 u2)
+                                 (iw-trim-curve (the geometry-kernel) native-curve-iw u1 u2)
                                  native-curve-iw)))))
    
    

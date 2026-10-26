@@ -33,7 +33,7 @@ Defaults to the curve-in's total length divided by the tolerance-divisor."
 
 
   :computed-slots
-  ((native-curve (if (the curve-in rational?) (rational-to-nonrational *geometry-kernel* (the curve-in)
+  ((native-curve (if (the curve-in rational?) (rational-to-nonrational (the geometry-kernel) (the curve-in)
 								       :tolerance (the tolerance)
 								       :maintain-end-tangents? (the maintain-end-tangents?)
 								       :nonrational-degree (the non-rational-degree)

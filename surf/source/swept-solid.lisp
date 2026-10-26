@@ -60,7 +60,7 @@ to produce another brep."
                 distance)
    
   :computed-slots ((%native-brep% 
-                    (make-linear-swept-brep *geometry-kernel* (the facial-brep %native-brep%) 
+                    (make-linear-swept-brep (the geometry-kernel) (the facial-brep %native-brep%) 
                                             (the vector) (the distance)))))
                                         
 

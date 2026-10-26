@@ -33,7 +33,7 @@ Messages are the union of those for arc and those for curve."
 </pre>")
 
   :computed-slots
-  ((native-curve (make-arc-curve *geometry-kernel* (the center) (the orientation) 
+  ((native-curve (make-arc-curve (the geometry-kernel) (the center) (the orientation) 
                                  (the radius) (the start-angle-normalized) (the end-angle-normalized)))))
 
 

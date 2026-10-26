@@ -14,7 +14,7 @@
 ;; every curve message recurse native-curve <-> native-curve-iw to a stack
 ;; overflow). The pieces are its curves children.
 ;;
-(define-object subdivided-curve (base-object)
+(define-object subdivided-curve (geometry-kernel-mixin base-object)
   
   :input-slots
   (curve-in
@@ -29,7 +29,7 @@
                                      :g1_g2 :c1 :c1_g2 
                                      :c1_c2 :cinfinity))
    
-   (native-curves (curve-subdivide-at-discontinuities *geometry-kernel*
+   (native-curves (curve-subdivide-at-discontinuities (the geometry-kernel)
                                                       :curve (the curve-in)
                                                       :continuity-type 
                                                       (1+ (position (the continuity-type)

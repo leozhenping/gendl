@@ -36,7 +36,7 @@ controls whether self-intersecting faces are trimmed. Default `nil`."
                   (the brep brep)))
 
    (%native-brep% 
-    (make-offset-brep *geometry-kernel* 
+    (make-offset-brep (the geometry-kernel) 
                       (the %actual-brep% %native-brep%) 
                       :distance (the distance)
 		      :extended-offset-p (if (the extended-offset?) 1 0)
@@ -76,7 +76,7 @@ Defaults to (the adaptive-tolerance) of the input brep."
     (if (typep (the brep) 'brep) (the brep) (the brep brep)))
 
    (%native-brep% 
-    (make-shelled-brep *geometry-kernel* 
+    (make-shelled-brep (the geometry-kernel) 
                        (the %actual-brep% %native-brep%)
                        :distance (the distance)
                        :tolerance (the tolerance)))))

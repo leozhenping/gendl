@@ -13,7 +13,7 @@
   
   :input-slots (%native-region% %native-brep% brep)
   
-  :computed-slots ((%native-shells% (get-shells-from-region *geometry-kernel* (the %native-region%))))
+  :computed-slots ((%native-shells% (get-shells-from-region (the geometry-kernel) (the %native-region%))))
   
   :hidden-objects
   ((shells :type 'brep-shell

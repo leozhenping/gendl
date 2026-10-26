@@ -12,7 +12,7 @@
 ;;
 ;; FLAG -- have to get rid of raw smlib call in here. 
 ;;
-(define-object compatible-curves (base-object)
+(define-object compatible-curves (geometry-kernel-mixin base-object)
 
   :documentation (:description "Experimental. This primitive takes in a list of GDL 
 curve objects and will compute a sequence of new curve objects which have been made 
@@ -52,9 +52,9 @@ to be compatible in terms of number of control points, knot vectors, and degree.
   
   :computed-slots ((%native-curves-list% 
                     (if (the tolerance)
-                        (approximated-compatible-curves  *geometry-kernel* 
+                        (approximated-compatible-curves  (the geometry-kernel) 
 							 (the curve-list) :tolerance (the tolerance)) 
-			(return-compatible-curves *geometry-kernel* 
+			(return-compatible-curves (the geometry-kernel) 
 						  (mapcar #'(lambda(curve)
 							      (the-object curve (copy-new :finalize? nil)))
 							  (the curve-list))))))

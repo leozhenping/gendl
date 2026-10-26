@@ -57,7 +57,7 @@
   
   
   :computed-slots
-  ((native-surface (make-b-spline-surface *geometry-kernel* (the control-points) 
+  ((native-surface (make-b-spline-surface (the geometry-kernel) (the control-points) 
                                           (the weights) 
                                           (the u-degree) (the u-knot-vector) 
                                           (the v-degree) (the v-knot-vector)))))

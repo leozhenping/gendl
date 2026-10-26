@@ -42,7 +42,7 @@
   
   
   :computed-slots
-  ((native-surface (make-ruled-surface *geometry-kernel* :curve-1 (the curve-1) :curve-2 (the curve-2) :direction (the direction)))))
+  ((native-surface (make-ruled-surface (the geometry-kernel) :curve-1 (the curve-1) :curve-2 (the curve-2) :direction (the direction)))))
 
 
 (define-object test-ruled-surface (ruled-surface)

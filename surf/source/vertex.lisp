@@ -8,14 +8,14 @@
 
 (in-package :surf)
 
-(define-object vertex (base-object)
+(define-object vertex (geometry-kernel-mixin base-object)
   :input-slots (%native-vertex%
                 %native-brep% ;; FLAG -- should default to get-brep-from-face of the %native-face%.
                 brep ;; FLAG -- should default to a new brep constructed from the %native-brep%
                 
                 )
   
-  :computed-slots ((center (get-3d-point-from-vertex *geometry-kernel* (the %native-vertex%)))))
+  :computed-slots ((center (get-3d-point-from-vertex (the geometry-kernel) (the %native-vertex%)))))
   
   
 

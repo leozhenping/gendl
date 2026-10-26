@@ -47,7 +47,7 @@
     mesh-data (the get-brep-mesh))
    
    (%native-poly-brep% (or (the native-pointer)
-                           (make-poly-brep *geometry-kernel* (the brep %native-brep%) 
+                           (make-poly-brep (the geometry-kernel) (the brep %native-brep%) 
                                            :dCHTol (the max-chord-height)
                                            :dCrvTessAngle (the max-angle-degrees)
                                            :dSrfTessAngle (the max-angle-degrees)
@@ -62,11 +62,11 @@
   :functions
   ((get-brep-mesh 
     ()
-    (poly-brep-get-brep-mesh *geometry-kernel* (the %native-poly-brep%)))
+    (poly-brep-get-brep-mesh (the geometry-kernel) (the %native-poly-brep%)))
    
    (write-stl-file 
     (file-name &key (format :ascii))
-    (poly-brep-write-to-stl-file *geometry-kernel* 
+    (poly-brep-write-to-stl-file (the geometry-kernel) 
                                  (the %native-poly-brep%) file-name format))))
     
 

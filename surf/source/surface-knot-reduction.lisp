@@ -78,6 +78,6 @@
                 ("Keyword symbol, one of :u, :v or :uv. Default is :uv." direction :uv))
                 
   
-  :computed-slots ((native-surface (reduce-surface-knot *geometry-kernel* (the surface) 
+  :computed-slots ((native-surface (reduce-surface-knot (the geometry-kernel) (the surface) 
                                                         :tolerance (the tolerance) 
                                                         :direction (the direction)))))

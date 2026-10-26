@@ -12,9 +12,9 @@
   :input-slots (surfaces)
   
   :computed-slots ((%native-brep% 
-                    (let ((brep (make-brep *geometry-kernel* :tolerance (the brep-tolerance))))
+                    (let ((brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
                       (dolist (surface (the surfaces))
-                        (make-faces-from-surface *geometry-kernel* brep surface))
+                        (make-faces-from-surface (the geometry-kernel) brep surface))
                       
                       
                       (iwbrep-sew-and-orient brep)

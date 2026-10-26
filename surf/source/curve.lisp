@@ -96,7 +96,7 @@
    (%derivative?% nil)
 
    (native-curve
-    (let ((curve (get-nurbs-from-curve *geometry-kernel* (the native-curve-iw))))
+    (let ((curve (get-nurbs-from-curve (the geometry-kernel) (the native-curve-iw))))
       (unless curve
 	(warn "native-curve attempted from apparently null-pointer native-curve-iw~%
 
@@ -110,7 +110,7 @@ this is not a surface-curve, this will return an error."
    
    (native-curve-iw (cond ((the built-from) (the built-from copy-new native-curve-iw))
                           ((null (the native-curve)) (error "No native-curve instantiated"))
-                          (t (make-b-spline-curve* *geometry-kernel* (the native-curve) 
+                          (t (make-b-spline-curve* (the geometry-kernel) (the native-curve) 
                                                    :schedule-finalization? t))))
    
    ("GDL Curve. Specify this if you want this curve to be a clone of
@@ -155,7 +155,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
   :computed-slots
   ((measure (let ((tolerance (or (the tolerance)
                                  *display-tolerance*)))
-              (* tolerance (curve-extent *geometry-kernel* (the native-curve)))))
+              (* tolerance (curve-extent (the geometry-kernel) (the native-curve)))))
 
    
    (b-spline-data-list (multiple-value-list (the b-spline-data)))
@@ -190,7 +190,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
                            (nonrational-degree (the nonrational-degree))
                            (parameterization (the parameterization))
                            (maintain-end-tangents? nil))
-                       (nurbs-to-beziers *geometry-kernel* native-curve tolerance nonrational-degree 
+                       (nurbs-to-beziers (the geometry-kernel) native-curve tolerance nonrational-degree 
                                          parameterization maintain-end-tangents? self (the rational?)
                                          :control-points-only? t))))) 
       (make-array (length beziers) :initial-contents beziers)))
@@ -259,9 +259,9 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
    ("3D Vector. The direction pointing from the start to the end."
     direction-vector (subtract-vectors (the end) (the start)))
    
-   (first-derivative-native-curve (get-curve-first-derivative *geometry-kernel* (the native-curve)))
+   (first-derivative-native-curve (get-curve-first-derivative (the geometry-kernel) (the native-curve)))
    
-   (second-derivative-native-curve (get-curve-second-derivative *geometry-kernel* (the native-curve)))
+   (second-derivative-native-curve (get-curve-second-derivative (the geometry-kernel) (the native-curve)))
    
    ;;
    ;; FLAG -- use the smlib method for this.
@@ -342,7 +342,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
 
 
    (reverse :type (if (or (the %copy?%) (the %decomposed?%) (the %reversed?%) (the %derivative?%)) 'null-object 'curve)
-            :native-curve (curve-reverse *geometry-kernel* (the native-curve))
+            :native-curve (curve-reverse (the geometry-kernel) (the native-curve))
 	    :%reversed?% t)
    
 
@@ -388,7 +388,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
    
    (copy-new
     (&key (finalize? t))
-    (make-object 'curve :native-curve-iw (iw-copy-curve *geometry-kernel* (the native-curve-iw) 
+    (make-object 'curve :native-curve-iw (iw-copy-curve (the geometry-kernel) (the native-curve-iw) 
                                                         :finalize? finalize?)))
    
 
@@ -397,7 +397,7 @@ built-from curve, if one exists, otherwise defaults to the *display-tolerance*."
 the control points, the weights, the knots, and the degree of the curve."
     b-spline-data
     ()
-    (get-curve-b-spline-data *geometry-kernel* (the native-curve)))
+    (get-curve-b-spline-data (the geometry-kernel) (the native-curve)))
    
    
    
@@ -412,7 +412,7 @@ pinning to the u-min value.~%" parameter (the u-min)) (setq parameter (the u-min
     (when (> parameter (the u-max)) 
       (warn "~&Asked for point at parameter value ~a, but u-max of the curve is ~a, 
 pinning to the u-max value.~%" parameter (the u-max)) (setq parameter (the u-max)))
-    (%get-point-on-curve *geometry-kernel* (the native-curve) parameter))
+    (%get-point-on-curve (the geometry-kernel) (the native-curve) parameter))
    
    
    ("3D Vector. The curve tangent at the given parameter value. Supplementary values returned
@@ -426,8 +426,8 @@ has no curvature at the specified parameter, NIL is returned for each of these f
     tangent
     (parameter &key include-curvature?)
     (if include-curvature?
-        (get-curve-curvature *geometry-kernel* (the native-curve) parameter)
-      (get-curve-tangent *geometry-kernel* (the native-curve) parameter)))
+        (get-curve-curvature (the geometry-kernel) (the native-curve) parameter)
+      (get-curve-tangent (the geometry-kernel) (the native-curve) parameter)))
    
    ("Number. The radius of curvature (i.e. radius of the osculating circle) at the given parameter.
 
@@ -462,7 +462,7 @@ only valid if this curve has degree of at least two (2), and will throw an error
    ("Numbers (multiple return values). The minimum and maximum parameter values for this parametric curve."
     parameter-bounds
     ()
-    (get-curve-parameter-bounds *geometry-kernel* (the native-curve)))
+    (get-curve-parameter-bounds (the geometry-kernel) (the native-curve)))
    
    
    
@@ -475,7 +475,7 @@ only valid if this curve has degree of at least two (2), and will throw an error
        (tolerance-type :relative) \"Keyword Symbol, :relative or :absolute. The type of the specified tolerance\")"
     total-length
     (&key (u1 (the u1)) (u2 (the u2)) (tolerance 0.01) (tolerance-type :relative))
-    (get-curve-total-length *geometry-kernel* self u1 u2 tolerance tolerance-type))
+    (get-curve-total-length (the geometry-kernel) self u1 u2 tolerance tolerance-type))
    
    ("List of 3D Points. Returns the specified number of points equally spaced along the curve.
 
@@ -505,7 +505,7 @@ length approximation. Scaled to curve exent.\")"
 :arguments (distance \"Number. The arc length from the start.\")"
     parameter-at-length
     (distance)
-    (get-offset-point-along *geometry-kernel* self (the u-min) distance))
+    (get-offset-point-along (the geometry-kernel) self (the u-min) distance))
    
    ("Surface point. Returns point at given parameter offset by given distance.
 
@@ -513,12 +513,12 @@ length approximation. Scaled to curve exent.\")"
             distance \"Number. The distance to offset\")"
     offset-point-along 
     (curve-parameter distance)
-    (let ((parameter (get-offset-point-along *geometry-kernel* self curve-parameter distance)))
+    (let ((parameter (get-offset-point-along (the geometry-kernel) self curve-parameter distance)))
       (make-surface-point :parameter parameter :3d-point (the (point parameter)))))
    
    (point-at-arc-length 
     (percentage &key (tolerance *zero-epsilon*))
-    (get-point-at-arc-length *geometry-kernel* (the native-curve) percentage :tolerance tolerance))
+    (get-point-at-arc-length (the geometry-kernel) (the native-curve) percentage :tolerance tolerance))
 
    ;;
    ;; Fractions of the total length (u-min to u-max, as point-at-arc-length
@@ -530,7 +530,7 @@ length approximation. Scaled to curve exent.\")"
         (list-of-numbers 0 1 (/ (1- number)))
       ;; the kernel directly, since e.g. linear-curve's total-length (from line) takes no u1/u2.
       (flet ((length-to (u) (if (= u (the u-min)) 0
-                              (get-curve-total-length *geometry-kernel* self (the u-min) u
+                              (get-curve-total-length (the geometry-kernel) self (the u-min) u
                                                       *3d-tolerance-default* :absolute))))
         (let ((total (length-to (the u-max))) (l1 (length-to u1)) (l2 (length-to u2)))
           (mapcar #'(lambda(i) (/ (+ l1 (* i (/ (- l2 l1) (1- number)))) total))
@@ -581,7 +581,7 @@ length approximation. Scaled to curve exent.\")"
     :&key ((distance-tolerance *3d-tolerance-default*) \"Number. Allowed distance of any point on the curve from the plane.\")"
     in-plane?
     (plane-point plane-normal &key (distance-tolerance *3d-tolerance-default*))
-    (curve-on-plane? *geometry-kernel* self plane-point plane-normal :distance-tolerance distance-tolerance))
+    (curve-on-plane? (the geometry-kernel) self plane-point plane-normal :distance-tolerance distance-tolerance))
 
    
    ("Boolean. Returns non-NIL if the given parameter lies within the parameter range of this curve.
@@ -603,7 +603,7 @@ length approximation. Scaled to curve exent.\")"
     dropped-point
     (3d-point &key (distance-tolerance (let ((control-points (the b-spline-data)))
                                          (apply #'max (mapcar #'(lambda(point) (3d-distance 3d-point point)) control-points)))))
-    (let ((parameter (get-curve-dropped-point *geometry-kernel* self 3d-point :distance-tolerance distance-tolerance)))
+    (let ((parameter (get-curve-dropped-point (the geometry-kernel) self 3d-point :distance-tolerance distance-tolerance)))
       (when parameter (make-surface-point :parameter parameter :3d-point (the (point parameter))))))
    
 
@@ -621,7 +621,7 @@ components of a surface point."
     curve-intersection-points
     (other-curve &key (distance-tolerance *3d-tolerance-default*))
     (multiple-value-bind (starts ends) 
-        (get-curve-curve-intersection-point *geometry-kernel* self other-curve 
+        (get-curve-curve-intersection-point (the geometry-kernel) self other-curve 
                                             :distance-tolerance distance-tolerance)
       (let ((pairs (sort (mapcar #'list starts ends) #'< :key #'(lambda(list) (first (first list))))))
         (values (mapcar #'(lambda(pair) (let ((parameter (first pair))) 
@@ -642,7 +642,7 @@ components of a surface point."
 :&key ((3d-tolerance *3d-tolerance-default*) \"Number. The tolerance to use for intersecting.\")"
     surface-intersection-point
     (surface &key (3d-tolerance *3d-tolerance-default*)) 
-    (let ((triplet (first (get-surface-curve-intersection-points *geometry-kernel* surface self :3d-tolerance 3d-tolerance))))
+    (let ((triplet (first (get-surface-curve-intersection-points (the geometry-kernel) surface self :3d-tolerance 3d-tolerance))))
       (when triplet (make-surface-point :parameter (first triplet)
                                         :uv-point (make-point (second triplet) (third triplet))
                                         :3d-point (the (point (first triplet)))))))
@@ -654,7 +654,7 @@ components of a surface point."
 :&key ((3d-tolerance *3d-tolerance-default*) \"Number. The tolerance to use for intersecting.\")"
     surface-intersection-points
     (surface &key (3d-tolerance *3d-tolerance-default*)) 
-    (let ((triplets (get-surface-curve-intersection-points *geometry-kernel* surface self :3d-tolerance 3d-tolerance)))
+    (let ((triplets (get-surface-curve-intersection-points (the geometry-kernel) surface self :3d-tolerance 3d-tolerance)))
       (mapcar #'(lambda(triplet)
                   (make-surface-point :parameter (first triplet)
                                       :uv-point (make-point (second triplet) (third triplet))
@@ -682,7 +682,7 @@ the point on the curve where this minimum radius occurs. A third value is also r
 parameters where similar minimum radii occur."
     minimum-radius
     ()
-    (let ((parameters (get-curve-minimum-radius *geometry-kernel* self)))
+    (let ((parameters (get-curve-minimum-radius (the geometry-kernel) self)))
       (values (the (radius-of-curvature (first parameters)))
               (make-surface-point :parameter (first parameters)
                                   :3d-point (the (point (first parameters)))) (rest parameters))))
@@ -693,7 +693,7 @@ parameters where similar minimum radii occur."
 :note use <tt>get-parameter-of</tt> and <tt>get-3d-point-of</tt> to extract components of a surface point."
     plane-intersection-points
     (plane-point plane-normal)
-    (let ((parameters (sort (get-curve-plane-intersection-point *geometry-kernel* self plane-point (unitize-vector plane-normal)) #'<)))
+    (let ((parameters (sort (get-curve-plane-intersection-point (the geometry-kernel) self plane-point (unitize-vector plane-normal)) #'<)))
       (mapcar #'(lambda(parameter) (make-surface-point :parameter parameter :3d-point (the (point parameter)))) parameters)))
    
    ("Surface Point.  First point of intersection between this curve and the plane denoted by plane-point and plane-normal
@@ -774,7 +774,7 @@ not within <tt>*angle-tolerance-default*</tt>, and :open if ends are not within 
    
    (point-solve
     (point operation &key (distance-tolerance 10000))
-    (let ((parameter (first (global-curve-point-solve *geometry-kernel* 
+    (let ((parameter (first (global-curve-point-solve (the geometry-kernel) 
                                                       self 
                                                       :point point 
                                                       :operation-type operation
@@ -839,7 +839,7 @@ are equal.
    (curve-solves
     (curve operation)
     (let (result)
-      (dolist (solution (global-curve-solve *geometry-kernel* self 
+      (dolist (solution (global-curve-solve (the geometry-kernel) self 
                                             :other-curve curve :operation-type operation) (nreverse result))
         (destructuring-bind (parameter other-parameter) solution
           (let ((point-on-curve (when parameter (make-surface-point :parameter parameter
@@ -859,7 +859,7 @@ are equal.
     (curve operation)
     (let ((solution
 	    (first
-	     (global-curve-solve *geometry-kernel*
+	     (global-curve-solve (the geometry-kernel)
 				 self :other-curve curve :operation-type operation))))
       (when (consp (rest solution)) ;; first is list of length 2
 	(destructuring-bind (parameter other-parameter) solution

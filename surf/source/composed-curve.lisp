@@ -67,14 +67,14 @@ without doing anything to the endpoints. Default is 0.01. Note: This input-slot 
                         (error "Trying to construct a composed curve from an empty list of curves. 
 Root path is ~s...~%" 
                                (the root-path))
-                      (let ((result (build-composites-from-curves *geometry-kernel* (the curves)
+                      (let ((result (build-composites-from-curves (the geometry-kernel) (the curves)
                                                                   :distance-to-create-line (the distance-to-create-line)
                                                                   :same-point-tolerance (the coincident-point-tolerance))))
                         (if (consp (rest result))
                             (error "Composing resulted in ~a curves. Please use composed-curves instead.~%" (length result))
                           (first result)))))))
 
-(define-object composed-curves (base-object)
+(define-object composed-curves (geometry-kernel-mixin base-object)
 
   :documentation (:description "Creates multiple NURBS curves by composing a list (ordered or unordered) NURBS curves. 
 If the result is expected to be a single curve, you may wish to use <tt>composed-curve</tt> instead.")
@@ -92,7 +92,7 @@ without doing anything to the endpoints. Default is 0.01. Note: This input-slot 
   
   :computed-slots
   ((native-curves-iw (build-composites-from-curves 
-                      *geometry-kernel* 
+                      (the geometry-kernel) 
                       (the curves-in)
                       :distance-to-create-line (the distance-to-create-line)
                       :same-point-tolerance (the coincident-point-tolerance))))

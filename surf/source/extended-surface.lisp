@@ -149,7 +149,7 @@ control over any deformation."
   :computed-slots
   ((native-surface 
     (make-extended-surface 
-     *geometry-kernel* 
+     (the geometry-kernel) 
      :surface (the surface native-surface) 
      :direction (the direction)
      :curve (the curve native-curve)

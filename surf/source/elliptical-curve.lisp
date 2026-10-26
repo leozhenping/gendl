@@ -31,7 +31,7 @@ Messages are the union of those for ellipse and those for curve."
 </pre>")
 
   :computed-slots
-  ((native-curve (make-elliptical-curve *geometry-kernel* (the center) (the orientation) 
+  ((native-curve (make-elliptical-curve (the geometry-kernel) (the center) (the orientation) 
                                         (the minor-axis-length) (the major-axis-length) 
                                         (the start-angle-normalized) (the end-angle-normalized)))))
 

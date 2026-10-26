@@ -112,7 +112,7 @@ be between the u-min and u-max of the surface-in."
                               (cons 'the (reverse (the root-path))))))
    
    (%native-surfaces% (split-surface-at-param
-                       *geometry-kernel* 
+                       (the geometry-kernel) 
                        :native-surface (the surface-in native-surface)
                        :u-or-v (ecase (the u-or-v) (:u :u) (:v :v))
                        :parameter (the pinned-parameter)))

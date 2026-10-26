@@ -60,12 +60,12 @@
                 v-min. Surfaces must already be compatible in the
                 v-direction. Default is :u. " direction :u))
   
-  :computed-slots ((native-surface (join-surfaces *geometry-kernel* (the surface) (the other-surface) 
+  :computed-slots ((native-surface (join-surfaces (the geometry-kernel) (the surface) (the other-surface) 
                                                   :tolerance (the tolerance) 
                                                   :direction (the direction )))))
 
 
-(define-object compatible-surfaces (base-object)
+(define-object compatible-surfaces (geometry-kernel-mixin base-object)
   :documentation (:description "This routine makes compatible a list of GDL surface, minimum 2 surfaces is required." 
 
 			       :examples "<pre>
@@ -100,7 +100,7 @@
  ")
   :input-slots ("List. A list of Gdl surface objects." surface-list)
   
-  :computed-slots ((native-surfaces-list (return-compatible-surfaces *geometry-kernel* (the surface-list))))
+  :computed-slots ((native-surfaces-list (return-compatible-surfaces (the geometry-kernel) (the surface-list))))
   
   :objects ((surfaces :type 'surface
                       :sequence (:size (length (the native-surfaces-list)))

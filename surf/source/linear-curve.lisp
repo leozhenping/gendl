@@ -17,7 +17,7 @@
 (define-object %linear-curve% (line curve) 
   
   :computed-slots
-  ((native-curve (make-linear-curve *geometry-kernel* (the start) (the end))))
+  ((native-curve (make-linear-curve (the geometry-kernel) (the start) (the end))))
 
   
   :hidden-objects

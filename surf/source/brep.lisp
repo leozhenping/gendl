@@ -251,13 +251,13 @@ Defaults to a list with keys:
    (ifs-indices (getf (the ifs-array-and-indices) :indices))
 
 
-   (bounding-box (brep-calculate-tight-bounding-box *geometry-kernel* (the %native-brep%)))
+   (bounding-box (brep-calculate-tight-bounding-box (the geometry-kernel) (the %native-brep%)))
    
    (max-extent (apply #'3d-distance (the bounding-box)))
 
 
    ("Number. This is the actual tolerance stored in the SMLib object."
-    adaptive-tolerance (brep-get-tolerance *geometry-kernel* (the %native-brep%)))
+    adaptive-tolerance (brep-get-tolerance (the geometry-kernel) (the %native-brep%)))
    
    ;;(adaptive-tolerance (* *3d-approximation-tolerance-default* (the max-extent)))
    
@@ -387,15 +387,15 @@ of this brep. Exact supported format will be documented here when ready."
    ;;
    (local-box (the bounding-box))
    
-   (%native-faces% (get-faces-from-brep *geometry-kernel* (the %native-brep%)))
+   (%native-faces% (get-faces-from-brep (the geometry-kernel) (the %native-brep%)))
    
-   (%native-edges% (get-edges-from-brep *geometry-kernel* (the %native-brep%)))
+   (%native-edges% (get-edges-from-brep (the geometry-kernel) (the %native-brep%)))
    
-   (%native-regions% (get-regions-from-brep *geometry-kernel* (the %native-brep%)))
+   (%native-regions% (get-regions-from-brep (the geometry-kernel) (the %native-brep%)))
    
-   (%native-shells% (get-shells-from-brep *geometry-kernel* (the %native-brep%)))
+   (%native-shells% (get-shells-from-brep (the geometry-kernel) (the %native-brep%)))
    
-   (%native-vertices% (get-vertices-from-brep *geometry-kernel* (the %native-brep%)))
+   (%native-vertices% (get-vertices-from-brep (the geometry-kernel) (the %native-brep%)))
    
    (faces-ht (let ((ht (make-hash-table :size (the faces number-of-elements))))
                (dolist (face (list-elements (the faces)) ht)
@@ -518,7 +518,7 @@ The function returns a NIL value if no intersection is found and T if a intersec
 		(tolerance (the adaptive-tolerance))
 		(angle-tolerance (radians-to-degrees *angle-tolerance-radians-default*)))
     (when (the (bbox-intersect? other-brep))
-      (brep-intersect? *geometry-kernel* (the %native-brep%) (the-object other-brep %native-brep%)
+      (brep-intersect? (the geometry-kernel) (the %native-brep%) (the-object other-brep %native-brep%)
 		       :tolerance tolerance :angle-tolerance angle-tolerance)))
    
    (bbox-intersect? 
@@ -549,13 +549,13 @@ The function returns a NIL value if no intersection is found and T if a intersec
    
    (brep-solve
     (brep operation)
-    (global-brep-brep-solve *geometry-kernel* self 
+    (global-brep-brep-solve (the geometry-kernel) self 
                             :other-brep brep :operation-type operation))
    
    
    (assert-valid 
     ()
-    (brep-assert-valid *geometry-kernel* (the %native-brep%)))
+    (brep-assert-valid (the geometry-kernel) (the %native-brep%)))
    
    (write-stl-file
     (file-name &key (format :ascii))
@@ -587,7 +587,7 @@ the value of (the triangle-data).
           (max-aspect-ratio (the max-aspect-ratio))
           (in-memory? t))
     (let ((raw-data
-           (get-triangles *geometry-kernel*  
+           (get-triangles (the geometry-kernel)  
                           (the %native-brep%)
                           :min-number-of-segments  min-number-of-segments
                           :max-3d-edge max-3d-edge
@@ -612,7 +612,7 @@ and moments for the brep. The moments are labeled as: :area-static-moments, :are
 
 :&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"    precise-properties :cached
     (&key (tolerance (the adaptive-tolerance)))
-    (brep-compute-precise-properties *geometry-kernel* self tolerance))
+    (brep-compute-precise-properties (the geometry-kernel) self tolerance))
 
    ("Plist with keys: :area, :volume, :mass, :moments. Returns the area, volume, mass, 
 and moments for the brep. The moments are labeled as: :area-static-moments, :area-moments-of-inertia, 
@@ -638,7 +638,7 @@ measured tens of times slower than precise-properties (it can be quicker on flat
     properties :cached
     (&key (edge-tess-tolerance (the adaptive-tolerance))
           (face-tess-tolerance (the adaptive-tolerance)))
-    (brep-compute-properties *geometry-kernel* self :edge-tess-tolerance edge-tess-tolerance 
+    (brep-compute-properties (the geometry-kernel) self :edge-tess-tolerance edge-tess-tolerance 
 			     :face-tess-tolerance face-tess-tolerance))
    
    ("Number. Area covered by the faces of the brep.
@@ -672,7 +672,7 @@ on merged-solid.
    ("Boolean. Returns t or nil depending on whether the point given is within the boundary of the brep (including faces).
 
 :arguments (point \"Point to check for\")"
-    in? (point) (in? *geometry-kernel* self point))
+    in? (point) (in? (the geometry-kernel) self point))
     
    
    ("Plist. Returns the moments of the brep. The plist contains keys: :area-static-moments, :area-moments-of-inertia, 

@@ -15,7 +15,7 @@
                 (operation :merge))
 
   :computed-slots (
-                   (%native-brep% (merge-breps *geometry-kernel*
+                   (%native-brep% (merge-breps (the geometry-kernel)
                                                :breps (the breps)
                                                :operation (the operation)))))
   
@@ -34,14 +34,14 @@
                       (list (apply #'min brep-tolerances) (apply #'max brep-tolerances))))
                    
                    
-                   (%native-brep% (let ((new-brep (brep-copy *geometry-kernel* (first (the breps)))))
+                   (%native-brep% (let ((new-brep (brep-copy (the geometry-kernel) (first (the breps)))))
                                     (dolist (brep (rest (the breps))
                                               (if (the sew-tolerances)
-                                                  (sew-brep *geometry-kernel* 
+                                                  (sew-brep (the geometry-kernel) 
                                                             :brep new-brep 
                                                             :tolerances (the sew-tolerances))
                                                 new-brep))
-                                      (merge-brep *geometry-kernel* :brep new-brep 
+                                      (merge-brep (the geometry-kernel) :brep new-brep 
                                                   :brep-to-merge (the-object brep %native-brep%)))))))
                    
 

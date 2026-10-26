@@ -102,7 +102,7 @@ A <tt>nil</tt> value indicates that no data reduction is to be attempted. Defaul
                (unless degree-ok?
                  (error "The degree of a fitted-curve must be less than or equal to the number of control points."))
                (interpolate-curve
-                *geometry-kernel* (the effective-points) (the degree) (the parameterization) :vectors (the effective-vectors)
+                (the geometry-kernel) (the effective-points) (the degree) (the parameterization) :vectors (the effective-vectors)
                 :vector-type (the vector-type)  :interpolant? (the interpolant?)
                 :knot-multiplicity (the knot-multiplicity)
                 :tolerance (the tolerance))))
@@ -111,7 +111,7 @@ A <tt>nil</tt> value indicates that no data reduction is to be attempted. Defaul
             ;;
             ((the vectors)
              (interpolate-curve
-              *geometry-kernel* (the effective-points) 3 (the parameterization) :vectors (the effective-vectors)
+              (the geometry-kernel) (the effective-points) 3 (the parameterization) :vectors (the effective-vectors)
               :vector-type (the vector-type)  :interpolant? (the interpolant?)
               :knot-multiplicity (the knot-multiplicity)
               :tolerance (the tolerance)))

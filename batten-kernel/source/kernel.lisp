@@ -30,9 +30,19 @@
   (:documentation "Geometry kernel for Gendl's NURBS curves and surfaces, in
 portable Common Lisp (Batten, a bit-identical port of NLib)."))
 
+(defvar *batten-geometry-kernel* (make-instance 'batten-geometry-kernel)
+  "A Batten kernel to give an object as its geometry-kernel, e.g.
+ (make-object 'b-spline-curve :geometry-kernel *batten-geometry-kernel* ...);
+it then computes on Batten whatever *geometry-kernel* is.  The kernel holds no
+state, so one instance serves every object.")
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(batten-geometry-kernel *batten-geometry-kernel*)))
+
 (defmethod make-geometry-kernel ((type (eql :batten)) &key (in-memory t) (host nil) (login nil) (password nil))
+  "Make Batten the global kernel, for every object not given another."
   (declare (ignore in-memory host login password))
-  (setq *geometry-kernel* (make-instance 'batten-geometry-kernel)))
+  (setq *geometry-kernel* *batten-geometry-kernel*))
 
 ;;;
 ;;; Gendl points (simple vectors of doubles) <-> Batten points

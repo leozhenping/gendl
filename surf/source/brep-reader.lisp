@@ -13,5 +13,5 @@
   (file-name)
 
   :computed-slots
-  ((%native-brep% (read-brep-from-file *geometry-kernel* (the file-name) :finalize-on self))))
+  ((%native-brep% (read-brep-from-file (the geometry-kernel) (the file-name) :finalize-on self))))
   

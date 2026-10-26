@@ -16,7 +16,7 @@
    (point (make-point 0 0 0)))
 
   :computed-slots 
-  ((native-curve-iw (make-degenerate-curve *geometry-kernel*
+  ((native-curve-iw (make-degenerate-curve (the geometry-kernel)
 					   :point (the point)
 					   :degree (the degree)))))
   

@@ -37,7 +37,7 @@ Defaults to the height divided by the tolerance-divisor."
     
 
   :computed-slots
-  ((native-curve (make-spiral *geometry-kernel* 
+  ((native-curve (make-spiral (the geometry-kernel) 
 			      (to-double-float (the height))
 			      (to-double-float (the radius-1))
 			      (to-double-float (the radius-2))

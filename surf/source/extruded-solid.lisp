@@ -33,10 +33,10 @@ length of the brep."
 		    (if (or (and (atom (the profile))(the profile closed?))
 			    (consp (the profile))
 			    (and (atom (the profile))(> (the profile degree) 1)))
-			(let ((brep (make-brep *geometry-kernel* 
+			(let ((brep (make-brep (the geometry-kernel) 
 					       :tolerance (the brep-tolerance))))            
 			  (add-linear-sweep-primitive
-			   *geometry-kernel* brep 
+			   (the geometry-kernel) brep 
 			   (if (listp (the profile))
 			       (mapcar #'(lambda(curve) 
 					   (the-object curve (copy-new :finalize? nil))) 
@@ -45,10 +45,10 @@ length of the brep."
                        
 			   (unitize-vector (the axis-vector)) (the distance)) 
                       
-			  (tag-edges *geometry-kernel* brep (get-long *geometry-kernel* brep))
+			  (tag-edges (the geometry-kernel) brep (get-long (the geometry-kernel) brep))
 
 			  (unless (the brep-tolerance) 
-			    (brep-reset-tolerance *geometry-kernel* brep))
+			    (brep-reset-tolerance (the geometry-kernel) brep))
 			  brep)
 			(the ruled-surface brep %native-brep%))))
 

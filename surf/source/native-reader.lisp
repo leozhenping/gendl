@@ -8,7 +8,7 @@
 
 (in-package :surf)
 
-(define-object native-reader (base-object)
+(define-object native-reader (geometry-kernel-mixin base-object)
   
   :documentation (:description "This object will reflect the contents of an iwp file containing
 curves, surfaces, breps, and brep trees as sequences of GDL objects. 
@@ -31,7 +31,7 @@ file-name, the file-name will take precedence."
 
   
   :computed-slots
-  ((data (read-native-file *geometry-kernel* 
+  ((data (read-native-file (the geometry-kernel) 
 			   (format nil "~a" 
 				   (translate-logical-pathname (the file-name)))
 			   :sew-and-shrink-breps? (the sew-and-shrink-breps?)))

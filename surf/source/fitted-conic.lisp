@@ -18,7 +18,7 @@
    (smooth-corners? t))
   
   :computed-slots
-  ((native-curve (interpolate-conic *geometry-kernel*
+  ((native-curve (interpolate-conic (the geometry-kernel)
                                     :points (the points)
                                     :parameterization (the parameterization)
                                     :tangency (the tangency)

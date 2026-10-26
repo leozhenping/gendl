@@ -76,7 +76,7 @@
    
    )
   
-  :computed-slots ((native-curve (make-extend-curve *geometry-kernel* (the curve-in) 
+  :computed-slots ((native-curve (make-extend-curve (the geometry-kernel) (the curve-in) 
                                                :distance (the distance) 
                                                :distance-type (the distance-type)
                                                :extending-from (the extending-from)

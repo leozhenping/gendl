@@ -44,9 +44,9 @@ means that all edges should be filleted."
     specs nil))
   
   :computed-slots
-  ((%native-brep% (let ((brep (make-blended-brep *geometry-kernel* (the brep) :default-radius (the default-radius)
+  ((%native-brep% (let ((brep (make-blended-brep (the geometry-kernel) (the brep) :default-radius (the default-radius)
                                                  :specs (the specs))))
-                    (tag-edges *geometry-kernel* brep (get-long *geometry-kernel* brep))
+                    (tag-edges (the geometry-kernel) brep (get-long (the geometry-kernel) brep))
                     brep))))
 
 

@@ -153,7 +153,7 @@ for merged-solid where we default this to nil."  sew-and-orient? t)
           
 	   (when *debug?* (print-variables (the approximation-tolerance) (the angle-tolerance)))
           
-	   (setq merge-container (make-merge-container *geometry-kernel* 
+	   (setq merge-container (make-merge-container (the geometry-kernel) 
 						       current-brep 
 						       (the-object other-brep %native-brep%)
                                                       
@@ -163,20 +163,20 @@ for merged-solid where we default this to nil."  sew-and-orient? t)
 	   (ecase (the operation)
 	     ((:difference :union :intersection)
 	      (setq current-brep 
-		    (do-boolean-merge-operation *geometry-kernel* merge-container 
+		    (do-boolean-merge-operation (the geometry-kernel) merge-container 
 						(the operation) (the make-manifold?)
 						:sew-and-orient? (the sew-and-orient?))))
                           
 	     ((:merge)
 	     
 	      (let ((try-manifold? (and (the make-manifold?) (= count (1- length)))))
-		(setq current-brep (do-boolean-merge-operation  *geometry-kernel* merge-container
+		(setq current-brep (do-boolean-merge-operation  (the geometry-kernel) merge-container
 								(the operation) try-manifold?
 								:make-manifold? try-manifold?
 								:sew-and-orient? (the sew-and-orient?)))))
                            
 	     (:extract_separate
-	      (setq current-breps (do-boolean-separate-operation *geometry-kernel* 
+	      (setq current-breps (do-boolean-separate-operation (the geometry-kernel) 
 				    merge-container (the make-manifold?) (the sew-and-orient?))))))
 
 	 (ecase (the operation)
@@ -213,7 +213,7 @@ This occured in:
             (the first-brep %native-brep%))
         
         (let ((result
-               (closed-boolean-operation *geometry-kernel*
+               (closed-boolean-operation (the geometry-kernel)
                                          ;;:object self
                                          :first-brep (the first-brep)
                                          :rest-breps (the rest-breps)
@@ -271,7 +271,7 @@ and this is defaulted to t, except for merged-solid where we default this to nil
                    (operation :merge)))
   
 
-(define-object separated-solid (base-object surf::boolean-tolerance-mixin)
+(define-object separated-solid (geometry-kernel-mixin base-object surf::boolean-tolerance-mixin)
 
   :documentation (:description "Given two brep solids or a brep solid and an open face represented as a brep,
 performs a split operation")
@@ -351,7 +351,7 @@ repeated in order. Defaults to a list with keys:
                    (
 		    ;;native-array-and-breps 
 		    native-breps
-		    (closed-boolean-separate-operation *geometry-kernel*
+		    (closed-boolean-separate-operation (the geometry-kernel)
 						       :first-brep (the first-brep)
 						       :other-brep (the other-brep%)
 						       :approximation-tolerance 
@@ -444,7 +444,7 @@ is not meaningful (see merged-solid and manifold-solid).")
   :computed-slots ((operation :intersection)))
   
 
-(define-object regioned-solid (base-object)
+(define-object regioned-solid (geometry-kernel-mixin base-object)
   :documentation (:description "Given a brep solid that contains multiple regions, splits the regions into separate breps")
 
   :input-slots
@@ -465,7 +465,7 @@ multiple solids. Defaults to a repeating (circular) list with keys:
     section-colors (list  :green :red :blue :purple-dark :violet :cyan)))
   
   
-  :computed-slots ((filled-regions (get-filled-regions *geometry-kernel* 
+  :computed-slots ((filled-regions (get-filled-regions (the geometry-kernel) 
                                                        (the (ensure-brep (the brep)))))
 
                    (number-of-colors (length (the section-colors))))
@@ -481,7 +481,7 @@ multiple solids. Defaults to a repeating (circular) list with keys:
                                                            (the number-of-colors))
                                                       (the section-colors))))
           :%native-brep% (make-brep-from-regions 
-                          *geometry-kernel*
+                          (the geometry-kernel)
                           (the brep) (list (nth (the-child index) (the filled-regions))))))
 
   :functions
@@ -511,7 +511,7 @@ Defaults to nil."
                  keep-internal-faces? nil))
 
   :computed-slots ((%native-brep%
-                    (make-brep-manifold *geometry-kernel* (the brep %native-brep%)
+                    (make-brep-manifold (the geometry-kernel) (the brep %native-brep%)
                                         ;;
                                         ;; FLAG -- suspect finalization
                                         ;;
@@ -520,7 +520,7 @@ Defaults to nil."
                                         :keep-internal-faces? (the keep-internal-faces?)))))
 
 
-(define-object brep-intersect (base-object)
+(define-object brep-intersect (geometry-kernel-mixin base-object)
   
 
   :documentation (:description "This primitive takes two brep objects and attempts
@@ -564,7 +564,7 @@ Defaults to nil which makes them display as children."
    (rest-breps (list (the other-brep)))
    
    (edges-and-points (multiple-value-list 
-                      (brep-intersect *geometry-kernel*
+                      (brep-intersect (the geometry-kernel)
                                       (the brep %native-brep%)
                                       (the other-brep %native-brep%)
                                       :tolerance (the approximation-tolerance)

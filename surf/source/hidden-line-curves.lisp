@@ -19,7 +19,7 @@
 ;; tessellation's crease and silhouette edges.
 ;;
 
-(define-object hidden-line-curves (base-object)
+(define-object hidden-line-curves (geometry-kernel-mixin base-object)
 
   :documentation
   (:description "The visible edge and silhouette curves of a brep seen along
@@ -52,7 +52,7 @@ Defaults to nil, the drafting convention."
     display-smooth-edges? nil))
 
   :computed-slots
-  ((native-curves (brep-hidden-line-curves *geometry-kernel*
+  ((native-curves (brep-hidden-line-curves (the geometry-kernel)
                                            :brep (the brep)
                                            :view-vector (reverse-vector (the projection-vector))
                                            :tolerance (the tolerance)

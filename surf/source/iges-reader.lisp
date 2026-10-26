@@ -8,7 +8,7 @@
 
 (in-package :surf)
 
-(define-object iges-reader (base-object)
+(define-object iges-reader (geometry-kernel-mixin base-object)
   
   :documentation (:description "This object will reflect the contents of an iges file containing
 points, curves, surfaces, and/or breps (including trimmed surfaces) as sequences of GDL objects. 
@@ -45,7 +45,7 @@ If some trimmed surfaces or B-reps are blanked, they are grouped into a second, 
 
   
   :computed-slots
-  ((data (read-iges-file* *geometry-kernel* (format nil "~a" (translate-logical-pathname (the file-name)) )
+  ((data (read-iges-file* (the geometry-kernel) (format nil "~a" (translate-logical-pathname (the file-name)) )
 
                           :finalize-on self
                           :make-all-surfaces-trimmed? (the make-all-surfaces-trimmed?)

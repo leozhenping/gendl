@@ -126,7 +126,7 @@ the SMLib make-skinned-surface routine. Default is nil"
   (
    (native-surface
     (if (the use-ascssk?)
-        (skin-with-spine *geometry-kernel*
+        (skin-with-spine (the geometry-kernel)
                          :profile-curves (mapsend (the curves) :copy-new)
                          :synchronized? (the synchronized?)
                          :spine-curve (if (the spine)
@@ -153,7 +153,7 @@ the SMLib make-skinned-surface routine. Default is nil"
                    (/= control-points-1 control-points-2))
           (error "For lofted-surface, rail-1 and rail-2, if both specified, must be synchronized."))
 
-        (loft-surface* *geometry-kernel* (the curves) 
+        (loft-surface* (the geometry-kernel) (the curves) 
                        :synchronized? (the synchronized?)
                        :rail-1 (when (the rail-1) 
                                  (the rail-1 copy-new))

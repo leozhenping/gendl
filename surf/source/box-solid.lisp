@@ -45,7 +45,7 @@ from brep and box."
 				  (list (make-point xmin ymin zmin) (make-point xmax ymax zmax)))))
 
 		    
-		   (%native-brep% (let ((brep (make-brep  *geometry-kernel* 
+		   (%native-brep% (let ((brep (make-brep  (the geometry-kernel) 
 							 :tolerance (the brep-tolerance))))
                                     (let ((x-vector (the (face-normal-vector :right)))
                                           (y-vector (the (face-normal-vector :rear)))
@@ -56,14 +56,14 @@ from brep and box."
                                             (origin-z (get-z corner)))
                                         
                                         
-                                        (add-box-primitive  *geometry-kernel* brep 
+                                        (add-box-primitive  (the geometry-kernel) brep 
                                                            (the width)(the length)(the height)
                                                            origin-x origin-y origin-z
                                                            (get-x x-vector) (get-y x-vector) (get-z x-vector)
                                                            (get-x y-vector) (get-y y-vector) (get-z y-vector)))
                                       
                                       (unless (the brep-tolerance)
-                                        (brep-reset-tolerance  *geometry-kernel* brep))
+                                        (brep-reset-tolerance  (the geometry-kernel) brep))
 
                                       brep)))))
 

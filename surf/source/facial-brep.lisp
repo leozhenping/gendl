@@ -13,7 +13,7 @@
 
   :input-slots (%source-native-brep% %native-face%)
   
-  :computed-slots ((%native-brep% (copy-face-to-new-brep *geometry-kernel* 
+  :computed-slots ((%native-brep% (copy-face-to-new-brep (the geometry-kernel) 
                                                          (the %source-native-brep%)
                                                          (the %native-face%)))))
 

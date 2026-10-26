@@ -43,7 +43,7 @@ and a point on the curve."
 		point-on-curve)
 		
   :computed-slots
-  ((native-curve (make-conic-curve *geometry-kernel*
+  ((native-curve (make-conic-curve (the geometry-kernel)
                                    (the start-point) (the start-tangent)
                                    (the end-point) (the end-tangent)
                                    (the point-on-curve)))))

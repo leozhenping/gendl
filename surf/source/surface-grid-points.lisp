@@ -12,15 +12,15 @@
 ;; FLAG -- get rid of raw smlib calls in here
 ;;
 #+nil
-(define-object surface-grid-points (base-object)
+(define-object surface-grid-points (geometry-kernel-mixin base-object)
   
   :computed-slots
-  (( test-quad (smlib::approximated-surface-with-quads *geometry-kernel*  (the test-surf native-surface)  :tolerance 0.01 :tolerance-method 1))
+  (( test-quad (smlib::approximated-surface-with-quads (the geometry-kernel)  (the test-surf native-surface)  :tolerance 0.01 :tolerance-method 1))
 
    
    
    
-   (points (surf-grid-points *geometry-kernel* 
+   (points (surf-grid-points (the geometry-kernel) 
                              (the test-surf
                                  
                               ;; test 

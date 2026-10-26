@@ -54,7 +54,7 @@
                                                  (matrix:transpose-matrix (or (the from-orientation)
                                                                               geom-base::+identity-3x3+))))))
    
-   (%native-brep% (make-transformed-brep *geometry-kernel* (the brep)
+   (%native-brep% (make-transformed-brep (the geometry-kernel) (the brep)
                                          :translation (the transform-vector)
                                          :x-vector (the coordinate-base (face-normal-vector :right))
                                          :y-vector (the coordinate-base (face-normal-vector :rear))

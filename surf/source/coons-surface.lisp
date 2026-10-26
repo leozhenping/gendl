@@ -21,7 +21,7 @@
    derivative-top)
   
   :computed-slots
-  ((native-surface (make-coons-patch *geometry-kernel*
+  ((native-surface (make-coons-patch (the geometry-kernel)
                                      :curve-left (the curve-left)
                                      :curve-right (the curve-right)
                                      :curve-bottom (the curve-bottom)

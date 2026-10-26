@@ -8,8 +8,24 @@
 
 (in-package :surf)
 
-(define-object geometry-kernel-object-mixin ()
-  
+(define-object geometry-kernel-mixin ()
+
+  :documentation (:description "This mixin provides the geometry kernel an object computes its geometry
+with.  It trickles down: an object given a geometry-kernel passes it to every descendant that does not
+say otherwise, through objects that do not use a kernel themselves.  Mix it into an assembly of your own
+to choose the kernel for everything under it.")
+
+  :input-slots
+  (("Geometry kernel instance. The kernel that computes this object's native geometry (curves, surfaces,
+breps). Defaults to the geometry-kernel of the nearest ancestor that has one, else to the global
+<tt>*geometry-kernel*</tt>."
+    geometry-kernel *geometry-kernel* :defaulting))
+
+  :trickle-down-slots (geometry-kernel))
+
+
+(define-object geometry-kernel-object-mixin (geometry-kernel-mixin)
+
   :documentation (:description "This mixin provides messages common to all NURBS-based objects whose underlying implementation
 comes from a modular geometry kernel such as SMLib.")
   
@@ -20,7 +36,7 @@ comes from a modular geometry kernel such as SMLib.")
    ("List of integers. The IGES-compatible levels (layers) on which this object resides. GDL does not currently support writing
 out multiple levels (layers) through the IGES writer ; only the first of these will be output if the object is exported with
 the IGES output-format (please contact Genworks if you need all levels (layers) to be written out)."
-    levels (get-levels *geometry-kernel* self))
+    levels (get-levels (the geometry-kernel) self))
    
    ("Integer. The primary IGES-compatible level (layer) on which this object resides. Defaults to the first of the levels. This 
 slot can be overridden in user code to specify a new layer which will be written out when this object is exported with the IGES
@@ -35,7 +51,7 @@ output-format."
    
    ("Vector of three real numbers. The RGB color of this object as imported from an external format (e.g. IGES) or as specified in :display-controls. 
 Defaults to the foreground color specified in <tt>*colors-default*</tt>. This message should not normally be overridden in user application code."
-    color-decimal (let ((color (when (the from-iges?) (get-color *geometry-kernel* self))))
+    color-decimal (let ((color (when (the from-iges?) (get-color (the geometry-kernel) self))))
                     (or color (multiple-value-bind (result found?) (lookup-color (getf (the display-controls) :color))
                                 (when found? result))))))
   
@@ -49,10 +65,10 @@ Defaults to the foreground color specified in <tt>*colors-default*</tt>. This me
    (%vertex-array% (append (flatten-lines (the %lines-to-draw%)) (flatten-curves (the %curves-to-draw%))))
 
 
-   (%unique-id% (or (get-long *geometry-kernel* self)
+   (%unique-id% (or (get-long (the geometry-kernel) self)
 		    (let ((id (read-from-string (subseq (string (gensym)) 1))))
 		      (format t "Setting object %unique-id% on-demand for object ~s.~%" self)
-		      (set-long *geometry-kernel* self id)
+		      (set-long (the geometry-kernel) self id)
 		      id)))))
    
    

@@ -35,7 +35,7 @@ and more likely to lead to success. Default is 0.0 which uses the SMLib defaults
 
    (%native-brep% (progn (when (or (the trimmed-surfaces) (the proper-faces))
 			     (error "stitched-solid is currently only implemented for plain untrimmed surfaces"))
-			   (make-stitched-solid-brep *geometry-kernel* 
+			   (make-stitched-solid-brep (the geometry-kernel) 
 						     :tolerance (the tolerance)
 						     :surfaces (the plain-surfaces)
 						     :proper-faces nil)))
@@ -46,7 +46,7 @@ and more likely to lead to success. Default is 0.0 which uses the SMLib defaults
    #+nil
    (%native-brep% (progn (when (or (the trimmed-surfaces) (the proper-faces))
                            (error "stitched-solid is currently only implemented for plain untrimmed surfaces"))
-                         (make-stitched-solid-brep *geometry-kernel* 
+                         (make-stitched-solid-brep (the geometry-kernel) 
                                                    :surfaces (the plain-surfaces)
                                                    :proper-faces nil)))))
 

@@ -56,7 +56,7 @@ Defaults to *3d-approximation-tolerance-default*."
 
   
   :computed-slots
-  ((native-curve-iw (make-offset-curve *geometry-kernel* 
+  ((native-curve-iw (make-offset-curve (the geometry-kernel) 
                                        :curve (the curve-in) 
                                        :plane-normal (the plane-normal) 
                                        :offset-distance (- (the distance))

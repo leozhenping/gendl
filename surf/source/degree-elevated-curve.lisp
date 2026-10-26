@@ -20,7 +20,7 @@
    (needs-elevation? (< (the current-degree) (the target-degree)))
    (elevation-results
     (when (the needs-elevation?)
-      (make-degree-elevated-curve *geometry-kernel*
+      (make-degree-elevated-curve (the geometry-kernel)
 				  :curve (the curve-in)
 				  :target-degree (the target-degree))))
 
