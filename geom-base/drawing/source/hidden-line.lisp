@@ -1036,13 +1036,13 @@ lists of four bezier control points."
                                       (< (hlr-occluder-ymax occluder) symin)
                                       (> (hlr-occluder-ymin occluder) symax)))
                               (hlr-scene-occluders scene)))
-                 (hidden-point? (point candidate nearby occluders)
+                 (hidden-point? (point candidate blocking occluders)
                    ;; the mesh test for the faceted occluders, the exact
                    ;; test for the analytic ones
                    (multiple-value-bind (x y d) (hlr-project scene point)
                      (or (some #'(lambda (triangle)
                                    ;; Reject on the triangle's screen box before the
-                                   ;; barycentric test: NEARBY spans the whole candidate.
+                                   ;; barycentric test: BLOCKING spans the whole candidate.
                                    (and (<= (- (hlr-triangle-xmin triangle) box-pad) x (+ (hlr-triangle-xmax triangle) box-pad))
                                         (<= (- (hlr-triangle-ymin triangle) box-pad) y (+ (hlr-triangle-ymax triangle) box-pad))
                                         (hlr-triangle-occludes? triangle)
@@ -1051,7 +1051,7 @@ lists of four bezier control points."
                                               (* (hlr-triangle-pb triangle) y)
                                               (hlr-triangle-pc triangle))
                                            (+ d depth-tolerance))))
-                               nearby)
+                               blocking)
                          (some #'(lambda (occluder)
                                    ;; Reject on the occluder's (padded) screen box before
                                    ;; its exact test: a point outside it cannot be hidden by it.
@@ -1064,7 +1064,7 @@ lists of four bezier control points."
                                                             (if snap (funcall snap point) point))))
                                             (funcall (hlr-occluder-hidden-fn occluder) point))))
                                occluders))))
-                 (line-pieces (pa pb candidate nearby occluders)
+                 (line-pieces (pa pb candidate nearby blocking occluders)
                    ;; (u0 u1 hidden?) along the straight segment PA->PB
                    (multiple-value-bind (ax ay ad) (hlr-project scene pa)
                      (multiple-value-bind (bx by bd) (hlr-project scene pb)
@@ -1101,7 +1101,7 @@ lists of four bezier control points."
                                  collect (let ((um (/ (+ u0 u1) 2)))
                                            (list u0 u1
                                                  (hidden-point? (add-vectors pa (scalar*vector um (subtract-vectors pb pa)))
-                                                                candidate nearby occluders))))))))
+                                                                candidate blocking occluders))))))))
                  (record (object hidden? item curve?)
                    (let ((entry (or (gethash object results)
                                     (setf (gethash object results) (list nil nil nil nil)))))
@@ -1122,17 +1122,21 @@ lists of four bezier control points."
                 (multiple-value-bind (x y) (hlr-project scene point)
                   (setq sxmin (if sxmin (min sxmin x) x) sxmax (if sxmax (max sxmax x) x)
                         symin (if symin (min symin y) y) symax (if symax (max symax y) y))))
-              (let ((nearby (nearby-triangles sxmin sxmax symin symax))
-                    (occluders (nearby-occluders sxmin sxmax symin symax)))
+              ;; BLOCKING: the nearby triangles that can hide anything.  An
+              ;; analytic primitive's mesh only supplies split points, so
+              ;; testing a point against its triangles can never succeed.
+              (let* ((nearby (nearby-triangles sxmin sxmax symin symax))
+                     (blocking (remove-if-not #'hlr-triangle-occludes? nearby))
+                     (occluders (nearby-occluders sxmin sxmax symin symax)))
                 (ecase (hlr-candidate-kind candidate)
                   (:line
                    (let* ((pa (first points)) (pb (second points))
-                          (pieces (merge-pieces (line-pieces pa pb candidate nearby occluders))))
+                          (pieces (merge-pieces (line-pieces pa pb candidate nearby blocking occluders))))
                      (when occluders
                        (refine-transitions pieces
                                            #'(lambda (u)
                                                (hidden-point? (add-vectors pa (scalar*vector u (subtract-vectors pb pa)))
-                                                              candidate nearby occluders))))
+                                                              candidate blocking occluders))))
                      (flet ((point-at (u)
                               (cond ((= u 0d0) pa)
                                     ((= u 1d0) pb)
@@ -1152,11 +1156,11 @@ lists of four bezier control points."
                                                              (list (/ (+ k (first piece)) chords)
                                                                    (/ (+ k (second piece)) chords)
                                                                    (third piece)))
-                                                         (line-pieces pa pb candidate nearby occluders))))))
+                                                         (line-pieces pa pb candidate nearby blocking occluders))))))
                      (setq pieces (merge-pieces pieces))
                      (refine-transitions pieces
                                          #'(lambda (u)
-                                             (hidden-point? (bezier-at points u) candidate nearby occluders)))
+                                             (hidden-point? (bezier-at points u) candidate blocking occluders)))
                      (dolist (piece (merge-pieces pieces))
                        (let ((sub (bezier-sub points (first piece) (second piece))))
                          (when (and sub (> (- (second piece) (first piece)) 1d-9))
