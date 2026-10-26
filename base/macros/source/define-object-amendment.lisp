@@ -16,6 +16,90 @@ future GenDL release."
   `(%define-object-amendment% ,name ,mixin-list ,@(merge-common-keys spec-plist)))
 
 
+;;
+;; An amendment's expansion calls amend-class-lists and
+;; redefine-amended-class when it LOADS, so that what it merges into is
+;; the class as it stands then.  Until 2026-10-26 the merge was done
+;; while the macro expanded, and its result was written into the
+;; expansion: the class's message lists, its superclasses and the slots
+;; of its defclass, all as they were when the amendment was COMPILED.
+;; Loaded into an image where the class had changed since -- its
+;; define-object recompiled with a new slot, or another amendment of it
+;; compiled separately -- the amendment put the old lists back, and its
+;; defclass dropped the newer slots and their accessors, so those
+;; messages failed with no applicable method.  Which messages survived
+;; depended on what had been compiled when.
+;;
+
+(defun amended-superclass-names (class mixin-list)
+  "List of symbols.  The direct superclass names of CLASS with MIXIN-LIST
+merged in, as an amendment redefines it.
+
+vanilla-mixin goes LAST, as define-object puts it, and is left out when
+another super already inherits it.  A type defined with no mixins has
+(vanilla-mixin) as its direct supers, and an amendment that appended a
+mixin AFTER it made an inconsistent class precedence list and left the
+class broken -- its gdl-acc accessors no longer applied until the type
+was defined again (found 2026-10-10)."
+  (let* ((merged (remove-duplicates
+                  (append (glisp:direct-superclass-names class) mixin-list)
+                  :from-end t))
+         (others (remove 'vanilla-mixin merged)))
+    (if (or (not (member 'vanilla-mixin merged))
+            (some #'(lambda(mixin)
+                      (let ((class (find-class mixin nil)))
+                        (and class
+                             (member (find-class 'vanilla-mixin)
+                                     (all-superclasses class)))))
+                  others))
+        others
+        (append others (list 'vanilla-mixin)))))
+
+(defun amend-class-lists (class &rest lists)
+  "Void.  Merge an amendment's names into CLASS's message lists as they
+stand now.  LISTS is a plist from each list's accessor name, as a
+keyword (:computed-slots ...), to the amendment's names for it."
+  (macrolet ((merge-lists (&rest accessors)
+               `(progn
+                  ,@(mapcar #'(lambda(accessor)
+                                `(setf (,accessor class)
+                                       (remove-duplicates
+                                        (append (,accessor class)
+                                                (getf lists ,(intern (symbol-name accessor) :keyword))))))
+                            accessors))))
+    (merge-lists messages required-input-slots optional-input-slots defaulted-input-slots
+                 computed-slots query-slots settable-computed-slots uncached-computed-slots
+                 settable-optional-input-slots settable-defaulted-input-slots
+                 functions methods cached-functions cached-methods
+                 objects quantified-objects hidden-objects quantified-hidden-objects
+                 trickle-down-slots settable-slots)))
+
+(defun redefine-amended-class (name mixin-list)
+  "Void.  Redefine the class NAME, amended with MIXIN-LIST, with a slot
+for every message its lists name now."
+  (let* ((class (find-class name))
+         (slots (remove-duplicates
+                 (append (make-standard-slots)
+                         (make-accessible-slots (computed-slots class))
+                         (make-accessible-slots (query-slots class))
+                         (make-accessible-slots (settable-computed-slots class))
+                         (make-accessible-slots (uncached-computed-slots class))
+                         (make-accessible-slots (objects class))
+                         (make-accessible-slots (quantified-objects class))
+                         (make-accessible-slots (hidden-objects class))
+                         (make-accessible-slots (quantified-hidden-objects class))
+                         (make-accessible-slots (cached-functions class))
+                         (make-accessible-slots (cached-methods class))
+                         (make-accessible-slots (required-input-slots class) :inputs? t)
+                         (make-accessible-slots (optional-input-slots class) :inputs? t)
+                         (make-accessible-slots (settable-optional-input-slots class) :inputs? t)
+                         (make-accessible-slots (defaulted-input-slots class) :inputs? t)
+                         (make-accessible-slots (settable-defaulted-input-slots class) :inputs? t))
+                 :key #'first)))
+    (eval `(defclass ,name ,(amended-superclass-names class mixin-list) ,slots
+             (:metaclass gdl-class)))))
+
+
 (defmacro %define-object-amendment% (name mixin-list 
                                      &key input-slots 
                                        computed-slots
@@ -47,92 +131,42 @@ future GenDL release."
                      (length duplicates) (sort duplicates #'string-lessp :key #'symbol-name))))))
 
 
-      (let* ((class (find-class name))
-             (new-messages (remove-duplicates (append (messages class) messages)))
-             (new-computed-slots (remove-duplicates (append (computed-slots class) computed-slot-syms)))
-             (new-required-input-slots (remove-duplicates (append (required-input-slots class) required-input-slot-syms)))
-             (new-optional-input-slots (remove-duplicates (append (optional-input-slots class) optional-input-slot-syms)))
-             (new-defaulted-input-slots (remove-duplicates (append (defaulted-input-slots class) defaulted-input-slot-syms)))
-             (new-query-slots (remove-duplicates (append (query-slots class) query-slot-syms)))
-             (new-settable-computed-slots 
-               (remove-duplicates (append (settable-computed-slots class) settable-computed-slot-syms)))
-             (new-uncached-computed-slots 
-               (remove-duplicates (append (uncached-computed-slots class) uncached-computed-slot-syms)))
-             (new-settable-optional-input-slots
-               (remove-duplicates (append (settable-optional-input-slots class) settable-input-slot-syms)))
-             (new-settable-defaulted-input-slots 
-               (remove-duplicates (append (settable-defaulted-input-slots class) settable-defaulted-input-slot-syms)))
-             (new-functions (remove-duplicates (append (functions class) function-syms)))
-             (new-methods (remove-duplicates (append (methods class) method-syms)))
-             (new-cached-methods (remove-duplicates (append (cached-methods class) cached-method-syms)))
-             (new-cached-functions (remove-duplicates (append (cached-functions class) cached-function-syms)))
-             (new-objects (remove-duplicates (append (objects class) object-syms)))
-             (new-quantified-objects (remove-duplicates (append (quantified-objects class) quantified-object-syms)))
-             (new-hidden-objects (remove-duplicates (append (hidden-objects class) hidden-object-syms)))
-             (new-quantified-hidden-objects 
-               (remove-duplicates (append (quantified-hidden-objects class) quantified-hidden-object-syms)))
-             (new-trickle-down-slots
-               (remove-duplicates 
-                (append (trickle-down-slots class)
-                        (append object-syms quantified-object-syms hidden-object-syms 
-                                quantified-hidden-object-syms trickle-down-slot-syms))))
-             (new-settable-slots
-               (remove-duplicates 
-	        (append (settable-slots class)
-		        (append required-input-slot-syms settable-input-slot-syms 
-			        settable-defaulted-input-slot-syms settable-computed-slot-syms))))
-           
-             ;; vanilla-mixin goes LAST, as define-object puts it, and is
-             ;; left out when another super already inherits it.  A type
-             ;; defined with no mixins has (vanilla-mixin) as its direct
-             ;; supers, and an amendment that appended a mixin AFTER it
-             ;; made an inconsistent class precedence list and left the
-             ;; class broken -- its gdl-acc accessors no longer applied
-             ;; until the type was defined again (found 2026-10-10).
-             (supers (let* ((merged (remove-duplicates
-                                     (append (glisp:direct-superclass-names class) mixin-list)
-                                     :from-end t))
-                            (others (remove 'vanilla-mixin merged)))
-                       (if (or (not (member 'vanilla-mixin merged))
-                               (some #'(lambda(mixin)
-                                         (let ((class (find-class mixin nil)))
-                                           (and class
-                                                (member (find-class 'vanilla-mixin)
-                                                        (all-superclasses class)))))
-                                     others))
-                           others
-                           (append others (list 'vanilla-mixin)))))
-
+      (let* ((supers (amended-superclass-names (find-class name) mixin-list))
 	     (class (gensym)))
-           
-      
+
         (reserved-word-warning-or-error name messages supers)
 
         `(let ((,class (find-class ',name)))
 	   ,(when (and *compile-documentation-database?* documentation)
               `(when *load-documentation-database?*
 	         (setf (gdl-documentation ,class) ',documentation)))
-           
-           (setf (messages ,class) ',new-messages)
-           (setf (required-input-slots ,class)  ',new-required-input-slots)
-           (setf (optional-input-slots ,class)  ',new-optional-input-slots)
-           (setf (defaulted-input-slots ,class)  ',new-defaulted-input-slots)
-           (setf (computed-slots ,class) ',new-computed-slots)
-           (setf (query-slots ,class) ',new-query-slots)
-           (setf (settable-computed-slots ,class) ',new-settable-computed-slots)
-           (setf (uncached-computed-slots ,class) ',new-uncached-computed-slots)
-           (setf (settable-optional-input-slots ,class) ',new-settable-optional-input-slots)
-           (setf (settable-defaulted-input-slots ,class) ',new-settable-defaulted-input-slots)
-           (setf (functions ,class)  ',new-functions)
-           (setf (methods ,class)  ',new-methods)
-           (setf (cached-functions ,class) ',new-cached-functions)
-           (setf (cached-methods ,class) ',new-cached-methods)
-           (setf (objects ,class)  ',new-objects)
-           (setf (quantified-objects ,class) ',new-quantified-objects)
-           (setf (hidden-objects ,class)  ',new-hidden-objects)
-           (setf (quantified-hidden-objects ,class) ',new-quantified-hidden-objects)
-           (setf (trickle-down-slots ,class) ',new-trickle-down-slots)
-           (setf (settable-slots ,class) ',new-settable-slots)
+
+           ;; The class's lists, its superclasses and its defclass come
+           ;; from the class as it stands when this LOADS, not as it
+           ;; stood when it was compiled (see amend-class-lists).
+           (amend-class-lists ,class
+                              :messages ',messages
+                              :required-input-slots ',required-input-slot-syms
+                              :optional-input-slots ',optional-input-slot-syms
+                              :defaulted-input-slots ',defaulted-input-slot-syms
+                              :computed-slots ',computed-slot-syms
+                              :query-slots ',query-slot-syms
+                              :settable-computed-slots ',settable-computed-slot-syms
+                              :uncached-computed-slots ',uncached-computed-slot-syms
+                              :settable-optional-input-slots ',settable-input-slot-syms
+                              :settable-defaulted-input-slots ',settable-defaulted-input-slot-syms
+                              :functions ',function-syms
+                              :methods ',method-syms
+                              :cached-functions ',cached-function-syms
+                              :cached-methods ',cached-method-syms
+                              :objects ',object-syms
+                              :quantified-objects ',quantified-object-syms
+                              :hidden-objects ',hidden-object-syms
+                              :quantified-hidden-objects ',quantified-hidden-object-syms
+                              :trickle-down-slots ',(append object-syms quantified-object-syms hidden-object-syms
+                                                            quantified-hidden-object-syms trickle-down-slot-syms)
+                              :settable-slots ',(append required-input-slot-syms settable-input-slot-syms
+                                                        settable-defaulted-input-slot-syms settable-computed-slot-syms))
 
            ;; So that the defclass below reaches every class under this
            ;; one (see glisp:finalize-class-tree).
@@ -140,25 +174,7 @@ future GenDL release."
          
            (eval-when (:compile-toplevel :load-toplevel :execute) (glisp:begin-redefinitions-ok))
 
-           ,(let ((slots-body (remove-duplicates 
-                               (append (make-standard-slots)
-                                       (make-accessible-slots new-computed-slots)
-                                       (make-accessible-slots new-query-slots)
-                                       (make-accessible-slots new-settable-computed-slots)
-                                       (make-accessible-slots new-uncached-computed-slots)
-                                       (make-accessible-slots new-objects)
-                                       (make-accessible-slots new-quantified-objects)
-                                       (make-accessible-slots new-hidden-objects)
-                                       (make-accessible-slots new-quantified-hidden-objects)
-                                       (make-accessible-slots new-cached-functions)
-                                       (make-accessible-slots new-cached-methods)
-                                       (make-accessible-slots new-required-input-slots :inputs? t)
-                                       (make-accessible-slots new-optional-input-slots :inputs? t)
-                                       (make-accessible-slots new-settable-optional-input-slots :inputs? t)
-                                       (make-accessible-slots new-defaulted-input-slots :inputs? t)
-                                       (make-accessible-slots new-settable-defaulted-input-slots :inputs? t)) :key #'first)))
-
-              `(defclass ,name ,supers (,@slots-body) (:metaclass gdl-class)))
+           (redefine-amended-class ',name ',mixin-list)
            
 
            (eval-when (:compile-toplevel  :load-toplevel :execute) (glisp:end-redefinitions-ok))
