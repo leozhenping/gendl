@@ -1,2 +1,1 @@
-
-(((:SIDE-BY-SIDE-SPHERES T) (:NEARER-SPHERE T) (:FARTHER-SPHERE T) (:SPHERE-HALF-COVERED T) (:FRUSTUM-END-HALF-COVERED T) (:BOX-BEHIND-BOX T)))
+(((:side-by-side-spheres t) (:nearer-sphere t) (:farther-sphere t) (:sphere-half-covered t) (:frustum-end-half-covered t) (:box-behind-box t)))
