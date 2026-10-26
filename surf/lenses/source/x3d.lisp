@@ -11,9 +11,32 @@
 
 (define-lens (x3d surface) ()
   :output-functions
-  ((shape 
+  ((shape
     ()
-    (write-the brep shape))))
+    ;; a kernel with breps draws the brep made from the surface; one
+    ;; without, the surface's own mesh
+    (if (kernel-meshes-surfaces-p (the geometry-kernel))
+        (write-the mesh-shape)
+        (write-the brep shape)))
+
+   (mesh-shape
+    ()
+    (cl-who:with-html-output (*stream* nil :indent nil)
+      (:|Shape|
+        (:|Appearance| (write-the material-properties))
+        (:|IndexedFaceSet| :|creaseAngle| "1.571"
+          :|solid| "false"
+          :|coordIndex| (format nil "~{~{~a~^ ~} -1~^ ~}" (the ifs-indices))
+          (:|Coordinate| :|point|
+            (format nil "~{~a~^, ~}"
+                    (let ((*read-default-float-format* 'single-float))
+                      (map 'list #'(lambda (point)
+                                     (let ((point (the (global-to-local* point))))
+                                       (format nil "~a ~a ~a"
+                                               (coerce (get-x point) 'single-float)
+                                               (coerce (get-y point) 'single-float)
+                                               (coerce (get-z point) 'single-float))))
+                           (the ifs-array)))))))))))
 
 
 (define-lens (x3d brep)()

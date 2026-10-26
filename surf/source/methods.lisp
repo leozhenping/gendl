@@ -625,6 +625,22 @@
 
 (define-vanilla-wrapper gprcap (curve &key tolerance))
 
+;;
+;; A surface's display mesh.  A kernel with breps meshes a surface through
+;; the brep made from it (its display tessellation); a kernel without breps
+;; meshes the surface itself, and says so with kernel-meshes-surfaces-p, so
+;; that the surface's lenses draw that mesh and not a brep.
+;;
+
+(defmethod kernel-meshes-surfaces-p ((geometry-kernel vanilla-geometry-kernel))
+  nil)
+
+(defmethod surface-mesh ((geometry-kernel vanilla-geometry-kernel) surface &key tolerance)
+  "(values vertices polygons): a vector of 3D points, and a list of polygons
+as lists of indexes into it -- here the mesh of the brep made from SURFACE."
+  (declare (ignore tolerance))
+  (values (the-object surface brep ifs-array) (the-object surface brep ifs-indices)))
+
 (define-vanilla-wrapper poly-brep-get-brep-mesh (native-poly-brep))
 
 (define-vanilla-wrapper brep-calculate-tight-bounding-box (brep))

@@ -167,6 +167,16 @@ and the defaults come from the following parameters:
    ;; made afresh whenever the native itself is
    (%native-conversions% (progn (the native-surface) (make-hash-table :test #'equal)))
 
+   (%mesh% (multiple-value-list (surface-mesh (the geometry-kernel) self)))
+
+   ("Vector of 3D points. The vertices of this surface's display mesh, which
+ifs-indices indexes; from the kernel (see surface-mesh)."
+    ifs-array (first (the %mesh%)))
+
+   ("List of lists of integers. The polygons (triangles) of this surface's
+display mesh, as indexes into ifs-array."
+    ifs-indices (second (the %mesh%)))
+
    ;;
    ;; FLAG -- make sure this doesn't step on b-spline-surface inputs
    ;;

@@ -127,3 +127,25 @@ domain: N_SrfExtractIsoCrv (n_tooscx)."
                   (with-batten (get-iso-curves)
                     (batten::srf-extract-iso-crv native parameter dir))))
             (list-of-numbers 0 1 (/ (1- number))))))
+
+;;; The display mesh: with no breps here, a surface is meshed by NLib's own
+;;; tessellator (N_TessTrimmedSrf, through batten:tessellate-surface).
+
+(defmethod kernel-meshes-surfaces-p ((geometry-kernel batten-geometry-kernel))
+  t)
+
+(defmethod surface-mesh ((geometry-kernel batten-geometry-kernel) surface &key tolerance)
+  "(values vertices polygons) for SURFACE's whole domain: the tessellation's
+vertices as Gendl points and its triangles as lists of their indexes,
+counterclockwise in parameter space.  TOLERANCE (default a thousandth of the
+surface's size) bounds how far a triangle strays from the surface."
+  (multiple-value-bind (points triangles)
+      (with-batten (surface-mesh)
+        (batten:tessellate-surface (kernel-native-surface geometry-kernel surface) :tolerance tolerance))
+    (let ((vertices (make-array (array-dimension points 0)))
+          (polygons nil))
+      (dotimes (i (length vertices))
+        (setf (svref vertices i) (make-vector (aref points i 0) (aref points i 1) (aref points i 2))))
+      (dotimes (j (array-dimension triangles 0))
+        (push (list (aref triangles j 0) (aref triangles j 1) (aref triangles j 2)) polygons))
+      (values vertices (nreverse polygons)))))

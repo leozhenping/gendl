@@ -430,14 +430,19 @@ resolution, on the sphere's own parameterization."
               (torus-polygons (the-object torus inner-torus))))))
 
 (defun brep-object? (object)
+  "True for a surf:brep or surf:surface: an object whose display mesh
+(ifs-array, ifs-indices) occludes and gives the silhouettes of its curved
+faces, and whose own wireframe (edges, iso-curves) is its lines."
   ;; (string '#:brep) so the name folds the way the running image does
   ;; (lower case in modern-mode Allegro).
-  (let ((brep (find-symbol (string '#:brep) :surf)))
-    (and brep (gdl::gdl-object-symbol? brep) (typep object brep))))
+  (some #'(lambda (name)
+            (let ((type (find-symbol name :surf)))
+              (and type (gdl::gdl-object-symbol? type) (typep object type))))
+        (list (string '#:brep) (string '#:surface))))
 
 (defun brep-polygons (brep)
-  "The brep's display tessellation as triangles, from its ifs-array and
-ifs-indices (present on every surf:brep)."
+  "The brep's (or surface's) display tessellation as triangles, from its
+ifs-array and ifs-indices (present on every surf:brep and surf:surface)."
   (let ((array (the-object brep ifs-array)))
     (mapcar #'(lambda (indices) (mapcar #'(lambda (index) (aref array index)) indices))
             (the-object brep ifs-indices))))
