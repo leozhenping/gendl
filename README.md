@@ -66,9 +66,12 @@ use of standard CAD data exchange formats such as Iges, STEP, and STL
 
 ### Basic Requirements:
 
- 1. Common Lisp: Allegro CL, LispWorks, CCL (Clozure CL), or
-    SBCL. Without web interface, initial ports to ECL, ABCL, and CLISP
-    have also been completed.
+ 1. Common Lisp: CCL (Clozure CL) or SBCL (the Docker images), or
+    Allegro CL (Genworks GDL).  ECL and Evergreen Common Lisp (EGCL)
+    load the whole web stack and serve pages as of October 2026, but
+    are not yet in the regression runs or shipped as images; the
+    LispWorks arms are kept but untested, and the old non-web ports to
+    ABCL and CLISP remain as they were.
 
  2. Quicklisp (available from http://www.quicklisp.org)
 

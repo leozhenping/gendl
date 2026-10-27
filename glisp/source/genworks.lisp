@@ -16,10 +16,11 @@
   #+allegro :unicode
   #+sbcl :utf-16le
   #+clasp :UTF-8
+  #+ecl :utf-16le
   #+(or ccl abcl) :utf-16)
 
 
-#-(or allegro lispworks sbcl ccl clasp) 
+#-(or allegro lispworks sbcl ccl clasp ecl) 
 (warn "~&Please implement concatenate-fasls for the currently running lisp.~%")
 
 ;;
@@ -170,7 +171,7 @@ and \"..\" entries."
   #+ccl
   (directory (merge-pathnames *wild-entry* pathspec)
                 :directories t)
-  #+abcl
+  #+(or abcl ecl)
   (directory (merge-pathnames *wild-entry* pathspec)
                 :resolve-symlinks  nil)
   
@@ -232,9 +233,10 @@ The command line was: ~%~%~s~%" command result error command-line)))))
 ;; EGCL keeps its POSIX bindings in a module (lib/posix.lisp); require it
 ;; before the reader meets EGCL-POSIX:GETPID below.
 #+egcl (eval-when (:compile-toplevel :load-toplevel :execute) (require :egcl-posix))
-#-(or allegro lispworks sbcl ccl abcl clasp clisp egcl) (error "Need implementation for get-pid for currently running lisp~%")
+#-(or allegro lispworks sbcl ccl abcl clasp clisp egcl ecl) (error "Need implementation for get-pid for currently running lisp~%")
 (defun get-pid ()
   #+egcl (egcl-posix:getpid)
+  #+ecl (ext:getpid)
   #+allegro (excl.osi:getpid) 
   #+lispworks (multiple-value-bind (status pid) 
                   (system:call-system-showing-output "echo $PPID" 
@@ -434,12 +436,12 @@ You can set it manually with (glisp:set-gs-path <path-to-gs-executable>).~%"))
 
 
 (defun class-slots (class)
-  #-(or allegro lispworks sbcl ccl clasp egcl) (error "Need implementation for class-slots for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl ecl) (error "Need implementation for class-slots for currently running lisp.~%")
   (#+allegro mop:class-slots
    #+lispworks hcl:class-slots 
    #+sbcl sb-mop:class-slots 
    #+ccl ccl:class-slots
-   #+clasp clos:class-slots
+   #+(or clasp ecl) clos:class-slots
    #+egcl egcl-mop:class-slots
    class))
 
@@ -462,6 +464,7 @@ the \"current\" error."
   #+lispworks  (hcl:gc-all)
   #+sbcl (sb-ext:gc :full t)
   #+ccl (ccl:gc)
+  #+ecl (ext:gc t)
   )
 
 
@@ -667,12 +670,12 @@ are no longer supported by glisp:match-regexp.~%"))
 
 
 (defun slot-definition-name (slot-definition)
-  #-(or allegro lispworks sbcl ccl clasp egcl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl ecl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
   (#+allegro mop:slot-definition-name
    #+lispworks hcl:slot-definition-name 
    #+sbcl sb-mop:slot-definition-name 
    #+ccl ccl:slot-definition-name
-   #+clasp clos:slot-definition-name
+   #+(or clasp ecl) clos:slot-definition-name
    #+egcl egcl-mop:slot-definition-name
    slot-definition))
 

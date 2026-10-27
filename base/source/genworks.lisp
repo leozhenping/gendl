@@ -21,7 +21,7 @@
 (defparameter *text-element-type*
   #+allegro nil
   #-allegro 'base-char
-  #-(or allegro sbcl ccl egcl)
+  #-(or allegro sbcl ccl egcl ecl)
   (error "*with-format-element-type* needs a value for ~a.~%"
 	 (lisp-implementation-type))
 "Element-type. The default for the :element-type format-slot
@@ -36,8 +36,8 @@
     #+ccl (pathname-type ccl:*.fasl-pathname*)
     #+abcl "abcl"
     #+clisp "fas"
-    #+(or clasp egcl) (pathname-type (compile-file-pathname "test.lisp"))
-    #-(or allegro lispworks sbcl ccl abcl clasp clisp egcl) (error "Need fasl extension string for the currently running lisp.~%"))
+    #+(or clasp egcl ecl) (pathname-type (compile-file-pathname "test.lisp"))
+    #-(or allegro lispworks sbcl ccl abcl clasp clisp egcl ecl) (error "Need fasl extension string for the currently running lisp.~%"))
 
 #+nil
 (defparameter *external-text-format*
@@ -103,10 +103,14 @@
   #+(or lispworks ccl ecl clisp)
   (let* ((exe (first (glisp:basic-command-line-arguments)))
 	 (exe-dir (pathname-directory exe)))
-    (make-pathname :name nil :type nil
-                   :defaults     (if (eql (first exe-dir) :relative)
-                                     (merge-pathnames exe (uiop/os:getcwd))
-                                     exe))))
+    (cond ((null exe-dir)
+           ;; a bare command name found on PATH ("ecl"): the working
+           ;; directory stands in, as on EGCL, rather than #P""
+           (uiop/os:getcwd))
+          (t (make-pathname :name nil :type nil
+                            :defaults (if (eql (first exe-dir) :relative)
+                                          (merge-pathnames exe (uiop/os:getcwd))
+                                          exe))))))
 
 
 
@@ -136,7 +140,7 @@
 ;;         redefinition warnings until we get a better handle on
 ;;         things.
 ;;
-#-(or allegro lispworks sbcl clisp egcl) 
+#-(or allegro lispworks sbcl clisp egcl ecl) 
 (warn "Need parameter for redefinition warnings for currently running lisp.~%")
 
 (let (#+(or allegro lispworks clisp)
@@ -401,7 +405,6 @@ before it redefines a class."
 ;;
 #-(or allegro lispworks sbcl ccl abcl ecl clasp clisp egcl) 
 (error "Need implementation for make-weak-hash-table for currently running lisp.~%")
-#+ecl (warn "Need weak-hash-tables for ECL, or we will be running out of memory in web apps.~%")
 (defun make-weak-hash-table (&rest args &key (weakness :key-and-value) &allow-other-keys)
   (flet ((remove-plist-key (plist key)
 	   (let (result on-remark?)
@@ -425,7 +428,7 @@ before it redefines a class."
            #+lispworks :weak-kind #+lispworks (ecase weakness
 						(:key-and-value :both)
 						(:key :key) (:value :value))
-	   #+(or sbcl abcl egcl) :weakness #+(or sbcl abcl egcl) (ecase weakness
+	   #+(or sbcl abcl egcl ecl) :weakness #+(or sbcl abcl egcl ecl) (ecase weakness
 							 (:key-and-value :key-and-value)
 							 (:key :key) (:value :value))
 	   #+clisp :weak #+clisp (ecase weakness
@@ -456,10 +459,10 @@ hash tables.
     new))
 
 
-#-(or allegro lispworks sbcl ccl clasp clisp abcl egcl) 
+#-(or allegro lispworks sbcl ccl clasp clisp abcl egcl ecl) 
 (error "Need implementation for package-documentation for the currently running Lisp.~%")
 (defun package-documentation (package)
-  #+(or allegro lispworks ccl clasp clisp egcl) (documentation (find-package package) t)
+  #+(or allegro lispworks ccl clasp clisp egcl ecl) (documentation (find-package package) t)
   #+sbcl (sb-kernel:package-doc-string (find-package package))
   #+abcl (format nil "Please find how to get documentation for ~a" (find-package package))
   )
@@ -561,12 +564,12 @@ reading or compiling of source written for Gendl.  See
 #-(and allegro mswindows)
 (defun set-window-titles ())
 
-#-(or allegro lispworks abcl clozure sbcl clasp egcl) (warn "Find out how to get the source-pathname  in current lisp.")
+#-(or allegro lispworks abcl clozure sbcl clasp egcl ecl) (warn "Find out how to get the source-pathname  in current lisp.")
 #-sbcl
 (defun source-pathname ()
   #+allegro excl:*source-pathname*
   #+lispworks dspec:*source-pathname*
-  #+(or clasp sbcl egcl) (or *compile-file-truename* *load-truename*)
+  #+(or clasp sbcl egcl ecl) (or *compile-file-truename* *load-truename*)
   #+ccl (translate-logical-pathname ccl:*loading-file-source-file*)
   #+clisp (error "need source-pathname in clisp~%")
   #+abcl (extensions:source-pathname)
@@ -670,7 +673,7 @@ reading or compiling of source written for Gendl.  See
 ;;   EGCL: (egcl-ext:cas (car x) old new) => OLD value, as SBCL (2026-10-22)
 ;;
 
-#-(or allegro sbcl ccl egcl)
+#-(or allegro sbcl ccl egcl ecl)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
@@ -692,7 +695,11 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (egcl-ext:cas (car ,c) ,o ,new))))
-  #-(or allegro sbcl ccl egcl)
+  #+ecl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (mp:compare-and-swap (car ,c) ,o ,new))))
+  #-(or allegro sbcl ccl egcl ecl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (car ,c) ,o) (setf (car ,c) ,new) t))))
@@ -715,7 +722,11 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (egcl-ext:cas (cdr ,c) ,o ,new))))
-  #-(or allegro sbcl ccl egcl)
+  #+ecl
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (mp:compare-and-swap (cdr ,c) ,o ,new))))
+  #-(or allegro sbcl ccl egcl ecl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (cdr ,c) ,o) (setf (cdr ,c) ,new) t))))
@@ -757,7 +768,8 @@ host Lisp.  On unsupported Lisps this degrades to a no-op token."
   #+ccl (ccl:make-lock name)
   #+allegro (mp:make-process-lock :name name)
   #+egcl (egcl-thread:make-mutex :name name :recursive t)
-  #-(or sbcl ccl allegro egcl) name)
+  #+ecl (mp:make-lock :name name :recursive t)
+  #-(or sbcl ccl allegro egcl ecl) name)
 
 (defmacro with-recursive-lock-held ((lock) &body body)
   "Evaluate BODY holding LOCK (made by MAKE-RECURSIVE-LOCK).  Reentrant
@@ -766,7 +778,8 @@ in the same thread on all supported Lisps."
   #+ccl `(ccl:with-lock-grabbed (,lock) ,@body)
   #+allegro `(mp:with-process-lock (,lock) ,@body)
   #+egcl `(egcl-thread:with-mutex (,lock) ,@body)
-  #-(or sbcl ccl allegro egcl) `(progn ,lock ,@body))
+  #+ecl `(mp:with-lock (,lock) ,@body)
+  #-(or sbcl ccl allegro egcl ecl) `(progn ,lock ,@body))
 
 (defun current-thread ()
   "Return an object identifying the current thread (EQ-comparable)."
@@ -774,7 +787,8 @@ in the same thread on all supported Lisps."
   #+ccl ccl:*current-process*
   #+allegro mp:*current-process*
   #+egcl (egcl-thread:current-thread)
-  #-(or sbcl ccl allegro egcl) nil)
+  #+ecl mp:*current-process*
+  #-(or sbcl ccl allegro egcl ecl) nil)
 
 (defun thread-yield ()
   "Politely yield the processor to other runnable threads."
@@ -782,7 +796,8 @@ in the same thread on all supported Lisps."
   #+ccl (ccl:process-allow-schedule)
   #+allegro (mp:process-allow-schedule)
   #+egcl (egcl-thread:thread-yield)
-  #-(or sbcl ccl allegro egcl) nil)
+  #+ecl (mp:process-yield)
+  #-(or sbcl ccl allegro egcl ecl) nil)
 
 
 

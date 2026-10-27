@@ -47,8 +47,11 @@ expansion is %define-object%."
                           (some #'(lambda(mixin)
                                     (let ((class (find-class mixin nil)))
                                       (and class
-                                           (member (find-class 'vanilla-mixin)
-                                                   (all-superclasses class))))) mixin-list))
+                                           ;; vanilla-mixin named outright counts too:
+                                           ;; a second copy made ECL see a cycle
+                                           (or (eq class (find-class 'vanilla-mixin))
+                                               (member (find-class 'vanilla-mixin)
+                                                       (all-superclasses class)))))) mixin-list))
                       mixin-list (append mixin-list (list 'vanilla-mixin)))))
     
       (reserved-word-warning-or-error name messages mixins)

@@ -12,7 +12,7 @@
 (defpackage :gendl-boot (:export #:system-description #:system-home))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  #-(or allegro lispworks sbcl ccl abcl clisp clasp egcl)   (error "
+  #-(or allegro lispworks sbcl ccl abcl clisp clasp egcl ecl)   (error "
 
 D'oh! GenDL is not yet supported on ~a. If you would like to try porting it, start with this file,
 gdl/base/common/genworks.lisp. 
