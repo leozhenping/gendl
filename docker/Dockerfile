@@ -35,7 +35,7 @@
 #                  builds always have; run-gendl-services can pass
 #                  --dynamic-space-size if a deployment needs more)
 
-ARG BASE_IMAGE=clfoundation/ccl:1.13.1-rc-trixie-slim
+ARG BASE_IMAGE=clfoundation/ccl:1.14-trixie-slim
 
 # ---- Stage 1: Gendl built on the base image's Lisp ----------------------
 

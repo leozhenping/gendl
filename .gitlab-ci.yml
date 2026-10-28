@@ -49,9 +49,9 @@ containerize:
 # The arm64 images, genworks/gendl:<branch>-ccl-arm64 and
 # <branch>-sbcl-arm64: the same docker/build, natively on an arm64
 # runner (tag arm64 -- the Mac mini, cl-arm64-build-1, docker
-# executor), on the arm64 variants of clfoundation/ccl:1.13.1-rc (CCL
-# master's Linux/arm64 port, which has no release yet) and
-# clfoundation/sbcl.  The job may fail without failing the pipeline,
+# executor), on the arm64 legs of clfoundation/ccl (1.14, the first
+# release with the Linux/arm64 port; the 1.13.1-rc line carried the
+# port from master before it) and clfoundation/sbcl.  The job may fail without failing the pipeline,
 # so an arm64 failure never holds the amd64 images back;
 # stitch-manifests then keeps the last good arm64 image in the
 # manifest.

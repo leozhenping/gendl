@@ -134,13 +134,14 @@ case "${build_arch}" in
 esac
 
 # The base images: the Common Lisp Foundation's, from
-# gitlab.common-lisp.net/cl-docker-images.  The CCL one is the
-# 1.13.1-rc line (CCL master, rebuilt weekly), which carries the
-# Linux signal-frame fixes of 2026-07 and 2026-09 that the 1.13
-# release lacks; those are the candidates for the intermittent
-# start-up crash of Clozure/ccl#85.  Slim variants: the runtime stage
-# installs what the services need itself.
-GENDL_BASE_IMAGE_CCL="${GENDL_BASE_IMAGE_CCL:-clfoundation/ccl:1.13.1-rc-trixie-slim}"
+# gitlab.common-lisp.net/cl-docker-images.  The CCL one is the 1.14
+# release (2026-10-28), the first with the Linux/arm64 port and with
+# the Linux signal-frame fixes of 2026-07 and 2026-09 that 1.13
+# lacked (the candidates for the intermittent start-up crash of
+# Clozure/ccl#85); until 1.14 the images rode the 1.13.1-rc line,
+# CCL master rebuilt weekly, for those fixes.  Slim variants: the
+# runtime stage installs what the services need itself.
+GENDL_BASE_IMAGE_CCL="${GENDL_BASE_IMAGE_CCL:-clfoundation/ccl:1.14-trixie-slim}"
 GENDL_BASE_IMAGE_SBCL="${GENDL_BASE_IMAGE_SBCL:-clfoundation/sbcl:2.6.9-trixie-slim}"
 GENDL_BUILD_PULL="${GENDL_BUILD_PULL:-true}"
 
