@@ -34,6 +34,7 @@
   (make-hash-table :test 'eq
                    #+ccl :weak #+ccl :key
                    #+sbcl :weakness #+sbcl :key
+                   #+egcl :weakness #+egcl :key
                    #+allegro :weak-keys #+allegro t))
 
 (defclass gmop-class (standard-class)
