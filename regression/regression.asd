@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261026" :depends-on (:lift) :around-compile
+ :serial t :version "20261029" :depends-on (:lift) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters")
@@ -17,6 +17,7 @@
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
   (:file "gdl/source/make-keyword")
+  (:file "gdl/source/settable-slots")
   (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")
   (:file "geom-base/source/box-matrix")
