@@ -108,14 +108,21 @@
     catches a misspelled input at compile time, which in a generative
     model is otherwise a silently ignored value.
 
-*** Setting a non-settable slot warns and sets, by default
+*** Setting a non-settable slot is refused, by default (since 2026-10-29)
 
     The MAP makes =(setf slot-value)= of an ordinary attribute an
-    error.  Gendl's =set-slot!= on a message that is not settable
-    follows =gdl:*override-non-settables?*=, whose default is =t=: a
-    warning, and the value is set.  Bind it to =nil= for the error.
-    The default is historical and is kept because models in the field
-    rely on it.
+    error, and so does Gendl's =set-slot!= on a message that is not
+    settable: a continuable error of type =non-settable-slot=
+    (=gendl-mop='s =not-settable=), unless =gdl:*override-non-settables?*=
+    is =t=, which warns and sets as every build before that date did
+    by default.  Every attempt is counted in =gdl:*non-settable-sets*=
+    and handed to =gdl:*non-settable-set-hook*=, so an application
+    being tightened can see what it still sets.  What is settable
+    follows the MAP's two supertypes: every input, required, optional
+    or defaulting, and every =:settable= slot, the MAP's modifiable
+    attribute.  Until 2026-10-29 an optional input had to be declared
+    =:settable= to be set without a warning, and anything else was set
+    with one.
 
     Related, and where the two kernels differ from each other: a
     subclass may shadow an input with a computed slot (both agree with
@@ -187,7 +194,9 @@
 ** Where the two agree
 
    Lazy, memoized attributes with dependency tracking and invalidation
-   on set; a set value survives invalidation, a computed one does not;
+   on set; every input and every modifiable attribute settable and
+   nothing else (since 2026-10-29); a set value survives invalidation,
+   a computed one does not;
    uncached attributes recomputed on every read; optional inputs with
    a form re-evaluated when what it read changes; defaulting inputs
    answered by the nearest ancestor; components as nested
@@ -219,6 +228,13 @@
      The MAP's =component-definition= built-in, "an object with
      metadata, similar to a class, which partially describes the
      behavior of the object", is =message-spec= on the child's clause.
+   - Settability is the class of the slot definition, the MAP's two
+     supertypes: a message's effective slot definition is a
+     =settable-message-effective-slot-definition= or a
+     =non-settable-message-effective-slot-definition=, decided from its
+     most specific spec when the class is finalized, and =set-slot!= and
+     =(setf slot-value)= dispatch on it (since 2026-10-29).  The classic
+     kernel decides from a table of the class.
    - A definition can lose a message (=remove-message=), and can be
      composed, inspected and amended at run time as data
      (=ensure-object=, =amend-object=, =mix-objects=), which the MAP

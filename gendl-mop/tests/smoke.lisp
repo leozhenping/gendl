@@ -88,14 +88,16 @@
 (check (slot-boundp *p* 'gdl-acc::rho) t)
 (slot-makunbound *p* 'gdl-acc::rho)     ; the forced spelling
 (check (slot-boundp *p* 'gdl-acc::rho) nil)
-;; gdl:*override-non-settables?* is the classic switch, default t (warn and set)
+;; gdl:*override-non-settables?* is the classic switch: nil, the default
+;; since 2026-10-29, refuses (not-settable, a gdl:non-settable-slot); t warns and sets
+(check-error (set-slot! *p* :rho 1) not-settable)
 (check-error (let ((*override-non-settables?* nil)) (set-slot! *p* :rho 1)) not-settable)
 ;; a name no definition of either kernel ever used has no generic
 ;; function under the classic spelling: an undefined function, as in
 ;; the classic kernel; the run-time surface names the condition
 (check-error (the-object *p* nonesuch) error)
 (check-error (send *p* :nonesuch) no-such-message)
-(check (handler-bind ((warning #'muffle-warning)) (set-slot! *p* :rho 1)) 1)
+(check (let ((*override-non-settables?* t)) (handler-bind ((warning #'muffle-warning)) (set-slot! *p* :rho 1))) 1)
 (restore-slot-default! *p* :rho)
 (check (the-object *p* rho) 3 :test #'=)
 (check (the-object *p* (evaluate :rho)) 3 :test #'=)

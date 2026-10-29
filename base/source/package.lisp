@@ -81,6 +81,17 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*error-on-reserved-words?*
            #:*force-restore-slot-default?*
 	   #:*override-non-settables?*
+           #:non-settable-slot
+           #:non-settable-slot-warning
+           #:non-settable-object
+           #:non-settable-slot-name
+           #:non-settable-value
+           #:*non-settable-set-hook*
+           #:*identity-messages*
+           #:*non-settable-sets*
+           #:non-settable-sets
+           #:clear-non-settable-sets
+           #:%note-non-settable-set%
            #:*gdl-init-functions*
 	   #:*gendl-version*
 	   #:*gendl-patch-level*

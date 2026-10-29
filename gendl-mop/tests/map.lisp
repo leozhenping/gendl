@@ -271,9 +271,9 @@ signals.  Not counted."
 (check (the-object (make-object 'closed-one) one) 2)
 (probe (the-object (make-object 'closed-one :one 5) one))     ; a toplevel input for a shadowed name
 (let ((o (make-object 'closed-one)))
-  (probe (progn (the-object o (set-slot! :one 7)) (the-object o one)))          ; default: warn and set
-  (let ((gdl:*override-non-settables?* nil))
-    (probe (progn (the-object o (set-slot! :one 8)) (the-object o one)))))     ; bound nil: refused
+  (probe (progn (the-object o (set-slot! :one 7)) (the-object o one)))          ; the default: refused, as the MAP's read-only error
+  (let ((gdl:*override-non-settables?* t))
+    (probe (progn (the-object o (set-slot! :one 8)) (the-object o one)))))     ; bound t: warned and set
 
 ;;; 10. :type given a class object, which the MAP allows.
 

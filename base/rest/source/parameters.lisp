@@ -26,7 +26,94 @@
 
 (defparameter *force-restore-slot-default?* nil)
 
-(defparameter *override-non-settables?* t)
+(defparameter *override-non-settables?* nil
+  "Boolean. What `set-slot!` does with a message that is not settable --
+not declared `:settable`, and not a required input.  With nil, the
+default since 2026-10-29, the set is refused with a continuable error
+of type `non-settable-slot` (its restart sets the slot anyway); with t
+it goes ahead after a `non-settable-slot-warning`.  Either way the
+attempt is counted in `*non-settable-sets*` and reported to
+`*non-settable-set-hook*`.  The default was t, warn and set, through
+the first builds of 1599; an application that still sets slots it
+never declared settable can `(setq gdl:*override-non-settables?* t)`
+in its init file while it cleans them up, and read
+`(gdl:non-settable-sets)` to see what is left.")
+
+;;; What set-slot! signals for a message that is not settable, in either
+;;; kernel (gendl-mop's not-settable is a subclass).  The report is one
+;;; line, grep-stable across releases in its first words, with the time
+;;; and the value's type at the end for a server log.
+
+(define-condition non-settable-slot-condition ()
+  ((object :initarg :object :reader non-settable-object)
+   (slot :initarg :slot :reader non-settable-slot-name)
+   (value :initarg :value :reader non-settable-value))
+  (:documentation "The object, the slot keyword and the value offered, carried by the error `non-settable-slot` and the warning `non-settable-slot-warning`."))
+
+(defun report-non-settable (condition stream &optional (tail ""))
+  (let ((object (non-settable-object condition)))
+    (format stream "The slot ~s is not settable in ~a of type ~a.~a [~a, value of type ~a]"
+            (non-settable-slot-name condition)
+            (ignore-errors (cons 'the (reverse (the-object object root-path))))
+            (ignore-errors (the-object object type))
+            tail
+            (iso-8601-date (get-universal-time) :include-time? t)
+            (type-of (non-settable-value condition)))))
+
+(define-condition non-settable-slot (non-settable-slot-condition error) ()
+  (:report (lambda (c s) (report-non-settable c s))))
+
+(define-condition non-settable-slot-warning (non-settable-slot-condition warning) ()
+  (:report (lambda (c s) (report-non-settable c s " Setting it anyway."))))
+
+(defparameter *identity-messages* '(:%name% :%parent% :%aggregate% :%index%)
+  "The inputs of vanilla-mixin* that say where an instance stands in
+its tree, given by make-object and the sequence machinery when the
+instance is made and never computed.  As inputs they are settable
+(gwl's remote objects set %name% and %index%), so they are in every
+settable table, but `restore-all-defaults!` and `restore-node!` leave
+them alone: unbound, %name% or %parent% recompute by asking the
+parent for the input of the instance's own name, which needs them,
+without end.")
+
+(defvar *non-settable-set-hook* nil
+  "Nil, or a function of four arguments called from `set-slot!` on every
+attempt to set a message that is not settable, before the refusal or
+the warning: the object, the slot keyword, the value, and the action,
+:refused or :overridden.  An application's own logging goes here; an
+error in the hook is ignored.")
+
+(defvar *non-settable-sets* (make-hash-table :test #'equal)
+  "Every attempt to set a non-settable message, counted by (type . slot),
+whatever `*override-non-settables?*` says.  `non-settable-sets` lists
+it; `clear-non-settable-sets` empties it.")
+
+(defvar *non-settable-sets-lock* (glisp:make-recursive-lock "gdl non-settable sets"))
+
+(defun non-settable-sets ()
+  "Alist ((type . slot) . count) of the attempts counted so far, most frequent first."
+  (let (result)
+    (glisp:with-recursive-lock-held (*non-settable-sets-lock*)
+      (maphash #'(lambda (key count) (push (cons key count) result)) *non-settable-sets*))
+    (sort result #'> :key #'cdr)))
+
+(defun clear-non-settable-sets ()
+  "Void.  Forget the counts."
+  (glisp:with-recursive-lock-held (*non-settable-sets-lock*) (clrhash *non-settable-sets*))
+  nil)
+
+(defun %note-non-settable-set% (object slot value override? &optional (condition 'non-settable-slot))
+  "Count the attempt, report it to the hook, and signal: a continuable
+error of type CONDITION unless OVERRIDE?, a `non-settable-slot-warning`
+with it.  Returns normally when the set is to go ahead."
+  (glisp:with-recursive-lock-held (*non-settable-sets-lock*)
+    (incf (gethash (cons (type-of object) slot) *non-settable-sets* 0)))
+  (when *non-settable-set-hook*
+    (ignore-errors (funcall *non-settable-set-hook* object slot value (if override? :overridden :refused))))
+  (if override?
+      (warn 'non-settable-slot-warning :object object :slot slot :value value)
+      (cerror "Set the slot anyway." condition :object object :slot slot :value value))
+  nil)
 
 (defparameter *bias-to-double-float?* nil 
   "Boolean. Indicates whether the following functions should always return double-floats: 

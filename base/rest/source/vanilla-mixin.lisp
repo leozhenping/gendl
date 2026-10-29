@@ -145,7 +145,9 @@ sequence."  strings-for-display (format
 
    (%trickle-down-slots% (gdl-rule::%trickle-down-try% self) :uncached)
 
-   (%settable-slots% (gdl-rule::%settable-slots% self))
+   ;; the class's table (define-object's %settable-slots% method):
+   ;; uncached, so an instance never keeps a copy the class has moved on from
+   (%settable-slots% (gdl-rule::%settable-slots% self) :uncached)
 
    #+nil
    (%object-keywords% (mapcar #'make-keyword (the object-keywords)))
@@ -352,7 +354,8 @@ the `follow-root-path` GDL function to return the actual instance."
     
     (maphash #'(lambda(key val) 
                  (declare (ignore val))
-                 (the (restore-slot-default! key)))
+                 (unless (member key *identity-messages*)
+                   (the (restore-slot-default! key))))
              (the %settable-slots%)))
 
 
@@ -362,7 +365,7 @@ the `follow-root-path` GDL function to return the actual instance."
                        (maphash #'(lambda(key val) 
                                     (declare (ignore val)) (push key result)) (the %settable-slots%))
                        (nreverse result))))
-      (the (restore-slot-defaults! settables))))
+      (the (restore-slot-defaults! (set-difference settables *identity-messages*)))))
 
    ("Multiple Values: Total root-paths affected and total slots
 affected.  Reverts any \"remembered\" bashed slots, starting from the
@@ -599,7 +602,8 @@ error will be generated.
              value \"Lisp Object. (e.g. Number, String, List, etc.)\")
 
  :&key ((remember? t) \"Boolean. Determines whether to save in current version-tree.\"
-        (warn-on-non-toplevel? t) \"Boolean. Determines whether to warn if this is called from the body of a cached slot.\" )"
+        (warn-on-non-toplevel? t) \"Boolean. Determines whether to warn if this is called from the body of a cached slot.\"
+        (override-non-settable? *override-non-settables?*) \"Boolean. For a slot that is not settable: nil (the default since 2026-10-29) refuses the set with a continuable error of type `non-settable-slot`; t sets it after a `non-settable-slot-warning`.  Every such attempt is counted in `*non-settable-sets*` and reported to `*non-settable-set-hook*`.\")"
     set-slot!
     (attribute value &key (remember? t) (warn-on-non-toplevel? t) (override-non-settable? *override-non-settables?*)
                (re-sort? t) (keys-to-ignore (list :%primary?%)) (keys-to-forget (list :query-plist :cookies-received :view-toggle)))
@@ -609,20 +613,9 @@ error will be generated.
     (unless (member attribute keys-to-ignore)
       (unless (or (gethash attribute (the %settable-slots%))
                   (member attribute (the (message-list :category :required-input-slots))))
-        (let ((message (format nil "The slot ~s is not settable in ~a of type ~a." 
-                               attribute
-                               (cons 'the (reverse (the root-path))) 
-                               (the type))))
-          (if override-non-settable? 
-              (warn (format nil "~a Setting it anyway... 
-To get a continuable error instead, use :override-non-settable? t or 
-globally (setq *override-non-settables?* t).
-
-Note that this behavior may change to error by default in a future GDL release.
-
-" 
-                            message))
-              (cerror  "Set the slot anyway." message))))
+        ;; counted, handed to *non-settable-set-hook*, then refused
+        ;; (non-settable-slot, continuable) or, with override, warned
+        (%note-non-settable-set% self attribute value override-non-settable?))
     
       (when (and warn-on-non-toplevel?
                  *notify-cons*)

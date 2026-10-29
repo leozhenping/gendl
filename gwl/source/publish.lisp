@@ -257,7 +257,9 @@ ENABLE-DGDL!."
                                              :type (read-safe-string (getf args-list :type))))
                         (new-id (make-keyword (make-new-instance-id))))
 
-                    (the-object object (set-slot! :%name% name :warn-on-non-toplevel? nil))
+                    ;; %name% is deliberately not settable (its input methods); a remote
+                    ;; object is the one place it is given after the make
+                    (the-object object (set-slot! :%name% name :warn-on-non-toplevel? nil :override-non-settable? t))
                     (the-object object (set-slot! :remote-id new-id :remember? nil :warn-on-non-toplevel? nil))
                     (the-object object (set-slot! :%index% index :warn-on-non-toplevel? nil))
                     (setf (slot-value object 'gdl-acc::%parent%)

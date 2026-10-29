@@ -31,7 +31,9 @@
                 #:*kernel* #:register-kernel
                 #:the-object #:the-child #:write-the #:write-the-object #:write-env
                 #:define-object #:define-object-amendment #:define-format #:define-lens
-                #:*stream* #:*%format%* #:*override-non-settables?*)
+                #:*stream* #:*%format%* #:*override-non-settables?*
+                #:%note-non-settable-set% #:non-settable-slot
+                #:non-settable-object #:non-settable-slot-name)
   ;; The MOP symbols, by implementation.  Every one of these packages
   ;; exports the AMOP names; only the package differs.
   (:import-from #+ccl #:ccl #+sbcl #:sb-mop #+allegro #:aclmop #+ecl #:clos #+egcl #:egcl-mop

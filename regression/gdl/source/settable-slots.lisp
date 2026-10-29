@@ -25,13 +25,21 @@
 ;;; the File->Open shape of a GWL application: every remembered slot
 ;;; restored with restore-slot-default!, then set again.
 ;;;
-;;; Two behaviours are recorded as they are, not as a wish: an instance
-;;; made before a definition gains a settable keeps its cached table, so
-;;; set-slot! on the new slot warns "not settable" on that old instance
-;;; (:old-instance-* entries); and restore-all-defaults! resets only
-;;; what the table names, so a set non-settable input keeps its set
-;;; value.  Written 2026-10-29 while chasing such warnings in a
-;;; customer's 1599 production logs.
+;;; Since 2026-10-29 the table is the CLASS's (settable-table in the
+;;; metaclass, read through an uncached slot), so an instance made
+;;; before a definition gains a settable sees it too (the
+;;; :old-instance-* entries record that); and set-slot! on a message
+;;; that is not settable is refused by default (non-settable-slot, a
+;;; continuable error), counted in *non-settable-sets* and handed to
+;;; *non-settable-set-hook*, or with *override-non-settables?* t warned
+;;; about and done, as every build before that date did by default.
+;;; Every input is settable since the same day (the MAP's rule; before,
+;;; only required inputs and :settable slots were), so the table names
+;;; the plain input mode too.  One behaviour is recorded as it is:
+;;; restore-all-defaults! resets only what the table names, so an
+;;; overridden set of a computed slot keeps its value.  Written
+;;; 2026-10-29 while chasing "not settable" warnings in a 1599
+;;; production log.
 
 (defun ss-has-keys (object keys)
   "Plist: each of KEYS and whether OBJECT's %settable-slots% table names it."
@@ -49,13 +57,18 @@
         (error () (setq status :error))))
     status))
 
+(defun ss-set-with (override object slot value)
+  "ss-set under *override-non-settables?* bound to OVERRIDE."
+  (let ((*override-non-settables?* override))
+    (ss-set object slot value)))
+
 (defun ss-value (object message)
   (handler-case (the-object object (evaluate message))
     (error () :missing)))
 
 (defun ss-define-mixin (&rest extra-computed-slots)
   (eval `(define-object ss-mixin (ss-base)
-           :input-slots ((mode "add")           ; an input that is NOT settable
+           :input-slots ((mode "add")           ; a plain input: settable since 2026-10-29
                          (shape "lines" :settable)
                          (template nil))
            :computed-slots ((history (list (the template)) :settable)
@@ -72,11 +85,25 @@
   (eval '(define-object ss-shadow (ss-mixin) :computed-slots ((history (list :fixed)))))
   (eval '(define-object ss-assembly () :objects ((sk :type 'ss-leaf :template :tpl))))
   (let* ((old (make-object 'ss-leaf :template :tpl))
+         (hook-saw nil)
          (results
            (list :mixin-propagation
                  (ss-has-keys old '(:base-c :history :shape :width :own-c :mode))
                  :set-inherited-settable (ss-set old :history '(:tpl :a))
-                 :set-non-settable-input (ss-set old :mode "move")
+                 :set-plain-input (ss-set old :mode "move")
+                 ;; the policy on a computed slot: refused by default, warned and
+                 ;; done with override; counted and reported to the hook either way
+                 :set-non-settable
+                 (let ((*non-settable-set-hook*
+                         (lambda (object slot value action)
+                           (declare (ignore object value))
+                           (push (list slot action) hook-saw))))
+                   (list :refused (ss-set-with nil old :points '(:pinned))
+                         :overridden (ss-set-with t old :points '(:pinned))
+                         :value-after (ss-value old :points)
+                         :hook-saw (reverse hook-saw)
+                         :counted (let ((entry (assoc (cons 'ss-leaf :points) (non-settable-sets) :test #'equal)))
+                                    (and entry (>= (cdr entry) 2)))))
                  :shadowing-leaf (ss-has-keys (make-object 'ss-shadow) '(:history :shape)))))
     ;; 1. the grandparent amended while instances live with filled tables
     (eval '(define-object-amendment ss-base () :functions ((ss-probe () :probed))))
@@ -99,7 +126,7 @@
                           (list :new-instance-table (ss-has-keys new '(:h2 :history))
                                 :new-instance-set (ss-set new :h2 '(:set))
                                 :new-instance-value (ss-value new :h2)
-                                ;; the cached table of an instance made before the amendment
+                                ;; an instance made before the amendment reads the class's table too
                                 :old-instance-table (ss-has-keys old '(:h2 :history))
                                 :old-instance-set (ss-set old :h2 '(:old))
                                 :old-instance-value (ss-value old :h2))))))
@@ -148,7 +175,7 @@
            (sk (the-object root sk)))
       (the-object sk (set-slot! :history '(:tpl (1 1))))
       (the-object sk (set-slot! :history '(:tpl (1 1) (2 2))))
-      (ss-set sk :mode "move")
+      (ss-set sk :mode "move")                 ; a plain input, set
       (the-object sk points)
       (let ((restore-statuses
               (let (statuses)
@@ -176,13 +203,15 @@
       (the-object sk (set-slot! :shape "spline"))
       (the-object sk (set-slot! :history '(:tpl (9 9))))
       (ss-set sk :mode "delete")
+      (ss-set-with t sk :points '(:pinned))      ; an overridden set of a computed slot
       (the-object sk restore-all-defaults!)
       (setq results
             (append results
                     (list :restore-all-defaults
                           (list :shape (the-object sk shape)
                                 :history (the-object sk history)
-                                :mode (the-object sk mode))))))
+                                :mode (the-object sk mode)
+                                :points-still-pinned (the-object sk points))))))
     results))
 
 (define-object settable-slots ()

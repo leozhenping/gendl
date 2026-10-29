@@ -59,6 +59,15 @@
   ((chain :initform nil :accessor message-chain
           :documentation "The direct specs for this message, most specific first.")))
 
+;;; Settability is a property of the effective slot definition's CLASS,
+;;; decided from the most specific spec when the class is finalized:
+;;; the MAP's settable and non-settable slot supertypes.  set-slot! and
+;;; (setf slot-value) dispatch on it (dispatch.lisp, refuse-non-settable),
+;;; so a message that is not settable is refused by the type of its
+;;; slot definition and not by a table consulted at run time.
+(defclass settable-message-effective-slot-definition (message-effective-slot-definition) ())
+(defclass non-settable-message-effective-slot-definition (message-effective-slot-definition) ())
+
 (defmethod direct-slot-definition-class ((class gmop-class) &rest initargs)
   (if (getf initargs :category)
       (find-class 'message-direct-slot-definition)
@@ -68,9 +77,12 @@
 
 (defmethod effective-slot-definition-class ((class gmop-class) &rest initargs)
   (declare (ignore initargs))
-  (if (some (lambda (d) (typep d 'message-spec)) *direct-slotds-being-merged*)
-      (find-class 'message-effective-slot-definition)
-      (call-next-method)))
+  ;; the direct definitions come most specific first, so the first
+  ;; message spec is the one that answers the message
+  (let ((spec (find-if (lambda (d) (typep d 'message-spec)) *direct-slotds-being-merged*)))
+    (cond ((null spec) (call-next-method))
+          ((settable-spec-p spec) (find-class 'settable-message-effective-slot-definition))
+          (t (find-class 'non-settable-message-effective-slot-definition)))))
 
 (defmethod compute-effective-slot-definition ((class gmop-class) name direct-slotds)
   (declare (ignore name))

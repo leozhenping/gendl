@@ -335,20 +335,28 @@ expansion is %define-object%."
 		 (setf (settable-cache class)
 		       (remove-duplicates
 			(mapcar #'make-keyword
-				(append (settable-slots (find-class ',name))
+				(append (class-settable-messages (find-class ',name))
 					(when (next-method-p) (call-next-method)))))))))
 	 
 	 
+         ;; The table is the class's: built once, kept in the metaclass
+         ;; (settable-table, cleared with the other caches by
+         ;; clear-metaclass-caches), so every instance reads the class as
+         ;; it stands now.  Until 2026-10-29 each instance cached a copy
+         ;; of its own and kept it through an amendment or redefinition.
          (defmethod gdl-rule::%settable-slots% 
              ((,self-arg ,name))
-           (let ((,ht-arg (glisp:make-sans-value-hash-table))
-                 (,symbols-arg (gdl-rule::%settable-slot-list% ,self-arg))
-                 (,non-settables-arg (mapcar #'make-keyword 
-                                             (set-difference (messages (find-class ',name))
-                                                             (settable-slots (find-class ',name))))))
-             (dolist (,symbol-arg ,symbols-arg ,ht-arg) 
-               (when (not (member ,symbol-arg ,non-settables-arg))
-                 (setf (gethash ,symbol-arg ,ht-arg) t)))))
+           (let ((class (find-class ',name)))
+             (or (settable-table class)
+                 (setf (settable-table class)
+                       (let ((,ht-arg (glisp:make-sans-value-hash-table))
+                             (,symbols-arg (gdl-rule::%settable-slot-list% ,self-arg))
+                             (,non-settables-arg (mapcar #'make-keyword 
+                                                         (set-difference (messages class)
+                                                                         (class-settable-messages class)))))
+                         (dolist (,symbol-arg ,symbols-arg ,ht-arg) 
+                           (when (not (member ,symbol-arg ,non-settables-arg))
+                             (setf (gethash ,symbol-arg ,ht-arg) t))))))))
        
        
          (defmethod gdl-rule::%message-source%

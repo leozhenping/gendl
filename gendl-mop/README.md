@@ -177,10 +177,17 @@ object under a MOP format is not supported.  Skins are not carried.
 
 Deliberate differences from the classic kernel:
 
-- `set-slot!` on a message that is not settable follows
-  `gdl:*override-non-settables?*`, the classic switch and its classic
-  default (t: warn and set); bind it to nil and `not-settable` is
-  signaled.
+- `set-slot!` on a message that is not settable is refused with
+  `not-settable` (a `gdl:non-settable-slot`), as in the classic kernel
+  since 2026-10-29; `gdl:*override-non-settables?*` t warns and sets
+  instead, and every attempt is counted in `gdl:*non-settable-sets*`
+  and handed to `gdl:*non-settable-set-hook*`.  Here the decision is
+  structural: a message's effective slot definition is a
+  `settable-message-effective-slot-definition` or a
+  `non-settable-message-effective-slot-definition` (metaclass.lisp),
+  chosen from its most specific spec at finalization -- every input and
+  every `:settable` slot is settable, nothing else -- and `set-slot!`
+  dispatches on it (`refuse-non-settable`, dispatch.lisp).
 - `children` lists every child in definition order, sequences
   flattened in place; the classic kernel lists singular objects before
   sequences.

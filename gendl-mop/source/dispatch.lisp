@@ -41,15 +41,39 @@
              (format s "~s ~s depends on itself"
                      (cell-owner (condition-cell c)) (cell-name (condition-cell c))))))
 
-(define-condition not-settable (error)
+;;; The classic kernel's gdl:non-settable-slot under this kernel's
+;;; name, read by the readers its other conditions have.  Signalled
+;;; through gdl's %note-non-settable-set%, which counts the attempt in
+;;; gdl:*non-settable-sets*, calls gdl:*non-settable-set-hook*, and
+;;; refuses (the default, gdl:*override-non-settables?* nil) or warns
+;;; and lets the set go ahead (t), as in the classic kernel.
+(define-condition not-settable (non-settable-slot)
   ((object :initarg :object :reader condition-object)
-   (message :initarg :message :reader condition-message))
-  (:report (lambda (c s)
-             (format s "~s ~s is not :settable" (condition-object c) (condition-message c)))))
+   (message :initarg :slot :reader condition-message)))
 
-;;; gdl:*override-non-settables?* is the switch here as in the classic
-;;; kernel, with the classic default (t: a set-slot! on a message that
-;;; is not :settable warns and sets it; nil signals not-settable).
+;;; Settability is dispatched on the class of the message's effective
+;;; slot definition (metaclass.lisp): a non-settable message is refused
+;;; by the type of its slot definition.  An instance's own spec, which
+;;; is outside the class, is judged by settable-spec-p.
+(defgeneric refuse-non-settable (esd object name value)
+  (:documentation "Return when the set of NAME on OBJECT may go ahead; signal through gdl's non-settable protocol otherwise."))
+
+(defmethod refuse-non-settable ((esd settable-message-effective-slot-definition) object name value)
+  (declare (ignore object name value))
+  nil)
+
+(defmethod refuse-non-settable ((esd non-settable-message-effective-slot-definition) object name value)
+  (%note-non-settable-set% object name value *override-non-settables?* 'not-settable))
+
+;; a definition finalized before the two classes existed (a warm image
+;; that loaded this file over an older one): judged by its chain
+(defmethod refuse-non-settable ((esd message-effective-slot-definition) object name value)
+  (unless (settable-spec-p (first (message-chain esd)))
+    (%note-non-settable-set% object name value *override-non-settables?* 'not-settable)))
+
+(defmethod refuse-non-settable ((esd null) object name value)
+  (declare (ignore object name value))
+  nil)
 
 (defun find-chain (object name)
   "The specs that define NAME on OBJECT, most specific first: the
@@ -202,23 +226,21 @@ gdl-slots::MESSAGE, so SEND reaches objects of either kernel."
                    ((typep value 'sequence-aggregate) (apply #'send value :element args))
                    (t (error "~s ~s takes no arguments" object name))))))))))
 
-(defun settable-spec-p (spec)
-  "The classic kernel's rule: :settable slots, and every input with no default."
-  (or (message-settable-p spec)
-      (and (eq (message-category spec) :input) (null (message-body spec)))))
-
 (defun set-slot! (object message value &key (remember? t) (warn-on-non-toplevel? t))
   "Give MESSAGE on OBJECT the value VALUE, and forget everything that
-was computed from the old one.  The message must be settable (see
-settable-spec-p), or gdl:*override-non-settables?* true."
+was computed from the old one.  The message must be settable, by the
+class of its effective slot definition or, for an instance's own spec,
+settable-spec-p; otherwise gdl's non-settable protocol refuses it, or
+with gdl:*override-non-settables?* true warns and goes on."
   (declare (ignore remember?))
   (let* ((name (message-keyword message))
          (chain (find-chain object name)))
     (unless chain (error 'no-such-message :object object :message name))
-    (unless (settable-spec-p (first chain))
-      (if *override-non-settables?*
-          (warn "~s ~s is not :settable; setting it anyway" object name)
-          (error 'not-settable :object object :message name)))
+    (let ((own (cdr (assoc name (%own-specs object)))))
+      (if own
+          (unless (settable-spec-p own)
+            (%note-non-settable-set% object name value *override-non-settables?* 'not-settable))
+          (refuse-non-settable (class-message (class-of object) name) object name value)))
     (when (and warn-on-non-toplevel? *current-cell*)
       (warn "set-slot! of ~s ~s from inside the computation of ~s ~s: dependency tracking cannot see it"
             object name (cell-owner *current-cell*) (cell-name *current-cell*)))

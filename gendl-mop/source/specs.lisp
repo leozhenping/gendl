@@ -70,6 +70,12 @@ keyword will not do: a slot name may not be a constant on SBCL.)"
    (documentation :initarg :documentation :initform nil :reader spec-documentation
                   :documentation "The clause's leading string, as the classic kernel's slot-documentation reads it.")))
 
+(defun settable-spec-p (spec)
+  "The classic kernel's rule, the MAP's since 2026-10-29: :settable slots,
+and every input, required, optional or defaulting."
+  (or (message-settable-p spec)
+      (member (message-category spec) '(:input :optional-input))))
+
 (defmethod print-object ((spec message-spec) stream)
   (print-unreadable-object (spec stream :type t)
     (format stream "~s ~s~@[ from ~s~]"

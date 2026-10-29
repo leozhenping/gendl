@@ -36,6 +36,8 @@
    (trickle-down-cache :accessor trickle-down-cache :initform nil)
    (settable-slots :accessor settable-slots :initform nil)
    (settable-cache :accessor settable-cache :initform nil)
+   (settable-table :accessor settable-table :initform nil
+                   :documentation "The hash table of this class's settable messages, as %settable-slots% answers it; built once, cleared with the other caches.")
    (message-documentation :accessor message-documentation :initform nil)
    
    (message-source :accessor message-source :initform nil)
@@ -67,8 +69,19 @@
 (defmethod clear-caches ((class gdl-class))
   (setf (trickle-down-cache class) nil
 	(settable-cache class) nil
+	(settable-table class) nil
 	(objects-cache class) nil
 	(hidden-objects-cache class) nil))
+
+(defun class-settable-messages (class)
+  "The messages CLASS itself declares that may be set: its :settable
+slots, and every input slot -- required, optional and defaulting --
+whether or not declared :settable (the MAP's rule, since 2026-10-29;
+before, only :settable slots and required inputs were)."
+  (append (settable-slots class)
+          (required-input-slots class)
+          (optional-input-slots class)
+          (defaulted-input-slots class)))
 
 
 ;; Every gdl-class instance made so far, so that clearing their caches

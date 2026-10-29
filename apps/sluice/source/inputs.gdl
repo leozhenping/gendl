@@ -227,10 +227,9 @@ exponent marker or a ratio's slash."
                    (if (and (stringp new-value) (stringp (first current)))
                        (string= new-value (first current))
                        (equalp new-value (first current)))))
-        ;; set-slot! warns of a slot not declared :settable, which a
-        ;; toplevel input need not be
-        (handler-bind ((warning #'muffle-warning))
-          (the-object node (set-slot! slot new-value :override-non-settable? t)))
+        ;; every input is settable (since 2026-10-29), as is every
+        ;; :settable slot: the two kinds this panel offers
+        (the-object node (set-slot! slot new-value))
         (the sluice (input-changed! :node node :slot slot)))))))
 
 

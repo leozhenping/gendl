@@ -977,6 +977,45 @@ classic; nothing selects the MOP kernel unless asked to.
   Keep the note current when either kernel changes its answer to a
   MAP concept, and never put the MAP's text into the tree.
 
+## Settable slots: refused unless settable, every input settable (2026-10-29)
+
+- `set-slot!` on a message that is not settable signals
+  `gdl:non-settable-slot`, a continuable error whose restart sets the
+  slot anyway; `gdl:*override-non-settables?*` t gives the old
+  behaviour, a `gdl:non-settable-slot-warning` and the set.  What is
+  settable is the MAP's two supertypes: every input slot (required,
+  optional, defaulting, declared `:settable` or not) and every
+  `:settable` computed slot.  Until that day a plain optional input was
+  set with a warning and so was anything else.
+- Every attempt is counted in `gdl:*non-settable-sets*` by
+  `(type . slot)` -- `(gdl:non-settable-sets)` lists it, most frequent
+  first, `(gdl:clear-non-settable-sets)` empties it -- and handed to
+  `gdl:*non-settable-set-hook*`, a function of the object, the slot,
+  the value and `:refused` or `:overridden`, before the signal.  The
+  report line keeps its old opening words for a grep over server
+  logs, and ends with the time and the value's type.  An application
+  being tightened sets the override to t in its init file, runs, and
+  reads the counts.
+- The classic kernel's table of settable messages is the CLASS's
+  (`settable-table` in the metaclass, cleared with the other caches,
+  read through the now uncached `%settable-slots%` slot), so an
+  instance made before an amendment or redefinition sees the class as
+  it stands.  `gdl:*identity-messages*` (`%name%`, `%parent%`,
+  `%aggregate%`, `%index%`: inputs make-object gives, now in the
+  table) are skipped by `restore-all-defaults!` and `restore-node!`:
+  unbound, they recompute by asking the parent for the instance's own
+  name, without end.
+- Under `gendl-mop` the decision is structural: a message's effective
+  slot definition is a `settable-message-effective-slot-definition` or a
+  `non-settable-message-effective-slot-definition`, chosen at
+  finalization, and `set-slot!` dispatches on it
+  (`refuse-non-settable`); its `not-settable` is a
+  `gdl:non-settable-slot`.
+- Tests: `regression/gdl/source/settable-slots.lisp` (seven scenes as
+  data), `gendl-mop/tests/smoke.lisp` and `map.lisp` under both
+  kernels; the policy's record is the release note
+  `2026-10-26-gendl-and-the-map.org`.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
