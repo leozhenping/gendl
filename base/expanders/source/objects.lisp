@@ -292,6 +292,11 @@ item in the list following the :sequence keyword")))))
      ))))
 
 
+;;; Stubs that geom-base redefines (geom-base/prereqs/source/utilities.lisp).
+;;; Without NOTINLINE, ECL compiles the calls below as direct calls to these
+;;; definitions, and the redefinition never takes effect.
+(declaim (notinline convert-to-radial convert-to-matrix))
+
 (defun process-radial (plist)
   (if (and (getf plist :sequence) (eql (first (getf plist :sequence)) :radial))
       (convert-to-radial plist)

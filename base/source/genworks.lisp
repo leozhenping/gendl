@@ -568,22 +568,16 @@ reading or compiling of source written for Gendl.  See
 #-(and allegro mswindows)
 (defun set-window-titles ())
 
-#-(or allegro lispworks abcl clozure sbcl clasp egcl ecl dotcl) (warn "Find out how to get the source-pathname  in current lisp.")
-#-sbcl
-(defun source-pathname ()
-  #+allegro excl:*source-pathname*
-  #+lispworks dspec:*source-pathname*
-  #+(or clasp sbcl egcl ecl dotcl) (or *compile-file-truename* *load-truename*)
-  #+ccl (translate-logical-pathname ccl:*loading-file-source-file*)
-  #+clisp (error "need source-pathname in clisp~%")
-  #+abcl (extensions:source-pathname)
-  )
-
-;; A macro on SBCL, EGCL and dotcl: the source file is captured when the file is
-;; compiled; the function above, called while a fasl loads, would answer the
-;; fasl's own path in the output cache (where the regression seeds are not).
-#+(or sbcl egcl dotcl)
+;; One definition for every implementation: the source file is captured when
+;; the form is compiled (or, loading source, when it is read), so a fasl
+;; loaded from an output cache still answers its source's directory.  Each
+;; implementation's own variable for this (excl:*source-pathname*,
+;; ccl:*loading-file-source-file*, ...) answered the same for a whole file;
+;; for a single form compiled from an editor buffer, this answers the
+;; editor's temporary file instead.
 (defmacro source-pathname ()
+  "Pathname. The truename of the source file this form is compiled or loaded
+from, or NIL when it is neither (typed at a REPL)."
   `,(or *compile-file-truename* *load-truename*))
 
 ;;#+sbcl
