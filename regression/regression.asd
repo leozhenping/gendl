@@ -5,8 +5,8 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261029" :depends-on (:lift) :around-compile
- "gendl-asdf:around-compile" :components
+ :serial t :version "20261029" :depends-on (:lift :batten-kernel)
+ :around-compile "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
   (:file "utils/source/parameters")
   (:file "utils/source/define-regression-tests")
@@ -31,6 +31,8 @@
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq") (:file "issues/source/issue-68")
+  (:file "surf/source/batten-curves")
+  (:file "surf/source/batten-surfaces")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
   (:file "threads/source/kb-thread-safety-harness")

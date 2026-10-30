@@ -1,0 +1,2 @@
+
+(((:bilinear-points t) (:bilinear-center-normal t) (:cylinder-rational t) (:cylinder-on-cylinder t) (:cylinder-height t) (:cylinder-normals t) (:mesh-triangles t) (:mesh-on-cylinder t) (:mesh-full-height t) (:iso-circles t) (:iso-lines t)))

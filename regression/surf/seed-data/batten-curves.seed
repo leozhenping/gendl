@@ -1,0 +1,2 @@
+
+(((:bezier-ends t) (:bezier-midpoint t) (:bezier-start-tangent t) (:rational-quarter-circle-on-circle t) (:rational-quarter-circle-data t) (:line-length t) (:line-midpoint t) (:arc-on-circle t) (:arc-length t) (:arc-curvature t) (:arc-half-length-point t) (:circle-length t) (:ellipse-on-ellipse t) (:double-knot-point t) (:double-knot-two-pieces t) (:single-knot-one-piece t)))
