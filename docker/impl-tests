@@ -1,0 +1,49 @@
+#!/bin/bash
+#
+# Gendl's regression suite built from this checkout, in the Common Lisp
+# Foundation's image of an implementation: the checkout and the bundled
+# Quicklisp tree mounted read-only, copied into the container's home,
+# Gendl built from source, then the tests
+# docker/build-build/pipeline-tests.lisp runs in the Gendl images
+# (docker/impl-tests.lisp).  Exits with the suite's verdict.  CI runs it
+# for the implementations Gendl publishes no image for.
+#
+# Usage: docker/impl-tests IMPL      IMPL is ecl, dotcl, ccl or sbcl
+# Environment:
+#   GENDL_QUICKLISP_DIR   the genworks/quicklisp tree (CI: docker/fetch-quicklisp;
+#                         locally, found beside the checkout)
+#   GENDL_IMPL_IMAGE      the image, instead of the default below
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+impl="${1:?usage: docker/impl-tests ecl|dotcl|ccl|sbcl}"
+quicklisp="${GENDL_QUICKLISP_DIR:-$(pwd)/../quicklisp}"
+
+case "$impl" in
+    # The full image: the slim one's ECL is built without DFFI, and CFFI
+    # needs it to open a foreign library (cl+ssl's libcrypto).
+    ecl)   image="clfoundation/ecl:26.5.5-trixie"
+           lisp="ecl --norc --load /src/gendl/docker/impl-tests.lisp" ;;
+    dotcl) image="clfoundation/dotcl:0.1.35-noble"
+           lisp="dotcl --no-init --load /src/gendl/docker/impl-tests.lisp" ;;
+    # The two the images ship, for a from-source check of a change
+    # before an image is built.
+    ccl)   image="clfoundation/ccl:1.14-trixie"
+           lisp="ccl -n -b -l /src/gendl/docker/impl-tests.lisp" ;;
+    sbcl)  image="clfoundation/sbcl:2.6.10-trixie"
+           lisp="sbcl --non-interactive --no-userinit --load /src/gendl/docker/impl-tests.lisp" ;;
+    *)     echo "impl-tests: no image known for $impl" >&2; exit 2 ;;
+esac
+image="${GENDL_IMPL_IMAGE:-$image}"
+
+# A nofile cap: Docker on Debian 13 hosts gives containers about a
+# billion, and some Lisps close every descriptor per child process.
+exec docker run --rm -i --ulimit nofile=1024:1048576 \
+     -e HOME=/tmp/home \
+     -v "$(pwd)":/src/gendl:ro -v "$quicklisp":/src/quicklisp:ro \
+     --entrypoint /bin/sh "$image" -c "
+       mkdir -p /tmp/home/tmp &&
+       cp -a /src/quicklisp /tmp/home/quicklisp &&
+       cp -a /src/gendl/regression /tmp/home/tmp/regression &&
+       cd /tmp/home && $lisp"

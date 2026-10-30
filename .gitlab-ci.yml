@@ -108,6 +108,45 @@ quick-test:
   script:
     - bash -x ./docker/pipeline-tests
 
+# Gendl on implementations it publishes no image for: the regression
+# suite of quick-test, on Gendl built from this checkout inside the
+# Common Lisp Foundation's image (docker/impl-tests names the image).
+# Test only -- nothing is pushed -- and allowed to fail while each one
+# earns its place; a job becomes required once it has been green for a
+# while.  After quick-test, so a slow one never holds the images back
+# on the shared runner.
+.impl-test:
+  stage: testing
+  needs:
+    - job: quick-test
+      artifacts: false
+  allow_failure: true
+  timeout: 90m
+  tags:
+    - genworks-builder
+  variables:
+    GENDL_QUICKLISP_DIR: "/tmp/gendl-quicklisp-$CI_JOB_ID"
+  script:
+    - bash ./docker/fetch-quicklisp "$GENDL_QUICKLISP_DIR"
+    - bash -x ./docker/impl-tests "$GENDL_IMPL"
+  after_script:
+    - rm -rf "/tmp/gendl-quicklisp-$CI_JOB_ID"
+
+# ECL compiles everything from source on every run (it saves no image),
+# about half an hour.
+test-ecl:
+  extends: .impl-test
+  variables:
+    GENDL_IMPL: "ecl"
+
+# dotcl, Common Lisp on .NET: a few libraries come from its author's
+# Quicklisp dist (dotcl.github.io/dist), preferred over the bundled
+# tree's copies of them.
+test-dotcl:
+  extends: .impl-test
+  variables:
+    GENDL_IMPL: "dotcl"
+
 # The multi-arch tags: docker/stitch-manifests merges
 # <branch>-<impl>-amd64 and <branch>-<impl>-arm64 into <branch>-<impl>
 # (and latest on devo), in genworks/gendl and the gornskew/gendl
