@@ -145,7 +145,7 @@ but its lambda list ~s takes more than one argument. Use :cached
                                 ;; = is no hash-table test; equalp
                                 ;; compares numbers by =.
                                 (make-hash-table :test ',(if (eql test '=) 'equalp test)
-                                                 #+(or sbcl egcl) :synchronized #+(or sbcl egcl) t))))
+                                                 #+(or sbcl egcl dotcl) :synchronized #+(or sbcl egcl dotcl) t))))
                   (multiple-value-bind (,value ,found?) (gethash ,key ,table)
                     (values-list
                      (if ,found? ,value

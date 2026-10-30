@@ -18,8 +18,8 @@
   ;; Candidate for a glisp:make-weak-eq-hash-table.  [2026-07-20]
   #+ccl (make-hash-table :test 'eq :weak :key)
   #+allegro (make-hash-table :test 'eq :weak-keys t)
-  #+(or sbcl egcl) (make-hash-table :test 'eq :weakness :key)
-  #-(or ccl allegro sbcl egcl) (make-hash-table :test 'eq))
+  #+(or sbcl egcl dotcl) (make-hash-table :test 'eq :weakness :key)
+  #-(or ccl allegro sbcl egcl dotcl) (make-hash-table :test 'eq))
 
 (defun record-rendered-fragment! (sheet key)
   (bordeaux-threads:with-lock-held (*rendered-fragments-lock*)

@@ -1,2 +1,2 @@
-"(:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro egcl ecl) :zaserve  #-(or ccl sbcl allegro egcl ecl) :aserve :cl-who :yason :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists :cl-json :parenscript :cl-base64 :parse-number)"
+"(:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro egcl ecl dotcl) :zaserve  #-(or ccl sbcl allegro egcl ecl dotcl) :aserve :cl-who :yason :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists :cl-json :parenscript :cl-base64 :parse-number)"
 

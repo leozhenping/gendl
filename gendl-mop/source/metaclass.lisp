@@ -35,6 +35,7 @@
                    #+ccl :weak #+ccl :key
                    #+sbcl :weakness #+sbcl :key
                    #+egcl :weakness #+egcl :key
+                   #+dotcl :weakness #+dotcl :key
                    #+allegro :weak-keys #+allegro t))
 
 (defclass gmop-class (standard-class)
@@ -192,7 +193,12 @@ every :objects and :hidden-objects message of theirs."
 
 (defmethod slot-boundp-using-class ((class gmop-class) (object gmop-object)
                                     (esd message-effective-slot-definition))
-  (let ((cell (gethash (message-keyword (slot-definition-name esd)) (%cells object))))
+  ;; SHARED-INITIALIZE asks this of every slot in CLASS-SLOTS order, and
+  ;; the order is the implementation's: dotcl, like Closette, puts the
+  ;; most specific class's slots first, so a message slot is asked about
+  ;; before gmop-object's %cells% has its table.  No table, no value.
+  (let ((cell (and (slot-boundp object '%cells%)
+                   (gethash (message-keyword (slot-definition-name esd)) (%cells object)))))
     (and cell (cell-fresh-p cell) t)))
 
 (defmethod slot-makunbound-using-class ((class gmop-class) (object gmop-object)

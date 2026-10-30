@@ -16,11 +16,11 @@
   #+allegro :unicode
   #+sbcl :utf-16le
   #+clasp :UTF-8
-  #+ecl :utf-16le
+  #+(or ecl dotcl) :utf-16le
   #+(or ccl abcl) :utf-16)
 
 
-#-(or allegro lispworks sbcl ccl clasp ecl) 
+#-(or allegro lispworks sbcl ccl clasp ecl dotcl) 
 (warn "~&Please implement concatenate-fasls for the currently running lisp.~%")
 
 ;;
@@ -126,13 +126,26 @@ potentially dead symlinks."
            (ensure-directories-exist to-pathname)
            (copy-file from-pathname to-pathname)))))))
 
+;; dotcl: the same walk through UIOP, which knows the platform.
+#+dotcl
+(defun copy-directory (from-dir to-dir &rest args)
+  (declare (ignore args))
+  (let ((from-dir (truename from-dir)))
+    (uiop:collect-sub*directories
+     from-dir t t
+     (lambda (directory)
+       (dolist (from-pathname (uiop:directory-files directory))
+         (let ((to-pathname (merge-pathnames (enough-namestring from-pathname from-dir) to-dir)))
+           (ensure-directories-exist to-pathname)
+           (copy-file from-pathname to-pathname)))))))
 
-#+(or allegro lispworks clozure sbcl)
+
+#+(or allegro lispworks clozure sbcl dotcl)
 (defun copy-file (from to)
   #+allegro (sys:copy-file from to :overwrite t)
   #+lispworks (lw:copy-file from to)
   #+clozure (ccl:copy-file from to)
-  #+sbcl (uiop:copy-file from to))
+  #+(or sbcl dotcl) (uiop:copy-file from to))
 
 
 
@@ -182,7 +195,8 @@ and \"..\" entries."
                    (directory (merge-pathnames *wild-relative* directory)
                               :full  t)))
 
-  #+clasp (uiop:subdirectories directory))
+  #+clasp (uiop:subdirectories directory)
+  #+dotcl (append (uiop:subdirectories pathspec) (uiop:directory-files pathspec)))
 
 
 (defun file-directory-p (file)
@@ -233,10 +247,11 @@ The command line was: ~%~%~s~%" command result error command-line)))))
 ;; EGCL keeps its POSIX bindings in a module (lib/posix.lisp); require it
 ;; before the reader meets EGCL-POSIX:GETPID below.
 #+egcl (eval-when (:compile-toplevel :load-toplevel :execute) (require :egcl-posix))
-#-(or allegro lispworks sbcl ccl abcl clasp clisp egcl ecl) (error "Need implementation for get-pid for currently running lisp~%")
+#-(or allegro lispworks sbcl ccl abcl clasp clisp egcl ecl dotcl) (error "Need implementation for get-pid for currently running lisp~%")
 (defun get-pid ()
   #+egcl (egcl-posix:getpid)
   #+ecl (ext:getpid)
+  #+dotcl (dotcl:getpid)
   #+allegro (excl.osi:getpid) 
   #+lispworks (multiple-value-bind (status pid) 
                   (system:call-system-showing-output "echo $PPID" 
@@ -436,13 +451,14 @@ You can set it manually with (glisp:set-gs-path <path-to-gs-executable>).~%"))
 
 
 (defun class-slots (class)
-  #-(or allegro lispworks sbcl ccl clasp egcl ecl) (error "Need implementation for class-slots for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl ecl dotcl) (error "Need implementation for class-slots for currently running lisp.~%")
   (#+allegro mop:class-slots
    #+lispworks hcl:class-slots 
    #+sbcl sb-mop:class-slots 
    #+ccl ccl:class-slots
    #+(or clasp ecl) clos:class-slots
    #+egcl egcl-mop:class-slots
+   #+dotcl dotcl-mop:class-slots
    class))
 
 ;;
@@ -465,6 +481,7 @@ the \"current\" error."
   #+sbcl (sb-ext:gc :full t)
   #+ccl (ccl:gc)
   #+ecl (ext:gc t)
+  #+dotcl (dotcl:gc)
   )
 
 
@@ -670,13 +687,14 @@ are no longer supported by glisp:match-regexp.~%"))
 
 
 (defun slot-definition-name (slot-definition)
-  #-(or allegro lispworks sbcl ccl clasp egcl ecl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
+  #-(or allegro lispworks sbcl ccl clasp egcl ecl dotcl) (error "Need implementation for slot-definition-name for currently running lisp.~%")
   (#+allegro mop:slot-definition-name
    #+lispworks hcl:slot-definition-name 
    #+sbcl sb-mop:slot-definition-name 
    #+ccl ccl:slot-definition-name
    #+(or clasp ecl) clos:slot-definition-name
    #+egcl egcl-mop:slot-definition-name
+   #+dotcl dotcl-mop:slot-definition-name
    slot-definition))
 
 (defun snap-folder ()

@@ -35,9 +35,11 @@
                 #:%note-non-settable-set% #:non-settable-slot
                 #:non-settable-object #:non-settable-slot-name)
   ;; The MOP symbols, by implementation.  Every one of these packages
-  ;; exports the AMOP names; only the package differs.
-  (:import-from #+ccl #:ccl #+sbcl #:sb-mop #+allegro #:aclmop #+ecl #:clos #+egcl #:egcl-mop
-                #:standard-class
+  ;; exports the AMOP names; only the package differs.  STANDARD-CLASS is
+  ;; CL's own symbol, which DOTCL-MOP does not export again; the :use of
+  ;; COMMON-LISP above brings it in there.
+  (:import-from #+ccl #:ccl #+sbcl #:sb-mop #+allegro #:aclmop #+ecl #:clos #+egcl #:egcl-mop #+dotcl #:dotcl-mop
+                #-dotcl #:standard-class
                 #:standard-direct-slot-definition
                 #:standard-effective-slot-definition
                 #:direct-slot-definition-class
