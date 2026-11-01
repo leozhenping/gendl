@@ -965,6 +965,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:base-html-graphics-sheet
      #:color-palette
      #:crawl
+     #:mirror-site
+     #:*mirror-user-agent*
      #:html-submit-button
      #:html-button
      #:html-checkbox
