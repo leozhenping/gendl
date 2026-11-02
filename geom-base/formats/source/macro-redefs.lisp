@@ -63,7 +63,11 @@ element type is T."
 (defun multi-byte-external-format-p (stream)
   "T when STREAM's external format is known to encode some characters
 as more than one byte (utf-8 and friends), NIL when it is known to be
-single-byte or cannot be told.  Only the positive case is acted on."
+single-byte or cannot be told.  Only the positive case is acted on.
+A string stream holds characters, not encoded bytes, so whatever format
+it reports (Clasp's say :UCS-4) does not apply."
+  (when (typep stream 'string-stream)
+    (return-from multi-byte-external-format-p nil))
   (let* ((ef (ignore-errors (stream-external-format stream)))
          (name (ignore-errors
                 (string-downcase
