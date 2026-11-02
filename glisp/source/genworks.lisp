@@ -126,8 +126,8 @@ potentially dead symlinks."
            (ensure-directories-exist to-pathname)
            (copy-file from-pathname to-pathname)))))))
 
-;; dotcl: the same walk through UIOP, which knows the platform.
-#+dotcl
+;; dotcl and Clasp: the same walk through UIOP, which knows the platform.
+#+(or dotcl clasp)
 (defun copy-directory (from-dir to-dir &rest args)
   (declare (ignore args))
   (let ((from-dir (truename from-dir)))
@@ -140,12 +140,12 @@ potentially dead symlinks."
            (copy-file from-pathname to-pathname)))))))
 
 
-#+(or allegro lispworks clozure sbcl dotcl)
+#+(or allegro lispworks clozure sbcl dotcl clasp)
 (defun copy-file (from to)
   #+allegro (sys:copy-file from to :overwrite t)
   #+lispworks (lw:copy-file from to)
   #+clozure (ccl:copy-file from to)
-  #+(or sbcl dotcl) (uiop:copy-file from to))
+  #+(or sbcl dotcl clasp) (uiop:copy-file from to))
 
 
 
@@ -184,7 +184,7 @@ and \"..\" entries."
   #+ccl
   (directory (merge-pathnames *wild-entry* pathspec)
                 :directories t)
-  #+(or abcl ecl)
+  #+(or abcl ecl clasp)
   (directory (merge-pathnames *wild-entry* pathspec)
                 :resolve-symlinks  nil)
   
@@ -195,7 +195,7 @@ and \"..\" entries."
                    (directory (merge-pathnames *wild-relative* directory)
                               :full  t)))
 
-  #+clasp (uiop:subdirectories directory)
+
   #+dotcl (append (uiop:subdirectories pathspec) (uiop:directory-files pathspec)))
 
 
@@ -481,6 +481,7 @@ the \"current\" error."
   #+sbcl (sb-ext:gc :full t)
   #+ccl (ccl:gc)
   #+ecl (ext:gc t)
+  #+clasp (gctools:garbage-collect)
   #+dotcl (dotcl:gc)
   )
 

@@ -38,7 +38,7 @@
   ;; exports the AMOP names; only the package differs.  STANDARD-CLASS is
   ;; CL's own symbol, which DOTCL-MOP does not export again; the :use of
   ;; COMMON-LISP above brings it in there.
-  (:import-from #+ccl #:ccl #+sbcl #:sb-mop #+allegro #:aclmop #+ecl #:clos #+egcl #:egcl-mop #+dotcl #:dotcl-mop
+  (:import-from #+ccl #:ccl #+sbcl #:sb-mop #+allegro #:aclmop #+(or ecl clasp) #:clos #+egcl #:egcl-mop #+dotcl #:dotcl-mop
                 #-dotcl #:standard-class
                 #:standard-direct-slot-definition
                 #:standard-effective-slot-definition

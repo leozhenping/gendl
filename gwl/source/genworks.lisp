@@ -21,14 +21,14 @@
 (defun with-timeout-sym ()
   "Returns the appropriate symbol for with-timeout, for substitution within macros."
   ;; ECL owns the package name SYS, so zacl's is ZACL.SYS there
-  #+(or allegro (and zacl (not ecl))) 'sys:with-timeout
-  #+(and zacl ecl) 'zacl.sys:with-timeout
+  #+(or allegro (and zacl (not (or ecl clasp)))) 'sys:with-timeout
+  #+(and zacl (or ecl clasp)) 'zacl.sys:with-timeout
   #+abcl 'bordeaux-threads:with-timeout
   #-(or allegro zacl abcl) 'acl-compat.mp:with-timeout)
 
 (defmacro with-timeout ((seconds &body timeout-body) &body body)
-  #+(or allegro (and zacl (not ecl))) `(sys:with-timeout (,seconds ,@timeout-body) ,@body)
-  #+(and zacl ecl) `(zacl.sys:with-timeout (,seconds ,@timeout-body) ,@body)
+  #+(or allegro (and zacl (not (or ecl clasp)))) `(sys:with-timeout (,seconds ,@timeout-body) ,@body)
+  #+(and zacl (or ecl clasp)) `(zacl.sys:with-timeout (,seconds ,@timeout-body) ,@body)
   #+abcl `(bordeaux-threads:with-timeout (,seconds ,@timeout-body) ,@body)
   #-(or allegro zacl abcl) `(acl-compat.mp:with-timeout (,seconds ,@timeout-body) ,@body))
 

@@ -33,8 +33,8 @@ output is coming later.")
   :slots ((external-format
 	   #+ccl :latin1
 	   #+sbcl :latin-1
-	   #+(or egcl dotcl ecl) :latin-1
-	   #-(or allegro ccl sbcl egcl dotcl ecl) :default
+	   #+(or egcl dotcl ecl clasp) :latin-1
+	   #-(or allegro ccl sbcl egcl dotcl ecl clasp) :default
 	   #+(and allegro mswindows) :octets
 	   #+(and allegro unix) :latin1
 	   )
@@ -42,7 +42,7 @@ output is coming later.")
 	  (element-type #+(and pdf-binary sbcl) :default
 			#+(and pdf-binary ccl) '(unsigned-byte 8)
 			#+(and pdf-binary allegro) nil
-			#-(or sbcl ccl allegro egcl dotcl ecl) (error "Need element-type for ~a~% "
+			#-(or sbcl ccl allegro egcl dotcl ecl clasp) (error "Need element-type for ~a~% "
 						       (lisp-implementation-type))
 			#-pdf-binary gdl:*with-format-element-type*))
   

@@ -65,6 +65,27 @@
 (defmethod glisp:validate-superclass  ((class gdl-format-class) (superclass standard-class)) t)
 (defmethod glisp:validate-superclass  ((class gdl-skin-class) (superclass standard-class)) t)
 
+;; Clasp 3.0.1's REINITIALIZE-INSTANCE :AFTER on a class finalizes it at
+;; once, even while a superclass is still forward-referenced (ECL's
+;; finalizes only when none is), so redefining an object whose superclass
+;; is defined later -- gwl's form-elements before its ajax files -- fails
+;; with "Cannot compute class precedence list for forward-referenced
+;; class".  On Clasp, a Gendl class waits for its ancestors instead, and is
+;; finalized as usual once they exist.
+#+clasp
+(progn
+  (defun forward-referenced-ancestor-p (class)
+    (some (lambda (super)
+            (or (typep super 'clos:forward-referenced-class)
+                (forward-referenced-ancestor-p super)))
+          (clos:class-direct-superclasses class)))
+  (defmethod clos:finalize-inheritance :around ((class gdl-class))
+    (unless (forward-referenced-ancestor-p class) (call-next-method)))
+  (defmethod clos:finalize-inheritance :around ((class gdl-format-class))
+    (unless (forward-referenced-ancestor-p class) (call-next-method)))
+  (defmethod clos:finalize-inheritance :around ((class gdl-skin-class))
+    (unless (forward-referenced-ancestor-p class) (call-next-method))))
+
 
 (defmethod clear-caches ((class gdl-class))
   (setf (trickle-down-cache class) nil

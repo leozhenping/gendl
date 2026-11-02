@@ -21,7 +21,7 @@
 (defparameter *text-element-type*
   #+allegro nil
   #-allegro 'base-char
-  #-(or allegro sbcl ccl egcl ecl dotcl)
+  #-(or allegro sbcl ccl egcl ecl dotcl clasp)
   (error "*with-format-element-type* needs a value for ~a.~%"
 	 (lisp-implementation-type))
 "Element-type. The default for the :element-type format-slot
@@ -87,13 +87,16 @@
   #+ccl (ccl::command-line-arguments)
   #+abcl extensions:*command-line-argument-list*
   #+ecl (loop for n from 0 below (si:argc) collect (si:argv n))
-  #+(or clasp egcl) (uiop:command-line-arguments)
+  ;; Clasp: the whole argv, executable first, as on SBCL, CCL and ECL
+  ;; (uiop:command-line-arguments starts after the toplevel options there)
+  #+clasp (uiop:raw-command-line-arguments)
+  #+egcl (uiop:command-line-arguments)
   #+dotcl (dotcl:command-line-arguments)
   #+clisp (coerce (ext:argv) 'list)
   )
 
 
-#-(or allegro lispworks cmu sbcl ccl abcl ecl clisp egcl dotcl) 
+#-(or allegro lispworks cmu sbcl ccl abcl ecl clasp clisp egcl dotcl) 
 (error "Need implementation for executable-homedir-pathname for currently running lisp.~%")
 (defun executable-homedir-pathname ()
   #+allegro (translate-logical-pathname "sys:")
@@ -103,7 +106,7 @@
   ;; dotcl: the first argument is the runtime's own runtime.dll in the .NET
   ;; tool store, which says nothing about a Gendl home; the same stands in.
   #+(or egcl dotcl) (uiop/os:getcwd)
-  #+(or lispworks ccl ecl clisp)
+  #+(or lispworks ccl ecl clasp clisp)
   (let* ((exe (first (glisp:basic-command-line-arguments)))
 	 (exe-dir (pathname-directory exe)))
     (cond ((null exe-dir)
@@ -143,7 +146,7 @@
 ;;         redefinition warnings until we get a better handle on
 ;;         things.
 ;;
-#-(or allegro lispworks sbcl clisp egcl ecl dotcl) 
+#-(or allegro lispworks sbcl clisp egcl ecl clasp dotcl) 
 (warn "Need parameter for redefinition warnings for currently running lisp.~%")
 
 (let (#+(or allegro lispworks clisp)
@@ -672,7 +675,7 @@ from, or NIL when it is neither (typed at a REPL)."
 ;;   dotcl: (dotcl:compare-and-swap (car x) old new) => OLD value, as SBCL
 ;;
 
-#-(or allegro sbcl ccl egcl ecl dotcl)
+#-(or allegro sbcl ccl egcl ecl clasp dotcl)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
@@ -698,11 +701,15 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (mp:compare-and-swap (car ,c) ,o ,new))))
+  #+clasp
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (mp:cas (car ,c) ,o ,new))))
   #+dotcl
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (dotcl:compare-and-swap (car ,c) ,o ,new))))
-  #-(or allegro sbcl ccl egcl ecl dotcl)
+  #-(or allegro sbcl ccl egcl ecl clasp dotcl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (car ,c) ,o) (setf (car ,c) ,new) t))))
@@ -729,11 +736,15 @@ once, in the order CONS, OLD, NEW."
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (mp:compare-and-swap (cdr ,c) ,o ,new))))
+  #+clasp
+  (let ((c (gensym "CONS")) (o (gensym "OLD")))
+    `(let ((,c ,cons) (,o ,old))
+       (eq ,o (mp:cas (cdr ,c) ,o ,new))))
   #+dotcl
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (eq ,o (dotcl:compare-and-swap (cdr ,c) ,o ,new))))
-  #-(or allegro sbcl ccl egcl ecl dotcl)
+  #-(or allegro sbcl ccl egcl ecl clasp dotcl)
   (let ((c (gensym "CONS")) (o (gensym "OLD")))
     `(let ((,c ,cons) (,o ,old))
        (when (eq (cdr ,c) ,o) (setf (cdr ,c) ,new) t))))
@@ -776,8 +787,9 @@ host Lisp.  On unsupported Lisps this degrades to a no-op token."
   #+allegro (mp:make-process-lock :name name)
   #+egcl (egcl-thread:make-mutex :name name :recursive t)
   #+ecl (mp:make-lock :name name :recursive t)
+  #+clasp (mp:make-recursive-mutex name)
   #+dotcl (dotcl:make-recursive-lock name)
-  #-(or sbcl ccl allegro egcl ecl dotcl) name)
+  #-(or sbcl ccl allegro egcl ecl clasp dotcl) name)
 
 (defmacro with-recursive-lock-held ((lock) &body body)
   "Evaluate BODY holding LOCK (made by MAKE-RECURSIVE-LOCK).  Reentrant
@@ -786,12 +798,12 @@ in the same thread on all supported Lisps."
   #+ccl `(ccl:with-lock-grabbed (,lock) ,@body)
   #+allegro `(mp:with-process-lock (,lock) ,@body)
   #+egcl `(egcl-thread:with-mutex (,lock) ,@body)
-  #+ecl `(mp:with-lock (,lock) ,@body)
+  #+(or ecl clasp) `(mp:with-lock (,lock) ,@body)
   #+dotcl (let ((l (gensym "LOCK")))
             `(let ((,l ,lock))
                (dotcl:acquire-lock ,l)
                (unwind-protect (progn ,@body) (dotcl:release-lock ,l))))
-  #-(or sbcl ccl allegro egcl ecl dotcl) `(progn ,lock ,@body))
+  #-(or sbcl ccl allegro egcl ecl clasp dotcl) `(progn ,lock ,@body))
 
 (defun current-thread ()
   "Return an object identifying the current thread (EQ-comparable)."
@@ -799,9 +811,9 @@ in the same thread on all supported Lisps."
   #+ccl ccl:*current-process*
   #+allegro mp:*current-process*
   #+egcl (egcl-thread:current-thread)
-  #+ecl mp:*current-process*
+  #+(or ecl clasp) mp:*current-process*
   #+dotcl (dotcl:current-thread)
-  #-(or sbcl ccl allegro egcl ecl dotcl) nil)
+  #-(or sbcl ccl allegro egcl ecl clasp dotcl) nil)
 
 (defun thread-yield ()
   "Politely yield the processor to other runnable threads."
@@ -809,9 +821,9 @@ in the same thread on all supported Lisps."
   #+ccl (ccl:process-allow-schedule)
   #+allegro (mp:process-allow-schedule)
   #+egcl (egcl-thread:thread-yield)
-  #+ecl (mp:process-yield)
+  #+(or ecl clasp) (mp:process-yield)
   #+dotcl (dotcl:thread-yield)
-  #-(or sbcl ccl allegro egcl ecl dotcl) nil)
+  #-(or sbcl ccl allegro egcl ecl clasp dotcl) nil)
 
 
 
