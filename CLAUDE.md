@@ -66,6 +66,17 @@ for exactly this.)
   child's inputs.  One dimension only; for a grid use one sequence of
   rows times columns and derive row and column with `floor` and `mod`.
   Never write out `step-0` ... `step-11` by hand.
+- Members of different types: give `:type (:sequence LIST)`, where
+  LIST is an expression with one type per member, beside the usual
+  `:sequence (:size n)`.  A plain `:type` expression is evaluated once
+  for the whole sequence, with `(the-child index)` nil, so an `ecase`
+  on the index there quietly makes every member the first type.
+
+  ```lisp
+  (parts :type (:sequence (mapcar #'part-type (the part-specs)))
+         :sequence (:size (length (the part-specs)))
+         :spec (nth (the-child index) (the part-specs)))
+  ```
 - Slot specs are `(name default)` or `("doc string" name default)`.
   There are no `:type` or `:documentation` keywords inside a slot spec.
 - Put parts under `:objects` (helpers under `:hidden-objects`), not
