@@ -32,8 +32,8 @@ gendl.asd / depends-on.sexp / regression.asd, start.lisp
 :yayao).  STILL DEPENDING ON YADD (not in any image build; will not
 build until ported or moved here): `apps/dom/` (yadd:assy lens,
 yadd::all child) and `documentation/training/` (training.asd), plus
-`documentation/tutorial/` via dom.  Next-in-line mothball
-candidates, Dave's call.
+`documentation/tutorial/` via dom.  All three have since moved here
+(below).
 
 ## documentation/tutorial and documentation/training [2026-08-05]
 
@@ -50,3 +50,21 @@ legacy site apps (/projects/apps/modern-site, /projects/apps/newsite
 -- superseded by tw-site-2025) carry GitHub links into
 documentation/training paths that will 404 once this lands on
 master; harmless, those sites are retired.
+
+## apps/dom, and the attic's .asd files [2026-11-03]
+
+`apps/dom/` (the document model and its html, latex and plain-text
+writers) moved here whole.  It was built on yadd (its `yadd::all`
+child, the `yadd:assy` lens, yadd's `pretty-definition`), and its one
+dependent was `documentation/tutorial/`, already here; no image build
+loaded it.
+
+Every `.asd` file under `attic/` is now `NAME.asd.retired`.  Code moved
+here was still found by any tree scan of the checkout -- ASDF's `:tree`
+source registry, and the system list Quicklisp builds for a Gendl
+release -- so yadd, dom, training and tutorial were offered as Gendl
+systems and failed to load on every implementation: yadd stops at its
+own `function-documentation` (no arm for any Lisp outside its list) or
+at devo's reserved-word check on its `url` message.  To work on one of
+them again, rename its `.asd.retired` back to `.asd` (or load the file
+by its path) and port it.

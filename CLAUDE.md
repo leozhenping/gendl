@@ -1089,8 +1089,9 @@ custom sheets and streaming:
 
 2D file formats: `pdf`, `pdf-multipage`, `dxf`, `svg`, `png`, `jpeg`
 (raster renders PDF then converts via Ghostscript).  3D/scene formats:
-`x3d`, `obj`, `scad`, `a-frame`.  Document formats (`apps/dom`):
-`html-write`, `plain-text`, `latex`.
+`x3d`, `obj`, `scad`, `a-frame`.  The document formats `html-write`,
+`plain-text` and `latex` belonged to `apps/dom`, retired to
+`attic/apps/dom` on 2026-11-03 with yadd, which it was built on.
 
 ### 2. Chromium page snapshots (web-app development channel)
 
