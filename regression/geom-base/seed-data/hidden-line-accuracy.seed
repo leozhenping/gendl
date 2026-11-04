@@ -1,1 +1,1 @@
-(((:side-by-side-spheres t) (:nearer-sphere t) (:farther-sphere t) (:sphere-half-covered t) (:frustum-end-half-covered t) (:box-behind-box t)))
+(((:side-by-side-spheres t) (:nearer-sphere t) (:farther-sphere t) (:sphere-half-covered t) (:frustum-end-half-covered t) (:box-behind-box t) (:curved-assembly-in-seconds t)))

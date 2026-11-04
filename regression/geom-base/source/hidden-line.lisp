@@ -82,7 +82,23 @@ lines that run along the view (they draw as points)."
      ;; A box hiding the middle of a wider box behind it: the far front face
      ;; is 20 x 4, the near box covers x in [-5, 5].
      (list :box-behind-box
-           (hl-close? 28 (hl-front-visible-length (list (the far-box) (the near-box)) (the far-box)))))))
+           (hl-close? 28 (hl-front-visible-length (list (the far-box) (the near-box)) (the far-box))))
+     ;; A small assembly of the curved primitives -- a boss cylinder on a
+     ;; slab, a cone on the boss, a sphere beside -- in a trimetric view: it
+     ;; hides something, and it takes seconds at most.  A caller must never
+     ;; hang here; the remover's exact tests on these solids run in a
+     ;; fraction of a second (2026-11-03: a test that drew this assembly
+     ;; once per pixel read its ten thousand drawings as a stall in here).
+     (list :curved-assembly-in-seconds
+           (let* ((start (get-internal-real-time))
+                  (result (geom-base::compute-hidden-lines
+                           (list (the slab) (the boss) (the tip) (the knob))
+                           (getf *standard-views* :trimetric)
+                           (geom-base::view-transform (getf *standard-views* :trimetric))
+                           *nominal-y-vector*))
+                  (seconds (/ (- (get-internal-real-time) start) internal-time-units-per-second)))
+             (and (some #'(lambda (entry) (or (third entry) (fifth entry))) (getf result :clipped))
+                  (< seconds 10)))))))
 
   :hidden-objects
   ((left-ball :type 'sphere :radius 5 :center (make-point -3 0 0))
@@ -94,6 +110,12 @@ lines that run along the view (they draw as points)."
    (frustum :type 'cone :radius-1 4 :radius-2 2 :length 10)
    (top-cover :type 'box :width 20 :length 2 :height 10 :center (make-point 0 -10 5))
    (far-box :type 'box :width 20 :length 2 :height 4 :center (make-point 0 5 0))
-   (near-box :type 'box :width 10 :length 2 :height 10 :center (make-point 0 -5 0))))
+   (near-box :type 'box :width 10 :length 2 :height 10 :center (make-point 0 -5 0))
+   (slab :type 'box :width 40 :length 24 :height 6 :center (make-point 0 0 3))
+   (boss :type 'cylinder :radius 6 :length 10 :center (make-point -8 0 11)
+         :orientation (alignment :front (the (face-normal-vector :top))))
+   (tip :type 'cone :radius-1 6 :radius-2 1.5 :length 8 :center (make-point -8 0 20)
+        :orientation (alignment :front (the (face-normal-vector :top))))
+   (knob :type 'sphere :radius 5 :center (make-point 12 0 11))))
 
 (register-test-definition 'hidden-line-accuracy)
