@@ -1,0 +1,347 @@
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+;;
+;; sexp-agent: a language model that works an application through its
+;; own Lisp API, safely.  An application that can be driven by
+;; evaluating s-expressions -- a package of operations, each a function
+;; of literal arguments -- gives a visitor a prompt box: the visitor
+;; says what they want in words, the model answers with forms, and the
+;; forms run.  What runs is never arbitrary Lisp: run-forms admits only
+;; the agent's operators, called with literal arguments (numbers,
+;; strings, keywords, T, NIL and lists of those), read with no
+;; read-time evaluation.  The same door serves a program or a person
+;; typing forms, and the application's reference document doubles as
+;; the model's instructions.
+;;
+;; One agent per application:
+;;
+;;   (defvar *agent*
+;;     (sexp-agent:make-agent :name "Stratum" :package :stratum-api
+;;                            :operators stratum-api:*prompt-operators*
+;;                            :reference #'api-reference))
+;;
+;; then (sexp-agent:ask *agent* "warm it up" :state-text (describe ...)
+;; :image-png octets :session-id id :history turns) answers a plist
+;; (:reply prose :forms strings :results (...) :ok boolean :usage
+;; (:input n :output n) :assistant text).  The model is reached at the
+;; agent's messages-url: a key-holding gate (cyclops :llm-gate) in
+;; production, which pins the model and keeps the budgets, or the API
+;; itself with a key file on a trusted development ship.  Uses only
+;; AllegroServe's client, yason and cl-base64, so it loads cold
+;; anywhere gwl does, and as a single file into an older image.
+;;
+
+(gwl:define-package :sexp-agent
+    (:export #:agent #:make-agent #:agent-name #:agent-reference #:agent-rules
+             #:agent-operators #:agent-package #:agent-messages-url #:agent-model
+             #:agent-effort #:agent-max-tokens #:agent-session-header
+             #:agent-api-key-file #:agent-call-seconds
+             #:form-error #:form-error-form #:read-forms #:literal #:check-form
+             #:run-forms #:form-string #:parse-forms #:reference-text #:system-text
+             #:base64-encode #:post-json #:api-key #:call #:reply-text #:ask))
+
+(in-package :sexp-agent)
+
+(defstruct (agent (:constructor make-agent (&key (name "This application") reference rules
+                                                 operators package
+                                                 (messages-url "https://api.anthropic.com/v1/messages")
+                                                 (model "claude-opus-5-5") (effort "medium")
+                                                 (max-tokens 8000)
+                                                 (session-header "X-Prompt-Lab-Session")
+                                                 api-key-file (call-seconds 180))))
+  "One application's agent.  NAME is what the rules call it; REFERENCE
+the API document the model reads, a string or a function of no
+arguments returning one; RULES the instructions after it (nil: the
+default rules); OPERATORS the symbols run-forms admits; PACKAGE where
+forms are read; MESSAGES-URL where requests go (a gate, or the API);
+MODEL, EFFORT and MAX-TOKENS the request's; SESSION-HEADER the header
+carrying the session id to a gate; API-KEY-FILE a one-line key file for
+direct calls (nil behind a gate); CALL-SECONDS how long one call may
+take."
+  name reference rules operators package messages-url model effort max-tokens
+  session-header api-key-file call-seconds)
+
+;;; The sandbox.
+
+(define-condition form-error (error)
+  ((form :initarg :form :reader form-error-form)
+   (text :initarg :text :reader form-error-text))
+  (:report (lambda (c s) (write-string (form-error-text c) s))))
+
+(defun read-forms (agent text)
+  "The forms in TEXT, read in AGENT's package with no read-time
+evaluation."
+  (let ((*package* (or (find-package (agent-package agent))
+                       (error "No package ~a." (agent-package agent))))
+        (*read-eval* nil))
+    (with-input-from-string (in text)
+      (loop for form = (read in nil :eof)
+            until (eq form :eof)
+            collect form))))
+
+(defun literal (x)
+  "X as data.  Numbers, strings, characters, keywords, T and NIL are
+themselves; (quote y) is y; a proper list is the list of its elements
+as literals.  Anything else -- a symbol, so a variable or a call -- is
+refused."
+  (cond ((or (numberp x) (stringp x) (characterp x) (keywordp x) (eq x t) (null x)) x)
+        ((and (consp x) (eq (car x) 'quote) (consp (cdr x)) (null (cddr x))) (second x))
+        ((and (consp x) (listp (cdr x)) (null (cdr (last x)))) (mapcar #'literal x))
+        (t (error "~s is not a literal; only numbers, strings, keywords, T, NIL and lists of those are allowed as arguments." x))))
+
+(defun check-form (agent form)
+  "FORM's operator and its arguments as literals: (values operator
+args), or a form-error."
+  (unless (and (consp form) (symbolp (car form)) (listp (cdr form)) (null (cdr (last form))))
+    (error 'form-error :form form :text (format nil "~s is not a call of an operation." form)))
+  (unless (member (car form) (agent-operators agent))
+    (error 'form-error :form form
+                       :text (format nil "~a is not an operation of ~a." (car form) (agent-name agent))))
+  (unless (fboundp (car form))
+    (error 'form-error :form form :text (format nil "~a is not defined." (car form))))
+  (handler-case (values (car form) (mapcar #'literal (cdr form)))
+    (error (e) (error 'form-error :form form :text (princ-to-string e)))))
+
+(defun run-forms (agent forms &key (stop-on-error t))
+  "FORMS -- a list, or a string to read -- applied in order, each a
+call of one of AGENT's operators with literal arguments.  Values: a
+list of (:form f :ok t :value v) or (:form f :ok nil :error text), one
+per form run, and whether every one passed.  With STOP-ON-ERROR the
+first failure is the last form run."
+  (let ((forms (if (stringp forms)
+                   (handler-case (read-forms agent forms)
+                     (error (e)
+                       (return-from run-forms
+                         (values (list (list :form forms :ok nil
+                                             :error (format nil "The forms could not be read: ~a" e)))
+                                 nil))))
+                   forms))
+        (results '())
+        (all-ok t))
+    (dolist (form forms)
+      (let ((result (handler-case
+                        (multiple-value-bind (op args) (check-form agent form)
+                          (list :form form :ok t :value (apply (symbol-function op) args)))
+                      (error (e)
+                        (setf all-ok nil)
+                        (list :form form :ok nil :error (princ-to-string e))))))
+        (push result results)
+        (when (and stop-on-error (not (getf result :ok))) (return))))
+    (values (nreverse results) all-ok)))
+
+(defun form-string (agent form)
+  "FORM printed as the model and the visitor read it: in AGENT's
+package, lower case."
+  (let ((*package* (or (find-package (agent-package agent)) *package*))
+        (*print-case* :downcase)
+        (*print-pretty* nil)
+        (*print-readably* nil))
+    (prin1-to-string form)))
+
+;;; The reply: prose and a block of forms.
+
+(defun parse-forms (text)
+  "The code of the ```lisp blocks in TEXT (any fenced block, when none
+is marked lisp), and the prose outside them: (values code prose).
+With no block at all, TEXT is the code and the prose is empty."
+  (let ((code '()) (prose '()) (start 0))
+    (loop
+      (let ((open (search "```" text :start2 start)))
+        (unless open
+          (push (subseq text start) prose)
+          (return))
+        (push (subseq text start open) prose)
+        (let* ((line-end (or (position #\Newline text :start open) (length text)))
+               (close (search "```" text :start2 line-end)))
+          (unless close
+            (push (subseq text line-end) code)
+            (return))
+          (push (subseq text line-end close) code)
+          (setf start (min (length text) (+ close 3))))))
+    (let ((code (format nil "~{~a~^~%~}" (nreverse code)))
+          (prose (string-trim '(#\Space #\Newline #\Return #\Tab)
+                              (format nil "~{~a~}" (nreverse prose)))))
+      (if (string= code "")
+          (values text "")
+          (values code prose)))))
+
+;;; The request.
+
+(defun reference-text (agent)
+  (let ((reference (agent-reference agent)))
+    (if (functionp reference) (funcall reference) (or reference ""))))
+
+(defun default-rules (agent)
+  (format nil "You drive ~a through the operations above on behalf of a person who says in words what they want done.  Reply with one short sentence saying what you will do, then exactly one fenced code block marked lisp holding the forms to evaluate, in order, and nothing after it.  Use only the operations documented above, with literal arguments: numbers, strings, keywords, t, nil and lists of those; no variables, no other functions, no comments inside the block.  When the request cannot be done with these operations, say so in the sentence and give an empty block.  A message describing the current state, and often a picture of it, comes with each request; a request that follows another continues from the state as it now is."
+          (agent-name agent)))
+
+(defun system-text (agent)
+  (format nil "~a~%~%~a" (reference-text agent) (or (agent-rules agent) (default-rules agent))))
+
+(defun h (&rest keys-and-values)
+  (let ((table (make-hash-table :test 'equal)))
+    (loop for (k v) on keys-and-values by #'cddr do (setf (gethash k table) v))
+    table))
+
+(defun text-block (text) (h "type" "text" "text" text))
+
+(defun image-block (png-octets)
+  (h "type" "image"
+     "source" (h "type" "base64" "media_type" "image/png" "data" (base64-encode png-octets))))
+
+(defun user-message (text &optional image-png)
+  (h "role" "user"
+     "content" (append (when image-png (list (image-block image-png)))
+                       (list (text-block text)))))
+
+(defun assistant-message (text) (h "role" "assistant" "content" text))
+
+(defun request-json (agent messages)
+  (yason:with-output-to-string* ()
+    (yason:encode
+     (h "model" (agent-model agent)
+        "max_tokens" (agent-max-tokens agent)
+        "output_config" (h "effort" (agent-effort agent))
+        "system" (list (h "type" "text" "text" (system-text agent)
+                          "cache_control" (h "type" "ephemeral")))
+        "messages" messages))))
+
+(defun base64-encode (octets)
+  "OCTETS as a base64 string, on one line."
+  (cl-base64:usb8-array-to-base64-string
+   (coerce octets '(simple-array (unsigned-byte 8) (*)))))
+
+(defun api-key (agent)
+  "The key from the agent's key file, or nil: no file, an empty one or
+one this room may not read all mean no key here (a gate adds it)."
+  (let ((file (agent-api-key-file agent)))
+    (when file
+      (let ((path (probe-file file)))
+        (when path
+          (let ((line (ignore-errors
+                       (with-open-file (in path)
+                         (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                      (or (read-line in nil "") ""))))))
+            (and line (plusp (length line)) line)))))))
+
+(defun utf-8-octets (string)
+  "STRING as UTF-8 octets: what goes on the wire.  A string handed to
+the AllegroServe client goes out as Latin-1, and a prompt's em dash or
+accent is refused or wrong."
+  #+allegro (excl:string-to-octets string :external-format :utf-8 :null-terminate nil)
+  #-allegro (babel:string-to-octets string :encoding :utf-8))
+
+(defun post-json (url body &key headers (seconds 180))
+  "POST BODY (a string, sent as UTF-8) to URL with HEADERS (an alist
+of name and value) through glisp:http-request, in process; (values
+status text), a refusal's body included.  A gate over plain http is
+the production case; a direct https call to the API wants Dexador in
+the image, which sends the server's name in the handshake."
+  (multiple-value-bind (text status)
+      (glisp:http-request url :method :post :headers headers
+                              :content (utf-8-octets body) :content-type "application/json; charset=utf-8"
+                              :connect-timeout 10 :read-timeout seconds)
+    (values status (or text ""))))
+
+(defun call (agent messages &key session-id)
+  "One Messages call with MESSAGES; (values response status), the
+response parsed, or an error naming what the server said."
+  (let ((key (api-key agent)))
+    (multiple-value-bind (status text)
+        (post-json (agent-messages-url agent) (request-json agent messages)
+                   :headers (append (list (cons "anthropic-version" "2023-06-01"))
+                                    (when key (list (cons "x-api-key" key)))
+                                    (when session-id
+                                      (list (cons (agent-session-header agent) session-id))))
+                   :seconds (agent-call-seconds agent))
+      (let ((response (handler-case (yason:parse text)
+                        (error ()
+                          (error "The model's server answered ~a with a body that is not JSON: ~a"
+                                 status (subseq text 0 (min 200 (length text))))))))
+        (unless (eql status 200)
+          (let ((err (and (hash-table-p response) (gethash "error" response))))
+            (error "The model's server answered ~a: ~a" status
+                   (or (and (hash-table-p err) (gethash "message" err)) text))))
+        (values response status)))))
+
+(defun reply-text (response)
+  "The text blocks of RESPONSE joined; thinking blocks are left out."
+  (format nil "~{~a~}"
+          (loop for block in (gethash "content" response)
+                when (and (hash-table-p block) (equal (gethash "type" block) "text"))
+                  collect (gethash "text" block))))
+
+(defun usage (response)
+  (let ((usage (gethash "usage" response)))
+    (and (hash-table-p usage)
+         (list :input (or (gethash "input_tokens" usage) 0)
+               :output (or (gethash "output_tokens" usage) 0)))))
+
+(defun add-usage (a b)
+  (list :input (+ (getf a :input 0) (getf b :input 0))
+        :output (+ (getf a :output 0) (getf b :output 0))))
+
+(defun result-plist (agent results)
+  (mapcar (lambda (r)
+            (list :form (form-string agent (getf r :form)) :ok (getf r :ok)
+                  :value (getf r :value) :error (getf r :error)))
+          results))
+
+(defun ask (agent prompt &key state-text image-png session-id history (repairs 1)
+                           (runner (lambda (code) (run-forms agent code))))
+  "PROMPT answered by the model and done: the forms it replies with are
+run through RUNNER, a function of the code string answering what
+run-forms answers (the default calls run-forms; an application wraps
+that in its own lock and bindings; it runs on the calling thread).
+STATE-TEXT describes the application's state and IMAGE-PNG shows it;
+HISTORY is earlier turns, a list of (prompt . assistant-text) oldest
+first.  When a form fails and REPAIRS allows, the failure goes back to
+the model once and its corrected forms run too.  A plist: :reply (the
+prose), :forms (strings), :results (plists of :form :ok :value
+:error), :ok, :usage (:input :output) and :assistant (the reply text,
+for the history)."
+  (let* ((messages (append (loop for (q . a) in history
+                                 collect (user-message q)
+                                 collect (assistant-message a))
+                           (list (user-message (format nil "~@[~a~%~%~]~a" state-text prompt) image-png))))
+         (response (call agent messages :session-id session-id))
+         (text (reply-text response))
+         (usage (usage response))
+         (all-results '())
+         (prose "")
+         (ok nil))
+    (loop
+      (multiple-value-bind (code reply) (parse-forms text)
+        (when (string= prose "") (setf prose reply))
+        (multiple-value-bind (results passed)
+            (handler-case (funcall runner code)
+              (error (e) (values (list (list :form code :ok nil :error (princ-to-string e))) nil)))
+          (setf all-results (append all-results results)
+                ok passed)
+          (when (or passed (<= repairs 0)) (return))
+          (decf repairs)
+          (let ((failed (find-if-not (lambda (r) (getf r :ok)) results)))
+            (setf messages
+                  (append messages
+                          (list (assistant-message text)
+                                (user-message
+                                 (format nil "The form ~a failed: ~a~%The forms before it ran.  Answer with the corrected forms for what remains, in one fenced code block marked lisp."
+                                         (if (stringp (getf failed :form))
+                                             (getf failed :form)
+                                             (form-string agent (getf failed :form)))
+                                         (getf failed :error))))))
+            (setf response (call agent messages :session-id session-id)
+                  text (reply-text response)
+                  usage (add-usage usage (usage response)))))))
+    (list :reply prose
+          :forms (mapcar #'(lambda (r) (getf r :form)) (result-plist agent all-results))
+          :results (result-plist agent all-results)
+          :ok ok
+          :usage usage
+          :assistant text)))

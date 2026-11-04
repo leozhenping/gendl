@@ -311,6 +311,34 @@ AllegroServe and net.uri, so an application can load the one file
 into an image built before it (Stratum's dev.lisp and ci/run-tests.lisp
 do, from a Gendl checkout or `INVITE_GATE_FILE`).
 
+## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
+
+`gwl/source/sexp-agent.lisp`, package `sexp-agent`; its opening
+comment is the reference.  For an application whose operations are
+functions of literal arguments in a package of their own, one agent
+(`make-agent :name :package :operators :reference`) gives its users a
+prompt box: `ask` sends the application's reference document as the
+model's instructions, a description of the state and optionally a PNG
+of it with the prompt, keeps earlier turns as history, and runs the
+reply's fenced lisp block through `run-forms`, the sandbox: only the
+agent's operators, only literal arguments (numbers, strings, keywords,
+T, NIL and lists of those, quoted or not), read with `*read-eval*`
+off; a reader error or a refused form is one failed result.  The
+application supplies `:runner` (its lock and bindings, called on the
+calling thread) and gets one repair round when a form fails.  The
+request goes through `glisp:http-request` as UTF-8 to the agent's
+`messages-url`: a key-holding gate (cyclops `:llm-gate`) in
+production, pinning the model and paying; the API itself with
+`api-key-file` on a trusted machine (Dexador in the image for the
+https handshake).  A door that calls `ask` should do so on a thread of
+its own and let the page poll, since a proxy in front cuts a request
+at about a hundred seconds.  Uses only gwl's own dependencies (yason,
+cl-base64, glisp), so it loads cold wherever gwl does and as a single
+file into an older image, as invite-gate does (`SEXP_AGENT_FILE`).
+First users: Stratum's prompt box (gw/stratum `source/prompt.lisp`,
+operators in `source/api.lisp`, reference `docs/api.md`) and
+Brickyard's.
+
 ## Sluice: skins, and dividers that can be dragged (2026-09-29)
 
 - How a sluice looks is a SKIN: `apps/sluice/SKIN-API.md` is the
