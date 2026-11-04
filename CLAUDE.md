@@ -309,7 +309,13 @@ that link.  First users: Stratum (gw/stratum, `source/invite.lisp`
 wraps it) and Brickyard, both on the SBCL engine room.  Uses only
 AllegroServe and net.uri, so an application can load the one file
 into an image built before it (Stratum's dev.lisp and ci/run-tests.lisp
-do, from a Gendl checkout or `INVITE_GATE_FILE`).
+do, from a Gendl checkout or `INVITE_GATE_FILE`).  A refusal drops
+keep-alive (`close-after-reply!`) before it answers: a kept-alive reply
+first reads the whole body, as a string of four bytes a character on
+SBCL, so a large POST with no invite exhausted the heap outside any
+handler and held its worker in the debugger for good (2026-11-04).  The
+same holds for any AllegroServe reply to a POST with an unread body,
+unpublished paths included.
 
 ## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
 

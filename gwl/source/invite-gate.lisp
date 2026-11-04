@@ -50,8 +50,8 @@
              #:gate-on? #:read-invites #:find-invite #:random-token
              #:invite-url #:mint-invite! #:revoke-invite! #:invites-report
              #:request-token #:invite-allowed? #:ensure-invite-cookie!
-             #:secure-request? #:refusal-page #:refuse #:invite-door
-             #:publish-invite-door))
+             #:secure-request? #:refusal-page #:close-after-reply! #:refuse
+             #:invite-door #:publish-invite-door))
 
 (in-package :invite-gate)
 
@@ -189,10 +189,20 @@ main{max-width:28em;padding:2em;line-height:1.5}h1{font-weight:500;margin:0 0 .5
 </main></body></html>
 " (gate-name gate) (gate-name gate) (gate-name gate)))
 
+(defun close-after-reply! (req)
+  "Called inside with-http-response: the connection closes after this
+reply.  A kept-alive reply first reads the whole request body, as one
+string of four bytes a character on SBCL, so a door that refuses a
+visitor must not keep alive: a large POST with no invite would exhaust
+the heap outside any handler and hold its worker in the debugger."
+  (setf (net.aserve::request-reply-strategy req)
+        (remove :keep-alive (net.aserve::request-reply-strategy req))))
+
 (defun refuse (gate req ent)
-  "A 403 carrying GATE's private-beta page."
+  "A 403 carrying GATE's private-beta page; the request's body unread."
   (net.aserve:with-http-response (req ent :content-type "text/html"
                                           :response net.aserve:*response-forbidden*)
+    (close-after-reply! req)
     (net.aserve:with-http-body (req ent)
       (write-string (refusal-page gate) (net.aserve:request-reply-stream req)))))
 
@@ -204,6 +214,7 @@ browser to the prefix; anything else is refused."
         (set-invite-cookie! gate req token)
         (net.aserve:with-http-response (req ent :content-type "text/html"
                                                 :response net.aserve:*response-found*)
+          (close-after-reply! req)
           (setf (net.aserve:reply-header-slot-value req :location) home)
           (net.aserve:with-http-body (req ent)
             (format (net.aserve:request-reply-stream req) "<a href=\"~a\">~a</a>" home (gate-name gate)))))
