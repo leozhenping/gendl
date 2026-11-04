@@ -1050,7 +1050,17 @@ Gendl and enterprise GDL images.
 **`render_png` MCP tool** -- fastest feedback while modeling.  Renders
 any expression yielding GDL object(s) as a wireframe technical drawing
 and returns it inline as an MCP image block, so vision-capable agents
-see geometry immediately.  Arguments: `expression` (required),
+see geometry immediately.  Since 2026-11-03 it renders IN PROCESS when
+zpng is in the image: `gendl-raster` (gwl-graphics/gwl/source/
+raster-package, hershey-font, raster-render) has the svg lens write the
+drawing to a string, reads its paths (cubic curves flattened), filled
+paths (arrowheads) and `<text>` (view titles, dimensions; drawn in the
+Hershey simplex stroke font, rotation included), and draws them
+anti-aliased into a grayscale PNG -- a three-view sheet in ~0.2 s where
+Ghostscript took ~0.5 s and a subprocess.  `gendl-raster:drawing-png`
+and `render-svg-png` / `render-svg-coverage` (`:size` for an exact
+canvas) are the entry points; without zpng the tool falls back to the
+raster formats below.  Regression: `regression/gwl/source/raster.lisp`.  Arguments: `expression` (required),
 `projection` (top/bottom/left/right/front/rear/trimetric), `layout`
 (multi-view presets: orthographic-3view, standard-4view,
 isometric-plus-ortho, six-view-standard, comparison-views), `leaves`,
@@ -1068,8 +1078,11 @@ original "drawings inline in academic papers" tool.  In `gdl-user`:
 breps hide what lies behind them; :dashed draws the hidden edges
 dashed).  `render_png` takes the same as `hidden-lines`.  Full API,
 multi-view presets, and status:
-`geom-base/drawing/README-drawing-system.md`.  Raster formats shell
-out to Ghostscript (`gdl:*gs-path*`, auto-detected in the images).
+`geom-base/drawing/README-drawing-system.md`.  The raster FORMATS
+(`:png`, `:jpeg` of the drawing functions and `with-format`) still
+shell out to Ghostscript (`gdl:*gs-path*`, auto-detected in the
+images); the in-process path is `gendl-raster` (above), which the
+formats could take next.
 
 ```lisp
 ;; verified 2026-08-09 (CCL)

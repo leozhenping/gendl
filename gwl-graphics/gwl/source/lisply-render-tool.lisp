@@ -5,7 +5,10 @@
 ;;;; the standalone drawing system (geom-base/drawing) and returns it
 ;;;; as an MCP image content block (base64), so vision-capable LLMs
 ;;;; can see the geometry they are building while iterating on model
-;;;; definitions. Requires Gnu Ghostscript (gdl:*gs-path*).
+;;;; definitions.  Rendered in process by gendl-raster (the svg lens,
+;;;; then anti-aliased lines and the Hershey stroke font for the text)
+;;;; when zpng is in the image; otherwise through the raster formats,
+;;;; which need Gnu Ghostscript (gdl:*gs-path*).
 
 (defun base64-encode-file (path)
   "Return the contents of the file at PATH as a base64 string."
@@ -36,6 +39,24 @@
            (output-file (merge-pathnames
                          (format nil "render-~(~a~).png" (gensym "G"))
                          (glisp:temporary-folder))))
+      (when (gendl-raster:raster-available?)
+        ;; In process: no file, no Ghostscript.
+        (let ((octets (apply #'gendl-raster:drawing-png
+                             (append
+                              (if leaves
+                                  (list :object-roots objects)
+                                  (list :objects objects))
+                              (if layout
+                                  (list :layout (make-keyword (lisply-image-case layout)))
+                                  (list :projection (make-keyword (lisply-image-case projection))))
+                              (when hidden-lines
+                                (list :hidden-lines (make-keyword (lisply-image-case hidden-lines))))
+                              (when page-width (list :width page-width))
+                              (when page-length (list :length page-length))))))
+          (return-from render-png-handler
+            (list `(("type" . "image")
+                    ("data" . ,(uiop:symbol-call :cl-base64 :usb8-array-to-base64-string octets))
+                    ("mimeType" . "image/png"))))))
       (apply (if layout
                  'gdl-user::generate-multi-view-drawing
                  'gdl-user::generate-single-view-drawing)

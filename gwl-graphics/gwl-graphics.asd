@@ -6,12 +6,15 @@
  "The Gendl™ GWL embedded graphics support" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261007" :depends-on (:geom-base :gwl) :around-compile
+ :version "20261103" :depends-on (:geom-base :gwl) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "gwl/source/viewport-renderer-mixin")
   (:file "gwl/source/viewport-renderer-svg")
   (:file "gwl/source/viewport-renderer-x3dom")
   (:file "gwl/source/viewport-renderer-x-ite")
+  (:file "gwl/source/raster-package")
+  (:file "gwl/source/hershey-font")
+  (:file "gwl/source/raster-render")
   (:file "gwl/source/3d-renderer-mixin")
   (:file "gwl/source/application-mixin")
   (:file "gwl/source/base-ajax-graphics-sheet")
