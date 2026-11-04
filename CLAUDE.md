@@ -292,6 +292,25 @@ davecooper, which both use them; krishna-iast keeps its own css for
 the controls (prefix `k`).  Generated JavaScript can be syntax-checked
 with `node --check` on a saved copy; the ready room has node.
 
+## A private beta's door: invite-gate (2026-11-04)
+
+`gwl/source/invite-gate.lisp`, package `invite-gate`; its opening
+comment is the reference.  One `gate` per application
+(`make-gate :name :prefix :cookie`); a door's publish wrapper asks
+`(invite-allowed? gate req)`, then `(ensure-invite-cookie! gate req)`
+before answering, else `(refuse gate req ent)`; `publish-invite-door`
+publishes `<prefix>/invite/<token>`, which sets the cookie and sends
+the browser to the prefix.  The gate is OPEN until its `invites-file`
+is set (nil in development and in test suites); the file is the
+roster, one `("token" "name" "issued")` per line, re-read when it
+changes, so a line removed by hand revokes.  `mint-invite!` answers
+the link to hand out; tokens live on the server and leave it only in
+that link.  First users: Stratum (gw/stratum, `source/invite.lisp`
+wraps it) and Brickyard, both on the SBCL engine room.  Uses only
+AllegroServe and net.uri, so an application can load the one file
+into an image built before it (Stratum's dev.lisp and ci/run-tests.lisp
+do, from a Gendl checkout or `INVITE_GATE_FILE`).
+
 ## Sluice: skins, and dividers that can be dragged (2026-09-29)
 
 - How a sluice looks is a SKIN: `apps/sluice/SKIN-API.md` is the
