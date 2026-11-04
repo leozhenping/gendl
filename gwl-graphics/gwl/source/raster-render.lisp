@@ -277,7 +277,7 @@ which smooths the rim)."
   (declare (type (simple-array double-float (*)) canvas) (type fixnum width height x y))
   (when (and (<= 0 x) (< x width) (<= 0 y) (< y height))
     (let ((i (+ x (* width y)))
-          (c (min 1d0 (max 0d0 coverage))))
+          (c (min 1d0 (max 0d0 (float coverage 1d0)))))
       (when (> c (aref canvas i))
         (setf (aref canvas i) c)))))
 

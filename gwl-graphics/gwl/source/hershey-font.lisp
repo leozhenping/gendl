@@ -164,8 +164,12 @@ and y down, the baseline at y = 9, a capital from y = -12.")
 which a capital stands 0.72), turned ROTATION degrees about the start
 as SVG's rotate turns (clockwise on a page whose y runs down): a list
 of polylines of (x . y).  A character the font lacks takes a space."
-  (let* ((scale (/ (* 0.72d0 size) *hershey-cap-height*))
-         (radians (* rotation (/ pi 180)))
+  ;; Doubles throughout: ECL's pi is a long-float, and a long-float
+  ;; stored into the double-float canvas by compiled code is garbage
+  ;; (a NaN that trapped the regression test there, 2026-11-04).
+  (let* ((x (float x 1d0)) (y (float y 1d0))
+         (scale (/ (* 0.72d0 (float size 1d0)) *hershey-cap-height*))
+         (radians (* (float rotation 1d0) (/ (float pi 1d0) 180)))
          (c (cos radians)) (s (sin radians))
          (pen x) (polylines '()))
     (flet ((place (gx gy)

@@ -1060,7 +1060,12 @@ anti-aliased into a grayscale PNG -- a three-view sheet in ~0.2 s where
 Ghostscript took ~0.5 s and a subprocess.  `gendl-raster:drawing-png`
 and `render-svg-png` / `render-svg-coverage` (`:size` for an exact
 canvas) are the entry points; without zpng the tool falls back to the
-raster formats below.  Regression: `regression/gwl/source/raster.lisp`.  Arguments: `expression` (required),
+raster formats below.  Regression: `regression/gwl/source/raster.lisp`.
+The canvas is a double-float array and everything drawn into it is
+coerced to double first: ECL's `pi` is a LONG-FLOAT, and a long-float
+that reaches a compiled store into that array lands as garbage (a NaN
+that trapped the test on ECL, pipeline 16661, 2026-11-04); `(float pi
+1d0)` before any trigonometry that feeds the canvas.  Arguments: `expression` (required),
 `projection` (top/bottom/left/right/front/rear/trimetric), `layout`
 (multi-view presets: orthographic-3view, standard-4view,
 isometric-plus-ortho, six-view-standard, comparison-views), `leaves`,
