@@ -116,9 +116,10 @@
           (lambda (error)
             (with-output-to-string (s)
               (format s "~a~%" error)
+              ;; dotcl:print-backtrace takes (&optional stream), no keywords
               #+dotcl
               (let ((*print-length* 5) (*print-level* 3))
-                (dotcl:print-backtrace :stream s :count 40)))))))
+                (dotcl:print-backtrace s)))))))
 
 (funcall (sym "DEFINE-REGRESSION-TESTS" "GDL-LIFT-UTILS"))
 (funcall (sym "RUN-REGRESSION-TESTS-PASS-FAIL" "GDL-LIFT-UTILS"))
