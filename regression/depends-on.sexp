@@ -1,1 +1,1 @@
-(:lift :batten-kernel)
+(:gendl :lift :batten-kernel)
