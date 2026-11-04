@@ -104,6 +104,23 @@
 ;;; this file in whatever *package* is.
 (in-package :impl-tests)
 
+;;; Everything loaded so far is immutable from here on, as the Gendl
+;;; images declare their preloaded systems (gdl/program/load-ql.lisp).
+;;; Gendl's initialization moves ASDF's output translations under a
+;;; kb-structural/ (or kb-legacy/) directory
+;;; (base/zzinit/source/initialize.lisp), so the fasls of every system
+;;; compiled before that -- alexandria through cl+ssl, 192 files -- sit
+;;; where ASDF no longer looks.  The first system loaded afterwards
+;;; whose closure reaches them has ASDF recompile and reload them all
+;;; over the running image; reloading aserve redefined the server's
+;;; class and took its socket with it, and hey-now asked port NIL
+;;; (pipeline 16664, test-ecl and test-dotcl, the day regression began
+;;; to depend on gendl).
+(dolist (system (uiop:symbol-call :asdf/operate :already-loaded-systems))
+  (asdf:register-immutable-system system))
+(note "~d loaded systems registered immutable"
+      (length (uiop:symbol-call :asdf/operate :already-loaded-systems)))
+
 (note "loading regression")
 (funcall (sym "QUICKLOAD" "QL") :regression)
 

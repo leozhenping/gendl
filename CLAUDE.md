@@ -836,6 +836,27 @@ works; through `setup.lisp`, the quickload fails as described.  Any
 program or harness that wants Quicklisp in a Gendl image calls
 `gdl:load-quicklisp` first.
 
+## Gendl loaded from source moves the fasl cache: declare what came before immutable (2026-11-04)
+
+`gdl:initialize` (base/zzinit/source/initialize.lisp) keys ASDF's
+fasl cache by the structural-thread-safety variant, `kb-structural/`
+or `kb-legacy/` under `uiop:*user-cache*`, so a mounted cache can
+never mix flag-on and flag-off fasls.  In an image that LOADED Gendl
+from source in the same session (docker/impl-tests.lisp, cl-test-grid,
+a bare Lisp with `ql:quickload :gendl`), everything compiled before
+that point -- alexandria through cl+ssl, 192 files -- sits where ASDF
+no longer looks, and the first system loaded afterwards whose closure
+reaches them has ASDF recompile and reload them all over the running
+image.  Reloading aserve redefined the server's class and took its
+socket with it: `hey-now` asked port NIL on test-ecl and test-dotcl
+(pipeline 16664) the day `regression` began to depend on `gendl`
+(213f451c), which put gendl's closure in its plan.  The images never
+see it because load-ql.lisp registers every preloaded system
+immutable; impl-tests.lisp does the same after `start-gdl!`
+(`asdf:register-immutable-system` over
+`asdf/operate:already-loaded-systems`).  Any harness that loads Gendl
+from source and then loads more systems does that too.
+
 ## Outbound HTTP: glisp:http-request (2026-10-25)
 
 `glisp:http-request` (glisp/source/http.lisp) is the one client call
