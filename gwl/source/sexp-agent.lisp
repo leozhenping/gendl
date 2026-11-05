@@ -29,7 +29,12 @@
 ;; then (sexp-agent:ask *agent* "warm it up" :state-text (describe ...)
 ;; :image-png octets :session-id id :history turns) answers a plist
 ;; (:reply prose :forms strings :results (...) :ok boolean :usage
-;; (:input n :output n) :assistant text).  The model is reached at the
+;; (:input n :output n) :assistant text).  With :looks n and :picture-of
+;; (a function of a form's value answering PNG octets and a caption
+;; when the value is a picture), an operation can show the model
+;; something: the picture goes back with its caption and the model
+;; answers again, so it can look closer before it acts and check what
+;; it did.  The model is reached at the
 ;; agent's messages-url: a key-holding gate (cyclops :llm-gate) in
 ;; production, which pins the model and keeps the budgets, or the API
 ;; itself with a key file on a trusted development ship.  Uses only
@@ -183,7 +188,7 @@ With no block at all, TEXT is the code and the prose is empty."
     (if (functionp reference) (funcall reference) (or reference ""))))
 
 (defun default-rules (agent)
-  (format nil "You drive ~a through the operations above on behalf of a person who says in words what they want done.  Reply with one short sentence saying what you will do, then exactly one fenced code block marked lisp holding the forms to evaluate, in order, and nothing after it.  Use only the operations documented above, with literal arguments: numbers, strings, keywords, t, nil and lists of those; no variables, no other functions, no comments inside the block.  When the request cannot be done with these operations, say so in the sentence and give an empty block.  A message describing the current state, and often a picture of it, comes with each request; a request that follows another continues from the state as it now is."
+  (format nil "You drive ~a through the operations above on behalf of a person who says in words what they want done.  Reply with one short sentence saying what you will do, then exactly one fenced code block marked lisp holding the forms to evaluate, in order, and nothing after it.  Use only the operations documented above, with literal arguments: numbers, strings, keywords, t, nil and lists of those; no variables, no other functions, no comments inside the block.  When the request cannot be done with these operations, say so in the sentence and give an empty block.  A message describing the current state, and often a picture of it, comes with each request; a request that follows another continues from the state as it now is.  When an operation shows you a picture, end your block with it: the forms up to it run, the picture arrives in the next message, and you answer again in the same form with the forms that remain."
           (agent-name agent)))
 
 (defun system-text (agent)
@@ -200,9 +205,10 @@ With no block at all, TEXT is the code and the prose is empty."
   (h "type" "image"
      "source" (h "type" "base64" "media_type" "image/png" "data" (base64-encode png-octets))))
 
-(defun user-message (text &optional image-png)
+(defun user-message (text &optional images)
+  "A user turn: IMAGES, PNG octets or a list of them, then TEXT."
   (h "role" "user"
-     "content" (append (when image-png (list (image-block image-png)))
+     "content" (append (mapcar #'image-block (if (listp images) images (list images)))
                        (list (text-block text)))))
 
 (defun assistant-message (text) (h "role" "assistant" "content" text))
@@ -298,8 +304,45 @@ response parsed, or an error naming what the server said."
                   :value (getf r :value) :error (getf r :error)))
           results))
 
+(defun pictures-shown (results picture-of)
+  "(values results pictures): RESULTS with each value that PICTURE-OF
+knows as a picture replaced by its caption, and those pictures, a list
+of (png . caption) in order."
+  (let ((pictures '()))
+    (values (mapcar (lambda (r)
+                      (multiple-value-bind (png caption)
+                          (if (and picture-of (getf r :ok))
+                              (funcall picture-of (getf r :value))
+                              (values nil nil))
+                        (cond (png (push (cons png caption) pictures)
+                                   (list :form (getf r :form) :ok t :value (or caption "a picture")))
+                              (t r))))
+                    results)
+            (nreverse pictures))))
+
+(defun follow-up-text (agent failed pictures looks)
+  "What the model is told after a round of its forms: the FAILED
+result, if any; the PICTURES it asked for, (png . caption) each; and
+how many more times it may look (LOOKS)."
+  (with-output-to-string (out)
+    (when failed
+      (format out "The form ~a failed: ~a~%The forms before it ran.~%"
+              (if (stringp (getf failed :form)) (getf failed :form) (form-string agent (getf failed :form)))
+              (getf failed :error)))
+    (when pictures
+      (format out "~:[Here is the picture you asked for~;Here are the pictures you asked for, in order~].  ~
+                   Your forms up to ~:*~:[it~;the last of them~] ran.~%"
+              (rest pictures))
+      (loop for (nil . caption) in pictures
+            for n from 1
+            do (format out "Picture ~d: ~a~%" n (or caption "no caption")))
+      (format out "~[Do not ask for another picture in this request.~;You may ask for one more picture in this request.~:;You may ask for ~:*~d more pictures in this request.~]~%"
+              looks))
+    (format out "Answer as before: one short sentence, then one fenced code block marked lisp holding the forms for what remains to be done, and nothing after it.  When nothing remains, say what was done and give an empty block.")))
+
 (defun ask (agent prompt &key state-text image-png session-id history (repairs 1)
-                           (runner (lambda (code) (run-forms agent code))))
+                           (runner (lambda (code) (run-forms agent code)))
+                           (looks 0) picture-of)
   "PROMPT answered by the model and done: the forms it replies with are
 run through RUNNER, a function of the code string answering what
 run-forms answers (the default calls run-forms; an application wraps
@@ -307,10 +350,21 @@ that in its own lock and bindings; it runs on the calling thread).
 STATE-TEXT describes the application's state and IMAGE-PNG shows it;
 HISTORY is earlier turns, a list of (prompt . assistant-text) oldest
 first.  When a form fails and REPAIRS allows, the failure goes back to
-the model once and its corrected forms run too.  A plist: :reply (the
-prose), :forms (strings), :results (plists of :form :ok :value
-:error), :ok, :usage (:input :output) and :assistant (the reply text,
-for the history)."
+the model once and its corrected forms run too.
+
+An application whose operations can SHOW the model something passes
+PICTURE-OF, a function of a form's value answering PNG octets and a
+caption when that value is a picture (nil otherwise), and LOOKS, how
+many rounds of looking one prompt may take.  After a round whose forms
+made pictures, they go back to the model with their captions and it
+answers again with the forms that remain: so it can look closer before
+it acts, and check what it did.  A picture's value in the results is
+its caption.
+
+A plist: :reply (the prose of every round), :forms (strings),
+:results (plists of :form :ok :value :error), :ok, :usage (:input
+:output), :rounds (calls of the model) and :assistant (the replies'
+text, for the history)."
   (let* ((messages (append (loop for (q . a) in history
                                  collect (user-message q)
                                  collect (assistant-message a))
@@ -319,34 +373,43 @@ for the history)."
          (text (reply-text response))
          (usage (usage response))
          (all-results '())
-         (prose "")
+         (texts '())
+         (proses '())
+         (rounds 1)
          (ok nil))
     (loop
-      (multiple-value-bind (code reply) (parse-forms text)
-        (when (string= prose "") (setf prose reply))
+      (multiple-value-bind (code reply)
+          ;; a later round's answer with no block at all is prose: done
+          (if (and (> rounds 1) (not (search "```" text)))
+              (values "" text)
+              (parse-forms text))
+        (push text texts)
+        (unless (string= reply "") (push reply proses))
         (multiple-value-bind (results passed)
             (handler-case (funcall runner code)
               (error (e) (values (list (list :form code :ok nil :error (princ-to-string e))) nil)))
-          (setf all-results (append all-results results)
-                ok passed)
-          (when (or passed (<= repairs 0)) (return))
-          (decf repairs)
-          (let ((failed (find-if-not (lambda (r) (getf r :ok)) results)))
-            (setf messages
-                  (append messages
-                          (list (assistant-message text)
-                                (user-message
-                                 (format nil "The form ~a failed: ~a~%The forms before it ran.  Answer with the corrected forms for what remains, in one fenced code block marked lisp."
-                                         (if (stringp (getf failed :form))
-                                             (getf failed :form)
-                                             (form-string agent (getf failed :form)))
-                                         (getf failed :error))))))
-            (setf response (call agent messages :session-id session-id)
-                  text (reply-text response)
-                  usage (add-usage usage (usage response)))))))
-    (list :reply prose
+          (multiple-value-bind (results pictures) (pictures-shown results picture-of)
+            (setf all-results (append all-results results)
+                  ok passed)
+            (let* ((failed (find-if-not (lambda (r) (getf r :ok)) results))
+                   (repair? (and failed (> repairs 0)))
+                   (look? (and pictures (> looks 0))))
+              (unless (or repair? look?) (return))
+              (when repair? (decf repairs))
+              (when look? (decf looks))
+              (setf messages
+                    (append messages
+                            (list (assistant-message text)
+                                  (user-message (follow-up-text agent failed (and look? pictures) looks)
+                                                (and look? (mapcar #'car pictures))))))
+              (setf response (call agent messages :session-id session-id)
+                    text (reply-text response)
+                    usage (add-usage usage (usage response)))
+              (incf rounds))))))
+    (list :reply (format nil "~{~a~^~%~}" (reverse proses))
           :forms (mapcar #'(lambda (r) (getf r :form)) (result-plist agent all-results))
           :results (result-plist agent all-results)
           :ok ok
           :usage usage
-          :assistant text)))
+          :rounds rounds
+          :assistant (format nil "~{~a~^~%~%~}" (reverse texts)))))

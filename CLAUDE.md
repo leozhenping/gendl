@@ -334,7 +334,17 @@ agent's operators, only literal arguments (numbers, strings, keywords,
 T, NIL and lists of those, quoted or not), read with `*read-eval*`
 off; a reader error or a refused form is one failed result.  The
 application supplies `:runner` (its lock and bindings, called on the
-calling thread) and gets one repair round when a form fails.  The
+calling thread) and gets one repair round when a form fails.  An
+application whose operations can show the model something passes
+`:picture-of` (a function of a form's value answering PNG octets and a
+caption when the value is a picture) and `:looks` (how many such
+rounds a prompt may take): the pictures a round's forms made go back
+with their captions and the model answers again with what remains, so
+it can look closer before it acts and check what it did
+(2026-11-05; Stratum's `look`).  A picture's value in the results is
+its caption; `:reply` and `:assistant` hold every round's text.
+`pictures-shown` being fbound is how a loader tells this sexp-agent
+from the first one an image may carry.  The
 request goes through `glisp:http-request` as UTF-8 to the agent's
 `messages-url`: a key-holding gate (cyclops `:llm-gate`) in
 production, pinning the model and paying; the API itself with
