@@ -128,9 +128,14 @@ first failure is the last form run."
       (let ((result (handler-case
                         (multiple-value-bind (op args) (check-form agent form)
                           (list :form form :ok t :value (apply (symbol-function op) args)))
-                      (error (e)
+                      ;; serious-condition: heap exhausted is no ERROR, and
+                      ;; it must not take the results of the forms before it
+                      (serious-condition (e)
                         (setf all-ok nil)
-                        (list :form form :ok nil :error (princ-to-string e))))))
+                        (list :form form :ok nil
+                              :error (if (typep e 'storage-condition)
+                                         "There is not enough memory for this operation."
+                                         (princ-to-string e)))))))
         (push result results)
         (when (and stop-on-error (not (getf result :ok))) (return))))
     (values (nreverse results) all-ok)))
