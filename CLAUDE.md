@@ -315,7 +315,10 @@ first reads the whole body, as a string of four bytes a character on
 SBCL, so a large POST with no invite exhausted the heap outside any
 handler and held its worker in the debugger for good (2026-11-04).  The
 same holds for any AllegroServe reply to a POST with an unread body,
-unpublished paths included.
+unpublished paths included.  And `request-query-value` reads the whole
+body of a form-encoded POST unless told `:post nil`, so anything that
+looks at the query before a request is admitted says `:post nil`, as
+the gate does.
 
 ## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
 

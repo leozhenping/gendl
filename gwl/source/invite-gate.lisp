@@ -143,10 +143,16 @@ universal time or nil."
 
 ;;; Requests.
 
+(defun query-token (req)
+  "?invite= from the URL alone.  With :post on, the default, asking
+reads the whole body of a form-encoded POST, before the gate has said
+anything, as a string of four bytes a character on SBCL."
+  (net.aserve:request-query-value "invite" req :post nil))
+
 (defun request-token (gate req)
   "The token REQ carries: GATE's cookie, else ?invite=."
   (or (cdr (assoc (gate-cookie gate) (net.aserve:get-cookie-values req) :test #'string=))
-      (net.aserve:request-query-value "invite" req)))
+      (query-token req)))
 
 (defun invite-allowed? (gate req)
   "True when GATE is open, or REQ carries a live invite (counted)."
@@ -174,7 +180,7 @@ universal time or nil."
 the page's own calls are admitted after it."
   (when (and (gate-on? gate)
              (null (assoc (gate-cookie gate) (net.aserve:get-cookie-values req) :test #'string=)))
-    (let ((token (net.aserve:request-query-value "invite" req)))
+    (let ((token (query-token req)))
       (when (find-invite gate token)
         (set-invite-cookie! gate req token)))))
 
