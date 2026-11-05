@@ -1,0 +1,13 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/config.lisp b/config.lisp
+--- a/config.lisp
++++ b/config.lisp
+@@ -8,7 +8,8 @@
+ ;;; depending on your Lisp implementation/OS/installation.
+ 
+ (defconstant +external-format+
+-  #-(or sbcl lispworks clisp allegro ccl abcl ecl clasp) :default
++  #-(or sbcl lispworks clisp allegro ccl abcl ecl clasp egcl) :default
++  #+egcl :latin-1
+   #+abcl '(:iso-8859-1 :eol-style :lf)
+   #+ecl '(:latin-1 :lf)
+   #+clasp :iso-8859-1

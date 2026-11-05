@@ -1,0 +1,40 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/client.cl b/client.cl
+--- a/client.cl
++++ b/client.cl
+@@ -1140,10 +1140,18 @@
+       (if* use-socket then (force-output sock))
+   
+       ; always send a Host header, required for http/1.1 and a good idea
+-      ; for http/1.0
++      ; for http/1.0.  But if the caller supplied a Host header in
++      ; `headers', it is written below with the other headers and we
++      ; must not emit a second one here -- a request must contain
++      ; exactly one Host header field (RFC 7230 section 5.4).
++      ; [gornskew patch 2026-07-20]
+       (net.aserve::maybe-accumulate-log 
+        (:xmit-client-request-headers "~s")
+-       (if*  (not (eql scheme-default-port  port))
++       (if* (find "host" headers
++                  :key #'car
++                  :test #'(lambda (name key) (string-equal name (string key))))
++          thenret ; caller-supplied Host; written with the other headers
++        elseif (not (eql scheme-default-port  port))
+           then (net.aserve::format-dif :xmit-client-request-headers
+                                        sock "Host: ~a:~a~a" host port crlf)
+           else (net.aserve::format-dif :xmit-client-request-headers
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/main.cl b/main.cl
+--- a/main.cl
++++ b/main.cl
+@@ -2117,6 +2117,12 @@
+ 			   then (setf (uri-host uri) host)
+ 				(if* port
+ 				   then (setf (uri-port uri) port)))
++
++			#+nil
++			(setf (uri-scheme uri) 
++			  (if* (wserver-ssl *wserver*)
++			     then :https
++			     else :http))
+ 			
+ 			;; set virtual host in the request
+ 			(let ((vhost 

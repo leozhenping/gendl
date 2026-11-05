@@ -1,0 +1,88 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/backend/usocket.lisp b/src/backend/usocket.lisp
+--- a/src/backend/usocket.lisp
++++ b/src/backend/usocket.lisp
+@@ -105,7 +105,7 @@
+              ((= next-byte (char-code #\Return))
+               (fast-write-byte next-byte buf)
+               (go read-lf))
+-             (T
++             (t
+               (fast-write-byte next-byte buf)
+               (go read-cr)))))
+ 
+@@ -118,7 +118,7 @@
+              ((= next-byte (char-code #\Return))
+               (fast-write-byte next-byte buf)
+               (go read-lf2))
+-             (T
++             (t
+               (fast-write-byte next-byte buf)
+               (go read-cr)))))
+ 
+@@ -133,7 +133,7 @@
+              ((= next-byte (char-code #\Return))
+               (fast-write-byte next-byte buf)
+               (go read-lf))
+-             (T
++             (t
+               (fast-write-byte next-byte buf)
+               (go read-cr)))))
+ 
+@@ -194,7 +194,7 @@
+              (= status 204)    ;; No Content
+              (= status 304))) ;; Not Modified
+        (setq body +empty-body+))
+-      (T
++      (t
+        (setq body-data (make-output-buffer))
+        (loop for buf of-type octets = (read-until-crlf*2 stream)
+              do (funcall parser buf)
+@@ -430,7 +430,7 @@
+                  (let* ((con-uri (quri:uri (or proxy uri)))
+                         (connection (usocket:socket-connect (uri-host con-uri)
+                                                             (uri-port con-uri)
+-                                                            #-(or ecl clasp clisp allegro) :timeout #-(or ecl clasp clisp allegro) connect-timeout
++                                                            #-(or ecl clasp clisp) :timeout #-(or ecl clasp clisp) connect-timeout
+                                                             :element-type '(unsigned-byte 8)))
+                         (stream
+                           (usocket:socket-stream connection))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/body.lisp b/src/body.lisp
+--- a/src/body.lisp
++++ b/src/body.lisp
+@@ -71,13 +71,16 @@
+               #\Return #\Newline))))
+ 
+ (defmacro define-alist-cache (cache-name)
+-  (let ((var (intern (format nil "*~A*" cache-name))))
++  ;; SYMBOLICATE joins symbol names as the reader made them, so the
++  ;; names match in every case mode and under any *PRINT-CASE*.
++  (let ((var (alexandria:symbolicate '#:* cache-name '#:*))
++        (lookup (alexandria:symbolicate '#:lookup-in- cache-name)))
+   `(progn
+      (defvar ,var)
+-     (defun ,(intern (format nil "LOOKUP-IN-~A" cache-name)) (elt)
++     (defun ,lookup (elt)
+        (when (boundp ',var)
+          (alexandria:assoc-value ,var elt)))
+-     (defun (setf ,(intern (format nil "LOOKUP-IN-~A" cache-name))) (val elt)
++     (defun (setf ,lookup) (val elt)
+        (when (boundp ',var)
+          (setf (alexandria:assoc-value ,var elt) val))
+        val))))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/util.lisp b/src/util.lisp
+--- a/src/util.lisp
++++ b/src/util.lisp
+@@ -96,7 +96,12 @@
+ (defparameter *header-buffer* nil)
+ 
+ (defun write-first-line (method uri version &optional (buffer *header-buffer*))
+-  (fast-write-sequence (ascii-string-to-octets (string method)) buffer)
++  ;; Methods are case-sensitive and standard ones are upper case; a
++  ;; keyword's name is lower case under a case-sensitive reader.
++  (fast-write-sequence (ascii-string-to-octets (if (symbolp method)
++                                                   (string-upcase (symbol-name method))
++                                                   method))
++                       buffer)
+   (fast-write-byte #.(char-code #\Space) buffer)
+   (fast-write-sequence (ascii-string-to-octets
+                          (format nil "~A~:[~;~:*?~A~]"

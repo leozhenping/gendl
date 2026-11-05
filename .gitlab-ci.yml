@@ -147,6 +147,23 @@ test-dotcl:
   variables:
     GENDL_IMPL: "dotcl"
 
+# The bundled Quicklisp tree against the list of what Gendl needs
+# (docker/quicklisp-needs/manifest.sexp), so the tree cannot drift from
+# it unseen.  Allowed to fail until the list has settled.
+quicklisp-needs:
+  stage: testing
+  needs: []
+  allow_failure: true
+  tags:
+    - genworks-builder
+  variables:
+    GENDL_QUICKLISP_DIR: "/tmp/gendl-quicklisp-$CI_JOB_ID"
+  script:
+    - bash ./docker/fetch-quicklisp "$GENDL_QUICKLISP_DIR"
+    - bash ./docker/check-quicklisp-needs "$GENDL_QUICKLISP_DIR"
+  after_script:
+    - rm -rf "/tmp/gendl-quicklisp-$CI_JOB_ID"
+
 # The multi-arch tags: docker/stitch-manifests merges
 # <branch>-<impl>-amd64 and <branch>-<impl>-arm64 into <branch>-<impl>
 # (and latest on devo), in genworks/gendl and the gornskew/gendl

@@ -882,6 +882,22 @@ with `free` and `%%ioblock-close` on its stack (stale frames of a reset
 thread); and walking such a thread's frames from another thread faults.
 Read the accept thread's stack instead.
 
+## What Gendl needs from Quicklisp: docker/quicklisp-needs (2026-11-05)
+
+`docker/quicklisp-needs/manifest.sexp` is the one list of the libraries
+Gendl needs beyond a stock dist; its README is the reference.  Each entry
+is a Quicklisp release or a pinned commit, a patch from `patches/` if
+any, the reason, and when it goes away.  genworks/quicklisp's
+`local-projects/` is an output of that list, not a second one: to change
+a library, change the entry, rebuild the copy in the tree, and run
+`docker/check-quicklisp-needs TREE`, which the `quicklisp-needs` CI job
+also runs.  cl-test-grid reads the list from the checkout it is testing,
+so a commit carries its own needs, and the commit in a lib-world's name
+(`gendl@devo ab658144`) says which list was used.  Genworks GDL takes the
+same tree, on devo, so it needs no list of its own.  An entry's `:except`
+names the lisps whose own polyfill or vendor dist provides that project;
+the tree's `LOCAL-PATCHES.md` notes stay in the tree and are not compared.
+
 ## Quicklisp in a Gendl image: gdl:load-quicklisp, never setup.lisp (2026-10-25)
 
 The images carry no ASDF and no Quicklisp; the systems the build

@@ -1,0 +1,15 @@
+diff -ruN '--exclude=pipeline.png' '--exclude=LOCAL-PATCHES.md' a/assess/src/symbol.lisp b/assess/src/symbol.lisp
+--- a/assess/src/symbol.lisp
++++ b/assess/src/symbol.lisp
+@@ -833,7 +833,10 @@
+ 	  (source (source-by-object structure)))
+   "Compute typed structure DEFINITION's type, element type, and slots."
+   (setf (structure-type definition) (sb-kernel:dd-type structure))
+-  (setf (element-type definition) (sb-kernel::dd-element-type structure))
++  (setf (element-type definition)
++	(funcall (or (find-symbol "DD-%ELEMENT-TYPE" :sb-kernel)
++		     (find-symbol "DD-ELEMENT-TYPE" :sb-kernel))
++		 structure))
+   (dolist (slot (sb-kernel:dd-slots structure))
+     (let ((slot-definition
+ 	    (make-typed-structure-slot-definition

@@ -1,0 +1,99 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/coloring-types.lisp b/coloring-types.lisp
+--- a/coloring-types.lisp
++++ b/coloring-types.lisp
+@@ -183,7 +183,7 @@
+     (lambda (type s)
+       (declare (ignore type))
+       (let ((result (if (find-package :r5rs-lookup)
+-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :r5rs-lookup))
++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :r5rs-lookup))
+                                   s))))
+         (if result
+             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
+@@ -223,7 +223,7 @@
+     (lambda (type s)
+       (declare (ignore type))
+       (let ((result (if (find-package :elisp-lookup)
+-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :elisp-lookup))
++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :elisp-lookup))
+                                   s))))
+         (if result
+             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
+@@ -244,7 +244,7 @@
+       (let* ((colon (position #\: s :from-end t :test #'char=))
+              (to-lookup (if colon (subseq s (1+ colon)) s))
+              (result (if (find-package :clhs-lookup)
+-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :clhs-lookup))
++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :clhs-lookup))
+                                   to-lookup))))
+         (if result
+             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
+@@ -459,7 +459,7 @@
+       (declare (ignore type))
+       (prog1
+ 	  (let ((result (if (find-package :cocoa-lookup)
+-			    (funcall (symbol-function (intern "SYMBOL-LOOKUP" :cocoa-lookup))
++			    (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :cocoa-lookup))
+ 				     s))))
+ 	    (if result
+ 		(format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/colorize-case-fix.patch b/colorize-case-fix.patch
+--- a/colorize-case-fix.patch
++++ b/colorize-case-fix.patch
+@@ -0,0 +1,40 @@
++diff --git a/coloring-types.lisp b/coloring-types.lisp
++index 3432ca6..37979b7 100644
++--- a/coloring-types.lisp
+++++ b/coloring-types.lisp
++@@ -183,7 +183,7 @@
++     (lambda (type s)
++       (declare (ignore type))
++       (let ((result (if (find-package :r5rs-lookup)
++-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :r5rs-lookup))
+++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :r5rs-lookup))
++                                   s))))
++         (if result
++             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
++@@ -223,7 +223,7 @@
++     (lambda (type s)
++       (declare (ignore type))
++       (let ((result (if (find-package :elisp-lookup)
++-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :elisp-lookup))
+++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :elisp-lookup))
++                                   s))))
++         (if result
++             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
++@@ -244,7 +244,7 @@
++       (let* ((colon (position #\: s :from-end t :test #'char=))
++              (to-lookup (if colon (subseq s (1+ colon)) s))
++              (result (if (find-package :clhs-lookup)
++-                         (funcall (symbol-function (intern "SYMBOL-LOOKUP" :clhs-lookup))
+++                         (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :clhs-lookup))
++                                   to-lookup))))
++         (if result
++             (format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
++@@ -459,7 +459,7 @@
++       (declare (ignore type))
++       (prog1
++ 	  (let ((result (if (find-package :cocoa-lookup)
++-			    (funcall (symbol-function (intern "SYMBOL-LOOKUP" :cocoa-lookup))
+++			    (funcall (symbol-function (intern (symbol-name '#:symbol-lookup) :cocoa-lookup))
++ 				     s))))
++ 	    (if result
++ 		(format nil "<a href=\"~A\" class=\"symbol\">~A</a>"
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/colorize.lisp b/colorize.lisp
+--- a/colorize.lisp
++++ b/colorize.lisp
+@@ -6,8 +6,10 @@
+   (defparameter *coloring-types* nil)
+   (defparameter *version-token* (gensym)))
+ 
+-(defvar *debug* t
+-  "This controls whether or not logging is performed to *TRACE-OUTPUT*.")
++(defvar *debug* nil
++  "This controls whether or not logging is performed to *TRACE-OUTPUT*.
++Off by default: with it on, every server boot logs a hyperspec-map
++warning from clhs-lookup at the first colorized render.")
+ 
+ (defclass coloring-type ()
+   ((default-mode :initarg :default-mode :accessor coloring-type-default-mode)

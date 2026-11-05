@@ -1,0 +1,328 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/.github/workflows/test.yml b/.github/workflows/test.yml
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -1,7 +1,7 @@
+ name: CI
+ on:
+   push:
+-    branches: [ master ]
++    branches: [ master, ci ]
+   pull_request:
+     branches: [ master ]
+ 
+@@ -14,49 +14,19 @@
+         os: [ubuntu-latest]
+       fail-fast: false
+     runs-on: ${{ matrix.os }}
++    env:
++      LISP: ${{ matrix.lisp }}
++
+     steps:
+ 
+-    - uses: actions/checkout@v3
++    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 #v7
+ 
+     - name: system version
+       run: |
+         uname -a
+ 
+-    - name: set up for cache
+-      id: current-month
+-      run: |
+-        sudo mkdir -p /usr/local/etc/roswell
+-        sudo chown "${USER}" /usr/local/etc/roswell
+-        # Here the ros binary will be restored:
+-        sudo chown "${USER}" /usr/local/bin
+-        echo "::set-output name=value::$(date -u "+%Y-%m")"
+-
+-    - name: Cache roswell
+-      id: cache
+-      uses: actions/cache@v3
+-      env:
+-        cache-name: cache-roswell
+-      with:
+-        path: |
+-          /usr/local/bin/ros
+-          ~/.cache/common-lisp/
+-          ~/.roswell
+-          /usr/local/etc/roswell
+-          .qlot
+-        key: "${{ steps.current-month.outputs.value }}-${{ runner.os }}-${{ matrix.lisp }}-${{ env.cache-name }}-${{ hashFiles('**/*.asd') }}"
+-        restore-keys: |
+-          ${{ steps.current-month.outputs.value }}-${{ runner.os }}-${{ matrix.lisp }}-
+-          ${{ steps.current-month.outputs.value }}-${{ runner.os }}-
+-
+-    - name: Restore cache
+-      run: |
+-        echo $HOME/.roswell/bin >> $GITHUB_PATH
+-        echo .qlot/bin >> $GITHUB_PATH
+-      if: steps.cache.outputs.cache-hit == 'true'
+-
+     - name: setup cl
+-      if: steps.cache.outputs.cache-hit != 'true'
+-      uses: 40ants/setup-lisp@v2
++      uses: 40ants/setup-lisp@76212e4597c780ad0e2ead24144b54310dffb6e3 #4.2.1
+ #      with:
+ #        asdf-system: ci-test
+ 
+@@ -78,36 +48,36 @@
+         mkdir -p ~/.cache/common-lisp/
+ 
+     - name: load code from clean fasl cache
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd
+ 
+     - name: load from fasls
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd
+ 
+     - name: test youtube extension
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd-youtube
+ 
+     - name: test table extension
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd-ext-tables
+ 
+     - name: test wiki links extension
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd-ext-wiki-links
+ 
+     - name: test definition-list extension
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd-ext-definition-lists
+ 
+     - name: test code-blocks extension
+-      uses: 40ants/run-tests@v2
++      uses: 40ants/run-tests@663e2dc4907e1c46a3aa21a2e1cf7562e0a4db9d # 2.3.0
+       with:
+         asdf-system: 3bmd-ext-code-blocks
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/3bmd-nil-fix.patch b/3bmd-nil-fix.patch
+--- a/3bmd-nil-fix.patch
++++ b/3bmd-nil-fix.patch
+@@ -0,0 +1,13 @@
++diff --git a/printer.lisp b/printer.lisp
++index 7a1bfe0..6ea3550 100644
++--- a/printer.lisp
+++++ b/printer.lisp
++@@ -76,7 +76,7 @@
++                 (when (eql c #\>)
++                   (setf state :text)))))))
++ 
++-(defvar *generate-header-ids* NIL
+++(defvar *generate-header-ids* nil
++   "Whether ID attributes should be generated for header elements.")
++ 
++ ;; todo: minimize extra newlines...
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/markdown-printer.lisp b/markdown-printer.lisp
+--- a/markdown-printer.lisp
++++ b/markdown-printer.lisp
+@@ -118,7 +118,8 @@
+ 
+ (defmethod print-md-tagged-element ((tag (eql :link)) stream rest)
+   (format stream "<")
+-  (dolist (a rest) (print-md-element a stream))
++  (let ((*md-inline-chars-to-escape* ""))
++    (dolist (a rest) (print-md-element a stream)))
+   (format stream ">"))
+ 
+ (defmethod print-md-tagged-element ((tag (eql :mailto)) stream rest)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/parser.lisp b/parser.lisp
+--- a/parser.lisp
++++ b/parser.lisp
+@@ -469,7 +469,10 @@
+ 
+ (defrule maybe-alphanumeric (& alphanumeric)
+   (:constant ""))
+-(defrule string (and normal-char (* (or normal-char (and (+ #\_) maybe-alphanumeric))))
++(defrule string (or (and alphanumeric (* (or normal-char
++                                             (and (+ #\_) maybe-alphanumeric))))
++                    ;; This could be (+ NORMAL-CHAR), but that's a bit slower.
++                    normal-char)
+   (:text t))
+ 
+ (defrule maybe-space-char (& space-char)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/printer.lisp b/printer.lisp
+--- a/printer.lisp
++++ b/printer.lisp
+@@ -76,7 +76,7 @@
+                 (when (eql c #\>)
+                   (setf state :text)))))))
+ 
+-(defvar *generate-header-ids* NIL
++(defvar *generate-header-ids* nil
+   "Whether ID attributes should be generated for header elements.")
+ 
+ ;; todo: minimize extra newlines...
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/grammar/blocks/heading.lisp b/tests/grammar/blocks/heading.lisp
+--- a/tests/grammar/blocks/heading.lisp
++++ b/tests/grammar/blocks/heading.lisp
+@@ -71,7 +71,7 @@
+                (:LIST-ITEM (:PLAIN "First" " " "line")))
+               (:PLAIN "  " "The" " " "header" "
+ "
+-               "  " "==========")))
++               "  " "=" "=" "=" "=" "=" "=" "=" "=" "=" "=")))
+ 
+ (def-grammar-test atx-heading-in-a-list ;; bug 35
+   ;;; marked bug as invalid, since original markdown is inconsistent
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/grammar/inlines/emph.lisp b/tests/grammar/inlines/emph.lisp
+--- a/tests/grammar/inlines/emph.lisp
++++ b/tests/grammar/inlines/emph.lisp
+@@ -103,3 +103,93 @@
+   :expected '((:BULLET-LIST
+                (:LIST-ITEM (:PLAIN "First" " " "line")))
+               (:PARAGRAPH (:EMPH "Some" " " "text"))))
++
++(def-grammar-test emph-in-parens
++  :rule 3bmd-grammar::doc
++  :text "(_x_)"
++  :expected '((:PLAIN "(" (:EMPH "x") ")")))
++
++(def-grammar-test emph-in-braces
++  :rule 3bmd-grammar::doc
++  :text "{_x_}"
++  :expected '((:PLAIN "{" (:EMPH "x") "}")))
++
++(def-grammar-test emph-in-double-quotes
++  :rule 3bmd-grammar::doc
++  :text "\"_x_\""
++  :expected '((:PLAIN "\"" (:EMPH "x") "\"")))
++
++(def-grammar-test emph-in-single-quotes
++  :rule 3bmd-grammar::doc
++  :text "'_x_'"
++  :expected '((:PLAIN "'" (:EMPH "x") "'")))
++
++(def-grammar-test emph-after-comma
++  :rule 3bmd-grammar::doc
++  :text ",_x_"
++  :expected '((:PLAIN "," (:EMPH "x"))))
++
++(def-grammar-test emph-after-period
++  :rule 3bmd-grammar::doc
++  :text "._x_"
++  :expected '((:PLAIN "." (:EMPH "x"))))
++
++(def-grammar-test emph-after-semicolon
++  :rule 3bmd-grammar::doc
++  :text ";_x_"
++  :expected '((:PLAIN ";" (:EMPH "x"))))
++
++(def-grammar-test emph-after-colon
++  :rule 3bmd-grammar::doc
++  :text ":_x_"
++  :expected '((:PLAIN ":" (:EMPH "x"))))
++
++(def-grammar-test emph-after-question-mark
++  :rule 3bmd-grammar::doc
++  :text "?_x_"
++  :expected '((:PLAIN "?" (:EMPH "x"))))
++
++(def-grammar-test emph-after-equal
++  :rule 3bmd-grammar::doc
++  :text "=_x_"
++  :expected '((:PLAIN "=" (:EMPH "x"))))
++
++(def-grammar-test emph-after-plus
++  :rule 3bmd-grammar::doc
++  :text "+_x_"
++  :expected '((:PLAIN "+" (:EMPH "x"))))
++
++(def-grammar-test emph-after-minus
++  :rule 3bmd-grammar::doc
++  :text "-_x_"
++  :expected '((:PLAIN "-" (:EMPH "x"))))
++
++(def-grammar-test emph-after-caret
++  :rule 3bmd-grammar::doc
++  :text "^_x_"
++  :expected '((:PLAIN "^" (:EMPH "x"))))
++
++(def-grammar-test emph-after-slash
++  :rule 3bmd-grammar::doc
++  :text "/_x_"
++  :expected '((:PLAIN "/" (:EMPH "x"))))
++
++(def-grammar-test emph-after-bar
++  :rule 3bmd-grammar::doc
++  :text "|_x_"
++  :expected '((:PLAIN "|" (:EMPH "x"))))
++
++(def-grammar-test emph-after-percent
++  :rule 3bmd-grammar::doc
++  :text "%_x_"
++  :expected '((:PLAIN "%" (:EMPH "x"))))
++
++(def-grammar-test emph-after-dollar
++  :rule 3bmd-grammar::doc
++  :text "$_x_"
++  :expected '((:PLAIN "$" (:EMPH "x"))))
++
++(def-grammar-test emph-after-at
++  :rule 3bmd-grammar::doc
++  :text "@_x_"
++  :expected '((:PLAIN "@" (:EMPH "x"))))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/grammar/inlines/link.lisp b/tests/grammar/inlines/link.lisp
+--- a/tests/grammar/inlines/link.lisp
++++ b/tests/grammar/inlines/link.lisp
+@@ -140,5 +140,5 @@
+   :expected '((:PARAGRAPH
+                (:REFERENCE-LINK :LABEL ("link") :TAIL NIL))
+               (:PLAIN (:REFERENCE-LINK :LABEL ("link") :TAIL NIL)
+-               ":" " " "http://example.com/" " " "\"title\"" " "
++               ":" " " "http://example.com/" " " "\"" "title\"" " "
+                "junk")))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/grammar/inlines/string.lisp b/tests/grammar/inlines/string.lisp
+--- a/tests/grammar/inlines/string.lisp
++++ b/tests/grammar/inlines/string.lisp
+@@ -16,8 +16,8 @@
+ (def-grammar-test string-test-3
+   :rule 3bmd-grammar::string
+   :text "@a_symbol@ string with spaces."
+-  :expected "@a_symbol@"
+-  :remaining-text " string with spaces.")
++  :expected "@"
++  :remaining-text "a_symbol@ string with spaces.")
+ 
+ (def-grammar-test string-test-4
+   :rule 3bmd-grammar::string
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/package.lisp b/tests/package.lisp
+--- a/tests/package.lisp
++++ b/tests/package.lisp
+@@ -95,8 +95,9 @@
+                ,@(if warn
+                      ;; just supporting 1 warning for now
+                      `((is (= 1 (length signalled-warnings)))
+-                       (let ((signalled-warning (format nil "~a"
+-                                                        (car signalled-warnings))))
++                       (let* ((*print-right-margin* most-positive-fixnum)
++                              (signalled-warning
++                                (format nil "~a" (car signalled-warnings))))
+                          (is (string= signalled-warning ,warn))))
+ 
+                      `((is (not signalled-warnings))))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/tests/printing/inline.lisp b/tests/printing/inline.lisp
+--- a/tests/printing/inline.lisp
++++ b/tests/printing/inline.lisp
+@@ -158,3 +158,8 @@
+ "
+   :expected "\\inlinelatexormathjax{arg}
+ ")
++
++(def-print-test do-not-escape-md-chars-in-urls
++  :format :markdown
++  :text "<http://a/?forum_id=*_`&[]>"
++  :expected "<http://a/?forum_id=*_`&[]>")

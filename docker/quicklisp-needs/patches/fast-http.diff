@@ -1,0 +1,213 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/byte-vector.lisp b/src/byte-vector.lisp
+--- a/src/byte-vector.lisp
++++ b/src/byte-vector.lisp
+@@ -70,7 +70,7 @@
+        (cond
+          ((<= #.(char-code #\A) byte #.(char-code #\Z))
+           (code-char (+ byte #x20)))
+-         (T #+nil(<= #.(char-code #\a) byte #.(char-code #\z))
++         (t #+nil(<= #.(char-code #\a) byte #.(char-code #\z))
+             (code-char byte)))))
+ 
+ (defun alphanumeric-byte-char-p (byte)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/fast-http.lisp b/src/fast-http.lisp
+--- a/src/fast-http.lisp
++++ b/src/fast-http.lisp
+@@ -203,7 +203,7 @@
+          (setq completedp t)
+          (when finish-callback
+            (funcall (the function finish-callback))))
+-        (T
++        (t
+          (locally (declare (type simple-byte-vector data)
+                            (type pointer start))
+            (check-type end (or null pointer))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/multipart-parser.lisp b/src/multipart-parser.lisp
+--- a/src/multipart-parser.lisp
++++ b/src/multipart-parser.lisp
+@@ -158,7 +158,7 @@
+                                             (subseq data (max 0 (- p 2))))
+                                (subseq data (max 0 (- p 2)))))
+                      (go exit-loop))
+-                    (T
++                    (t
+                      (unless (search boundary data :start2 p :end2 end2)
+                        ;; Still in the body
+                        (when (ll-multipart-parser-body-mark parser)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/parser.lisp b/src/parser.lisp
+--- a/src/parser.lisp
++++ b/src/parser.lisp
+@@ -151,33 +151,33 @@
+       (values
+        (prog1
+            (match-case
+-            ("CONNECT"     :CONNECT)
+-            ("COPY"        :COPY)
+-            ("CHECKOUT"    :CHECKOUT)
+-            ("DELETE"      :DELETE)
+-            ("GET"         :GET)
+-            ("HEAD"        :HEAD)
+-            ("LOCK"        :LOCK)
+-            ("MKCOL"       :MKCOL)
+-            ("MKCALENDAR"  :MKCALENDAR)
+-            ("MKACTIVITY"  :MKACTIVITY)
+-            ("MOVE"        :MOVE)
+-            ("MERGE"       :MERGE)
+-            ("M-SEARCH"    :M-SEARCH)
+-            ("NOTIFY"      :NOTIFY)
+-            ("OPTIONS"     :OPTIONS)
+-            ("POST"        :POST)
+-            ("PROPFIND"    :PROPFIND)
+-            ("PROPPATCH"   :PROPPATCH)
+-            ("PUT"         :PUT)
+-            ("PURGE"       :PURGE)
+-            ("PATCH"       :PATCH)
+-            ("REPORT"      :REPORT)
+-            ("SEARCH"      :SEARCH)
+-            ("SUBSCRIBE"   :SUBSCRIBE)
+-            ("TRACE"       :TRACE)
+-            ("UNLOCK"      :UNLOCK)
+-            ("UNSUBSCRIBE" :UNSUBSCRIBE)
++            ("CONNECT"     :connect)
++            ("COPY"        :copy)
++            ("CHECKOUT"    :checkout)
++            ("DELETE"      :delete)
++            ("GET"         :get)
++            ("HEAD"        :head)
++            ("LOCK"        :lock)
++            ("MKCOL"       :mkcol)
++            ("MKCALENDAR"  :mkcalendar)
++            ("MKACTIVITY"  :mkactivity)
++            ("MOVE"        :move)
++            ("MERGE"       :merge)
++            ("M-SEARCH"    :m-search)
++            ("NOTIFY"      :notify)
++            ("OPTIONS"     :options)
++            ("POST"        :post)
++            ("PROPFIND"    :propfind)
++            ("PROPPATCH"   :proppatch)
++            ("PUT"         :put)
++            ("PURGE"       :purge)
++            ("PATCH"       :patch)
++            ("REPORT"      :report)
++            ("SEARCH"      :search)
++            ("SUBSCRIBE"   :subscribe)
++            ("TRACE"       :trace)
++            ("UNLOCK"      :unlock)
++            ("UNSUBSCRIBE" :unsubscribe)
+             (otherwise (error 'invalid-method)))
+          (unless (= (current) +space+)
+            (error 'invalid-method)))
+@@ -245,7 +245,7 @@
+              (advance)
+              (skip #\Newline)
+              (return))
+-            (T (error 'invalid-status))))
++            (t (error 'invalid-status))))
+         (pos))
+       (error 'eof)))
+ 
+@@ -328,7 +328,7 @@
+           ("upgrade"
+            (expect-field-end
+             (skip-until-value-start-and
+-             (setf (http-upgrade-p http) T)
++             (setf (http-upgrade-p http) t)
+              (let ((value-start (pos)))
+                (skip* (not #\Return))
+                (advance)
+@@ -490,7 +490,7 @@
+     (when (or (http-chunked-p http)
+               (http-content-length http))
+       (return-from http-message-needs-eof-p nil))
+-    T))
++    t))
+ 
+ (defun-speedy parse-body (http callbacks data start end requestp)
+   (declare (type http http)
+@@ -550,7 +550,7 @@
+               (go body-end-crlf))
+              ((= (http-state http) +state-trailing-headers+)
+               (go trailing-headers))
+-             (T (error 'invalid-internal-state :code (http-state http))))
++             (t (error 'invalid-internal-state :code (http-state http))))
+ 
+          chunk-size
+            (let ((unhex-val (unhex-byte (current))))
+@@ -596,7 +596,7 @@
+               ;; trailing headers
+               (setf (http-state http) +state-trailing-headers+)
+               (go trailing-headers))
+-             (T
++             (t
+               (multiple-value-bind (next completedp)
+                   (read-body-data http callbacks data (pos) end)
+                 (declare (type pointer next))
+@@ -645,7 +645,7 @@
+                 (go headers))
+                ((<= +state-chunk-size+ state +state-trailing-headers+)
+                 (go body))
+-               (T (error 'invalid-internal-state :code state))))
++               (t (error 'invalid-internal-state :code state))))
+ 
+          first-line
+            ;; skip first empty line (some clients add CRLF after POST content)
+@@ -751,7 +751,7 @@
+                 (go headers))
+                ((<= +state-chunk-size+ state +state-trailing-headers+)
+                 (go body))
+-               (T (error 'invalid-internal-state :code state))))
++               (t (error 'invalid-internal-state :code state))))
+ 
+          first-line
+            (setf (http-mark http) (pos))
+@@ -770,7 +770,7 @@
+               (advance-to (parse-status-code http callbacks data (pos) end)))
+              ((= (current) +cr+)
+               (skip #\Newline))
+-             (T (error 'invalid-version)))
++             (t (error 'invalid-version)))
+ 
+            (setf (http-mark http) (pos))
+            (setf (http-state http) +state-headers+)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/util.lisp b/src/util.lisp
+--- a/src/util.lisp
++++ b/src/util.lisp
+@@ -54,7 +54,7 @@
+                ((eq val 'otherwise) val)
+                ((symbolp val) (symbol-value val))
+                ((constantp val) val)
+-               (T (error "CASEV can be used only with variables or constants")))))
++               (t (error "CASEV can be used only with variables or constants")))))
+       `(case ,keyform
+          ,@(loop for (val . clause) in clauses
+                  if (eq val 'otherwise)
+@@ -71,11 +71,11 @@
+                ((eq val 'otherwise) val)
+                ((symbolp val) (symbol-value val))
+                ((constantp val) val)
+-               (T (error "CASEV can be used only with variables or constants")))))
++               (t (error "CASEV can be used only with variables or constants")))))
+       `(cond
+          ,@(loop for (val . clause) in clauses
+                  if (eq val 'otherwise)
+-                   collect `(T ,@clause)
++                   collect `(t ,@clause)
+                  else if (listp val)
+                         collect `((or ,@(mapcar (lambda (val)
+                                                   `(= ,keyform ,(get-val val)))
+@@ -199,7 +199,7 @@
+                       (optimize (safety 0)))
+       (incf end)
+       (do ((i (the integer (or (position-not-whitespace string) 0)) (1+ i)))
+-          ((= i end) T)
++          ((= i end) t)
+         (declare (type integer i))
+         (let ((char (aref string i)))
+           (declare (type character char))
+@@ -211,4 +211,4 @@
+              (when dot-read-p
+                (return-from number-string-p nil))
+              (setq dot-read-p t))
+-            (T (return-from number-string-p nil))))))))
++            (t (return-from number-string-p nil))))))))

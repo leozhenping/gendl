@@ -1,0 +1,45 @@
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/functions.lisp b/src/functions.lisp
+--- a/src/functions.lisp
++++ b/src/functions.lisp
+@@ -100,13 +100,26 @@
+   (or (some 'structure-by-value-p argument-types)
+       (structure-by-value-p return-type)))
+ 
++;;; LOCAL PATCH (Genworks; see LOCAL-PATCHES.md): the restart finds ASDF
++;;; at run time instead of naming asdf:operate and asdf:load-op at read
++;;; time.  A compiled reference to either is dumped with its home package
++;;; (ASDF/OPERATE, ASDF/LISP-ACTION), and the Gendl image builds load
++;;; this fasl, bundled into zacl's setup-cl+ssl, into a bare Lisp with
++;;; no ASDF at all -- where such a reference is a NO-SUCH-PACKAGE error
++;;; at load time (gendl pipeline 16272, gdl 3916).  Pure CL on purpose:
++;;; uiop is not in that bundle either since cffi stopped depending on it.
+ (defvar *foreign-structures-by-value*
+   (lambda (&rest args)
+     (declare (ignore args))
+     (restart-case
+         (error "Unable to call structures by value without cffi-libffi loaded.")
+       (load-cffi-libffi () :report "Load cffi-libffi."
+-        (asdf:operate 'asdf:load-op 'cffi-libffi))))
++        (let ((asdf (find-package "ASDF")))
++          (if asdf
++              (funcall (find-symbol "OPERATE" asdf)
++                       (find-symbol "LOAD-OP" asdf)
++                       'cffi-libffi)
++              (error "ASDF is not loaded, so cffi-libffi cannot be loaded from here."))))))
+   "A function that produces a form suitable for calling structures by value.")
+ 
+ (defun foreign-funcall-form (thing options args pointerp)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi-hold.asd b/uffi-compat/uffi-hold.asd
+--- a/uffi-compat/uffi-hold.asd
++++ b/uffi-compat/uffi-hold.asd
+@@ -0,0 +1,3 @@
++;;;; uffi.asd -*- Mode: Lisp -*-
++
++(defsystem uffi :depends-on (cffi-uffi-compat))
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi.asd b/uffi-compat/uffi.asd
+--- a/uffi-compat/uffi.asd
++++ b/uffi-compat/uffi.asd
+@@ -1,3 +0,0 @@
+-;;;; uffi.asd -*- Mode: Lisp -*-
+-
+-(defsystem uffi :depends-on (cffi-uffi-compat))

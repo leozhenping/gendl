@@ -1,0 +1,24 @@
+#!/bin/bash
+#
+# Compares a genworks/quicklisp checkout with docker/quicklisp-needs/
+# manifest.sexp, the list of what Gendl needs beyond a stock dist.  Exits
+# non-zero when they disagree.  See docker/quicklisp-needs/README.md.
+#
+# Usage: docker/check-quicklisp-needs [TREE]
+#   TREE defaults to GENDL_QUICKLISP_DIR.
+# Environment:
+#   GENDL_NEEDS_IMAGE   the image to run in (default clfoundation/sbcl:2.6.10)
+
+set -euo pipefail
+
+tree="${1:-${GENDL_QUICKLISP_DIR:?usage: docker/check-quicklisp-needs TREE}}"
+tree="$(cd "$tree" && pwd)"
+needs="$(cd "$(dirname "$0")/quicklisp-needs" && pwd)"
+
+exec docker run --rm \
+     -v "$needs:/needs:ro" -v "$tree:/tree:ro" \
+     "${GENDL_NEEDS_IMAGE:-clfoundation/sbcl:2.6.10}" \
+     sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+     --eval '(require :asdf)' \
+     --load /needs/needs.lisp \
+     --eval '(quicklisp-needs:main "/needs/manifest.sexp" "/tree/")'
