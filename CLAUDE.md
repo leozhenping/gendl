@@ -343,8 +343,12 @@ with their captions and the model answers again with what remains, so
 it can look closer before it acts and check what it did
 (2026-11-05; Stratum's `look`).  A picture's value in the results is
 its caption; `:reply` and `:assistant` hold every round's text.
-`pictures-shown` being fbound is how a loader tells this sexp-agent
-from the first one an image may carry.  The
+`declined-words` (2026-11-06) gives the visitor words when the
+response has no answer in it: `stop_reason` refusal (HTTP 200 and no
+text), or silence on the first round, with `:declined` true; an empty
+assistant turn in the history would also make the API refuse every
+later request.  `declined-words` being fbound is how a loader tells
+this sexp-agent from an earlier one an image may carry.  The
 request goes through `glisp:http-request` as UTF-8 to the agent's
 `messages-url`: a key-holding gate (cyclops `:llm-gate`) in
 production, pinning the model and paying; the API itself with

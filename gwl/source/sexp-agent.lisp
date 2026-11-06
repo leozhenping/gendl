@@ -340,6 +340,20 @@ how many more times it may look (LOOKS)."
               looks))
     (format out "Answer as before: one short sentence, then one fenced code block marked lisp holding the forms for what remains to be done, and nothing after it.  When nothing remains, say what was done and give an empty block.")))
 
+(defun declined-words (response first?)
+  "What to tell the visitor when RESPONSE has no answer in it, or nil
+when it has one: the model's safeguards declined the request
+(stop_reason refusal, HTTP 200, no text at all), or, on the FIRST? round,
+it said nothing.  Words, because a blank turn looks like a fault, and
+because an empty assistant turn in the history is refused by the API,
+which would end every later request on the same document."
+  (cond ((equal (gethash "stop_reason" response) "refusal")
+         (let* ((details (gethash "stop_details" response))
+                (why (and (hash-table-p details) (gethash "explanation" details))))
+           (format nil "The model declined this request.~@[  ~a~]" (and (stringp why) (plusp (length why)) why))))
+        ((and first? (string= (string-trim '(#\Space #\Newline #\Return #\Tab) (reply-text response)) ""))
+         "The model gave no answer, so nothing was done.")))
+
 (defun ask (agent prompt &key state-text image-png session-id history (repairs 1)
                            (runner (lambda (code) (run-forms agent code)))
                            (looks 0) picture-of)
@@ -361,10 +375,13 @@ answers again with the forms that remain: so it can look closer before
 it acts, and check what it did.  A picture's value in the results is
 its caption.
 
+When the model declines (declined-words), what ran before stands, the
+words go in the reply and :declined is true.
+
 A plist: :reply (the prose of every round), :forms (strings),
-:results (plists of :form :ok :value :error), :ok, :usage (:input
-:output), :rounds (calls of the model) and :assistant (the replies'
-text, for the history)."
+:results (plists of :form :ok :value :error), :ok, :declined, :usage
+(:input :output), :rounds (calls of the model) and :assistant (the
+replies' text, for the history)."
   (let* ((messages (append (loop for (q . a) in history
                                  collect (user-message q)
                                  collect (assistant-message a))
@@ -376,8 +393,15 @@ text, for the history)."
          (texts '())
          (proses '())
          (rounds 1)
-         (ok nil))
+         (ok nil)
+         (declined nil))
     (loop
+      (let ((words (declined-words response (= rounds 1))))
+        (when words
+          (push words texts)
+          (push words proses)
+          (setf ok nil declined t)
+          (return)))
       (multiple-value-bind (code reply)
           ;; a later round's answer with no block at all is prose: done
           (if (and (> rounds 1) (not (search "```" text)))
@@ -410,6 +434,7 @@ text, for the history)."
           :forms (mapcar #'(lambda (r) (getf r :form)) (result-plist agent all-results))
           :results (result-plist agent all-results)
           :ok ok
+          :declined declined
           :usage usage
           :rounds rounds
           :assistant (format nil "~{~a~^~%~%~}" (reverse texts)))))
