@@ -46,7 +46,7 @@
     (:export #:agent #:make-agent #:agent-name #:agent-reference #:agent-rules
              #:agent-operators #:agent-package #:agent-messages-url #:agent-model
              #:agent-effort #:agent-max-tokens #:agent-session-header
-             #:agent-api-key-file #:agent-call-seconds
+             #:agent-api-key-file #:agent-call-seconds #:*max-picture-characters*
              #:form-error #:form-error-form #:read-forms #:literal #:check-form
              #:run-forms #:form-string #:parse-forms #:reference-text #:system-text
              #:base64-encode #:post-json #:api-key #:call #:reply-text #:ask))
@@ -213,6 +213,33 @@ With no block at all, TEXT is the code and the prose is empty."
 
 (defun assistant-message (text) (h "role" "assistant" "content" text))
 
+(defparameter *max-picture-characters* 10000000
+  "How much base64 of pictures one request may carry.  Every picture of
+a prompt goes again on each of its rounds, and a gate refuses a body
+past its own limit (12,000,000 characters at the time of writing).")
+
+(defun trimmed-pictures (messages)
+  "MESSAGES with their oldest pictures replaced by a line saying so, once
+the pictures together pass *max-picture-characters*.  The newest picture
+always stays."
+  (let ((room *max-picture-characters*)
+        (newest? t))
+    (flet ((kept (block)
+             (if (equal (gethash "type" block) "image")
+                 (let ((size (length (gethash "data" (gethash "source" block)))))
+                   (cond ((or newest? (<= size room))
+                          (setf newest? nil)
+                          (decf room size)
+                          block)
+                         (t (setf room 0)
+                            (text-block "(A picture shown here earlier was left out to keep this request within its limit.  Ask for it again if you still need it.)"))))
+                 block)))
+      (dolist (message (reverse messages) messages)
+        (let ((content (gethash "content" message)))
+          (when (consp content)
+            (setf (gethash "content" message)
+                  (reverse (mapcar #'kept (reverse content))))))))))
+
 (defun request-json (agent messages)
   (yason:with-output-to-string* ()
     (yason:encode
@@ -265,7 +292,7 @@ the image, which sends the server's name in the handshake."
 response parsed, or an error naming what the server said."
   (let ((key (api-key agent)))
     (multiple-value-bind (status text)
-        (post-json (agent-messages-url agent) (request-json agent messages)
+        (post-json (agent-messages-url agent) (request-json agent (trimmed-pictures messages))
                    :headers (append (list (cons "anthropic-version" "2023-06-01"))
                                     (when key (list (cons "x-api-key" key)))
                                     (when session-id
@@ -376,10 +403,13 @@ it acts, and check what it did.  A picture's value in the results is
 its caption.
 
 When the model declines (declined-words), what ran before stands, the
-words go in the reply and :declined is true.
+words go in the reply and :declined is true.  So too when a call after
+the first fails: what ran stands, the failure joins the reply and is
+:stopped.  A failure of the first call, before anything ran, is an
+error.
 
 A plist: :reply (the prose of every round), :forms (strings),
-:results (plists of :form :ok :value :error), :ok, :declined, :usage
+:results (plists of :form :ok :value :error), :ok, :declined, :stopped, :usage
 (:input :output), :rounds (calls of the model) and :assistant (the
 replies' text, for the history)."
   (let* ((messages (append (loop for (q . a) in history
@@ -394,7 +424,8 @@ replies' text, for the history)."
          (proses '())
          (rounds 1)
          (ok nil)
-         (declined nil))
+         (declined nil)
+         (stopped nil))
     (loop
       (let ((words (declined-words response (= rounds 1))))
         (when words
@@ -426,8 +457,14 @@ replies' text, for the history)."
                             (list (assistant-message text)
                                   (user-message (follow-up-text agent failed (and look? pictures) looks)
                                                 (and look? (mapcar #'car pictures))))))
-              (setf response (call agent messages :session-id session-id)
-                    text (reply-text response)
+              (handler-case (setf response (call agent messages :session-id session-id))
+                (error (e)
+                  (let ((words (format nil "~a  What ran before that stands." e)))
+                    (push words texts)
+                    (push words proses)
+                    (setf ok nil stopped (princ-to-string e))
+                    (return))))
+              (setf text (reply-text response)
                     usage (add-usage usage (usage response)))
               (incf rounds))))))
     (list :reply (format nil "~{~a~^~%~}" (reverse proses))
@@ -435,6 +472,7 @@ replies' text, for the history)."
           :results (result-plist agent all-results)
           :ok ok
           :declined declined
+          :stopped stopped
           :usage usage
           :rounds rounds
           :assistant (format nil "~{~a~^~%~%~}" (reverse texts)))))
