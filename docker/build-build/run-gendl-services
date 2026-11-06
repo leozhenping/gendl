@@ -41,6 +41,13 @@ else
     gdlexe="gdl-sbcl"
 fi
 
+# An SBCL image's heap is fixed when it starts: the runtime's default, 1
+# GB, unless GENDL_HEAP_MB says otherwise.  CCL's grows, so it needs none.
+heap_option=""
+if [ "${gdlexe}" = "gdl-sbcl" ] && [ -n "${GENDL_HEAP_MB}" ]; then
+    heap_option="--dynamic-space-size ${GENDL_HEAP_MB}"
+fi
+
 CMD="\
 cd ${GENDL_DIR}; \
 HTTP_PORT=${HTTP_PORT} \
@@ -55,7 +62,7 @@ START_SWANK=${START_SWANK} \
 START_HTTP=${START_HTTP} \
 START_HTTPS=${START_HTTPS} \
 START_TELNET=${START_TELNET} \
-./gdl/program/${gdlexe} --load ./start-services.lisp"
+./gdl/program/${gdlexe} ${heap_option} --load ./start-services.lisp"
 
 # The image historically started as root and dropped to gendl-user via su.
 # Since the Dockerfile now ends with "USER gendl-user", a non-root su

@@ -32,8 +32,9 @@
 #   SBCL_DYNAMIC_SPACE_MB  the dynamic space of the SBCL processes that
 #                  compile and save the image (the saved core itself
 #                  starts with the runtime's default, as the manager's
-#                  builds always have; run-gendl-services can pass
-#                  --dynamic-space-size if a deployment needs more)
+#                  builds always have; a deployment that needs more
+#                  sets GENDL_HEAP_MB, which run-gendl-services passes
+#                  as --dynamic-space-size)
 
 ARG BASE_IMAGE=clfoundation/ccl:1.14-trixie-slim
 
