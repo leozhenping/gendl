@@ -126,7 +126,7 @@ ARG DOCKER_CLI_VERSION=29.0.2
 
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     apt-get -y install openssl libssl-dev iputils-ping telnet ghostscript \
-    wamerican rsync curl zlib1g-dev libc6-dev procps && \
+    wamerican rsync curl zlib1g-dev libc6-dev procps libturbojpeg0 && \
     rm -rf /var/cache/apt/* && apt-get clean && \
     groupadd -g 1000 $CONT_USER && \
     useradd -rm -s /bin/bash -u 1000 -g $CONT_USER $CONT_USER && \
