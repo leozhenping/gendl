@@ -356,8 +356,11 @@ and `(admin-page title scripts &key css)`, the HTML that holds them.
 An application serves `*admin-script*` at an address of its own, ahead
 of its own script.  First user of these: Tala's admin page (gw/tala
 `source/admin.lisp`, `web/admin.js`); Stratum's and Brickyard's pages
-carry their own copies of the same stylesheet and helpers until they
-are moved over.  `admin-page` being fbound is how a loader tells this
+were moved onto them the same day (stratum 2b1adc9, brickyard 2f0ea85),
+so a change to the look or to a helper is made here, once, and all
+three are looked at after it.  Each application keeps its own script
+for what only it shows, and may pass CSS of its own to `admin-page`
+(Stratum's pictures).  `admin-page` being fbound is how a loader tells this
 visitor-log from the first one.
 
 ## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
