@@ -320,6 +320,31 @@ body of a form-encoded POST unless told `:post nil`, so anything that
 looks at the query before a request is admitted says `:post nil`, as
 the gate does.
 
+## What visitors did, and who may see it: visitor-log (2026-11-09)
+
+`gwl/source/visitor-log.lisp`, package `visitor-log`; its opening
+comment is the reference.  For an application behind an invite-gate:
+one `visitor-log` per application (`make-visitor-log :reads :worth
+:upload-types`), off until `open-log!` gives it a directory (made, and
+closed to all but its owner).  A door calls `(note! log gate req)`
+after it has read the body and answered; a request is worth a line when
+`:worth` (a function of the request) says so, by default anything but a
+GET and a GET of a path on `:reads`.  One file a visitor, `<name>.log`,
+one printed plist a line (`:time :who :method :door :query :body`, an
+upload's `:upload` and `:bytes`), uploads kept under `<name>/`; no
+invite token is written.  `lines`, `visitor-keys`, `line-mark`,
+`delete-line!` (by index and mark, so a rewritten file cannot lose the
+wrong line), `delete-visitor!`, `kept-file` (only a file a line names).
+`(admin? gate req admins)`: ADMINS a list of invite names, t for anyone
+the gate admits, nil for no one.  `query-part` reads a field of a line's
+query or form body (+ a space, %xx UTF-8).  The same note as invite-gate:
+a reply goes out before the line is written, so a test reading the log
+right after its request waits for the line.  Uses only AllegroServe,
+net.uri, bordeaux-threads and invite-gate, so it loads as a single file
+into an image built before it.  Lifted from Stratum's activity log
+(gw/stratum `source/activity.lisp`, which keeps its own copy for now);
+first user: Brickyard's admin page (gw/brickyard `source/admin.lisp`).
+
 ## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
 
 `gwl/source/sexp-agent.lisp`, package `sexp-agent`; its opening
