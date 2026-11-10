@@ -344,6 +344,21 @@ net.uri, bordeaux-threads and invite-gate, so it loads as a single file
 into an image built before it.  Lifted from Stratum's activity log
 (gw/stratum `source/activity.lisp`, which keeps its own copy for now);
 first user: Brickyard's admin page (gw/brickyard `source/admin.lisp`).
+Since 2026-11-10 `note!` takes `:more`, a plist of what the door knows
+of how the request went, which goes on the line after the rest (Tala's
+`:ran` and `:failed` for forms sent by hand), and the file holds the
+operator's page itself where it is the same from one application to
+the next: `*admin-css*` (the look, classes `ad-...`, listed in its
+docstring), `*admin-script*` (`window.visitorAdmin`: el, fill, get,
+post, when, ago, count, pill, fact, more, shortId, eventRow, card,
+remover; ASCII only, and everything it puts on a page goes in as text)
+and `(admin-page title scripts &key css)`, the HTML that holds them.
+An application serves `*admin-script*` at an address of its own, ahead
+of its own script.  First user of these: Tala's admin page (gw/tala
+`source/admin.lisp`, `web/admin.js`); Stratum's and Brickyard's pages
+carry their own copies of the same stylesheet and helpers until they
+are moved over.  `admin-page` being fbound is how a loader tells this
+visitor-log from the first one.
 
 ## A model driving an application through its Lisp API: sexp-agent (2026-11-04)
 

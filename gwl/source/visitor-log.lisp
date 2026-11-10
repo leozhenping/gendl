@@ -37,6 +37,13 @@
 ;; is a list of invite names, t for anyone the gate admits (a room with
 ;; no gate), or nil for no one.
 ;;
+;; The operator's page itself, the same from one application to the
+;; next in its look and in what its script is made of: (visitor-log:
+;; admin-page "App admin" '("/app/admin-kit.js" "/app/admin.js")) is the
+;; HTML, *admin-css* in it, and *admin-script* is what the first of
+;; those addresses serves, window.visitorAdmin for the application's own
+;; script to build with.
+;;
 ;; Uses only AllegroServe, net.uri, bordeaux-threads and invite-gate, so
 ;; it loads as a single file into an image that has invite-gate.
 ;;
@@ -46,7 +53,8 @@
              #:visitor-log-worth #:visitor-log-body-characters #:visitor-log-lock
              #:open-log! #:log-on? #:invitee #:admin? #:visitor-file-name #:utc-stamp
              #:query-without-invite #:query-part #:upload-type #:note! #:lines
-             #:line-mark #:delete-line! #:delete-visitor! #:visitor-keys #:kept-file))
+             #:line-mark #:delete-line! #:delete-visitor! #:visitor-keys #:kept-file
+             #:*admin-css* #:*admin-script* #:admin-page))
 
 (in-package :visitor-log)
 
@@ -156,11 +164,12 @@ which could wait on a body nobody meant to read."
 (defun log-file (log who)
   (merge-pathnames (format nil "~a.log" (visitor-file-name who)) (visitor-log-directory log)))
 
-(defun note! (log gate req &key upload)
+(defun note! (log gate req &key upload more)
   "A line for REQ in its visitor's file, with UPLOAD, the octets of a
-file they sent, kept beside it.  Nothing when LOG is off or REQ is not
-worth a line.  A log that cannot be written must not cost anyone their
-request: the trouble goes to *error-output*."
+file they sent, kept beside it, and MORE, a plist of what the door knows
+of how the request went, after the rest of the line.  Nothing when LOG
+is off or REQ is not worth a line.  A log that cannot be written must
+not cost anyone their request: the trouble goes to *error-output*."
   (when (and (log-on? log) (or upload (worth? log req)))
     (handler-case
         (let* ((who (invitee gate req))
@@ -172,11 +181,12 @@ request: the trouble goes to *error-output*."
                                   (subseq door (1+ (or (position #\/ door :from-end t) -1)))
                                   (random (expt 36 4) (make-random-state t))
                                   (upload-type log upload))))
-               (line (list :time (utc-stamp time) :who who
-                           :method (net.aserve:request-method req) :door door
-                           :query (query-without-invite req)
-                           :body (and (not upload) (read-body-text log req))
-                           :upload kept :bytes (and upload (length upload)))))
+               (line (append (list :time (utc-stamp time) :who who
+                                   :method (net.aserve:request-method req) :door door
+                                   :query (query-without-invite req)
+                                   :body (and (not upload) (read-body-text log req))
+                                   :upload kept :bytes (and upload (length upload)))
+                             more)))
           (bt:with-lock-held ((visitor-log-lock log))
             (when kept
               (let ((path (merge-pathnames kept (visitor-log-directory log))))
@@ -265,3 +275,221 @@ Their invite stays.  What went, as (:lines n :uploads n)."
             (setf uploads (length (uiop:directory-files kept)))
             (uiop:delete-directory-tree (uiop:ensure-directory-pathname kept) :validate t)))))
     (list :lines lines :uploads uploads)))
+
+;;; The operator's page.  What an application says on it is its own;
+;;; how the page looks and the small things its script is made of are
+;;; the same from one application to the next, and are here: a
+;;; stylesheet, a script of helpers, and the page that holds them.
+
+(defparameter *admin-css* "
+html, body { margin: 0; background: #1b1d21; color: #d8dbe0;
+  font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+#admin { max-width: 1100px; margin: 0 auto; padding: 12px 16px 60px; }
+h1 { font-size: 18px; margin: 4px 0; }
+h2 { font-size: 14px; margin: 22px 0 8px; color: #c9cdd3; text-transform: uppercase; letter-spacing: .06em; }
+a { color: #8fb8f0; }
+button { background: #2c2f35; color: inherit; border: 1px solid #3a3e45; border-radius: 4px;
+  padding: 5px 12px; font: inherit; cursor: pointer; }
+button:hover { background: #3b5f93; }
+button:disabled { opacity: .5; cursor: default; }
+button.ad-danger { border-color: #7a3a3a; color: #e0a0a0; }
+button.ad-del { grid-column: 4; grid-row: 1; align-self: start; padding: 0 8px; font-size: 12px;
+  background: none; border-color: transparent; color: #8a9099; }
+button.ad-danger:hover, button.ad-del:hover { background: #7a2e2e; border-color: #7a2e2e; color: #fff; }
+.ad-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ad-head h1 { flex: 1; }
+.ad-dim { color: #8a9099; }
+.ad-mono { font: 12px/1.45 ui-monospace, Menlo, monospace; }
+.ad-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: #9aa0a8; font-size: 13px; }
+.ad-facts b { color: #d8dbe0; font-weight: 600; }
+.ad-warn { color: #e0b070; }
+.ad-bad { color: #e07a7a; }
+.ad-card { background: #222429; border: 1px solid #33363c; border-radius: 6px; margin: 8px 0; }
+.ad-card > summary { padding: 9px 12px; cursor: pointer; list-style: none; display: flex;
+  flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.ad-card > summary::-webkit-details-marker { display: none; }
+.ad-card > summary::before { content: '\\25b8'; color: #8a9099; }
+.ad-card[open] > summary::before { content: '\\25be'; }
+.ad-card[open] > summary { border-bottom: 1px solid #33363c; }
+.ad-name { font-weight: 600; font-size: 15px; }
+.ad-body { padding: 8px 12px 12px; }
+.ad-session { border-left: 3px solid #3b5f93; padding: 2px 0 2px 10px; margin: 12px 0 4px; }
+.ad-pill { display: inline-block; border-radius: 9px; padding: 0 8px; font-size: 11px; line-height: 18px;
+  background: #2c2f35; color: #c9cdd3; border: 1px solid #3a3e45; white-space: nowrap; }
+.ad-pill.ad-live { background: #1f3a2a; border-color: #2f6b45; color: #9fd8b0; }
+.ad-pill.ad-hand { background: #3a2f1f; border-color: #6b5530; color: #e0c088; }
+.ad-pill.ad-model { background: #1f2b3a; border-color: #3b5f93; color: #a8c8f0; }
+.ad-event { display: grid; grid-template-columns: 140px 78px 1fr auto; gap: 2px 10px; padding: 5px 0;
+  border-top: 1px solid #2c2f35; align-items: baseline; }
+.ad-event > .ad-time { color: #8a9099; font-size: 12px; white-space: nowrap; }
+.ad-what { min-width: 0; overflow-wrap: anywhere; }
+.ad-words { border-left: 3px solid #4a8fe0; background: #1f2b3a; color: #e8eaed; padding: 3px 8px;
+  margin: 3px 0; white-space: pre-wrap; }
+.ad-reply { border-left: 3px solid #8a9099; padding: 3px 8px; margin: 3px 0; white-space: pre-wrap; }
+.ad-forms { border-left: 3px solid #5aa469; background: #17181b; padding: 3px 8px; margin: 3px 0; }
+.ad-form { padding-left: 1.4em; text-indent: -1.4em; white-space: pre-wrap; }
+.ad-form::before { content: '\\2713\\a0'; color: #5aa469; }
+.ad-form.ad-failed::before { content: '\\2717\\a0'; color: #e07a7a; }
+.ad-form .ad-value { color: #8a9099; }
+.ad-form.ad-failed .ad-value { color: #e07a7a; }
+details.ad-more > summary { cursor: pointer; color: #8a9099; font-size: 12px; }
+details.ad-more > pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #c9cdd3;
+  background: #17181b; padding: 6px 8px; border-radius: 3px; max-height: 50vh; overflow: auto; }
+table.ad-table { border-collapse: collapse; margin: 4px 0 10px; font-size: 13px; }
+table.ad-table td, table.ad-table th { padding: 2px 12px 2px 0; text-align: left; white-space: nowrap; }
+table.ad-table th { color: #8a9099; font-weight: 400; font-size: 11px; }
+.ad-hidden { color: #6b7079; }
+.ad-scroll { overflow-x: auto; }
+@media (max-width: 640px) {
+  #admin { padding: 10px 12px 60px; }
+  .ad-event { grid-template-columns: 1fr auto auto; }
+  .ad-event > .ad-what { grid-column: 1 / -1; grid-row: 2; }
+  button.ad-del { grid-column: 3; }
+}
+"
+  "How an operator's page looks: one column of cards, at a desk or on a
+phone.  Classes: ad-head, ad-facts, ad-card (a details), ad-name,
+ad-body, ad-session, ad-pill (ad-live, ad-hand, ad-model), ad-event
+(ad-time, ad-what, and a button.ad-del), ad-words, ad-reply, ad-forms
+of ad-form (ad-failed, ad-value), ad-more, ad-table, ad-dim, ad-mono,
+ad-warn, ad-bad.")
+
+(defparameter *admin-script* "
+(function () {
+  'use strict';
+
+  // An element: ATTRS its attributes, 'text' its text; KIDS nodes or
+  // strings, which go in as text, never as markup.
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (k) {
+      if (k) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
+    });
+    return e;
+  }
+
+  function fill(e, kids) {
+    e.textContent = '';
+    kids.forEach(function (k) {
+      if (k) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
+    });
+  }
+
+  function answer(r) {
+    if (!r.ok) return r.text().then(function (t) { throw new Error(r.status + ' ' + t.slice(0, 300)); });
+    return r.json();
+  }
+
+  function get(path) {
+    return fetch(path, { credentials: 'same-origin', cache: 'no-store' }).then(answer);
+  }
+
+  // JSON, which a form on someone else's page cannot send.
+  function post(path, body) {
+    return fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                         headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify(body) }).then(answer);
+  }
+
+  function when(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d) return '';
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function ago(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return '';
+    var s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+    if (s < 90) return s + ' s ago';
+    if (s < 5400) return Math.round(s / 60) + ' min ago';
+    if (s < 129600) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+
+  function count(n, one, many) {
+    return n + ' ' + (n === 1 ? one : (many || one + 's'));
+  }
+
+  function pill(text, kind) {
+    return el('span', { 'class': 'ad-pill' + (kind ? ' ad-' + kind : ''), text: text });
+  }
+
+  function fact(label, value, kind) {
+    return el('span', kind ? { 'class': 'ad-' + kind } : {}, [label + ' ', el('b', { text: String(value) })]);
+  }
+
+  function more(label, text) {
+    return el('details', { 'class': 'ad-more' }, [el('summary', { text: label }), el('pre', { 'class': 'ad-mono', text: text })]);
+  }
+
+  function shortId(id) {
+    return id && id.length > 14 ? id.slice(0, 12) + '...' : id;
+  }
+
+  // One thing a visitor did: when, a pill saying what kind, and WHAT,
+  // nodes or strings.
+  function eventRow(time, label, kind, what) {
+    return el('div', { 'class': 'ad-event' }, [
+      el('span', { 'class': 'ad-time', title: time || '', text: when(time) }),
+      el('span', {}, [pill(label, kind)]),
+      el('div', { 'class': 'ad-what' }, what)]);
+  }
+
+  // A card that opens: HEAD its summary's nodes, BODY what it holds.
+  // OPENED, an object, remembers under KEY whether it stands open, so a
+  // page drawn again leaves it as it was; SHOW runs when it opens.
+  function card(head, body, opened, key, show) {
+    var summary = el('summary', {}, head);
+    var c = el('details', { 'class': 'ad-card' }, [summary, body]);
+    c.addEventListener('toggle', function () {
+      opened[key] = c.open;
+      if (c.open && show) show();
+    });
+    if (opened[key]) c.open = true;
+    return c;
+  }
+
+  // A button that deletes what BODY names at PATH once QUESTION is
+  // answered yes, since nothing brings a record back; THEN runs when it
+  // is gone.
+  function remover(path, label, kind, question, body, then) {
+    var b = el('button', { 'class': 'ad-' + kind, type: 'button', text: label });
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!window.confirm(question)) return;
+      b.disabled = true;
+      post(path, body).then(then).catch(function (e) {
+        b.disabled = false;
+        window.alert('Could not delete: ' + e.message);
+      });
+    });
+    return b;
+  }
+
+  window.visitorAdmin = { el: el, fill: fill, get: get, post: post, when: when, ago: ago, count: count,
+                          pill: pill, fact: fact, more: more, shortId: shortId, eventRow: eventRow,
+                          card: card, remover: remover };
+})();
+"
+  "What an operator's page is made of, as window.visitorAdmin: el, fill,
+get, post, when, ago, count, pill, fact, more, shortId, eventRow, card,
+remover.  An application serves this text as a script ahead of its own.
+Everything it puts on the page goes in as text, never as markup.")
+
+(defun admin-page (title scripts &key (css ""))
+  "An operator's page as HTML: TITLE, the common look with the
+application's own CSS after it, a #admin for the scripts to fill, and
+SCRIPTS, their addresses in order, the one serving *admin-script* first."
+  (format nil "<!doctype html>
+<html lang=\"en\"><head><meta charset=\"utf-8\"><title>~a</title>
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+<style>~a~a</style></head>
+<body><div id=\"admin\">Loading...</div>
+~{<script src=\"~a\"></script>~%~}</body></html>
+" title *admin-css* css scripts))
