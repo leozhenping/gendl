@@ -312,6 +312,12 @@ switch sets it.  Defaults to t."
 	  "Sluice is for inspecting Gendl models while you're developing them.
            You can see your model structure in the tree at the upper left.")))
 
+   ("Boolean. Whether an empty viewport also says how to fill it from the tree
+and which rendering mode it is in, after the greeting.  An application that
+fills the viewport itself, and greets in its own words, turns it off.
+Defaults to t."
+    empty-display-list-help? t)
+
    (menu-div-class nil)
    (menu-div-style nil)
    ;; the public's menu bar has no File menu and no Develop menu
@@ -626,6 +632,8 @@ panes without disturbing the ones that stay."
 	       (:div :class "flex h-full w-full items-start justify-center overflow-auto pt-10"
 		(:div :class "max-w-2xl px-8 text-slate-700"
 		(str (the empty-display-list-greeting))
+		(when (the empty-display-list-help?)
+		 (htm
 		(:p :class "mb-3"
 		    "The display list of this viewport is empty. Click a node in the tree to apply the "
 		    (:i (:a :class "menu-show text-blue-700 underline" :href "#"
@@ -640,7 +648,7 @@ panes without disturbing the ones that stay."
 			    (fmt "~a" (getf (the image-format-plist) (the-child image-format)))))
 		    " (this viewport's View menu). Wireframe is a pannable, zoomable SVG; the shaded modes are navigable X3D
                      scenes, in either of two X3D browsers. The X_ITE scene offers a headset
-                     button where WebXR is available."))))))
+                     button where WebXR is available."))))))))
 
 
   :functions
