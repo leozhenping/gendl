@@ -49,7 +49,7 @@
              #:agent-api-key-file #:agent-call-seconds #:*max-picture-characters*
              #:form-error #:form-error-form #:read-forms #:literal #:check-form
              #:run-forms #:form-string #:parse-forms #:reference-text #:system-text
-             #:base64-encode #:post-json #:api-key #:call #:reply-text #:ask))
+             #:octets-to-base64 #:post-json #:api-key #:call #:reply-text #:ask))
 
 (in-package :sexp-agent)
 
@@ -203,7 +203,7 @@ With no block at all, TEXT is the code and the prose is empty."
 
 (defun image-block (png-octets)
   (h "type" "image"
-     "source" (h "type" "base64" "media_type" "image/png" "data" (base64-encode png-octets))))
+     "source" (h "type" "base64" "media_type" "image/png" "data" (octets-to-base64 png-octets))))
 
 (defun user-message (text &optional images)
   "A user turn: IMAGES, PNG octets or a list of them, then TEXT."
@@ -250,8 +250,12 @@ always stays."
                           "cache_control" (h "type" "ephemeral")))
         "messages" messages))))
 
-(defun base64-encode (octets)
-  "OCTETS as a base64 string, on one line."
+(defun octets-to-base64 (octets)
+  "OCTETS as a base64 string, on one line.  Not named base64-encode: the
+package inherits that symbol from AllegroServe, whose client encodes
+:basic-authorization with it, and a definition here replaced aserve's
+string version with this octet one (every do-http-request with
+:basic-authorization then crashed, 2026-11-11)."
   (cl-base64:usb8-array-to-base64-string
    (coerce octets '(simple-array (unsigned-byte 8) (*)))))
 
