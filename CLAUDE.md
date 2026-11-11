@@ -342,7 +342,8 @@ a reply goes out before the line is written, so a test reading the log
 right after its request waits for the line.  Uses only AllegroServe,
 net.uri, bordeaux-threads and invite-gate, so it loads as a single file
 into an image built before it.  Lifted from Stratum's activity log
-(gw/stratum `source/activity.lisp`, which keeps its own copy for now);
+(gw/stratum `source/activity.lisp`, which has stood on this file
+since 2026-11-10, stratum 0cad020);
 first user: Brickyard's admin page (gw/brickyard `source/admin.lisp`).
 Since 2026-11-10 `note!` takes `:more`, a plist of what the door knows
 of how the request went, which goes on the line after the rest (Tala's
