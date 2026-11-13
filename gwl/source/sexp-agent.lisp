@@ -37,7 +37,9 @@
 ;; it did.  The model is reached at the
 ;; agent's messages-url: a key-holding gate (cyclops :llm-gate) in
 ;; production, which pins the model and keeps the budgets, or the API
-;; itself with a key file on a trusted development ship.  Uses only
+;; itself with a key file on a trusted development ship.  A gate may
+;; offer a menu of models to switch among: (gate-models messages-url
+;; :wallet id) reads it.  Uses only
 ;; AllegroServe's client, yason and cl-base64, so it loads cold
 ;; anywhere gwl does, and as a single file into an older image.
 ;;
@@ -49,7 +51,8 @@
              #:agent-api-key-file #:agent-call-seconds #:*max-picture-characters*
              #:form-error #:form-error-form #:read-forms #:literal #:check-form
              #:run-forms #:form-string #:parse-forms #:reference-text #:system-text
-             #:octets-to-base64 #:post-json #:api-key #:call #:reply-text #:ask))
+             #:octets-to-base64 #:post-json #:api-key #:call #:reply-text #:ask
+             #:gate-models))
 
 (in-package :sexp-agent)
 
@@ -311,6 +314,52 @@ response parsed, or an error naming what the server said."
             (error "The model's server answered ~a: ~a" status
                    (or (and (hash-table-p err) (gethash "message" err)) text))))
         (values response status)))))
+
+;;; The model menu a gate offers.  A gate (cyclops :llm-gate) may let a
+;;; program switch among several models -- each routed to its own server,
+;;; priced on its own, some offered only to some standings -- and answers
+;;; the menu at <messages-url>/models.  An application's model switch reads
+;;; it here, so every application behind a gate offers the same menu the
+;;; same way; the model chosen is then the agent's model (or the request's).
+
+(defvar *gate-models* (make-hash-table :test #'equal)
+  "(url . wallet) -> (universal time . (models default)).")
+
+(defvar *gate-models-lock* (bt:make-lock "sexp-agent gate models"))
+
+(defun gate-models (messages-url &key wallet (wallet-header "X-LLM-Gate-Wallet") (seconds 60))
+  "The model menu the gate at MESSAGES-URL offers: a list of plists (:id
+:label :house :standings :available :allowed), :allowed for WALLET (sent
+in WALLET-HEADER) when one is named; the default model's id as the second
+value.  NIL when there is no menu door -- an older gate, or the API
+itself -- or it cannot be reached.  Asked at most once in SECONDS for each
+url and wallet, an answer of none kept as long."
+  (let* ((key (cons messages-url wallet))
+         (now (get-universal-time))
+         (kept (bt:with-lock-held (*gate-models-lock*) (gethash key *gate-models*))))
+    (if (and kept (< (- now (car kept)) seconds))
+        (values-list (cdr kept))
+        (let ((answer
+                (ignore-errors
+                 (multiple-value-bind (status text)
+                     (post-json (format nil "~a/models" (string-right-trim "/" messages-url)) "{}"
+                                :headers (when wallet (list (cons wallet-header wallet)))
+                                :seconds 10)
+                   (let* ((json (and (eql status 200) (yason:parse text)))
+                          (models (and (hash-table-p json) (gethash "models" json))))
+                     (when (listp models)
+                       (list (loop for m in models
+                                   when (and (hash-table-p m) (stringp (gethash "id" m)))
+                                     collect (list :id (gethash "id" m)
+                                                   :label (or (gethash "label" m) (gethash "id" m))
+                                                   :house (and (gethash "house" m) t)
+                                                   :standings (gethash "standings" m)
+                                                   :available (and (gethash "available" m) t)
+                                                   :allowed (and (gethash "allowed" m) t)))
+                             (gethash "default" json))))))))
+          (bt:with-lock-held (*gate-models-lock*)
+            (setf (gethash key *gate-models*) (cons now answer)))
+          (values-list answer)))))
 
 (defun reply-text (response)
   "The text blocks of RESPONSE joined; thinking blocks are left out."
