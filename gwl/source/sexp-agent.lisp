@@ -329,8 +329,11 @@ response parsed, or an error naming what the server said."
 
 (defun gate-models (messages-url &key wallet (wallet-header "X-LLM-Gate-Wallet") (seconds 60))
   "The model menu the gate at MESSAGES-URL offers: a list of plists (:id
-:label :house :standings :available :allowed), :allowed for WALLET (sent
-in WALLET-HEADER) when one is named; the default model's id as the second
+:label :house :standings :available :allowed :past-allowance :prices),
+:allowed for WALLET (sent in WALLET-HEADER) when one is named,
+:past-allowance true for a model the gate serves once a key's AI allowance
+is used, :prices a plist (:input :output :cache-read :cache-write) per
+million tokens, or nil from an older gate; the default model's id as the second
 value.  NIL when there is no menu door -- an older gate, or the API
 itself -- or it cannot be reached.  Asked at most once in SECONDS for each
 url and wallet, an answer of none kept as long."
@@ -355,7 +358,14 @@ url and wallet, an answer of none kept as long."
                                                    :house (and (gethash "house" m) t)
                                                    :standings (gethash "standings" m)
                                                    :available (and (gethash "available" m) t)
-                                                   :allowed (and (gethash "allowed" m) t)))
+                                                   :allowed (and (gethash "allowed" m) t)
+                                                   :past-allowance (and (gethash "past_allowance" m) t)
+                                                   :prices (let ((p (gethash "prices" m)))
+                                                             (and (hash-table-p p)
+                                                                  (list :input (gethash "input" p)
+                                                                        :output (gethash "output" p)
+                                                                        :cache-read (gethash "cache_read" p)
+                                                                        :cache-write (gethash "cache_write" p))))))
                              (gethash "default" json))))))))
           (bt:with-lock-held (*gate-models-lock*)
             (setf (gethash key *gate-models*) (cons now answer)))
