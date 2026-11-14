@@ -23,7 +23,8 @@
 # this checkout at /src/gendl.
 #
 # Build context (docker/build prepares it): gendl-src/ (this checkout),
-# quicklisp-src/ (the bundled Quicklisp tree), lisply-corpus/gendl.sexp.
+# quicklisp-src/ (the bundled Quicklisp tree), lisply-corpus/gendl.sexp,
+# commits/ (COMMIT and COMMITS, what the image is built from).
 #
 # Build arguments:
 #   BASE_IMAGE   clfoundation/ccl:<tag> or clfoundation/sbcl:<tag>
@@ -139,6 +140,15 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     chmod +x /usr/local/bin/docker
 
 COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/gendl/ /opt/gendl/
+
+# What this image was built from, readable by a program running on it:
+# /opt/gendl/COMMIT is Gendl's commit, /opt/gendl/COMMITS a line "name
+# commit branch" for every repository built in (docker/build writes
+# both), and GENDL_COMMIT says Gendl's in the environment.  An image
+# built FROM this one inherits GENDL_COMMIT; one that brings its own
+# Gendl sets it again.
+COPY --chown=$CONT_USER:$CONT_USER ./commits/ /opt/gendl/
+ENV GENDL_COMMIT=${GENDL_COMMIT}
 
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/ /src/gendl/
 
