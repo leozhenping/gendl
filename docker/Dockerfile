@@ -143,7 +143,7 @@ COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/gendl/ /opt/gendl/
 
 # What this image was built from, readable by a program running on it:
 # /opt/gendl/COMMIT is Gendl's commit, /opt/gendl/COMMITS a line "name
-# commit branch" for every repository built in (docker/build writes
+# commit branch origin" for every repository built in (docker/build writes
 # both), and GENDL_COMMIT says Gendl's in the environment.  An image
 # built FROM this one inherits GENDL_COMMIT; one that brings its own
 # Gendl sets it again.

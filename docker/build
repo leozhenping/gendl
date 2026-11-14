@@ -75,11 +75,12 @@ quicklisp_ref="$(git -C "${GENDL_QUICKLISP_DIR}" rev-parse --abbrev-ref HEAD 2>/
 # What the image records of its sources, inside it as well as on its
 # labels, so a program running on it (an AGPL source page, say) can name
 # them: commits/COMMIT holds Gendl's commit alone, commits/COMMITS a line
-# "name commit branch" for every repository the image is built from --
-# the format of the GDL build manager's source-commits.txt.  The bundled
-# Quicklisp's local-projects are plain copies inside genworks/quicklisp,
-# so its commit pins them.  No origin URLs: a clone URL in CI can carry a
-# token.  A local build from a tree with uncommitted changes says so
+# "name commit branch origin" for every repository the image is built
+# from -- the GDL build manager's source-commits.txt with the origin
+# added.  The bundled Quicklisp's local-projects are plain copies inside
+# genworks/quicklisp, so its commit pins them.  A clone URL in CI carries
+# a token, so the origin is written with any user and password taken out
+# of it.  A local build from a tree with uncommitted changes says so
 # ("-dirty"), since the rsync above took them too.  An image that
 # cannot name the Gendl it was built from is not built.
 # repo_commit DIR: DIR's commit, "-dirty" outside CI when DIR has
@@ -92,6 +93,14 @@ repo_commit() {
     fi
     echo "${commit}"
 }
+# repo_origin DIR: DIR's origin URL with any credentials removed, or
+# "unknown".
+repo_origin() {
+    local url
+    url="$(git -C "$1" remote get-url origin 2>/dev/null)" || url=""
+    url="$(printf '%s' "${url}" | sed -E 's#^([a-z+]+://)[^/@]*@#\1#')"
+    echo "${url:-unknown}"
+}
 gendl_commit="${CI_COMMIT_SHA:-$(repo_commit .)}"
 [ -n "${gendl_commit}" ] || { echo "No commit for this checkout: the image must record the Gendl it is built from"; exit 1; }
 gendl_branch="${CI_COMMIT_REF_NAME:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}"
@@ -99,8 +108,9 @@ quicklisp_commit="$(repo_commit "${GENDL_QUICKLISP_DIR}")"
 quicklisp_branch="$(git -C "${GENDL_QUICKLISP_DIR}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
 mkdir -p ${build_area}/commits
 printf '%s\n' "${gendl_commit}" > ${build_area}/commits/COMMIT
-printf '%s %s %s\n' gendl "${gendl_commit}" "${gendl_branch}" \
-                     quicklisp "${quicklisp_commit:-unknown}" "${quicklisp_branch}" \
+printf '%s %s %s %s\n' \
+       gendl "${gendl_commit}" "${gendl_branch}" "$(repo_origin .)" \
+       quicklisp "${quicklisp_commit:-unknown}" "${quicklisp_branch}" "$(repo_origin "${GENDL_QUICKLISP_DIR}")" \
        > ${build_area}/commits/COMMITS
 echo "Recording in the image:"
 sed 's/^/  /' ${build_area}/commits/COMMITS
