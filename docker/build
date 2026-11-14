@@ -80,7 +80,11 @@ quicklisp_ref="$(git -C "${GENDL_QUICKLISP_DIR}" rev-parse --abbrev-ref HEAD 2>/
 # added.  The bundled Quicklisp's local-projects are plain copies inside
 # genworks/quicklisp, so its commit pins them.  A clone URL in CI carries
 # a token, so the origin is written with any user and password taken out
-# of it.  A local build from a tree with uncommitted changes says so
+# of a scheme://user:password@host address; a git@host:path address
+# carries no credential and is written as is.  The name is the
+# repository's own (gendl, quicklisp), as in the GDL images' COMMITS,
+# where the build manager names each line by its origin's repository.
+# A local build from a tree with uncommitted changes says so
 # ("-dirty"), since the rsync above took them too.  An image that
 # cannot name the Gendl it was built from is not built.
 # repo_commit DIR: DIR's commit, "-dirty" outside CI when DIR has
