@@ -850,9 +850,8 @@ than ICAD offered.
 
 - `%version-tree%` (root slot): alist of `(root-path . plist)`,
   last-write-wins via `(setf (getf ...))`.  **External consumer exists**
-  — vanilla-mixin.lisp:580: `FLAG -- notify trobertson@whitebox.com if
-  any changes to %version-tree% structure!!`  Therefore: do not change
-  its shape.
+  — a FLAG in vanilla-mixin.lisp says an application outside Gendl
+  reads this structure.  Therefore: do not change its shape.
 - Snapshot format = replay script: `(in-package ...)` form, then one
   form per version-tree node `(root-path-or-type key expr ...)`,
   double-length-sorted, primaries first; `read-snapshot-from-stream`

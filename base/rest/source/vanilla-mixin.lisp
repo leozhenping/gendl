@@ -580,7 +580,8 @@ reading from databases or external files). Defaults to nil.\")"
 
 
 ;;
-;; FLAG -- notify trobertson@whitebox.com if any changes to %version-tree% structure!!
+;; FLAG -- %version-tree%'s structure has an external consumer: do not
+;; change its shape without telling the application developers who read it.
 ;;
 
 
