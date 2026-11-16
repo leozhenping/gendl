@@ -98,6 +98,23 @@
     (format t "Seeding data for ~s...~%" symbol)
     (with-error-handling (:timeout 20) (seed-test-data symbol))))
 
+(defun seed-readtable ()
+  "The readtable seeds are read with.  A seed is printed by whichever Lisp
+seeded it, and an ANSI image (CCL, SBCL ...) prints T, NIL and every other
+symbol in upper case.  Allegro's modern mode reads names as written, so
+there NIL would be a symbol named \"NIL\" rather than the empty list, and T
+not the true value: every seed holding either failed against the very
+same data (make-keyword, raster-render-test, 2026-11-16).  On a modern
+image the seed is read downcased, which gives T and NIL their own names;
+strings, characters and |escaped| names are untouched, and other symbols
+are compared without regard to case anyway (equivalent-atoms), so a seed
+written in either case reads the same."
+  (let ((readtable (copy-readtable *readtable*)))
+    #+allegro
+    (when (eq excl:*current-case-mode* :case-sensitive-lower)
+      (setf (readtable-case readtable) :downcase))
+    readtable))
+
 (defun get-seed-data (symbol)
   (let ((seed-file (gethash symbol *seed-files-hash*)))
     (if (and seed-file (probe-file seed-file))
@@ -107,7 +124,7 @@
 			    ;;:external-format :utf-8
 			    )
 	  (print-variables seed-file)
-	  (let (*read-eval*) (read in)))
+	  (let (*read-eval* (*readtable* (seed-readtable))) (read in)))
 	(error "No seed file for ~a~%" symbol))))
 
 (defun read-all-seed-data ()

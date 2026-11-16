@@ -74,9 +74,11 @@ Print: ~a"
   ;; it's important that syntax-checking code and patches to define-object macros are loaded first!!!
   :computed-slots
   ((regression-test-data
-    (read-from-string
-     (string-upcase
-      (let ((gdl::*on-syntax-error* :error))
+    ;; The last assertion's T, as is.  It used to go through
+    ;; (read-from-string (string-upcase ...)), which on an ANSI Lisp gives
+    ;; T back but on Allegro's modern mode a symbol named "T" -- which
+    ;; matched the seed only while seeds were read the same wrong way.
+    (let ((gdl::*on-syntax-error* :error))
 
         ;; ############
         ;; :input-slots
@@ -201,7 +203,7 @@ Print: ~a"
         (assert-raises gdl::syntax-error 
 		       (defobj :documentation :nonsense 1)
 		       "invalid keywords")
-        ))))))
+        ))))
 
 
 (register-test-definition 'syntax-error-test)

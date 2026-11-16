@@ -64,11 +64,16 @@ symbols, on a second call."
 
 (define-object make-keyword-probe-child () :input-slots (width))
 
-(define-object make-keyword ()
+;;; Not named make-keyword: in this package that is gendl:make-keyword, the
+;;; function under test, and a define-object of that name makes it a class
+;;; too -- refused outright where the gendl package is locked (the Genworks
+;;; GDL images), and a class nobody asked for everywhere else.
+
+(define-object make-keyword-test ()
   :computed-slots
   ((regression-test-data
     (list :single (make-keyword-single-arguments)
           :several (make-keyword-several-arguments)
           :message-list (make-keyword-message-list)))))
 
-(register-test-definition 'make-keyword)
+(register-test-definition 'make-keyword-test)
