@@ -138,7 +138,7 @@ http://www.gnu.org/licenses/
 	      (cond (release-candidate-timestamp
 		     (format nil " (Release Candidate. Timestamp: ~a)" release-candidate-timestamp))
 		    ((and ci-timestamp (development-build?))
-		     (format nil " (Development Build. Build Timestamp: ~a)" release-candidate-timestamp))
+		     (format nil " (Development Build. Build Timestamp: ~a)" ci-timestamp))
 		    (t ""))))
 	  (lisp-implementation-type)
 	  (lisp-implementation-version)
