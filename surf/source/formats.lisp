@@ -120,34 +120,462 @@
     ;;(write-env (a "%Finalized Output"))
     (write-env (newline-out)))))
 
+;;
+;; STEP products that say what they are (assembly mode)
+;;
+;; The kernel's STEP writer names each product and colors it, and stops
+;; there: it has no entities for attributes.  So what a part says about
+;; itself is added to the file here, as text, once the writer is done.
+;; While the nurbs lens builds the assembly (views.lisp) it names every
+;; product with a token (STEP-PRODUCT-NAME) and keeps the GDL object
+;; beside it in the format's %products% slot.  STEP-FINISH-ASSEMBLY-TEXT
+;; then gives each token's PRODUCT the part's own id, name and
+;; description, hangs the part's attributes on its PRODUCT_DEFINITION as
+;; user defined attributes in the CAx-IF manner (a property definition
+;; whose representation holds one DESCRIPTIVE_REPRESENTATION_ITEM per
+;; name and value), and corrects two things the assembly writer gets
+;; wrong: it declares every length in metres whatever the model's units,
+;; and writes the radian without its PLANE_ANGLE_UNIT part.
+;;
+;; An object gives its metadata through optional messages, each read only
+;; when the object's type defines it:
+;;
+;;   step-attributes   a plist or an alist of names and values: the part's
+;;                     user defined attributes.  A name is a string, kept
+;;                     as written, or a symbol, written in lower case.
+;;   step-part-number  the PRODUCT's id (by default its name).
+;;   step-description  the PRODUCT's description.
+;;
+;; The format's include-inputs? slot adds each product object's own input
+;; slots, those its define-object declares, as attributes too, so a part
+;; carries the parameters it was generated from.  parts-as-products?
+;; makes every solid a product of its own, so that a leaf part has a
+;; PRODUCT_DEFINITION to carry its attributes; otherwise only objects
+;; with children become products.
+;;
+
+(defparameter *step-product-token-prefix* "gdl-step-product-"
+  "Names a product while the kernel writes the file; replaced in the finished text.")
+
+(defparameter *step-uda-general-property-name* "user defined attributes"
+  "The GENERAL_PROPERTY name that marks a property definition as a set of
+user defined attributes (CAx-IF recommended practice).")
+
+(defparameter *step-length-units*
+  '((:meters :si nil) (:millimeters :si ".MILLI.") (:centimeters :si ".CENTI.")
+    (:kilometers :si ".KILO.") (:microns :si ".MICRO.")
+    (:inches :conversion "INCH" 0.0254d0) (:feet :conversion "FOOT" 0.3048d0)
+    (:mils :conversion "MIL" 2.54d-5) (:miles :conversion "MILE" 1609.344d0)
+    (:microinches :conversion "MICROINCH" 2.54d-8))
+  "How each of the kernel's length units is declared in STEP: an SI unit
+with its prefix, or a unit converted from the metre by a factor.")
+
+(defparameter *p21-whitespace* '(#\Space #\Tab #\Newline #\Return #\Linefeed))
+
+
+(defun step-product-name (object)
+  "The name to give the product made for OBJECT: a token, recorded in the
+format's %products% slot, when a step format is writing, else OBJECT's
+display name."
+  (if (typep *%format%* 'step)
+      (let* ((products (format-slot %products%))
+             (token (format nil "~a~d" *step-product-token-prefix* (length products))))
+        (set-format-slot %products% (cons (cons token object) products))
+        token)
+      (the-object object strings-for-display)))
+
+
+(defun step-add-brep (assembly-instance object native-brep)
+  "Add NATIVE-BREP, which is OBJECT's, to ASSEMBLY-INSTANCE, named and
+colored as OBJECT is: in a product of its own under ASSEMBLY-INSTANCE when
+a step format is writing parts as products."
+  (let* ((color (lookup-color (getf (the-object object display-controls) :color)))
+         (own-product? (and (typep *%format%* 'step) (format-slot parts-as-products?)))
+         (target (if own-product?
+                     (make-tx-assembly-instance *geometry-kernel* :name (step-product-name object))
+                     assembly-instance)))
+    (tx-assembly-add-brep *geometry-kernel* target native-brep
+                          :name (the-object object strings-for-display)
+                          :red (get-x color) :green (get-y color) :blue (get-z color))
+    (when own-product?
+      (tx-assembly-add-subassembly *geometry-kernel* assembly-instance target))))
+
+
+(defun step-object-message (object message)
+  "OBJECT's MESSAGE when OBJECT's type defines it, else nil."
+  (when (member message (the-object object (message-list)))
+    (the-object object (evaluate message))))
+
+
+(defun step-attribute-name (name)
+  (if (symbolp name) (string-downcase (symbol-name name)) (princ-to-string name)))
+
+
+(defun step-attribute-text (value)
+  "VALUE as the text of an attribute: strings as they are, symbols in lower
+case, t and nil as true and false, numbers as Lisp reads them back without
+a float exponent marker, sequences as their elements separated by spaces."
+  (typecase value
+    (string value)
+    (null "false")
+    ((eql t) "true")
+    (symbol (string-downcase (symbol-name value)))
+    (integer (princ-to-string value))
+    (rational (step-attribute-text (float value 1d0)))
+    (float (let ((*read-default-float-format* (type-of value)))
+             (princ-to-string value)))
+    (sequence (format nil "~{~a~^ ~}" (map 'list #'step-attribute-text value)))
+    (t (princ-to-string value))))
+
+
+(defun step-attribute-value-p (value)
+  "True when VALUE reads well as an attribute: numbers, strings, symbols,
+and lists or vectors of those (a point, a list of keywords)."
+  (flet ((plain-p (v) (typep v '(or number string symbol))))
+    (or (plain-p value)
+        (and (listp value) (every #'plain-p value))
+        (and (vectorp value) (every #'plain-p value)))))
+
+
+(defparameter *step-input-categories*
+  '(:required-input-slots :optional-input-slots :settable-optional-input-slots
+    :defaulted-input-slots :settable-defaulted-input-slots))
+
+(defparameter *step-metadata-messages* '(:step-attributes :step-part-number :step-description))
+
+
+(defun step-attribute-pairs (object include-inputs?)
+  "OBJECT's user defined attributes, a list of (name . text): its
+step-attributes, then, with INCLUDE-INPUTS?, the input slots its own
+define-object declares, each name once."
+  (let* ((given (step-object-message object :step-attributes))
+         (pairs (if (consp (first given))
+                    (mapcar #'(lambda(pair) (cons (step-attribute-name (car pair)) (cdr pair))) given)
+                    (loop for (name value) on given by #'cddr
+                          collect (cons (step-attribute-name name) value)))))
+    (when include-inputs?
+      (dolist (category *step-input-categories*)
+        (dolist (slot (the-object object (message-list :category category :message-type :local)))
+          (let ((name (step-attribute-name slot)))
+            (unless (or (member slot *step-metadata-messages*)
+                        (assoc name pairs :test #'string=))
+              (let ((value (the-object object (evaluate slot))))
+                (when (step-attribute-value-p value)
+                  (setq pairs (append pairs (list (cons name value)))))))))))
+    (mapcar #'(lambda(pair) (cons (car pair) (step-attribute-text (cdr pair)))) pairs)))
+
+
+(defun step-product-records (products include-inputs?)
+  "The plists STEP-FINISH-ASSEMBLY-TEXT takes, one for each (token . object)
+of PRODUCTS, the root first."
+  (mapcar #'(lambda(entry)
+              (destructuring-bind (token . object) entry
+                (let ((name (step-attribute-text (the-object object strings-for-display))))
+                  (list :token token :name name
+                        :id (let ((id (step-object-message object :step-part-number)))
+                              (if id (step-attribute-text id) name))
+                        :description (let ((text (step-object-message object :step-description)))
+                                       (if text (step-attribute-text text) ""))
+                        :attributes (step-attribute-pairs object include-inputs?)))))
+          (reverse products)))
+
+
+;;
+;; Part 21 text: just enough of it to edit what the kernel wrote.
+;;
+
+(defun p21-string (text)
+  "TEXT as a Part 21 string literal, quotes included."
+  (with-output-to-string (out)
+    (write-char #\' out)
+    (loop for ch across text
+          for code = (char-code ch)
+          do (cond ((char= ch #\') (write-string "''" out))
+                   ((char= ch #\\) (write-string "\\\\" out))
+                   ((<= 32 code 126) (write-char ch out))
+                   ;; Part 21 hex digits are upper case; ~X follows the
+                   ;; printer, which writes them in lower case on some Lisps
+                   ((< code #x10000)
+                    (format out "\\X2\\~a\\X0\\" (string-upcase (format nil "~4,'0X" code))))
+                   (t (format out "\\X4\\~a\\X0\\" (string-upcase (format nil "~8,'0X" code))))))
+    (write-char #\' out)))
+
+
+(defun p21-real (number)
+  "NUMBER as a Part 21 REAL: a decimal point, and an upper-case E if any."
+  (let ((text (let ((*read-default-float-format* 'double-float))
+                (string-upcase (princ-to-string (float number 1d0))))))
+    (if (find #\. text) text (concatenate 'string text ".0"))))
+
+
+(defun p21-records (text start end)
+  "The records of TEXT from START to END: each statement up to its
+semicolon, outside string literals, trimmed and without the semicolon."
+  (let ((records nil) (in-string? nil) (from start))
+    (loop for i from start below end
+          for ch = (char text i)
+          do (cond ((char= ch #\') (setq in-string? (not in-string?)))
+                   ((and (char= ch #\;) (not in-string?))
+                    (let ((record (string-trim *p21-whitespace* (subseq text from i))))
+                      (when (plusp (length record)) (push record records)))
+                    (setq from (1+ i)))))
+    (nreverse records)))
+
+
+(defun p21-entity-name (body)
+  "The entity name a simple instance BODY starts with, nil for a complex one."
+  (unless (char= (char body 0) #\()
+    (string-trim *p21-whitespace* (subseq body 0 (position #\( body)))))
+
+
+(defun p21-arguments (body)
+  "The top-level arguments of the simple instance BODY, as text."
+  (let ((open (position #\( body)) (depth 0) (in-string? nil) (from nil) (args nil))
+    (setq from (1+ open))
+    (loop for i from open below (length body)
+          for ch = (char body i)
+          do (cond ((char= ch #\') (setq in-string? (not in-string?)))
+                   (in-string?)
+                   ((char= ch #\() (incf depth))
+                   ((char= ch #\))
+                    (decf depth)
+                    (when (zerop depth)
+                      (push (string-trim *p21-whitespace* (subseq body from i)) args)
+                      (return)))
+                   ((and (char= ch #\,) (= depth 1))
+                    (push (string-trim *p21-whitespace* (subseq body from i)) args)
+                    (setq from (1+ i)))))
+    (nreverse args)))
+
+
+(defun p21-reference-id (arg)
+  "The instance number of a reference argument such as #12, else nil."
+  (when (and (plusp (length arg)) (char= (char arg 0) #\#))
+    (parse-integer arg :start 1 :junk-allowed t)))
+
+
+(defun p21-replace-references (body map)
+  "BODY with each reference #N, outside string literals, for which the
+hash table MAP has an instance number, made a reference to that one."
+  (if (not (find #\# body))
+      body
+      (let ((in-string? nil))
+        (with-output-to-string (out)
+          (do ((i 0)) ((>= i (length body)))
+            (let ((ch (char body i)))
+              (cond ((char= ch #\')
+                     (setq in-string? (not in-string?)) (write-char ch out) (incf i))
+                    ((and (not in-string?) (char= ch #\#))
+                     (let ((end (or (position-if-not #'digit-char-p body :start (1+ i)) (length body))))
+                       (let* ((old (when (> end (1+ i)) (parse-integer body :start (1+ i) :end end)))
+                              (new (when old (gethash old map))))
+                         (write-char #\# out)
+                         (format out "~d" (or new old ""))
+                         (setq i end))))
+                    (t (write-char ch out) (incf i)))))))))
+
+
+(defun p21-replace-all (text old new)
+  (with-output-to-string (out)
+    (do ((start 0) (hit (search old text) (search old text :start2 start)))
+        ((null hit) (write-string text out :start start))
+      (write-string text out :start start :end hit)
+      (write-string new out)
+      (setq start (+ hit (length old))))))
+
+
+(defun step-finish-assembly-text (text &key products units author organization
+                                            (attribute-set-name "attributes")
+                                            (general-property? t))
+  "The Part 21 TEXT the kernel's assembly writer made, finished: each
+product of PRODUCTS (plists of :token :id :name :description :attributes,
+from STEP-PRODUCT-RECORDS) given its id, name and description and its
+attributes, the length unit declared as UNITS (a key of
+*step-length-units*), the radian given its PLANE_ANGLE_UNIT, and the
+header's FILE_NAME given the root product's name, AUTHOR, ORGANIZATION and
+GDL as the originating system.  GENERAL-PROPERTY? nil leaves out the
+GENERAL_PROPERTY that marks attributes as user defined, for an
+application protocol without it."
+  (let* ((data-mark (or (search "DATA;" text) (error "No DATA section in the STEP text.")))
+         (data-start (+ data-mark (length "DATA;")))
+         (data-end (or (search "ENDSEC;" text :start2 data-start)
+                       (error "No end to the DATA section in the STEP text.")))
+         (records (mapcar #'(lambda(record)
+                              (cons (p21-record-id record)
+                                    (string-trim *p21-whitespace*
+                                                 (subseq record (1+ (position #\= record))))))
+                          (p21-records text data-start data-end)))
+         (next-id (1+ (reduce #'max records :key #'car :initial-value 0)))
+         (added nil)
+         (cells (let ((table (make-hash-table)))
+                  (dolist (record records table) (setf (gethash (car record) table) record))))
+         (by-token (make-hash-table :test #'equal))
+         (product-of (make-hash-table))
+         (formation-of (make-hash-table)))
+    (labels ((add! (body) (prog1 next-id (push (cons next-id body) added) (incf next-id)))
+             (set-body! (id body) (setf (cdr (gethash id cells)) body)))
+      (dolist (product products) (setf (gethash (p21-string (getf product :token)) by-token) product))
+
+      ;; Products: the token's PRODUCT takes the part's id, name and description.
+      (dolist (record records)
+        (destructuring-bind (id . body) record
+          (when (equal (p21-entity-name body) "PRODUCT")
+            (let* ((args (p21-arguments body))
+                   (product (gethash (first args) by-token)))
+              (when product
+                (setf (gethash id product-of) product)
+                (set-body! id (format nil "PRODUCT (~a, ~a, ~a~{, ~a~})"
+                                      (p21-string (getf product :id))
+                                      (p21-string (getf product :name))
+                                      (p21-string (getf product :description))
+                                      (nthcdr 3 args))))))))
+      ;; ... and is found again through its formation and its definition.
+      (dolist (record records)
+        (destructuring-bind (id . body) record
+          (let ((name (p21-entity-name body)))
+            (when (and name (eql 0 (search "PRODUCT_DEFINITION_FORMATION" name)))
+              (let ((product (gethash (p21-reference-id (third (p21-arguments body))) product-of)))
+                (when product (setf (gethash id formation-of) product)))))))
+      (let ((context nil) (general-property nil))
+        (dolist (record records)
+          (destructuring-bind (id . body) record
+            (when (equal (p21-entity-name body) "PRODUCT_DEFINITION")
+              (let ((product (gethash (p21-reference-id (third (p21-arguments body))) formation-of)))
+                (when (and product (getf product :attributes))
+                  (unless context (setq context (add! "REPRESENTATION_CONTEXT ('', '')")))
+                  (when (and general-property? (null general-property))
+                    (setq general-property
+                          (add! (format nil "GENERAL_PROPERTY ('', ~a, $)"
+                                        (p21-string *step-uda-general-property-name*)))))
+                  (let* ((items (mapcar #'(lambda(pair)
+                                            (add! (format nil "DESCRIPTIVE_REPRESENTATION_ITEM (~a, ~a)"
+                                                          (p21-string (car pair)) (p21-string (cdr pair)))))
+                                        (getf product :attributes)))
+                         (representation (add! (format nil "REPRESENTATION (~a, (~{#~d~^, ~}), #~d)"
+                                                       (p21-string attribute-set-name) items context)))
+                         (property (add! (format nil "PROPERTY_DEFINITION (~a, '', #~d)"
+                                                 (p21-string attribute-set-name) id))))
+                    (add! (format nil "PROPERTY_DEFINITION_REPRESENTATION (#~d, #~d)" property representation))
+                    (when general-property
+                      (add! (format nil "GENERAL_PROPERTY_ASSOCIATION ('', '', #~d, #~d)"
+                                    general-property property))))))))))
+
+      ;; Units: the writer declares metres; say what the model is in.
+      (let ((spec (rest (assoc units *step-length-units*)))
+            (bases (let (ids)
+                     (dolist (record records ids)
+                       (when (equal (p21-entity-name (cdr record)) "LENGTH_MEASURE_WITH_UNIT")
+                         (push (p21-reference-id (second (p21-arguments (cdr record)))) ids))))))
+        (when (and units (null spec)) (warn "STEP: no declaration known for units ~s; left as metres." units))
+        (when (and spec (not (and (eq (first spec) :si) (null (second spec)))))
+          (let ((converted (make-hash-table)))
+            (dolist (record records)
+              (destructuring-bind (id . body) record
+                (when (and (null (p21-entity-name body))
+                           (search "LENGTH_UNIT" body)
+                           (search "SI_UNIT ($, .METRE.)" body)
+                           (not (member id bases)))
+                  (ecase (first spec)
+                    (:si (set-body! id (p21-replace-all body "SI_UNIT ($, .METRE.)"
+                                                        (format nil "SI_UNIT (~a, .METRE.)" (second spec)))))
+                    (:conversion
+                     ;; the metre stays, as the base the converted unit is measured in
+                     (let* ((measure (add! (format nil "LENGTH_MEASURE_WITH_UNIT (LENGTH_MEASURE(~a), #~d)"
+                                                   (p21-real (third spec)) id)))
+                            (exponents (add! "DIMENSIONAL_EXPONENTS (1., 0., 0., 0., 0., 0., 0.)")))
+                       (setf (gethash id converted)
+                             (add! (format nil "(~%   CONVERSION_BASED_UNIT (~a, #~d)~%   LENGTH_UNIT ()~%   NAMED_UNIT (#~d)~%)"
+                                           (p21-string (second spec)) measure exponents)))))))))
+            ;; what used the metre (the contexts, their uncertainty) uses the new unit
+            (when (plusp (hash-table-count converted))
+              (dolist (record records)
+                (setf (cdr record) (p21-replace-references (cdr record) converted))))))
+
+        ;; The radian: a NAMED_UNIT that is an SI_UNIT is a PLANE_ANGLE_UNIT too.
+        (dolist (record records)
+          (let ((body (cdr record)))
+            (when (and (null (p21-entity-name body))
+                       (search "SI_UNIT ($, .RADIAN.)" body)
+                       (not (search "PLANE_ANGLE_UNIT" body)))
+              (setf (cdr record)
+                    (format nil "(~%   NAMED_UNIT (*)~%   PLANE_ANGLE_UNIT ()~%   SI_UNIT ($, .RADIAN.)~%)"))))))
+
+      ;; Every other place a token stands (an occurrence's name) takes the part's name.
+      (dolist (record records)
+        (when (search *step-product-token-prefix* (cdr record))
+          (maphash #'(lambda(token product)
+                       (when (search token (cdr record))
+                         (setf (cdr record) (p21-replace-all (cdr record) token (p21-string (getf product :name))))))
+                   by-token)))
+
+      ;; The header: the file is named for its root product.
+      (let* ((header-end (search "ENDSEC;" text))
+             (header (subseq text 0 (min header-end data-mark)))
+             (file-name (find-if #'(lambda(record) (eql 0 (search "FILE_NAME" record)))
+                                 (p21-records header 0 (length header))))
+             (root (first products)))
+        (when (and file-name root)
+          (let ((args (p21-arguments file-name)))
+            (setq header (p21-replace-all
+                          header file-name
+                          (format nil "FILE_NAME (~a, ~a, ~a, ~a, ~a, ~a, ~a)"
+                                  (p21-string (getf root :name)) (second args)
+                                  (if author (format nil "(~a)" (p21-string author)) (third args))
+                                  (if organization (format nil "(~a)" (p21-string organization)) (fourth args))
+                                  (fifth args) (p21-string "Genworks GDL") (seventh args))))))
+        (with-output-to-string (out)
+          (write-string header out)
+          (write-string (subseq text header-end data-mark) out)
+          (format out "DATA;~%")
+          (dolist (record (append records (reverse added)))
+            (format out "#~d = ~a;~%" (car record) (cdr record)))
+          (write-string (subseq text data-end) out))))))
+
+
+(defun p21-record-id (record)
+  (parse-integer record :start 1 :junk-allowed t))
+
+
 (define-format step (nurbs)
 
-  :slots ((tolerance nil) 
-          (breps-format :breps) 
-          (units *output-units-default*) 
-          (units-scale 1) 
+  :slots ((tolerance nil)
+          (breps-format :breps)
+          (units *output-units-default*)
+          (units-scale 1)
           (analytic-curves? t)
 	  (step-ap :ap203)
-          (objects nil))
+          (objects nil)
+          ;; assembly mode only; see STEP-FINISH-ASSEMBLY-TEXT above
+          (parts-as-products? nil)
+          (include-inputs? nil)
+          (author nil)
+          (organization nil)
+          (attribute-set-name "attributes")
+          (%products% nil))
 
   :functions
   ((assembly-output
     ()
     (let ((buffer-file (namestring (glisp:temporary-file))))
-      
+
       (with-format-slots (%assembly% step-ap)
 	(smlib::write-hw-file-assembly *geometry-kernel* buffer-file %assembly% :step-ap step-ap))
-      
-      (let ((buffer (make-string 4096)))
-	;; the kernel writes ASCII; copy it as characters, which every Lisp's
-                ;; character stream takes (an octet vector on a character stream
-                ;; passes on Allegro only)
-                (with-open-file (in buffer-file)
-	  (do ((count (read-sequence buffer in) 
-		      (read-sequence buffer in)))
-	      ((<= count 0))
-	    (write-sequence buffer *stream* :end count))))
-      (delete-file buffer-file)))
+
+      ;; the kernel writes ASCII, so the file's length is its length in characters
+      (let ((text (with-open-file (in buffer-file)
+                    (let* ((text (make-string (file-length in)))
+                           (count (read-sequence text in)))
+                      (subseq text 0 count)))))
+        (delete-file buffer-file)
+        (with-format-slots (%products% units include-inputs? author organization
+                                       attribute-set-name step-ap)
+          (write-string (step-finish-assembly-text
+                         text
+                         :products (step-product-records %products% include-inputs?)
+                         :units units :author author :organization organization
+                         :attribute-set-name attribute-set-name
+                         :general-property? (eql step-ap :ap242))
+                        *stream*)))))
 
 
    (objects-output

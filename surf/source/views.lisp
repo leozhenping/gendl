@@ -17,9 +17,9 @@
 			  (write-the cad-output-assembly-tree))))
 
 
-   (cad-output-assembly-tree (&optional (assembly-instance (let ((assembly (make-tx-assembly-instance 
+   (cad-output-assembly-tree (&optional (assembly-instance (let ((assembly (make-tx-assembly-instance
 									    *geometry-kernel*
-									    :name (the strings-for-display))))
+									    :name (step-product-name self))))
 							     (set-format-slot %assembly% assembly)
 							     assembly)))
 
@@ -31,9 +31,9 @@
 				   ;;
 				   ;; FLAG -- add object also in case there is actual geometry here. 
 				   ;;
-				   (let ((child-assembly-instance (make-tx-assembly-instance 
+				   (let ((child-assembly-instance (make-tx-assembly-instance
 								   *geometry-kernel*
-								   :name (the-object child strings-for-display))))
+								   :name (step-product-name child))))
 				     (write-the-object child (cad-output-assembly-tree child-assembly-instance))
 				     
 				     (tx-assembly-add-subassembly *geometry-kernel*
@@ -64,26 +64,12 @@
 (define-lens (nurbs surface) ()
   :output-functions
   ((cad-output-assembly (assembly-instance)
-			(let ((color (lookup-color (getf (the display-controls) :color))))
-			  (tx-assembly-add-brep *geometry-kernel*
-						assembly-instance
-						(the brep %native-brep%)
-						:name (the strings-for-display)
-						:red (get-x color)
-						:green (get-y color)
-						:blue (get-z color))))))
+			(step-add-brep assembly-instance self (the brep %native-brep%)))))
 
 (define-lens (nurbs brep) ()
   :output-functions
   ((cad-output-assembly (assembly-instance)
-			(let ((color (lookup-color (getf (the display-controls) :color))))
-			  (tx-assembly-add-brep *geometry-kernel*
-						assembly-instance
-						(the %native-brep%)
-						:name (the strings-for-display)
-						:red (get-x color)
-						:green (get-y color)
-						:blue (get-z color))))))
+			(step-add-brep assembly-instance self (the %native-brep%)))))
 
 (define-lens (nurbs curve) ()
   :output-functions
