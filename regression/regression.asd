@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261111" :depends-on
+ :serial t :version "20261116" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -26,6 +26,7 @@
   (:file "geom-base/source/general-note")
   (:file "geom-base/source/hidden-line") (:file "gwl/source/package")
   (:file "gwl/source/ajax-allowlist") (:file "gwl/source/ajax-json")
+  (:file "gwl/source/answer-body-limit")
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")
   (:file "gwl/source/form-element-tests")
@@ -34,7 +35,9 @@
   (:file "gwl/source/raster")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
-  (:file "gwl/source/test-seq") (:file "issues/source/issue-68")
+  (:file "gwl/source/test-seq")
+  (:file "gwl/source/visitor-log-names")
+  (:file "issues/source/issue-68")
   (:file "surf/source/batten-curves")
   (:file "surf/source/batten-surfaces")
   (:file "threads/source/box-solid")

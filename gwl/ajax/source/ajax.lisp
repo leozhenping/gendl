@@ -185,8 +185,8 @@ restore-from-snap builds a file name from it."
   (with-http-response (req ent :response *response-bad-request*)
     (with-http-body (req ent))))
 
-(defparameter *response-payload-too-large* (net.aserve::make-resp 413 "Payload Too Large"))
-(defparameter *response-length-required* (net.aserve::make-resp 411 "Length Required"))
+;; *response-payload-too-large* and *response-length-required* are defined
+;; in source/answer.lisp, which loads first and refuses with them too.
 
 (defun request-body-admissible? (req ent &key (limit *ajax-max-body-bytes*))
   "True when REQ carries no body, or one whose declared length is within

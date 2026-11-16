@@ -87,12 +87,53 @@ instance at what time should the recovery instance expire?"
   (instance-id ))
 
 
+(defparameter *response-payload-too-large* (net.aserve::make-resp 413 "Payload Too Large"))
+(defparameter *response-length-required* (net.aserve::make-resp 411 "Length Required"))
+
+(defun multipart-body-admissible? (req ent)
+  "True when REQ's body may be read as multipart here.  AllegroServe holds
+a body to net.aserve::*max-request-body-bytes* (32 MiB in Gendl and GDL
+rooms; unbound, or nil, is no limit), but its multipart reader does not
+ask, so /answer asks for it: on any method, since this path runs whenever
+the request carries no query.  Otherwise REQ is answered here -- 413 for a
+declared length over the limit, 411 for a body of undeclared length, which
+no browser sends with a form -- nothing of the body is read or written to
+disk, the connection is closed after the answer, and the answer is nil."
+  (let* ((limit (and (boundp 'net.aserve::*max-request-body-bytes*)
+                     (symbol-value 'net.aserve::*max-request-body-bytes*)))
+         (declared (header-slot-value req :content-length))
+         (length (and declared (ignore-errors (parse-integer declared))))
+         (why (cond ((null limit) nil)
+                    ((and length (minusp length)) "a negative length")
+                    ((and length (> length limit)) (format nil "a body of ~a bytes" length))
+                    (length nil)
+                    ((or declared (header-slot-value req :transfer-encoding))
+                     "a body of undeclared length"))))
+    (if (null why)
+        t
+        (let ((response (if (and length (> length limit))
+                            *response-payload-too-large*
+                            *response-length-required*)))
+          (format *error-output* "~&/answer: ~a refused (limit ~a bytes); answering ~a.~%"
+                  why limit (net.aserve::response-number response))
+          ;; marked refused, so zaserve closes after the answer and drops
+          ;; what it can of the body first; an older zaserve just closes
+          (when (fboundp 'net.aserve::refuse-request-body)
+            (funcall 'net.aserve::refuse-request-body req))
+          (with-http-response (req ent :response response)
+            (setf (net.aserve::request-reply-strategy req)
+                  (remove :keep-alive (net.aserve::request-reply-strategy req)))
+            (with-http-body (req ent)))
+          nil))))
+
 (defun answer (req ent)
   (let ((query (request-query req)))
     
     (when *debug?* (format t "before multi-part processing, query is: ~s~%" query))
     
-    (when (null query) (setq query (process-multipart-submission req)))
+    (when (null query)
+      (unless (multipart-body-admissible? req ent) (return-from answer nil))
+      (setq query (process-multipart-submission req)))
     
     (when gwl::*debug?* (print-variables query))
     
