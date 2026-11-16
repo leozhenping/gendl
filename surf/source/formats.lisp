@@ -134,8 +134,10 @@
 ;; user defined attributes in the CAx-IF manner (a property definition
 ;; whose representation holds one DESCRIPTIVE_REPRESENTATION_ITEM per
 ;; name and value), and corrects two things the assembly writer gets
-;; wrong: it declares every length in metres whatever the model's units,
-;; and writes the radian without its PLANE_ANGLE_UNIT part.
+;; wrong: it declares every length in meters whatever the model's units,
+;; and writes the radian without its PLANE_ANGLE_UNIT part.  A part used
+;; more than once under one explicit part number is written once, as one
+;; PRODUCT placed at each of its occurrences (STEP-MERGE-REUSED-PARTS).
 ;;
 ;; An object gives its metadata through optional messages, each read only
 ;; when the object's type defines it:
@@ -166,9 +168,11 @@ user defined attributes (CAx-IF recommended practice).")
     (:kilometers :si ".KILO.") (:microns :si ".MICRO.")
     (:inches :conversion "INCH" 0.0254d0) (:feet :conversion "FOOT" 0.3048d0)
     (:mils :conversion "MIL" 2.54d-5) (:miles :conversion "MILE" 1609.344d0)
-    (:microinches :conversion "MICROINCH" 2.54d-8))
+    (:microinches :conversion "MICROINCH" 2.54d-8)
+    (:no-units-specified :none))
   "How each of the kernel's length units is declared in STEP: an SI unit
-with its prefix, or a unit converted from the metre by a factor.")
+with its prefix, a unit converted from the meter by a factor, or, for
+:no-units-specified, left as the kernel wrote it.")
 
 (defparameter *p21-whitespace* '(#\Space #\Tab #\Newline #\Return #\Linefeed))
 
@@ -265,19 +269,42 @@ define-object declares, each name once."
     (mapcar #'(lambda(pair) (cons (car pair) (step-attribute-text (cdr pair)))) pairs)))
 
 
+(defun step-object-frame (object)
+  "OBJECT's placement as (origin x-axis z-axis), each a list of three
+numbers in the model's coordinates, or nil for an object without one."
+  (when (typep object 'base-object)
+    (flet ((triple (v) (list (get-x v) (get-y v) (get-z v))))
+      (list (triple (the-object object center))
+            (triple (the-object object (face-normal-vector :right)))
+            (triple (the-object object (face-normal-vector :top)))))))
+
+
 (defun step-product-records (products include-inputs?)
   "The plists STEP-FINISH-ASSEMBLY-TEXT takes, one for each (token . object)
-of PRODUCTS, the root first."
-  (mapcar #'(lambda(entry)
-              (destructuring-bind (token . object) entry
-                (let ((name (step-attribute-text (the-object object strings-for-display))))
-                  (list :token token :name name
-                        :id (let ((id (step-object-message object :step-part-number)))
-                              (if id (step-attribute-text id) name))
-                        :description (let ((text (step-object-message object :step-description)))
-                                       (if text (step-attribute-text text) ""))
-                        :attributes (step-attribute-pairs object include-inputs?)))))
-          (reverse products)))
+of PRODUCTS, the root first.  A part number the object gives
+(step-part-number) is used as it is, and marked :explicit-id? so that
+parts sharing it can be merged; an id that is only the display name is
+made distinct, since parts that merely share a name are different parts."
+  (let ((used (make-hash-table :test #'equal)))
+    (mapcar #'(lambda(entry)
+                (destructuring-bind (token . object) entry
+                  (let* ((name (step-attribute-text (the-object object strings-for-display)))
+                         (explicit (step-object-message object :step-part-number))
+                         (id (if explicit
+                                 (step-attribute-text explicit)
+                                 (do ((candidate name (format nil "~a (~d)" name n))
+                                      (n 2 (1+ n)))
+                                     ((not (gethash candidate used)) candidate)))))
+                    (setf (gethash id used) t)
+                    (list :token token :name name :id id :explicit-id? (and explicit t)
+                          :description (let ((text (step-object-message object :step-description)))
+                                         (if text (step-attribute-text text) ""))
+                          :attributes (step-attribute-pairs object include-inputs?)
+                          :frame (step-object-frame object)
+                          :volume (when (and explicit (typep object 'brep))
+                                    (handler-case (the-object object volume)
+                                      (error () nil)))))))
+            (reverse products))))
 
 
 ;;
@@ -308,17 +335,33 @@ of PRODUCTS, the root first."
     (if (find #\. text) text (concatenate 'string text ".0"))))
 
 
+(defun p21-excerpt (text start)
+  (let ((end (min (length text) (+ start 100))))
+    (concatenate 'string (subseq text start end) (if (< end (length text)) "..." ""))))
+
+
 (defun p21-records (text start end)
   "The records of TEXT from START to END: each statement up to its
-semicolon, outside string literals, trimmed and without the semicolon."
-  (let ((records nil) (in-string? nil) (from start))
+semicolon, outside string literals, trimmed and without the semicolon.
+Text that does not split cleanly is an error naming where it goes wrong,
+never a shorter list: a string literal left open (an apostrophe the
+writer did not double) would otherwise swallow every record after it."
+  (let ((records nil) (in-string? nil) (string-start nil) (from start))
     (loop for i from start below end
           for ch = (char text i)
-          do (cond ((char= ch #\') (setq in-string? (not in-string?)))
+          do (cond ((char= ch #\')
+                    (setq in-string? (not in-string?))
+                    (when in-string? (setq string-start i)))
                    ((and (char= ch #\;) (not in-string?))
                     (let ((record (string-trim *p21-whitespace* (subseq text from i))))
                       (when (plusp (length record)) (push record records)))
                     (setq from (1+ i)))))
+    (when in-string?
+      (error "STEP text: the string literal opened at character ~d is never closed, ~
+so nothing from this record on can be read: ~s"
+             string-start (p21-excerpt text from)))
+    (unless (zerop (length (string-trim *p21-whitespace* (subseq text from end))))
+      (error "STEP text: a record has no closing semicolon: ~s" (p21-excerpt text from)))
     (nreverse records)))
 
 
@@ -384,6 +427,353 @@ hash table MAP has an instance number, made a reference to that one."
       (setq start (+ hit (length old))))))
 
 
+(defun p21-references (body)
+  "The instance numbers BODY refers to, outside string literals, in order."
+  (let ((refs nil) (in-string? nil) (i 0) (n (length body)))
+    (loop while (< i n)
+          do (let ((ch (char body i)))
+               (cond ((char= ch #\') (setq in-string? (not in-string?)) (incf i))
+                     ((and (not in-string?) (char= ch #\#))
+                      (let ((end (or (position-if-not #'digit-char-p body :start (1+ i)) n)))
+                        (when (> end (1+ i)) (push (parse-integer body :start (1+ i) :end end) refs))
+                        (setq i (max end (1+ i)))))
+                     (t (incf i)))))
+    (nreverse refs)))
+
+
+(defun p21-compact (body)
+  "BODY without the whitespace outside its string literals."
+  (let ((in-string? nil))
+    (with-output-to-string (out)
+      (loop for ch across body
+            do (cond ((char= ch #\') (setq in-string? (not in-string?)) (write-char ch out))
+                     ((and (not in-string?) (member ch *p21-whitespace*)))
+                     (t (write-char ch out)))))))
+
+
+(defun p21-matching-paren (text open)
+  (let ((depth 0) (in-string? nil))
+    (loop for i from open below (length text)
+          for ch = (char text i)
+          do (cond ((char= ch #\') (setq in-string? (not in-string?)))
+                   (in-string?)
+                   ((char= ch #\() (incf depth))
+                   ((char= ch #\))
+                    (decf depth)
+                    (when (zerop depth) (return-from p21-matching-paren i)))))
+    (error "STEP text: unbalanced parentheses in ~s" (p21-excerpt text 0))))
+
+
+(defun p21-complex-parts (body)
+  "The partial entities of the complex instance BODY, a list of (NAME .
+ARGUMENTS), ARGUMENTS the text inside that part's parentheses.  Spacing
+outside string literals is dropped, so a part is matched by what it is,
+not by how the writer spaced it."
+  (let* ((text (p21-compact body)) (i 1) (n (length text)) (parts nil))
+    (loop
+      (when (or (>= i n) (char= (char text i) #\))) (return (nreverse parts)))
+      (let* ((open (or (position #\( text :start i)
+                       (error "STEP text: a part without arguments in ~s" (p21-excerpt text 0))))
+             (close (p21-matching-paren text open)))
+        (push (cons (subseq text i open) (subseq text (1+ open) close)) parts)
+        (setq i (1+ close))))))
+
+
+(defun p21-complex-text (parts)
+  "A complex instance made of PARTS, (NAME . ARGUMENTS), in the
+alphabetical order Part 21 requires."
+  (format nil "(~{~%   ~a~}~%)"
+          (mapcar #'(lambda(part) (format nil "~a (~a)" (car part) (cdr part)))
+                  (sort (copy-list parts) #'string< :key #'car))))
+
+
+(defun p21-part (parts name) (assoc name parts :test #'string=))
+
+
+(defun step-meter-length-unit-p (body)
+  "True when BODY is the kernel's meter: a complex LENGTH_UNIT that is the
+SI meter, however it is spaced."
+  (and (null (p21-entity-name body))
+       (let ((parts (p21-complex-parts body)))
+         (and (p21-part parts "LENGTH_UNIT")
+              (equal (cdr (p21-part parts "SI_UNIT")) "$,.METRE.")
+              (not (p21-part parts "CONVERSION_BASED_UNIT"))))))
+
+
+(defun step-bare-radian-p (body)
+  "True when BODY is the SI radian written without its PLANE_ANGLE_UNIT part."
+  (and (null (p21-entity-name body))
+       (let ((parts (p21-complex-parts body)))
+         (and (p21-part parts "NAMED_UNIT")
+              (equal (cdr (p21-part parts "SI_UNIT")) "$,.RADIAN.")
+              (not (p21-part parts "PLANE_ANGLE_UNIT"))))))
+
+
+(defun p21-without-references (body deleted)
+  "BODY with every reference to an id DELETED (a hash table) dropped from
+the aggregates it is listed in.  The second value is true when BODY must
+be deleted too: it is a complex instance that refers to a deleted one, it
+refers to one outside an aggregate, or one of its aggregates is left empty."
+  (let ((name (p21-entity-name body)))
+    (if (null name)
+        (values body t)
+        (let* ((delete? nil)
+               (gone-p #'(lambda(arg) (let ((id (p21-reference-id arg))) (and id (gethash id deleted)))))
+               (args (mapcar #'(lambda(arg)
+                                 (cond ((funcall gone-p arg) (setq delete? t) arg)
+                                       ((and (plusp (length arg)) (char= (char arg 0) #\())
+                                        (let* ((members (p21-arguments (concatenate 'string "L" arg)))
+                                               (kept (remove-if gone-p members)))
+                                          (when (and (find-if gone-p members) (null kept)) (setq delete? t))
+                                          (when (some #'(lambda(member)
+                                                          (some #'(lambda(id) (gethash id deleted))
+                                                                (p21-references member)))
+                                                      kept)
+                                            (setq delete? t))
+                                          (format nil "(~{~a~^, ~})" kept)))
+                                       ((some #'(lambda(id) (gethash id deleted)) (p21-references arg))
+                                        (setq delete? t) arg)
+                                       (t arg)))
+                             (p21-arguments body))))
+          (values (format nil "~a (~{~a~^, ~})" name args) delete?)))))
+
+
+(defun p21-delete-records (records seeds referenced)
+  "RECORDS, (id . body) conses, without the ids SEEDS and what goes with
+them: a record that refers to a deleted one is deleted, or loses it from an
+aggregate (P21-WITHOUT-REFERENCES); and a record REFERENCED (a hash table
+of ids something referred to before the edit) that nothing remaining refers
+to is deleted.  The remaining bodies are edited in place."
+  (let ((cells (make-hash-table)) (referrers (make-hash-table))
+        (deleted (make-hash-table)) (queue (copy-list seeds)))
+    (dolist (record records)
+      (setf (gethash (car record) cells) record)
+      (dolist (ref (remove-duplicates (p21-references (cdr record))))
+        (push (car record) (gethash ref referrers))))
+    (loop while queue
+          do (let ((id (pop queue)))
+               (unless (gethash id deleted)
+                 (setf (gethash id deleted) t)
+                 (dolist (referrer (gethash id referrers))
+                   (let ((cell (gethash referrer cells)))
+                     (unless (or (null cell) (gethash referrer deleted))
+                       (multiple-value-bind (body delete?) (p21-without-references (cdr cell) deleted)
+                         (if delete? (push referrer queue) (setf (cdr cell) body)))))))))
+    (let ((alive (make-hash-table)) (changed? t))
+      (dolist (record records)
+        (unless (gethash (car record) deleted)
+          (dolist (ref (remove-duplicates (p21-references (cdr record))))
+            (incf (gethash ref alive 0)))))
+      (loop while changed?
+            do (setq changed? nil)
+               (dolist (record records)
+                 (let ((id (car record)))
+                   (when (and (not (gethash id deleted)) (gethash id referenced)
+                              (zerop (gethash id alive 0)))
+                     (setf (gethash id deleted) t changed? t)
+                     (dolist (ref (remove-duplicates (p21-references (cdr record))))
+                       (decf (gethash ref alive 0))))))))
+    (remove-if #'(lambda(record) (gethash (car record) deleted)) records)))
+
+
+;;
+;; Rigid placements, (rows . origin): three rows of a rotation whose
+;; columns are the placement's x, y and z axes, and its origin.
+;;
+
+(defun rigid-apply (rotation vector)
+  (mapcar #'(lambda(row) (reduce #'+ (mapcar #'* row vector))) rotation))
+
+(defun rigid-compose (a b)
+  "The placement that applies B, then A."
+  (destructuring-bind (ra . ta) a
+    (destructuring-bind (rb . tb) b
+      (cons (mapcar #'(lambda(row)
+                        (loop for j below 3
+                              collect (loop for k below 3 sum (* (nth k row) (nth j (nth k rb))))))
+                    ra)
+            (mapcar #'+ (rigid-apply ra tb) ta)))))
+
+(defun rigid-inverse (a)
+  (destructuring-bind (r . tr) a
+    (let ((transposed (loop for j below 3 collect (mapcar #'(lambda(row) (nth j row)) r))))
+      (cons transposed (mapcar #'- (rigid-apply transposed tr))))))
+
+(defun rigid-from-axes (origin z-axis x-axis)
+  "The placement at ORIGIN with axes Z-AXIS and X-AXIS, as AXIS2_PLACEMENT_3D
+reads them: Z-AXIS normalized, X-AXIS made perpendicular to it."
+  (flet ((unit (v) (let ((len (sqrt (reduce #'+ (mapcar #'* v v))))) (mapcar #'(lambda(c) (/ c len)) v)))
+         (cross (a b) (list (- (* (second a) (third b)) (* (third a) (second b)))
+                            (- (* (third a) (first b)) (* (first a) (third b)))
+                            (- (* (first a) (second b)) (* (second a) (first b))))))
+    (let* ((z (unit z-axis))
+           (x (unit (let ((d (reduce #'+ (mapcar #'* x-axis z))))
+                      (mapcar #'(lambda(xc zc) (- xc (* d zc))) x-axis z))))
+           (y (cross z x)))
+      (cons (loop for i below 3 collect (list (nth i x) (nth i y) (nth i z)))
+            origin))))
+
+(defun p21-number-list (arg)
+  "The numbers of a Part 21 list such as (0., 1.5, -2.E-3), as double floats."
+  (let ((*read-default-float-format* 'double-float) (*read-eval* nil))
+    (mapcar #'(lambda(item) (float (read-from-string item) 1d0))
+            (p21-arguments (concatenate 'string "L" arg)))))
+
+(defun p21-placement (cells id)
+  "The AXIS2_PLACEMENT_3D numbered ID, a rigid placement, or nil."
+  (let ((body (cdr (gethash id cells))))
+    (when (and body (equal (p21-entity-name body) "AXIS2_PLACEMENT_3D"))
+      (flet ((triple (arg default)
+               (let ((ref (p21-reference-id arg)))
+                 (if ref (p21-number-list (second (p21-arguments (cdr (gethash ref cells))))) default))))
+        (let ((args (p21-arguments body)))
+          (rigid-from-axes (triple (second args) nil)
+                           (triple (third args) '(0d0 0d0 1d0))
+                           (triple (fourth args) '(1d0 0d0 0d0))))))))
+
+(defun p21-coordinate (number)
+  (p21-real (if (< (abs number) 1d-12) 0d0 number)))
+
+
+(defun step-merge-reused-parts (records product-of add)
+  "RECORDS with each leaf product that shares an explicit part number with
+an earlier one merged into it: its occurrence refers to the first part's
+PRODUCT_DEFINITION and shape, placed where this part stands, and its own
+product, shape and geometry are deleted.  PRODUCT-OF maps a PRODUCT's id
+to its plist from STEP-PRODUCT-RECORDS; ADD makes a new record from a body
+and returns its id.  The kernel writes every part's geometry where it
+stands in the model, so the placement of an occurrence is the rigid motion
+from the first part's frame to its own (:frame), applied on top of the
+placement the kernel gave it.  A part that cannot be merged (no frame, a
+different volume, not one plain occurrence) is warned about and written as
+a product of its own."
+  (let ((cells (make-hash-table)) (referenced (make-hash-table))
+        (formation-product (make-hash-table)) (definition-formation (make-hash-table))
+        (shape-of-definition (make-hash-table)) (shape-of-occurrence (make-hash-table))
+        (representation-of-shape (make-hash-table)) (relation-of-shape (make-hash-table))
+        (parents (make-hash-table)) (occurrences-of (make-hash-table))
+        (breps-of-representation (make-hash-table)) (definitions nil))
+    (dolist (record records)
+      (setf (gethash (car record) cells) record)
+      (dolist (ref (p21-references (cdr record))) (setf (gethash ref referenced) t)))
+    (dolist (record records)
+      (destructuring-bind (id . body) record
+        (let* ((name (p21-entity-name body)) (args (and name (p21-arguments body))))
+          (cond ((null name))
+                ((eql 0 (search "PRODUCT_DEFINITION_FORMATION" name))
+                 (setf (gethash id formation-product) (p21-reference-id (third args))))
+                ((equal name "PRODUCT_DEFINITION")
+                 (setf (gethash id definition-formation) (p21-reference-id (third args)))
+                 (push id definitions))
+                ((equal name "PRODUCT_DEFINITION_SHAPE")
+                 (let ((of (p21-reference-id (third args))))
+                   (setf (gethash of shape-of-definition) id (gethash of shape-of-occurrence) id)))
+                ((equal name "SHAPE_DEFINITION_REPRESENTATION")
+                 (setf (gethash (p21-reference-id (first args)) representation-of-shape)
+                       (p21-reference-id (second args))))
+                ((equal name "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION")
+                 (setf (gethash (p21-reference-id (second args)) relation-of-shape)
+                       (p21-reference-id (first args))))
+                ((equal name "NEXT_ASSEMBLY_USAGE_OCCURRENCE")
+                 (setf (gethash (p21-reference-id (fourth args)) parents) t)
+                 (push id (gethash (p21-reference-id (fifth args)) occurrences-of)))
+                ((equal name "SHAPE_REPRESENTATION_RELATIONSHIP")
+                 (let ((brep-representation (cdr (gethash (p21-reference-id (fourth args)) cells))))
+                   (when brep-representation
+                     (setf (gethash (p21-reference-id (third args)) breps-of-representation)
+                           (p21-references (second (p21-arguments brep-representation)))))))))))
+    (let ((groups nil) (seeds nil))
+      ;; leaf definitions whose product carries an explicit part number, by part number
+      (dolist (definition (reverse definitions))
+        (let* ((product-id (gethash (gethash definition definition-formation) formation-product))
+               (product (gethash product-id product-of)))
+          (when (and product (getf product :explicit-id?) (not (gethash definition parents)))
+            (let ((group (assoc (getf product :id) groups :test #'string=)))
+              (if group
+                  (nconc group (list (list definition product-id product)))
+                  (push (list (getf product :id) (list definition product-id product)) groups))))))
+      (dolist (group (reverse groups))
+        (destructuring-bind (part-number first-member &rest others) group
+          ;; each member merges into the first earlier one of the same volume; a
+          ;; member of another volume starts a shape of its own, said once
+          (let ((keepers (list first-member)))
+            (dolist (other others)
+              (destructuring-bind (definition product-id product) other
+                (let ((keeper (find-if #'(lambda(keeper)
+                                           (let ((v (getf product :volume)) (v0 (getf (third keeper) :volume)))
+                                             (or (not (numberp v)) (not (numberp v0))
+                                                 (<= (abs (- v v0)) (* 1d-4 (max 1d0 (abs v0)))))))
+                                       keepers)))
+                  (if (null keeper)
+                      (progn
+                        (warn "STEP: ~a shares part number ~s with ~a, but its volume ~,6f differs from ~,6f; ~
+written as a part of its own, so two different PRODUCTs carry that part number."
+                              (getf product :name) part-number (getf (third (first keepers)) :name)
+                              (getf product :volume) (getf (third (first keepers)) :volume))
+                        (setq keepers (append keepers (list other))))
+                      (destructuring-bind (definition-0 product-id-0 product-0) keeper
+                        (declare (ignore product-id-0))
+                        (let* ((occurrences (gethash definition occurrences-of))
+                               (occurrence (first occurrences))
+                               (relation (gethash (gethash occurrence shape-of-occurrence) relation-of-shape))
+                               (parts (and relation (null (p21-entity-name (cdr (gethash relation cells))))
+                                           (p21-complex-parts (cdr (gethash relation cells)))))
+                               (representations (and parts (mapcar #'p21-reference-id
+                                                                   (nthcdr 2 (p21-arguments
+                                                                              (format nil "R(~a)" (cdr (p21-part parts "REPRESENTATION_RELATIONSHIP"))))))))
+                               (transformation (and parts (p21-reference-id (cdr (p21-part parts "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION")))))
+                               (shape (gethash (gethash definition shape-of-definition) representation-of-shape))
+                               (shape-0 (gethash (gethash definition-0 shape-of-definition) representation-of-shape))
+                               (parent-shape (find-if #'(lambda(id) (not (eql id shape))) representations))
+                               (transform-items (and transformation (gethash transformation cells)
+                                                     (mapcar #'p21-reference-id
+                                                             (nthcdr 2 (p21-arguments (cdr (gethash transformation cells)))))))
+                               (shape-items (and shape (p21-references (second (p21-arguments (cdr (gethash shape cells)))))))
+                               (child-item (find-if #'(lambda(id) (member id shape-items)) transform-items))
+                               (parent-item (find-if #'(lambda(id) (not (eql id child-item))) transform-items))
+                               (item-0 (and shape-0 (find-if #'(lambda(id) (p21-placement cells id))
+                                                             (p21-references (second (p21-arguments (cdr (gethash shape-0 cells))))))))
+                               (problem
+                                 (cond ((not (and (getf product :frame) (getf product-0 :frame))) "it has no placement")
+                                       ((not (and (numberp (getf product :volume)) (numberp (getf product-0 :volume))))
+                                        "its volume is unknown")
+                                       ((/= (length occurrences) 1) "it is not used exactly once")
+                                       ((not (and relation representations transformation shape shape-0 parent-shape
+                                                  (= (length transform-items) 2) child-item parent-item item-0
+                                                  (member shape representations)))
+                                        "the kernel's text for it is not in the expected form"))))
+                          (if problem
+                              (warn "STEP: ~a shares part number ~s with ~a, but ~a; written as a part of its own."
+                                    (getf product :name) part-number (getf product-0 :name) problem)
+                              (let* ((frame (getf product :frame)) (frame-0 (getf product-0 :frame))
+                                     (motion (rigid-compose (rigid-from-axes (first frame) (third frame) (second frame))
+                                                            (rigid-inverse (rigid-from-axes (first frame-0) (third frame-0) (second frame-0)))))
+                                     (given (rigid-compose (p21-placement cells parent-item)
+                                                           (rigid-inverse (p21-placement cells child-item))))
+                                     (placement (rigid-compose given (rigid-compose motion (p21-placement cells item-0))))
+                                     (rotation (car placement))
+                                     (point (funcall add (format nil "CARTESIAN_POINT ('', (~{~a~^, ~}))"
+                                                                 (mapcar #'p21-coordinate (cdr placement)))))
+                                     (z-axis (funcall add (format nil "DIRECTION ('', (~{~a~^, ~}))"
+                                                                  (mapcar #'(lambda(row) (p21-coordinate (third row))) rotation))))
+                                     (x-axis (funcall add (format nil "DIRECTION ('', (~{~a~^, ~}))"
+                                                                  (mapcar #'(lambda(row) (p21-coordinate (first row))) rotation))))
+                                     (new-item (funcall add (format nil "AXIS2_PLACEMENT_3D ('', #~d, #~d, #~d)" point z-axis x-axis))))
+                                (flet ((repoint! (id &rest pairs)
+                                         (let ((map (make-hash-table)))
+                                           (loop for (old new) on pairs by #'cddr do (setf (gethash old map) new))
+                                           (setf (cdr (gethash id cells)) (p21-replace-references (cdr (gethash id cells)) map)))))
+                                  (repoint! occurrence definition definition-0)
+                                  (repoint! relation shape shape-0)
+                                  (repoint! transformation child-item item-0 parent-item new-item)
+                                  (repoint! parent-shape parent-item new-item))
+                                (setq seeds (append seeds
+                                                    (list product-id (gethash definition definition-formation) definition
+                                                          (gethash definition shape-of-definition) shape)
+                                                    (gethash shape breps-of-representation))))))))))))))
+      (if seeds (p21-delete-records records seeds referenced) records))))
+
+
 (defun step-finish-assembly-text (text &key products units author organization
                                             (attribute-set-name "attributes")
                                             (general-property? t))
@@ -429,6 +819,10 @@ application protocol without it."
                                       (p21-string (getf product :name))
                                       (p21-string (getf product :description))
                                       (nthcdr 3 args))))))))
+      ;; A part used again under the same part number is one PRODUCT.
+      (setq records (step-merge-reused-parts records product-of #'add!))
+      (clrhash cells)
+      (dolist (record records) (setf (gethash (car record) cells) record))
       ;; ... and is found again through its formation and its definition.
       (dolist (record records)
         (destructuring-bind (id . body) record
@@ -460,45 +854,56 @@ application protocol without it."
                       (add! (format nil "GENERAL_PROPERTY_ASSOCIATION ('', '', #~d, #~d)"
                                     general-property property))))))))))
 
-      ;; Units: the writer declares metres; say what the model is in.
-      (let ((spec (rest (assoc units *step-length-units*)))
-            (bases (let (ids)
-                     (dolist (record records ids)
-                       (when (equal (p21-entity-name (cdr record)) "LENGTH_MEASURE_WITH_UNIT")
-                         (push (p21-reference-id (second (p21-arguments (cdr record)))) ids))))))
-        (when (and units (null spec)) (warn "STEP: no declaration known for units ~s; left as metres." units))
-        (when (and spec (not (and (eq (first spec) :si) (null (second spec)))))
-          (let ((converted (make-hash-table)))
-            (dolist (record records)
-              (destructuring-bind (id . body) record
-                (when (and (null (p21-entity-name body))
-                           (search "LENGTH_UNIT" body)
-                           (search "SI_UNIT ($, .METRE.)" body)
-                           (not (member id bases)))
-                  (ecase (first spec)
-                    (:si (set-body! id (p21-replace-all body "SI_UNIT ($, .METRE.)"
-                                                        (format nil "SI_UNIT (~a, .METRE.)" (second spec)))))
-                    (:conversion
-                     ;; the metre stays, as the base the converted unit is measured in
-                     (let* ((measure (add! (format nil "LENGTH_MEASURE_WITH_UNIT (LENGTH_MEASURE(~a), #~d)"
-                                                   (p21-real (third spec)) id)))
-                            (exponents (add! "DIMENSIONAL_EXPONENTS (1., 0., 0., 0., 0., 0., 0.)")))
-                       (setf (gethash id converted)
-                             (add! (format nil "(~%   CONVERSION_BASED_UNIT (~a, #~d)~%   LENGTH_UNIT ()~%   NAMED_UNIT (#~d)~%)"
-                                           (p21-string (second spec)) measure exponents)))))))))
-            ;; what used the metre (the contexts, their uncertainty) uses the new unit
-            (when (plusp (hash-table-count converted))
-              (dolist (record records)
-                (setf (cdr record) (p21-replace-references (cdr record) converted))))))
+      ;; Units: the writer declares meters; say what the model is in.  The
+      ;; kernel's units are found by what they are, whatever their spacing,
+      ;; and a conversion that finds nothing to convert says so.
+      (let* ((spec (rest (assoc units *step-length-units*)))
+             (bases (let (ids)
+                      (dolist (record records ids)
+                        (when (equal (p21-entity-name (cdr record)) "LENGTH_MEASURE_WITH_UNIT")
+                          (push (p21-reference-id (second (p21-arguments (cdr record)))) ids)))))
+             (meters (remove-if-not #'(lambda(record)
+                                        (and (not (member (car record) bases))
+                                             (step-meter-length-unit-p (cdr record))))
+                                    records)))
+        (cond ((null units))
+              ((null spec)
+               (warn "STEP: no declaration known for units ~s; the file's lengths are left as the kernel declared them." units))
+              ((eq (first spec) :none))
+              ((and (eq (first spec) :si) (null (second spec))))
+              ((null meters)
+               (warn "STEP: no meter length unit found in the kernel's text, so the file's lengths ~
+are not declared as ~(~a~); they stand as the kernel declared them." units))
+              (t
+               (let ((converted (make-hash-table)))
+                 (dolist (record meters)
+                   (destructuring-bind (id . body) record
+                     (ecase (first spec)
+                       (:si (set-body! id (p21-complex-text
+                                           (mapcar #'(lambda(part)
+                                                       (if (string= (car part) "SI_UNIT")
+                                                           (cons "SI_UNIT" (format nil "~a, .METRE." (second spec)))
+                                                           part))
+                                                   (p21-complex-parts body)))))
+                       (:conversion
+                        ;; the meter stays, as the base the converted unit is measured in
+                        (let* ((measure (add! (format nil "LENGTH_MEASURE_WITH_UNIT (LENGTH_MEASURE(~a), #~d)"
+                                                      (p21-real (third spec)) id)))
+                               (exponents (add! "DIMENSIONAL_EXPONENTS (1., 0., 0., 0., 0., 0., 0.)")))
+                          (setf (gethash id converted)
+                                (add! (format nil "(~%   CONVERSION_BASED_UNIT (~a, #~d)~%   LENGTH_UNIT ()~%   NAMED_UNIT (#~d)~%)"
+                                              (p21-string (second spec)) measure exponents))))))))
+                 ;; what used the meter (the contexts, their uncertainty) uses the new unit
+                 (when (plusp (hash-table-count converted))
+                   (dolist (record records)
+                     (setf (cdr record) (p21-replace-references (cdr record) converted)))))))
 
         ;; The radian: a NAMED_UNIT that is an SI_UNIT is a PLANE_ANGLE_UNIT too.
         (dolist (record records)
-          (let ((body (cdr record)))
-            (when (and (null (p21-entity-name body))
-                       (search "SI_UNIT ($, .RADIAN.)" body)
-                       (not (search "PLANE_ANGLE_UNIT" body)))
-              (setf (cdr record)
-                    (format nil "(~%   NAMED_UNIT (*)~%   PLANE_ANGLE_UNIT ()~%   SI_UNIT ($, .RADIAN.)~%)"))))))
+          (when (step-bare-radian-p (cdr record))
+            (setf (cdr record)
+                  (p21-complex-text (cons (cons "PLANE_ANGLE_UNIT" "")
+                                          (p21-complex-parts (cdr record))))))))
 
       ;; Every other place a token stands (an occurrence's name) takes the part's name.
       (dolist (record records)
