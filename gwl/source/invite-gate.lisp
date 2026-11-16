@@ -37,7 +37,9 @@
 ;; Turning the gate on is setting its invites file: (setf
 ;; (invite-gate:gate-invites-file *gate*) "/path/to/invites.sexp").
 ;; Mint with (invite-gate:mint-invite! *gate* "Name"), which answers
-;; the link to hand out.  The file lives on the server and the token
+;; the link to hand out, and refuses a name an application could not
+;; name a visitor's records by, or one too like a name already invited
+;; (name-problem).  The file lives on the server and the token
 ;; never leaves it except in that link.
 ;;
 ;; Uses only AllegroServe and net.uri, so it loads cold anywhere gwl
@@ -48,7 +50,7 @@
     (:export #:gate #:make-gate #:gate-name #:gate-prefix #:gate-cookie
              #:gate-invites-file #:gate-public-base #:gate-days
              #:gate-on? #:read-invites #:find-invite #:random-token
-             #:invite-url #:mint-invite! #:revoke-invite! #:invites-report
+             #:invite-url #:name-problem #:mint-invite! #:revoke-invite! #:invites-report
              #:request-token #:invite-allowed? #:ensure-invite-cookie!
              #:secure-request? #:refusal-page #:close-after-reply! #:refuse
              #:invite-door #:publish-invite-door))
@@ -110,10 +112,39 @@ random state."
   "The link that admits TOKEN's person."
   (format nil "~a~a/invite/~a" (string-right-trim "/" (gate-public-base gate)) (gate-prefix gate) token))
 
+(defun name-letters (name)
+  "NAME's letters and digits alone, in order, in lower case."
+  (string-downcase (remove-if-not #'alphanumericp name)))
+
+(defun name-problem (gate name)
+  "Why NAME cannot go on a new invite at GATE, as words, or nil when it
+can.  A name is a string of at most 100 characters with a letter or digit
+in it, and no / or \\ or control character: what an application names a
+visitor's records by (visitor-log's usable-name-p is the same rule, less
+the letter).  And a name new to the roster must not have the same letters
+and digits as one on it, or as open-gate: an application that names a
+file by the name would give the two people one record.  The same name
+again, a second link for one person, is fine."
+  (cond ((not (stringp name)) "A name is a string.")
+        ((> (length name) 100) "A name has at most 100 characters.")
+        ((find-if (lambda (c) (or (member c '(#\/ #\\)) (< (char-code c) 32) (= (char-code c) 127))) name)
+         "A name has no / or \\ and no control character in it.")
+        ((string= (name-letters name) "") "A name has a letter or digit in it.")
+        ((string= (name-letters name) "opengate") "open-gate is the name of everyone an open gate admits.")
+        (t (let ((like (find-if (lambda (other)
+                                  (and (stringp other) (string/= other name)
+                                       (string= (name-letters other) (name-letters name))))
+                                (mapcar #'second (read-invites gate)))))
+             (and like (format nil "~s is too like ~s, already invited: give the same name, or one ~
+with other letters." name like))))))
+
 (defun mint-invite! (gate name)
-  "A new invite for NAME, appended to GATE's file: (values token url)."
+  "A new invite for NAME, appended to GATE's file: (values token url).
+An error, and nothing written, when NAME cannot be one (name-problem)."
   (unless (gate-invites-file gate)
     (error "The gate ~a has no invites file; set it first." (gate-name gate)))
+  (let ((problem (name-problem gate name)))
+    (when problem (error "No invite for ~s: ~a" name problem)))
   (let ((token (random-token)))
     (with-open-file (out (gate-invites-file gate) :direction :output
                                                   :if-exists :append :if-does-not-exist :create)

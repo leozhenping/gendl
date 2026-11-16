@@ -14,7 +14,12 @@
 ;; (the path), :query (with any invite token taken out), :body (as much
 ;; of it as the log keeps), and for an upload :upload (the kept file,
 ;; under <directory>/<name>/) and :bytes.  No invite token is written
-;; anywhere.
+;; anywhere: an invite= pair leaves the query however its key is
+;; spelled, and the token the request carries is put as [invite]
+;; wherever else it appears.  A name that is blank, dots alone, longer
+;; than *longest-name* or has a / or \ or a control character in it
+;; (usable-name-p) has no record: nothing is written, read or deleted
+;; under it, and the functions that write or delete say so.
 ;;
 ;; A log is off until it has a directory: keeping what visitors do, and
 ;; what they upload, is the operator's decision, and something the
@@ -51,7 +56,7 @@
 (gwl:define-package :visitor-log
     (:export #:visitor-log #:make-visitor-log #:visitor-log-directory #:visitor-log-reads
              #:visitor-log-worth #:visitor-log-body-characters #:visitor-log-lock
-             #:open-log! #:log-on? #:invitee #:admin? #:visitor-file-name #:utc-stamp
+             #:open-log! #:log-on? #:invitee #:admin? #:usable-name-p #:visitor-file-name #:utc-stamp
              #:query-without-invite #:query-part #:upload-type #:note! #:lines
              #:line-mark #:delete-line! #:delete-visitor! #:visitor-keys #:kept-file
              #:*admin-css* #:*admin-script* #:admin-page))
@@ -97,12 +102,33 @@ anyone (a room with no gate), nil for no one."
            (member (invitee gate req) admins :test #'equal)
            t)))
 
+(defparameter *longest-name* 100
+  "The most characters an invite's name may have.")
+
+(defun usable-name-p (name)
+  "Whether NAME, an invite's name, can name a visitor's file: a string of
+at most *longest-name* characters, not blank, not dots alone, with no /
+or \\ and no control character in it.  invite-gate's mint-invite! holds
+a new name to the same rule."
+  (and (stringp name)
+       (<= 1 (length name) *longest-name*)
+       (string/= (string-trim " " name) "")
+       (notevery (lambda (c) (char= c #\.)) name)
+       (notany (lambda (c) (or (member c '(#\/ #\\)) (< (char-code c) 32) (= (char-code c) 127))) name)))
+
 (defun visitor-file-name (who)
   "WHO, an invite's name or nil, as a file name: letters, digits, - and _
-as they are, anything else _, and \"open-gate\" for nil."
-  (if who
-      (map 'string (lambda (c) (if (or (alphanumericp c) (member c '(#\- #\_))) c #\_)) who)
-      "open-gate"))
+as they are, anything else _, and \"open-gate\" for nil.  Nil for a name
+that is not usable-name-p: nothing is kept or deleted under it."
+  (cond ((null who) "open-gate")
+        ((usable-name-p who)
+         (map 'string (lambda (c) (if (or (alphanumericp c) (member c '(#\- #\_))) c #\_)) who))))
+
+(defun file-name-of (who)
+  "WHO's file name, or an error when there can be none."
+  (or (visitor-file-name who)
+      (error "~s cannot name a visitor's record: a name is not blank or dots alone, ~
+and has no / or \\, no control character and at most ~d characters." who *longest-name*)))
 
 (defun utc-stamp (&optional (time (get-universal-time)))
   (multiple-value-bind (second minute hour day month year) (decode-universal-time time 0)
@@ -110,12 +136,33 @@ as they are, anything else _, and \"open-gate\" for nil."
 
 ;;; Lines.
 
+(defun invite-pair-p (pair)
+  "Whether PAIR, one key=value of a query, is invite=, its key read as
+the gate reads it (%69nvite= is invite= too)."
+  (let ((key (subseq pair 0 (or (position #\= pair) (length pair)))))
+    (string-equal "invite"
+                  (or (ignore-errors (car (first (net.aserve:form-urlencoded-to-query
+                                                  (concatenate 'string key "=")
+                                                  :external-format :utf-8))))
+                      key))))
+
+(defun without-token (text token)
+  "TEXT with every occurrence of TOKEN, an invite token, put as [invite]."
+  (if (and (stringp text) (stringp token) (plusp (length token)) (search token text))
+      (with-output-to-string (out)
+        (loop with start = 0
+              for at = (search token text :start2 start)
+              do (write-string text out :start start :end at)
+              while at
+              do (write-string "[invite]" out)
+                 (setf start (+ at (length token)))))
+      text))
+
 (defun query-without-invite (req)
   "REQ's query string with any invite token taken out."
   (let ((query (net.uri:uri-query (net.aserve:request-uri req))))
     (and query
-         (let ((kept (remove-if (lambda (pair) (string-equal "invite=" pair :end2 (min 7 (length pair))))
-                                (uiop:split-string query :separator "&"))))
+         (let ((kept (remove-if #'invite-pair-p (uiop:split-string query :separator "&"))))
            (and kept (format nil "~{~a~^&~}" kept))))))
 
 (defun query-part (query name)
@@ -162,7 +209,17 @@ which could wait on a body nobody meant to read."
       (terpri out))))
 
 (defun log-file (log who)
-  (merge-pathnames (format nil "~a.log" (visitor-file-name who)) (visitor-log-directory log)))
+  (merge-pathnames (format nil "~a.log" (file-name-of who)) (visitor-log-directory log)))
+
+(defun uploads-directory (log who)
+  "Where WHO's uploads are kept: a directory one level under LOG's, never
+LOG's own or any other; an error for a name there can be no file of."
+  (let* ((top (visitor-log-directory log))
+         (name (file-name-of who))
+         (dir (merge-pathnames (make-pathname :directory (list :relative name)) top)))
+    (unless (equal (pathname-directory dir) (append (pathname-directory top) (list name)))
+      (error "~s does not name a place under the log." who))
+    dir))
 
 (defun note! (log gate req &key upload more)
   "A line for REQ in its visitor's file, with UPLOAD, the octets of a
@@ -173,7 +230,8 @@ not cost anyone their request: the trouble goes to *error-output*."
   (when (and (log-on? log) (or upload (worth? log req)))
     (handler-case
         (let* ((who (invitee gate req))
-               (name (visitor-file-name who))
+               (name (file-name-of who))
+               (token (and gate (invite-gate:gate-on? gate) (invite-gate:request-token gate req)))
                (time (get-universal-time))
                (door (net.uri:uri-path (net.aserve:request-uri req)))
                (kept (and upload
@@ -183,8 +241,8 @@ not cost anyone their request: the trouble goes to *error-output*."
                                   (upload-type log upload))))
                (line (append (list :time (utc-stamp time) :who who
                                    :method (net.aserve:request-method req) :door door
-                                   :query (query-without-invite req)
-                                   :body (and (not upload) (read-body-text log req))
+                                   :query (without-token (query-without-invite req) token)
+                                   :body (and (not upload) (without-token (read-body-text log req) token))
                                    :upload kept :bytes (and upload (length upload)))
                              more)))
           (bt:with-lock-held ((visitor-log-lock log))
@@ -205,7 +263,7 @@ not cost anyone their request: the trouble goes to *error-output*."
 (defun lines (log who)
   "The lines of the visitor's file, WHO their name or their file name,
 oldest first, read with nothing evaluated."
-  (let ((file (and (log-on? log) (probe-file (log-file log who)))))
+  (let ((file (and (log-on? log) (visitor-file-name who) (probe-file (log-file log who)))))
     (when file
       (with-open-file (in file :external-format :utf-8)
         (with-standard-io-syntax
@@ -239,6 +297,7 @@ upload kept with it deleted; an error unless the line there has MARK
 (line-mark), as it will not once the file has been rewritten.  The file
 is written anew beside itself and put in its place whole; the last line
 gone, the file goes.  The line."
+  (file-name-of who)
   (bt:with-lock-held ((visitor-log-lock log))
     (let* ((lines (lines log who))
            (line (and (integerp index) (<= 0 index) (nth index lines))))
@@ -248,7 +307,7 @@ gone, the file goes.  The line."
             (kept (append (subseq lines 0 index) (nthcdr (1+ index) lines)))
             (upload (getf line :upload)))
         (if kept
-            (let ((anew (merge-pathnames (format nil "~a.rewrite" (visitor-file-name who))
+            (let ((anew (merge-pathnames (format nil "~a.rewrite" (file-name-of who))
                                          (visitor-log-directory log))))
               (with-open-file (out anew :direction :output :if-exists :supersede :external-format :utf-8)
                 (dolist (line kept) (print-line line out)))
@@ -261,13 +320,13 @@ gone, the file goes.  The line."
 
 (defun delete-visitor! (log who)
   "Everything LOG keeps of the visitor: their file and their uploads.
-Their invite stays.  What went, as (:lines n :uploads n)."
+Their invite stays.  What went, as (:lines n :uploads n).  An error, and
+nothing deleted, for a name there can be no record of (usable-name-p)."
   (let ((lines 0) (uploads 0))
     (when (log-on? log)
       (bt:with-lock-held ((visitor-log-lock log))
         (let ((file (probe-file (log-file log who)))
-              (kept (probe-file (merge-pathnames (format nil "~a/" (visitor-file-name who))
-                                                 (visitor-log-directory log)))))
+              (kept (probe-file (uploads-directory log who))))
           (when file
             (setf lines (length (lines log who)))
             (delete-file file))
