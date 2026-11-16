@@ -28,7 +28,7 @@
    :retire-when "Quicklisp's zacl source points at the live fork")
   (:project "zaserve" :dir "zaserve-20261015-git"
    :source "https://gitlab.common-lisp.net/dcooper/zaserve.git"
-   :commit "3dd80811005e75fe39be80d3ace53e4788f85140"
+   :commit "ae4c7a6abd56da445fa2563b54a2ce10754dcfe4"
    :why "the web server; the dist's aserve 20230618 predates the ports"
    :retire-when "Quicklisp's aserve source points at the live fork")
   (:project "trivial-mimes" :dir "trivial-mimes-20261025-git"
