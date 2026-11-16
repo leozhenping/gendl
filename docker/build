@@ -97,13 +97,41 @@ repo_commit() {
     fi
     echo "${commit}"
 }
-# repo_origin DIR: DIR's origin URL with any credentials removed, or
-# "unknown".
+# repo_origin DIR: DIR's origin URL as the image may show it, or
+# "unknown", by the rules of the GDL build manager's
+# origin-without-credentials: blanks and any ?query or #fragment off (a
+# token can ride as ?private_token=), then the user and password of a
+# scheme://...@host address cut at the LAST @, so a password holding @
+# or / goes whole.  An ssh:// login with no password stays, as does a
+# git@host:path address; one with a password before its @ loses the
+# user part.  An https address with an @ in its path comes out short:
+# an address may come out wrong, a credential never comes out.  It runs
+# with xtrace off: CI runs this script under bash -x, and the URL read
+# back from a CI clone is the tokened one.
 repo_origin() {
-    local url
+    case $- in *x*) set +x; local xtrace=1 ;; esac
+    local url scheme rest user
     url="$(git -C "$1" remote get-url origin 2>/dev/null)" || url=""
-    url="$(printf '%s' "${url}" | sed -E 's#^([a-z+]+://)[^/@]*@#\1#')"
+    url="${url#"${url%%[![:space:]]*}"}"
+    url="${url%"${url##*[![:space:]]}"}"
+    url="${url%%[?#]*}"
+    if [[ "$url" == *://* ]]; then
+        scheme="${url%%://*}"
+        rest="${url#*://}"
+        if [[ "$rest" == *@* ]]; then
+            user="${rest%@*}"
+            if [[ "${scheme,,}" == ssh ]]; then
+                if [[ "$user" == *:* ]]; then url="${scheme}://${user%%:*}@${rest##*@}"; fi
+            else
+                url="${scheme}://${rest##*@}"
+            fi
+        fi
+    elif [[ "$url" == *@* && "${url%@*}" == *:* ]]; then
+        url="${url##*@}"
+    fi
     echo "${url:-unknown}"
+    if [ -n "${xtrace}" ]; then set -x; fi
+    return 0
 }
 gendl_commit="${CI_COMMIT_SHA:-$(repo_commit .)}"
 [ -n "${gendl_commit}" ] || { echo "No commit for this checkout: the image must record the Gendl it is built from"; exit 1; }
