@@ -21,7 +21,10 @@
 ;; requests, puts back what was there, and checks that a data part and a
 ;; file part over it are answered 413 with nothing written, that the same
 ;; body on a GET is refused too, and that a file under it still lands.  A
-;; request that signals is reported as such rather than raising.
+;; client that declares a body over it and waits for 100 Continue gets the
+;; 413 straight away, never an invitation to send the body (Ruling 246,
+;; 2026-11-16).  A request that signals is reported as such rather than
+;; raising.
 ;;
 
 (defparameter *answer-body-limit-test-bytes* 4096)
@@ -54,6 +57,30 @@ given, SIZE bytes of content."
                                            *answer-body-limit-boundary*)))
     (error () :signaled)))
 
+(defun answer-body-limit-first-line (length)
+  "The first status line /answer sends a client that declares a multipart
+body of LENGTH bytes, asks for 100 Continue and sends nothing yet; else
+:no-answer within ten seconds, or :signaled.  Allegro's own sockets there,
+since its images carry no usocket."
+  (handler-case
+      (let* ((port (gwl::server-port :server *http-server*))
+             #-allegro (socket (usocket:socket-connect "127.0.0.1" port))
+             (stream #+allegro (socket:make-socket :remote-host "127.0.0.1" :remote-port port)
+                     #-allegro (usocket:socket-stream socket))
+             (crlf (format nil "~c~c" #\return #\linefeed)))
+        (unwind-protect
+             (progn
+               (format stream "POST /answer HTTP/1.1~aHost: 127.0.0.1~aContent-Type: multipart/form-data; boundary=~a~aContent-Length: ~d~aExpect: 100-continue~a~a"
+                       crlf crlf *answer-body-limit-boundary* crlf length crlf crlf crlf)
+               (force-output stream)
+               (if #+allegro (mp:wait-for-input-available stream :timeout 10)
+                   #-allegro (usocket:wait-for-input socket :timeout 10 :ready-only t)
+                   (string-right-trim '(#\return) (read-line stream nil ""))
+                   :no-answer))
+          #+allegro (ignore-errors (close stream :abort t))
+          #-allegro (ignore-errors (usocket:socket-close socket))))
+    (error () :signaled)))
+
 (defun answer-body-limit-file (filename)
   (merge-pathnames filename (glisp:temporary-folder)))
 
@@ -75,7 +102,8 @@ each got and whether the over-limit file reached the disk."
                  :over-written? (and (probe-file (answer-body-limit-file over-file)) t)
                  :get-over (answer-body-limit-post (answer-body-limit-body "a" nil over) :method :get)
                  :file-under (answer-body-limit-post (answer-body-limit-body "a" under-file under))
-                 :under-written? (and (probe-file (answer-body-limit-file under-file)) t)))
+                 :under-written? (and (probe-file (answer-body-limit-file under-file)) t)
+                 :continue-over (answer-body-limit-first-line over)))
       (if bound?
           (setf (symbol-value 'net.aserve::*max-request-body-bytes*) old)
           (makunbound 'net.aserve::*max-request-body-bytes*))
@@ -97,6 +125,13 @@ each got and whether the over-limit file reached the disk."
             (if (eql (getf p :file-over) 413) :file-over-refused  :file-over-read)
             (if (getf p :over-written?)       :over-file-written  :nothing-written)
             (if (eql (getf p :get-over) 413)  :get-over-refused   :get-over-read)
-            (if (getf p :under-written?)      :under-file-written :under-file-missing))))))
+            (if (getf p :under-written?)      :under-file-written :under-file-missing)
+            ;; Ruling 246: a client waiting for 100 Continue on a body over
+            ;; the limit is answered 413 at once, never invited to send it
+            (let ((line (getf p :continue-over)))
+              (cond ((not (stringp line))           line)
+                    ((search " 413" line)           :continue-over-refused)
+                    ((search " 100" line)           :continue-over-invited)
+                    (t                              :continue-over-other))))))))
 
 (register-test-definition 'answer-body-limit)
