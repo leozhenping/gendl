@@ -47,9 +47,23 @@ state, so one instance serves every object.")
 ;;; Loaded into an image whose only kernel is the skeleton (or none yet),
 ;;; Batten becomes the global one, so free Gendl has NURBS curves and
 ;;; surfaces from the start; surf's initialize keeps a kernel already set.
-;;; A real kernel already in place (SMLib, in GDL) stays the global one.
-(when (or (null *geometry-kernel*)
-          (eq (class-of *geometry-kernel*) (find-class 'vanilla-geometry-kernel)))
+;;; A real kernel already in place stays the global one -- and so does
+;;; the kernel to come where an SMLib layer is loaded (GDL), even before
+;;; its kernel exists: GDL builds its images with Batten loaded and the
+;;; SMLib kernel not yet made, and a saved image must not start on Batten.
+;;; There Batten is the alternate kernel, given to an object as its
+;;; :geometry-kernel or made global with (make-geometry-kernel :batten).
+;;; The SMLib layer is known by its kernel class, smlib::geometry-kernel:
+;;; the smlib PACKAGE alone is no sign of it, since formats.lisp makes an
+;;; empty one in every image.
+(defun smlib-layer-loaded-p ()
+  (let ((symbol (and (find-package :smlib)
+                     (find-symbol (symbol-name '#:geometry-kernel) :smlib))))
+    (and symbol (find-class symbol nil) t)))
+
+(when (and (not (smlib-layer-loaded-p))
+           (or (null *geometry-kernel*)
+               (eq (class-of *geometry-kernel*) (find-class 'vanilla-geometry-kernel))))
   (setq *geometry-kernel* *batten-geometry-kernel*))
 
 ;;;

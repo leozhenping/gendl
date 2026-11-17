@@ -1,4 +1,5 @@
 alexandria: http://gitlab.common-lisp.net/alexandria/alexandria.git
+batten: https://github.com/genworks/batten
 bordeaux-threads: http://github.com/sionescu/bordeaux-threads.git
 cl-pdf: http://github.com/mbattyani/cl-pdf
 cl-ppcre: http://github.com/edicl/cl-ppcre
