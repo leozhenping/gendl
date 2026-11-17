@@ -213,10 +213,15 @@ esac
 # the Linux signal-frame fixes of 2026-07 and 2026-09 that 1.13
 # lacked (the candidates for the intermittent start-up crash of
 # Clozure/ccl#85); until 1.14 the images rode the 1.13.1-rc line,
-# CCL master rebuilt weekly, for those fixes.  The SBCL
+# CCL master rebuilt weekly, for those fixes.  The CCL base is the
+# common-lisp.net edition of 1.14 (1.14-clnet): the release with two
+# fixes that wait in pull requests to Clozure CL, both of which crash
+# multithreaded programs -- the GC running while a thread is still in
+# Lisp code (Clozure/ccl#719) and LABELS closures linked outside the
+# GC's write barrier (Clozure/ccl#727).  The SBCL
 # one is the current release, 2.6.10 (2026-10-29).  Slim variants: the
 # runtime stage installs what the services need itself.
-GENDL_BASE_IMAGE_CCL="${GENDL_BASE_IMAGE_CCL:-clfoundation/ccl:1.14-trixie-slim}"
+GENDL_BASE_IMAGE_CCL="${GENDL_BASE_IMAGE_CCL:-clfoundation/ccl:1.14-clnet-trixie-slim}"
 GENDL_BASE_IMAGE_SBCL="${GENDL_BASE_IMAGE_SBCL:-clfoundation/sbcl:2.6.10-trixie-slim}"
 GENDL_BUILD_PULL="${GENDL_BUILD_PULL:-true}"
 

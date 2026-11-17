@@ -37,7 +37,7 @@
 #                  sets GENDL_HEAP_MB, which run-gendl-services passes
 #                  as --dynamic-space-size)
 
-ARG BASE_IMAGE=clfoundation/ccl:1.14-trixie-slim
+ARG BASE_IMAGE=clfoundation/ccl:1.14-clnet-trixie-slim
 
 # ---- Stage 1: Gendl built on the base image's Lisp ----------------------
 

@@ -29,7 +29,7 @@ case "$impl" in
            lisp="dotcl --no-init --load /src/gendl/docker/impl-tests.lisp" ;;
     # The two the images ship, for a from-source check of a change
     # before an image is built.
-    ccl)   image="clfoundation/ccl:1.14-trixie"
+    ccl)   image="clfoundation/ccl:1.14-clnet-trixie"
            lisp="ccl -n -b -l /src/gendl/docker/impl-tests.lisp" ;;
     sbcl)  image="clfoundation/sbcl:2.6.10-trixie"
            lisp="sbcl --non-interactive --no-userinit --load /src/gendl/docker/impl-tests.lisp" ;;
