@@ -5,7 +5,6 @@
 (asdf:defsystem #:4bar :description
  "The Gendl™ 4bar Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261104" :depends-on (:bus)
+ :serial t :version "20261117" :depends-on (:gwl-graphics)
  :defsystem-depends-on (:gendl-asdf) :around-compile
- "gendl-asdf:around-compile" :components
- ((:gdl "source/4bar") (:gdl "source/bus")))
+ "gendl-asdf:around-compile" :components ((:gdl "source/4bar")))
