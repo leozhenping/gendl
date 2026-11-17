@@ -23,8 +23,9 @@
 ;; body on a GET is refused too, and that a file under it still lands.  A
 ;; client that declares a body over it and waits for 100 Continue gets the
 ;; 413 straight away, never an invitation to send the body (Ruling 246,
-;; 2026-11-16).  A request that signals is reported as such rather than
-;; raising.
+;; 2026-11-16).  And a declared body followed by a CR whose LF has not come
+;; yet is still answered (Ruling 284, 2026-11-17).  A request that signals
+;; is reported as such rather than raising.
 ;;
 
 (defparameter *answer-body-limit-test-bytes* 4096)
@@ -57,6 +58,16 @@ given, SIZE bytes of content."
                                            *answer-body-limit-boundary*)))
     (error () :signaled)))
 
+(defun answer-body-limit-await-line (stream seconds)
+  "The first line STREAM has within SECONDS, or :no-answer.  By polling
+LISTEN: usocket's wait-for-input came back empty at once on CCL."
+  (let ((deadline (+ (get-internal-real-time) (* seconds internal-time-units-per-second))))
+    (loop
+      (when (listen stream)
+        (return (string-right-trim '(#\return) (read-line stream nil ""))))
+      (when (> (get-internal-real-time) deadline) (return :no-answer))
+      (sleep 0.05))))
+
 (defun answer-body-limit-first-line (length)
   "The first status line /answer sends a client that declares a multipart
 body of LENGTH bytes, asks for 100 Continue and sends nothing yet; else
@@ -73,13 +84,43 @@ since its images carry no usocket."
                (format stream "POST /answer HTTP/1.1~aHost: 127.0.0.1~aContent-Type: multipart/form-data; boundary=~a~aContent-Length: ~d~aExpect: 100-continue~a~a"
                        crlf crlf *answer-body-limit-boundary* crlf length crlf crlf crlf)
                (force-output stream)
-               (if #+allegro (mp:wait-for-input-available stream :timeout 10)
-                   #-allegro (usocket:wait-for-input socket :timeout 10 :ready-only t)
-                   (string-right-trim '(#\return) (read-line stream nil ""))
-                   :no-answer))
+               (answer-body-limit-await-line stream 10))
           #+allegro (ignore-errors (close stream :abort t))
           #-allegro (ignore-errors (usocket:socket-close socket))))
     (error () :signaled)))
+
+(defun answer-body-limit-split-crlf ()
+  "The first status line a client gets that declares a 70000-byte body,
+sends it and then a CR but not yet the LF, from a door that reads the
+body; else :no-answer within ten seconds, or :signaled.  Over 64K, so on
+Allegro it is the shim's reader that answers."
+  (let ((path "/regression-split-crlf")
+        (server *http-server*))
+    (net.aserve:publish :path path :server server :content-type "text/plain"
+                        :function (lambda (req ent)
+                                    (let ((n (length (net.aserve:get-request-body req))))
+                                      (net.aserve:with-http-response (req ent)
+                                        (net.aserve:with-http-body (req ent)
+                                          (format net.html.generator:*html-stream* "~d" n))))))
+    (unwind-protect
+         (handler-case
+             (let* ((port (gwl::server-port :server server))
+                    #-allegro (socket (usocket:socket-connect "127.0.0.1" port))
+                    (stream #+allegro (socket:make-socket :remote-host "127.0.0.1" :remote-port port)
+                            #-allegro (usocket:socket-stream socket))
+                    (crlf (format nil "~c~c" #\return #\linefeed)))
+               (unwind-protect
+                    (progn
+                      (format stream "POST ~a HTTP/1.1~aHost: 127.0.0.1~aContent-Length: 70000~a~a~a~c"
+                              path crlf crlf crlf crlf (make-string 70000 :initial-element #\a) #\return)
+                      ;; finish, not force: SBCL's force-output may leave
+                      ;; a long write queued and unsent
+                      (finish-output stream)
+                      (answer-body-limit-await-line stream 10))
+                 #+allegro (ignore-errors (close stream :abort t))
+                 #-allegro (ignore-errors (usocket:socket-close socket))))
+           (error () :signaled))
+      (net.aserve:publish :path path :server server :remove t))))
 
 (defun answer-body-limit-file (filename)
   (merge-pathnames filename (glisp:temporary-folder)))
@@ -116,6 +157,9 @@ each got and whether the over-limit file reached the disk."
   :computed-slots
   ((probes (answer-body-limit-probes))
 
+   ;; under the image's own limit, so outside the probes' 4096
+   (split-crlf (answer-body-limit-split-crlf))
+
    ;;
    ;; Keywords rather than T/NIL, so a failure names the aspect that broke.
    ;;
@@ -132,6 +176,13 @@ each got and whether the over-limit file reached the disk."
               (cond ((not (stringp line))           line)
                     ((search " 413" line)           :continue-over-refused)
                     ((search " 100" line)           :continue-over-invited)
-                    (t                              :continue-over-other))))))))
+                    (t                              :continue-over-other)))
+            ;; Ruling 284: a CR after a declared body with its LF not yet
+            ;; come must not fail the request (unread-char of nil)
+            (let ((line (the split-crlf)))
+              (cond ((not (stringp line))           line)
+                    ((search " 200" line)           :split-crlf-answered)
+                    ((string= line "")              :split-crlf-unanswered)
+                    (t                              :split-crlf-other))))))))
 
 (register-test-definition 'answer-body-limit)
