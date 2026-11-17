@@ -24,7 +24,7 @@ This documentation covers access to the Gendl lisply-backend service across diff
 (load-quicklisp)
 
 ;; Add your project directories (adjust path as needed)
-(pushnew "~/projects/gendl/demos/" ql:*local-project-directories* :test #'equalp)
+(pushnew "~/projects/demos/" ql:*local-project-directories* :test #'equalp)
 
 ;; Enable development features for web applications
 (setq gwl:*developing?* t)
@@ -343,7 +343,7 @@ curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2
 
 2. **Add local project directory:**
    ```bash
-   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(pushnew \"~/projects/gendl/demos/\" ql:*local-project-directories* :test #'\''equalp)"}' 2>&1 | cat
+   curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(pushnew \"~/projects/demos/\" ql:*local-project-directories* :test #'\''equalp)"}' 2>&1 | cat
    ```
 
 3. **Load demo systems:**
