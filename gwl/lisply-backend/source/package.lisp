@@ -5,5 +5,9 @@
              #:publish-lisply-endpoints
              #:enable-lisply!
              #:*publish-lisply?*
-             #:describe-object-type))
+             #:describe-object-type
+             #:gendl-messages
+             #:gendl-messages-text
+             #:gendl-check
+             #:gendl-check-text))
 

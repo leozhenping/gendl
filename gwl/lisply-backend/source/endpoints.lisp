@@ -214,7 +214,10 @@ What we got was:
                        (:path . "/src/gendl/gwl/lisply-backend/CLAUDE.md"))
                      `((:id . "claude-gendl-md")
                        (:description . "Main Gendl documentation and development guide")
-                       (:path . "/src/gendl/CLAUDE.md")))))
+                       (:path . "/src/gendl/CLAUDE.md"))
+                     `((:id . "glime-md")
+                       (:description . "Message lookup and reference checking: the gendl_messages and gendl_check tools")
+                       (:path . "/src/gendl/gwl/lisply-backend/GLIME.md")))))
                  *html-stream*)))))
 
       ;; Documentation content endpoint (backend-specific CLAUDE.md)
@@ -231,6 +234,14 @@ What we got was:
        :server server
        :authorizer *lisply-authorizer*
        :file "/src/gendl/CLAUDE.md"
+       :content-type "text/markdown")
+
+      ;; Glime for Lisply: gendl_messages and gendl_check (source/glime-tools.lisp)
+      (publish-file
+       :path (concatenate 'string *lisply-endpoint-prefix* "/docs/glime-md")
+       :server server
+       :authorizer *lisply-authorizer*
+       :file "/src/gendl/gwl/lisply-backend/GLIME.md"
        :content-type "text/markdown")))
 
 

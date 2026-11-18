@@ -295,6 +295,12 @@ live server needed): `x3dom-page:write-x3dom-page`, example usage in
   from Lisp).  Both are extra tools registered with
   `register-lisply-tool` and advertised on `/lisply/tools/list`; the
   wrapper forwards calls to `/lisply/tools/call`
+- `gendl_messages` lists every message a type answers (or a
+  define-object form not yet compiled, or the end of a reference
+  chain) with category, defining class and documentation;
+  `gendl_check` marks the first message of each `(the ...)` and
+  `(the-child ...)` in source that the object does not answer -- Glime's
+  checker without SLIME (`source/glime-tools.lisp`, doc id `glime-md`)
 - Structured error handling and debugging support
 
 **Usage:**

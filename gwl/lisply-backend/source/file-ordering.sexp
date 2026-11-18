@@ -1,1 +1,1 @@
-("package" "defparameters" "extra-tools" "functions" "describe-tool")
+("package" "defparameters" "extra-tools" "functions" "describe-tool" "glime-tools")

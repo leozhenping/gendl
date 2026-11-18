@@ -136,6 +136,9 @@ for exactly this.)
   slots, children and functions -- `subtracted-solid`,
   `extruded-solid`, `global-polygon-projection` -- from the message
   list, nothing evaluated.  Ask it rather than guess an input name.
+- Every message a type answers, or what a reference chain reaches:
+  `gendl_messages`; references to messages nothing answers:
+  `gendl_check` (doc `glime-md`, `gwl/lisply-backend/GLIME.md`).
 - The numbers first: `(the-object obj bounding-box)`,
   `(length (the-object obj leaves))`, and for solids `volume`, compared
   with arithmetic you do by hand.
