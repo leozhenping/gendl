@@ -1,0 +1,7 @@
+
+((:faulty-first (:good-refreshed t :faulty-reported t :reported-an-error t
+                 :good (:children (:first-part :second-part) :motto :after)
+                 :faulty (:children (:first-part) :motto :before))
+  :faulty-second (:good-refreshed t :faulty-reported t :reported-an-error t
+                  :good (:children (:first-part :second-part) :motto :after)
+                  :faulty (:children (:first-part) :motto :before))))

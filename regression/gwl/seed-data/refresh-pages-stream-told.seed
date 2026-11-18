@@ -1,0 +1,3 @@
+
+((:streaming t :marked-changed-before nil :both-refreshed t :marked-changed-after t
+  :quiet-root-has-a-channel nil))

@@ -481,6 +481,105 @@ redefinitions have stopped for *redefinition-settle-seconds*."
    (declare (ignore initargs))
    (ignore-errors (note-class-redefined class))))
 
+;;; The same for every live page, behind a switch that is off.  The
+;;; sluice's hook reaches the models of open sluices and nothing else: the
+;;; root of every other page in *instance-hash-table* -- a session's, a
+;;; shared site's -- answers after a hot-load as it did before it, until
+;;; update! is called on it.  refresh-redefined-pages! calls it.
+;;;
+;;; Which roots: those of a redefined class (typep, so of a class that
+;;; mixes one in too) and those whose type is named in the package of a
+;;; redefined class, the sluice's own rule: an application's parts are
+;;; classes of its own package, and a load of its code redefines them
+;;; together.  A page's tree is not searched for objects of the redefined
+;;; classes, so a root of another package whose parts alone were redefined
+;;; (gwl's own form controls, say) is left as it is; calling the function
+;;; with that root's class refreshes it.
+;;;
+;;; A sluice's page is a root like any other, of the sluice's package; its
+;;; model is no root, and stays the sluice's hook's.  So the two hooks
+;;; act on the same sluice only when the sluice's own classes are among
+;;; those redefined, and then update! of the page makes it a new model
+;;; from its type.
+
+(defvar *refresh-pages-on-redefinition?* nil
+  "Boolean. When non-nil, a batch of redefined classes (a define-object
+compiled again, a define-object-amendment) has update! called on every
+live page root in *instance-hash-table* that is of one of those classes,
+or whose type is of the package of one, and a root with a stream open
+then sends what changed (refresh-redefined-pages!, one of
+*class-redefinition-hooks*, on that hook's thread).  The cost is less
+the update than what follows it: each such root has forgotten all it had
+computed, its children with it, and computes it again as its next
+requests ask, every root of the hot-load at once.  Slots set by hand are
+kept.  A root that keeps the response lock is updated holding it; a page
+that keeps none (datastar-mixin) may be answering a request meanwhile,
+made partly from the old tree.  An address a child page had published
+answers from the old child until the new child is asked for its url.
+NIL by default: nothing is refreshed, and a page kept from before a
+redefinition answers as it did until update! is called on it.  A defvar,
+so that loading this file again keeps what a deployment set.")
+
+(defun page-root-concerned-p (root classes packages)
+  "True when ROOT is of one of CLASSES, or its type is named in one of
+PACKAGES."
+  (or (some #'(lambda (class) (typep root class)) classes)
+      (and (member (symbol-package (class-name (class-of root))) packages) t)))
+
+(defun refresh-redefined-pages! (classes)
+  "List of the page roots refreshed, and as a second value a list of
+(root . condition) for those whose update! signaled an error.  CLASSES
+is a list of classes defined again.  Does nothing, and answers NIL,
+while *refresh-pages-on-redefinition?* is NIL.  Otherwise update! is
+called on every root in *instance-hash-table* that is of one of CLASSES
+or whose type is of the package of one, and sheet-changed! on each of
+those with a stream open.  A root whose tree keeps the response lock
+(lock-responses?) is updated holding it, as a request holds it, and
+keeps the same lock afterwards; so call this from outside a request to
+such a tree.  A root that fails is reported on *error-output* and the
+rest go on.  One of *class-redefinition-hooks*, and callable by hand."
+  (when (and *refresh-pages-on-redefinition?* classes)
+    (let ((packages (remove nil (remove-duplicates
+                                 (mapcar #'(lambda (class) (symbol-package (class-name class)))
+                                         classes))))
+          (seen (make-hash-table :test #'eq))
+          (roots nil) (refreshed nil) (failed nil))
+      ;; collected first: update! runs the application's code, and the
+      ;; table is not walked while that goes on
+      (maphash #'(lambda (key entry)
+                   (declare (ignore key))
+                   (let ((root (first entry)))
+                     (when (and root (not (gethash root seen))
+                                (page-root-concerned-p root classes packages))
+                       (setf (gethash root seen) t)
+                       (push root roots))))
+               *instance-hash-table*)
+      (dolist (root roots)
+        (handler-case
+            (progn
+              (if (typep root 'base-html-sheet)
+                  ;; update! would have the root make a new response lock
+                  ;; at its next request, while a request waiting on the
+                  ;; old one went ahead beside it.  A slot is unbound with
+                  ;; what it depends on, and the lock, a defaulting slot
+                  ;; named by the instance id, depends on that and on the
+                  ;; parent: the three are kept out of the update, and
+                  ;; neither of the two can have changed.
+                  (with-response-lock (root)
+                    (the-object root (update! :immune-message-keys
+                                              (list :response-lock :instance-id :%parent%))))
+                  (the-object root update!))
+              (push root refreshed)
+              (when (ignore-errors (sheet-streaming-p root))
+                (ignore-errors (sheet-changed! root))))
+          (error (condition)
+            (push (cons root condition) failed)
+            (format *error-output* "~&refresh-redefined-pages!: update! of ~s failed: ~a~%"
+                    root condition))))
+      (values (nreverse refreshed) (nreverse failed)))))
+
+(pushnew 'refresh-redefined-pages! *class-redefinition-hooks*)
+
 
 ;;;
 ;;; The mixin
@@ -542,6 +641,7 @@ datastar-actions) with the page's signals, for a data-on attribute.
             datastar-patch-event datastar-signals-event datastar-script-event
             js-string-literal *datastar-request* *datastar-url*
             *class-redefinition-hooks*
+            *refresh-pages-on-redefinition?* refresh-redefined-pages!
             ;; ajax.lisp's allowlist, kept with the rest of what a public page needs
             *viewport-ajax-functions* ajax-callable-functions
             register-ajax-call! valid-instance-id? request-body-admissible?)

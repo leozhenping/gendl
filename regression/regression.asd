@@ -34,6 +34,7 @@
   (:file "gwl/source/form-element-validation")
   (:file "gwl/source/hey-now") (:file "gwl/source/large-data")
   (:file "gwl/source/raster")
+  (:file "gwl/source/refresh-redefined-pages")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq")

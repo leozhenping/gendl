@@ -1227,7 +1227,24 @@ calls `update!` on the model of every open sluice of that class or
 package; an amendment evals a `defclass`, so it fires there too.
 Anything else that outlives a redefinition is the caller's to update:
 a REPL variable, and the session instances of a server that is
-hot-loaded.  Proved 2026-11-17 on Allegro CL in a throwaway container,
+hot-loaded.  For those there is a switch, OFF by default:
+`gwl:*refresh-pages-on-redefinition?*` has `gwl:refresh-redefined-pages!`
+(the next hook after the sluice's, also callable by hand with a list
+of classes) call `update!` on every live page root in
+`gwl::*instance-hash-table*` that is of a redefined class or whose
+type is of a redefined class's package, the sluice's rule; a page's
+tree is not searched.  It holds the root's response lock for the
+update and keeps `response-lock`, `instance-id` and `%parent%` out of
+it, because `update!` otherwise gives a page root a new lock.  Before
+turning it on: a page with no response lock (`datastar-mixin`) can be
+answering meanwhile, partly from the old tree; an address a child page
+published answers from the OLD child until the new child is asked for
+its `url`; and a sluice page refreshed this way gets a new model, so
+slots set by hand on the old one are lost.  The pass itself is cheap
+(about 0.5 ms a root on SBCL, 1.5 to 2.5 on CCL and Allegro; `update!`
+does not walk the tree), and each root then computes again as it is
+next asked.  The MOP kernel's redefinitions do not reach these hooks.
+Tests: `regression/gwl/source/refresh-redefined-pages.lisp`.  Proved 2026-11-17 on Allegro CL in a throwaway container,
 the same with and without the class-held child names above.  The
 `define-object-amendment` and `update!` doc strings say the same.
 

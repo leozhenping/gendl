@@ -1,0 +1,6 @@
+
+((:refreshed (:of-the-class t :of-its-package t :inheriting-from-it t :bystander nil :three-in-all t)
+  :motto-status (:of-the-class :invalidated :of-its-package :invalidated :inheriting-from-it :invalidated :bystander :evaluated)
+  :bystander-children-status :evaluated
+  :inheriting-state (:children (:first-part :second-part) :motto :after)
+  :bystander-state (:children nil :motto :bystander)))
