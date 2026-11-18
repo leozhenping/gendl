@@ -94,6 +94,82 @@ re-acquires the same lock (e.g. present-part) inside BODY.
              ,@body)
            (progn ,@body)))))
 
+;;;
+;;; Pages kept from before a redefinition
+;;;
+;;; An instance answers from what it has computed until update! is called
+;;; on it, so a page root made before a define-object was compiled again
+;;; goes on answering as it did.  With the switch below on, a root whose
+;;; class, or a class of its type's package, has been defined again is
+;;; brought up to date: at once when a stream of its page is open, since
+;;; nothing else would ask it, and otherwise at its next request, at the
+;;; door, before any object the request names is found.  The marking and
+;;; the update are in ajax/source/datastar.lisp, beside the hook that
+;;; hears of redefinitions; here is what every door needs, and further
+;;; down the door of this file, respond-with-part.
+;;;
+
+(defvar *refresh-pages-on-redefinition?* nil
+  "Boolean. When non-nil, a batch of redefined classes (a define-object
+compiled again, a define-object-amendment) concerns every live page root
+in *instance-hash-table* that is of one of those classes, or whose type
+is of the package of one (refresh-redefined-pages!, one of
+*class-redefinition-hooks*).  A root with a stream open has update!
+called on it then, on the hook's thread, and its stream sends what
+changed.  Any other root is marked, and has update! called on it at its
+next request, at the door, before the request's objects are found:
+holding the tree's response lock, which it keeps, as it keeps its
+instance id and the slots set by hand.  The address a child page
+published then answers from the child the root has now.  Only roots
+whose refresh-on-redefinition? is non-nil take part; it defaults to
+lock-responses?, so a page that keeps no response lock (datastar-mixin,
+the sluice) is left alone by both until its application says otherwise.
+The cost is less the update than what follows it: a refreshed root has
+forgotten all it had computed, its children with it, and computes it
+again as its requests ask.  NIL by default: nothing is marked or
+refreshed, no door does anything it did not do before, and a page kept
+from before a redefinition answers as it did until update! is called on
+it.  A defvar, so that loading this file again keeps what a deployment
+set.")
+
+(defvar *stale-page-count* 0
+  "Integer. How many page roots are marked for an update at their next
+request (see *refresh-pages-on-redefinition?*).  A door reads it before
+it looks its root up, so that with none marked the check is two variable
+reads.  Kept by mark-page-stale! and forget-stale-page!, under their
+lock.")
+
+;; ajax/source/datastar.lisp, which loads after this file
+(declaim (ftype function refresh-stale-page!))
+
+(defmacro ensure-page-fresh (root &rest keys)
+  "Form. Brings the page root ROOT up to date when it is marked for it
+and *refresh-pages-on-redefinition?* is on; otherwise two variable reads
+at most.  For a door, before it finds any object of ROOT's tree.  KEYS
+are refresh-stale-page!'s: :lock-held? t from a door that already holds
+ROOT's response lock."
+  `(when (and *refresh-pages-on-redefinition?* (plusp *stale-page-count*))
+     (refresh-stale-page! ,root ,@keys)))
+
+(defmacro with-fresh-page-root ((root held) &body body)
+  "Form. BODY with the page root ROOT brought up to date if it is marked
+for it, and with ROOT's response lock held throughout where ROOT keeps
+one, so that the objects BODY finds in the tree are still its objects
+when BODY acts on them.  HELD is bound to that lock, or to nil.  BODY
+must not take the same lock again: see with-response-lock-unless."
+  `(call-with-fresh-page-root ,root #'(lambda (,held) ,@body)))
+
+(defmacro with-response-lock-unless ((sheet held) &body body)
+  "Form. As with-response-lock, except that BODY runs as it is when HELD
+is SHEET's response lock: the caller holds it already (with-fresh-page-root),
+and the lock cannot be taken twice."
+  (let ((s (gensym "SHEET")) (h (gensym "HELD")) (run (gensym "RUN")))
+    `(let ((,s ,sheet) (,h ,held))
+       (flet ((,run () ,@body))
+         (if (and ,h ,s (eq ,h (the-object ,s response-lock)))
+             (,run)
+             (with-response-lock (,s) (,run)))))))
+
 (define-object base-html-sheet (sheet-section)
 
   :documentation
@@ -181,6 +257,18 @@ the browser in development mode). Defaults to NIL (the empty list)."
 
    (lock-responses? *lock-session-responses?*)
 
+   ("Boolean. Whether this page, as the root of its tree, has update! called
+on it after its class, or a class of its type's package, is defined again
+while gwl:*refresh-pages-on-redefinition?* is on.  Read on the root sheet
+only, when the redefinitions are heard of.  Defaults to lock-responses?: a
+tree that keeps the response lock is updated holding it, between its
+requests.  A tree that keeps none (datastar-mixin) can be answering a
+request, sending to its stream or computing on a thread of the
+application's own at any moment, and nothing would hold those off, so it
+is left as it is; a page for which a reply made partly from the old tree
+does no harm says t here.  Nil keeps any page as it was made."
+    refresh-on-redefinition? (the lock-responses?))
+
    ("Keyword :emitted, :any, or list. What a gdlAjax call to this tree may
 name, read from the root sheet.  :emitted admits the calls this page
 rendered itself with gdl-ajax-call, plus *viewport-ajax-functions* (the
@@ -221,9 +309,8 @@ with one of those first arguments.  Defaults to *ajax-callable-default*,
 		      :server server
 		      :content-type (the content-type)
 		      :host (the host)
-		      :function #'(lambda (req ent) 
-				    (the before-response!)
-				    (the (present-part req ent)))))
+		      :function #'(lambda (req ent)
+				    (respond-with-part self req ent))))
 		 (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
 		 (setf (gethash url *descriptive-url-hash*) (the root-path))
 		 (when *debug?* (print-variables url)))
@@ -686,6 +773,79 @@ function defined in the lens. Typically a `write-html-sheet` function would look
     ()
     (with-format (html-format *html-stream* )
       (write-the (main-sheet))))))
+
+;;;
+;;; The door of a page's own address
+;;;
+;;; What every address a page publishes for itself answers with, and the
+;;; address of a shared or virtual-host site: before-response! and
+;;; present-part of the page.  The function that an address is published
+;;; with holds the page object it was made for, and an update! above that
+;;; page gives its parent a new child of the same name; the old object
+;;; went on answering at the address until the new one was asked for its
+;;; url.  With *refresh-pages-on-redefinition?* on, the root is brought
+;;; up to date first if it is marked for it, and the page that answers is
+;;; the one found now from the root by the old one's root path, all in
+;;; one hold of the root's response lock.
+;;;
+
+(defun call-with-fresh-page-root (root function)
+  "What FUNCTION answers, called with the response lock of the page root
+ROOT held where ROOT keeps one, and passed that lock, or nil; ROOT is
+brought up to date first if it is marked for it (ensure-page-fresh).  See
+with-fresh-page-root."
+  (if (and (typep root 'base-html-sheet) (the-object root lock-responses?))
+      (let ((lock (the-object root response-lock)))
+        (bt2:with-lock-held (lock)
+          (ensure-page-fresh root :lock-held? t)
+          (funcall function lock)))
+      (progn
+        (ensure-page-fresh root)
+        (funcall function nil))))
+
+(defun current-part (part root)
+  "The page now at PART's root path under ROOT, the root of PART's tree:
+PART itself, unless an update! above it has since given its parent a new
+child of that name.  NIL, and a line on *error-output*, when the path no
+longer leads to a page."
+  (let ((path (the-object part root-path)))
+    (if (null path)
+        root
+        (handler-case
+            (let ((object root))
+              (dolist (step (reverse path))
+                (setq object (if (consp step)
+                                 (the-object object ((evaluate (first step)) (:apply (rest step))))
+                                 (the-object object (evaluate step)))))
+              (and (typep object 'base-html-sheet) object))
+          (error (condition)
+            (format *error-output* "~&gwl: no page at ~s of ~s any more: ~a~%"
+                    (reverse path) root condition)
+            nil)))))
+
+(defun respond-with-part (part req ent)
+  "Answer REQ at an address published for the page PART: before-response!
+and present-part of PART.  With *refresh-pages-on-redefinition?* on, of
+the page now at PART's root path instead (current-part), found once the
+root has been brought up to date if it was marked for it and with the
+root's response lock held from then until the reply is written; a path
+that leads to no page any more is answered as not found."
+  (if (not *refresh-pages-on-redefinition?*)
+      (progn
+        (the-object part before-response!)
+        (the-object part (present-part req ent)))
+      (let ((root (the-object part root)))
+        (with-fresh-page-root (root held)
+          (let ((respondent (current-part part root)))
+            (cond ((null respondent) (net.aserve::failed-request req))
+                  (t
+                   (the-object respondent before-response!)
+                   ;; present-part takes the response lock, which is held
+                   ;; already when it is the root's; a page given a lock
+                   ;; of its own takes that one inside it
+                   (if (and held (eq held (the-object respondent response-lock)))
+                       (the-object respondent (%present-part req ent))
+                       (the-object respondent (present-part req ent))))))))))
 
 
 

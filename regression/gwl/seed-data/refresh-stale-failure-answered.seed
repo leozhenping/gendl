@@ -1,0 +1,3 @@
+
+((:both-marked :showed-old :reported-once :unmarked :showed-old :not-tried-again
+  :still-marked :showed-new :unmarked))

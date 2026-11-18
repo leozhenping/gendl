@@ -143,10 +143,17 @@ disk, the connection is closed after the answer, and the answer is nil."
            (hash-entry (gethash iid *instance-hash-table*))
 	   (root-object (or (first hash-entry) (restore-from-snap iid))))
       
+      ;; the root is brought up to date, if it is marked for it
+      ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
+      ;; the requestor in its tree, and under the lock that is then held
+      ;; for the whole answer
       (if (and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
 	  (bt2:with-lock-held ((theo root-object response-lock))
+	    (ensure-page-fresh root-object :lock-held? t)
 	    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))
-	  (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))))
+	  (progn
+	    (ensure-page-fresh root-object)
+	    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))))
 
 
 (defun finish-answer (req ent &key query requestor iid hash-entry root-object)
@@ -637,9 +644,7 @@ Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
 	  (function
 	    #'(lambda(req ent)
-	    (the (before-response!))
-  	    (the (present-part req ent))
-	    )))
+		(respond-with-part self req ent))))
       
       (dolist (path paths)
 	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*)
@@ -814,8 +819,7 @@ Elevated from krishna-iast (2026-07-31); registry merge added
                      (let ((self (virtual-host-instance
                                   object-type *virtual-host-registry*
                                   :compute-urls (list path))))
-                       (the-object self (before-response!))
-                       (the-object self (present-part req ent))))))
+                       (respond-with-part self req ent)))))
              aserve-args))))
 
 (defun warm-shared-instances! (&key host-map types (depth 4) hidden? (on-error :warn)

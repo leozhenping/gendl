@@ -1,7 +1,5 @@
 
-((:refreshed-this-page t
-  :state (:children (:first-part :second-part) :motto :after)
-  :root-slot "set by hand" :root-slot-status :set
-  :child-slot-kept t :child-slot-status :set
-  :new-child-at-its-default t
-  :instance-id-kept t :locks-responses t :same-response-lock t))
+((:marked-then-refreshed :answers-new
+  :root-slot-kept :set :child-slot-kept :set
+  :new-child-at-its-default
+  :same-instance-id :locks-responses :same-response-lock))

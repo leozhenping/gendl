@@ -229,7 +229,9 @@ not include it: then the next one is waited for."
     (when channel
       (bt2:with-lock-held ((sheet-channel-lock channel))
         (let ((target (+ (sheet-channel-generation channel)
-                         (if (sheet-channel-collecting? channel) 2 1)))
+                         ;; an update of the tree holding the channel
+                         ;; (:refresh) is no collection, and ends in none
+                         (if (eq (sheet-channel-collecting? channel) t) 2 1)))
               (deadline (+ (get-internal-real-time) (* timeout internal-time-units-per-second))))
           (setf (sheet-channel-dirty? channel) t)
           (bt2:condition-broadcast (sheet-channel-cv channel))
@@ -304,6 +306,13 @@ sections (outside the lock) and hand them to every open stream."
     (when (and iid (plusp (length iid)))
       (first (gethash (make-keyword-sensitive iid) *instance-hash-table*)))))
 
+(defun %fresh-sheet-for-request (req)
+  "The sheet the request names, as %sheet-for-request finds it, brought up
+to date first when it is marked for an update (ensure-page-fresh)."
+  (let ((sheet (%sheet-for-request req)))
+    (when sheet (ensure-page-fresh sheet))
+    sheet))
+
 (defun %respond-not-found (req ent)
   (with-http-response (req ent :response *response-not-found*)
     (with-http-body (req ent))))
@@ -311,7 +320,7 @@ sections (outside the lock) and hand them to every open stream."
 (defun gdl-stream (req ent)
   "GET /gdlStream?iid=<instance id>: an event stream of the sheet's
 changes, open until the browser goes."
-  (let ((sheet (%sheet-for-request req)))
+  (let ((sheet (%fresh-sheet-for-request req)))
     (if (null sheet)
         (%respond-not-found req ent)
         (let* ((channel (sheet-channel sheet))
@@ -342,7 +351,11 @@ changes, open until the browser goes."
                        (%collect-stale! sheet channel)
                        (let ((events nil))
                          (bt2:with-lock-held ((sheet-channel-lock channel))
-                           (unless (or (car subscriber) (sheet-channel-dirty? channel))
+                           ;; while the tree is updated (collecting?
+                           ;; :refresh) a change waits for the update's end
+                           (unless (or (car subscriber)
+                                       (and (sheet-channel-dirty? channel)
+                                            (not (eq (sheet-channel-collecting? channel) :refresh))))
                              (bt2:condition-wait (sheet-channel-cv channel) (sheet-channel-lock channel)
                                                  :timeout *datastar-keepalive-seconds*))
                            (setq events (car subscriber))
@@ -380,7 +393,7 @@ datastar-actions.  With a stream open the answer is 204 and the stream
 carries what changed; without one the answer is itself an event stream
 of the stale sections and anything the action sent."
   (unless (request-body-admissible? req ent) (return-from gdl-action nil))
-  (let* ((sheet (%sheet-for-request req))
+  (let* ((sheet (%fresh-sheet-for-request req))
          (name (request-query-value "fn" req))
          (key (and sheet name
                    (find name (ensure-list (the-object sheet datastar-actions))
@@ -481,11 +494,25 @@ redefinitions have stopped for *redefinition-settle-seconds*."
    (declare (ignore initargs))
    (ignore-errors (note-class-redefined class))))
 
-;;; The same for every live page, behind a switch that is off.  The
-;;; sluice's hook reaches the models of open sluices and nothing else: the
-;;; root of every other page in *instance-hash-table* -- a session's, a
-;;; shared site's -- answers after a hot-load as it did before it, until
-;;; update! is called on it.  refresh-redefined-pages! calls it.
+;;; The same for every live page, behind a switch that is off
+;;; (*refresh-pages-on-redefinition?*, in source/base-html-sheet.lisp
+;;; with the doors that read it).  The sluice's hook reaches the models
+;;; of open sluices and nothing else: the root of every other page in
+;;; *instance-hash-table* -- a session's, a shared site's -- answers
+;;; after a hot-load as it did before it, until update! is called on it.
+;;; refresh-redefined-pages! has it called.
+;;;
+;;; When: a root with a stream open has update! called on it as the
+;;; batch is heard, since nothing else would ask it, and its streams
+;;; send what changed.  Any other root is marked, and has update! called
+;;; on it at its next request, at the door, before any object the
+;;; request names is found (ensure-page-fresh, with-fresh-page-root).
+;;; An update made at once there would only move the recompute to the
+;;; moment of the hot-load, and a request that had found its objects
+;;; before it would act on objects the update dropped.  The marks are
+;;; kept apart from the instance table, in a table of their own with a
+;;; count beside it, so that while nothing is marked a door's check is
+;;; two variable reads.
 ;;;
 ;;; Which roots: those of a redefined class (typep, so of a class that
 ;;; mixes one in too) and those whose type is named in the package of a
@@ -496,29 +523,192 @@ redefinitions have stopped for *redefinition-settle-seconds*."
 ;;; (gwl's own form controls, say) is left as it is; calling the function
 ;;; with that root's class refreshes it.
 ;;;
-;;; A sluice's page is a root like any other, of the sluice's package; its
-;;; model is no root, and stays the sluice's hook's.  So the two hooks
-;;; act on the same sluice only when the sluice's own classes are among
-;;; those redefined, and then update! of the page makes it a new model
-;;; from its type.
+;;; Which roots take part: those whose refresh-on-redefinition? is
+;;; non-nil, by default those that keep the response lock.  A page that
+;;; keeps none (datastar-mixin) is touched, by its mixin's contract, by
+;;; threads gwl does not see -- a background thread, an agent at work --
+;;; and no gate at gwl's doors could hold an update off from all of them,
+;;; so it is left as it is unless its application says t.  The sluice's
+;;; page is such a page: neither mode updates it, which would give it a
+;;; new model and lose the slots set by hand on the old one, and its own
+;;; hook, which brings the MODEL of an open sluice up to date, goes on
+;;; as before.
+;;;
+;;; An update while a stream is open is kept apart from the stream's own
+;;; collection of stale sections: the stream reads the tree without the
+;;; response lock, and cannot be made to take it (a gdlAjax holds that
+;;; lock while await-sheet-flush waits for the collection).  So the
+;;; update claims the sheet's channel instead, as a collection does,
+;;; waiting for one under way to end, and no collection starts until it
+;;; is done.  Lock order: the response lock first, then the channel.
+;;;
+;;; The MOP kernel's classes are not gdl-class, so their redefinitions
+;;; reach none of this.
 
-(defvar *refresh-pages-on-redefinition?* nil
-  "Boolean. When non-nil, a batch of redefined classes (a define-object
-compiled again, a define-object-amendment) has update! called on every
-live page root in *instance-hash-table* that is of one of those classes,
-or whose type is of the package of one, and a root with a stream open
-then sends what changed (refresh-redefined-pages!, one of
-*class-redefinition-hooks*, on that hook's thread).  The cost is less
-the update than what follows it: each such root has forgotten all it had
-computed, its children with it, and computes it again as its next
-requests ask, every root of the hot-load at once.  Slots set by hand are
-kept.  A root that keeps the response lock is updated holding it; a page
-that keeps none (datastar-mixin) may be answering a request meanwhile,
-made partly from the old tree.  An address a child page had published
-answers from the old child until the new child is asked for its url.
-NIL by default: nothing is refreshed, and a page kept from before a
-redefinition answers as it did until update! is called on it.  A defvar,
-so that loading this file again keeps what a deployment set.")
+(defvar *stale-pages-lock* (bt2:make-lock :name "gwl stale pages"))
+
+(defvar *stale-pages* (glisp:make-weak-hash-table :weakness :key :test #'eq)
+  "Hash table, weak on its keys. The page roots marked for an update at
+their next request, each to t.  Read and written under *stale-pages-lock*,
+with *stale-page-count* kept equal to its count.  The weakness is not
+relied on: the marks of roots gone from *instance-hash-table* are dropped
+at each batch and when an instance is cleared (forget-stale-pages-of).")
+
+(defparameter *page-refresh-failures-limit* 20
+  "Integer. How many failed page refreshes *page-refresh-failures* keeps.")
+
+(defvar *page-refresh-failures* nil
+  "List of (instance-id . text), the page refreshes that signaled an error,
+newest first, at most *page-refresh-failures-limit*.  The condition's text,
+not the condition, which could hold on to a session's tree.")
+
+(defparameter *refresh-claim-seconds* 10
+  "Number. The longest an update of a streaming page waits for a
+collection of its stale sections already under way; past it the update
+goes ahead.")
+
+(defun %count-stale-pages ()
+  "Call with *stale-pages-lock* held."
+  (setq *stale-page-count* (hash-table-count *stale-pages*)))
+
+(defun mark-page-stale! (root)
+  "Mark the page root ROOT for an update at its next request.  ROOT."
+  (bt2:with-lock-held (*stale-pages-lock*)
+    (setf (gethash root *stale-pages*) t)
+    (%count-stale-pages))
+  root)
+
+(defun forget-stale-page! (root)
+  "Unmark the page root ROOT.  True when it was marked."
+  (bt2:with-lock-held (*stale-pages-lock*)
+    (prog1 (remhash root *stale-pages*)
+      (%count-stale-pages))))
+
+(defun page-stale-p (root)
+  "Boolean. True while the page root ROOT is marked for an update."
+  (and (plusp *stale-page-count*)
+       (bt2:with-lock-held (*stale-pages-lock*)
+         (values (gethash root *stale-pages*)))))
+
+(defun %purge-stale-pages! (live)
+  "Unmark every root not in LIVE, an eq hash table of the roots of
+*instance-hash-table*."
+  (bt2:with-lock-held (*stale-pages-lock*)
+    (let ((gone nil))
+      (maphash #'(lambda (root value)
+                   (declare (ignore value))
+                   (unless (gethash root live) (push root gone)))
+               *stale-pages*)
+      (dolist (root gone) (remhash root *stale-pages*))
+      (%count-stale-pages))))
+
+(defun forget-stale-pages-of (iid)
+  "Unmark the page root whose instance id is IID: one of the default
+*instance-finalizers* (gwl-session/source/cleanup.lisp)."
+  (when (plusp *stale-page-count*)
+    (bt2:with-lock-held (*stale-pages-lock*)
+      (let ((name (string iid)) (gone nil))
+        (maphash #'(lambda (root value)
+                     (declare (ignore value))
+                     (when (string-equal name (string (ignore-errors (the-object root instance-id))))
+                       (push root gone)))
+                 *stale-pages*)
+        (dolist (root gone) (remhash root *stale-pages*))
+        (%count-stale-pages)))))
+
+(defun note-page-refresh-failure (root condition)
+  "Report on *error-output* that the update of the page root ROOT
+signaled CONDITION, and keep a line of it in *page-refresh-failures*."
+  (let ((iid (ignore-errors (the-object root instance-id)))
+        (text (or (ignore-errors (princ-to-string condition)) "(unprintable)")))
+    (format *error-output* "~&gwl: update! of the page ~a after a redefinition failed: ~a~%"
+            iid text)
+    (bt2:with-lock-held (*stale-pages-lock*)
+      (push (cons iid text) *page-refresh-failures*)
+      (when (> (length *page-refresh-failures*) *page-refresh-failures-limit*)
+        (setq *page-refresh-failures*
+              (subseq *page-refresh-failures* 0 *page-refresh-failures-limit*))))))
+
+(defun %claim-sheet-channel (channel)
+  "Keep CHANNEL's streams from collecting stale sections while the sheet's
+tree is updated: wait, at most *refresh-claim-seconds*, for a collection
+under way to end, then mark the channel as taken (collecting? :refresh).
+True when claimed; nil when the wait ran out."
+  (bt2:with-lock-held ((sheet-channel-lock channel))
+    (let ((deadline (+ (get-internal-real-time)
+                       (round (* *refresh-claim-seconds* internal-time-units-per-second)))))
+      (loop while (and (sheet-channel-collecting? channel)
+                       (< (get-internal-real-time) deadline))
+            do (bt2:condition-wait (sheet-channel-cv channel) (sheet-channel-lock channel)
+                                   :timeout (max 0.05 (/ (- deadline (get-internal-real-time))
+                                                         internal-time-units-per-second))))
+      (unless (sheet-channel-collecting? channel)
+        (setf (sheet-channel-collecting? channel) :refresh)
+        t))))
+
+(defun %release-sheet-channel (channel claimed?)
+  "Give CHANNEL back after an update (%claim-sheet-channel), marked changed,
+and wake its streams."
+  (bt2:with-lock-held ((sheet-channel-lock channel))
+    (when (and claimed? (eq (sheet-channel-collecting? channel) :refresh))
+      (setf (sheet-channel-collecting? channel) nil))
+    (setf (sheet-channel-dirty? channel) t)
+    (bt2:condition-broadcast (sheet-channel-cv channel))))
+
+(defun refresh-page-root! (root &key lock-held?)
+  "ROOT, the page root, after update! has been called on it now, whatever
+*refresh-pages-on-redefinition?* says: what the switch has done to a root
+whose class was defined again, for calling by hand.  ROOT's response lock,
+where it keeps one, is held for the update unless LOCK-HELD? says the
+caller holds it, and ROOT keeps that lock, its instance id and the slots
+set by hand.  Where ROOT's page has a channel, no stream collects its
+sections while the update goes on, and its streams are woken after it.
+ROOT's mark (refresh-stale-page!) is cleared, whether the update returns
+or signals; what update! signals is not handled here."
+  (flet ((update ()
+           (unwind-protect
+                (let* ((channel (sheet-channel root :create? nil))
+                       (claimed? (and channel (%claim-sheet-channel channel))))
+                  (unwind-protect
+                       ;; update! would have the root make a new response
+                       ;; lock at its next request, while a request
+                       ;; waiting on the old one went ahead beside it.  A
+                       ;; slot is unbound with what it depends on, and the
+                       ;; lock, a defaulting slot named by the instance
+                       ;; id, depends on that and on the parent: the three
+                       ;; are kept out of the update, and neither of the
+                       ;; two can have changed.
+                       (the-object root (update! :immune-message-keys
+                                                 (list :response-lock :instance-id :%parent%)))
+                    (when channel (%release-sheet-channel channel claimed?))))
+             (forget-stale-page! root))))
+    (if lock-held?
+        (update)
+        (with-response-lock (root) (update))))
+  root)
+
+(defun refresh-stale-page! (root &key lock-held?)
+  "T when the page root ROOT was marked for an update at its next request
+and has now been brought up to date (refresh-page-root!), else nil.
+ensure-page-fresh calls it, at a door, before the request's objects are
+found.  Where ROOT keeps a response lock the mark is checked again once
+the lock is held, so a request that waited there while another updated
+ROOT finds it fresh; with :lock-held? t the caller holds it already.  A
+root that keeps none is updated by the first request to take its mark.
+An update that signals is reported (note-page-refresh-failure), its mark
+is cleared all the same, and the request goes on with ROOT as it stands."
+  (flet ((refresh ()
+           (handler-case (progn (refresh-page-root! root :lock-held? t) t)
+             (error (condition)
+               (note-page-refresh-failure root condition)
+               nil))))
+    (when (page-stale-p root)
+      (if (and (typep root 'base-html-sheet) (the-object root lock-responses?))
+          (if lock-held?
+              (when (page-stale-p root) (refresh))
+              (with-response-lock (root)
+                (when (page-stale-p root) (refresh))))
+          (when (forget-stale-page! root) (refresh))))))
 
 (defun page-root-concerned-p (root classes packages)
   "True when ROOT is of one of CLASSES, or its type is named in one of
@@ -527,56 +717,51 @@ PACKAGES."
       (and (member (symbol-package (class-name (class-of root))) packages) t)))
 
 (defun refresh-redefined-pages! (classes)
-  "List of the page roots refreshed, and as a second value a list of
-(root . condition) for those whose update! signaled an error.  CLASSES
-is a list of classes defined again.  Does nothing, and answers NIL,
-while *refresh-pages-on-redefinition?* is NIL.  Otherwise update! is
-called on every root in *instance-hash-table* that is of one of CLASSES
-or whose type is of the package of one, and sheet-changed! on each of
-those with a stream open.  A root whose tree keeps the response lock
-(lock-responses?) is updated holding it, as a request holds it, and
-keeps the same lock afterwards; so call this from outside a request to
-such a tree.  A root that fails is reported on *error-output* and the
-rest go on.  One of *class-redefinition-hooks*, and callable by hand."
+  "Four lists, as values: the page roots updated now, a stream of each
+being open; (root . condition) for those whose update signaled an error;
+the roots marked for an update at their next request; and the roots left
+alone because their refresh-on-redefinition? is nil.  CLASSES is a list
+of classes defined again.  Does nothing, and answers NIL, while
+*refresh-pages-on-redefinition?* is NIL.  Otherwise every base-html-sheet
+root in *instance-hash-table* that is of one of CLASSES, or whose type is
+of the package of one, is updated or marked as that switch's
+documentation says, and the marks of roots no longer in the table are
+dropped.  An update holds the root's response lock, as a request holds
+it (refresh-page-root!), so call this from outside a request to such a
+tree.  A root that fails is reported on *error-output* and the rest go
+on.  One of *class-redefinition-hooks*, and callable by hand."
   (when (and *refresh-pages-on-redefinition?* classes)
     (let ((packages (remove nil (remove-duplicates
                                  (mapcar #'(lambda (class) (symbol-package (class-name class)))
                                          classes))))
-          (seen (make-hash-table :test #'eq))
-          (roots nil) (refreshed nil) (failed nil))
+          (live (make-hash-table :test #'eq))
+          (roots nil) (refreshed nil) (failed nil) (marked nil) (fenced nil))
       ;; collected first: update! runs the application's code, and the
       ;; table is not walked while that goes on
       (maphash #'(lambda (key entry)
                    (declare (ignore key))
                    (let ((root (first entry)))
-                     (when (and root (not (gethash root seen))
-                                (page-root-concerned-p root classes packages))
-                       (setf (gethash root seen) t)
-                       (push root roots))))
+                     (when (and root (not (gethash root live)))
+                       (setf (gethash root live) t)
+                       (when (and (typep root 'base-html-sheet)
+                                  (page-root-concerned-p root classes packages))
+                         (push root roots)))))
                *instance-hash-table*)
-      (dolist (root roots)
+      (%purge-stale-pages! live)
+      (dolist (root (nreverse roots))
         (handler-case
-            (progn
-              (if (typep root 'base-html-sheet)
-                  ;; update! would have the root make a new response lock
-                  ;; at its next request, while a request waiting on the
-                  ;; old one went ahead beside it.  A slot is unbound with
-                  ;; what it depends on, and the lock, a defaulting slot
-                  ;; named by the instance id, depends on that and on the
-                  ;; parent: the three are kept out of the update, and
-                  ;; neither of the two can have changed.
-                  (with-response-lock (root)
-                    (the-object root (update! :immune-message-keys
-                                              (list :response-lock :instance-id :%parent%))))
-                  (the-object root update!))
-              (push root refreshed)
-              (when (ignore-errors (sheet-streaming-p root))
-                (ignore-errors (sheet-changed! root))))
+            (cond ((not (the-object root refresh-on-redefinition?))
+                   (push root fenced))
+                  ((sheet-streaming-p root)
+                   (refresh-page-root! root)
+                   (push root refreshed))
+                  (t
+                   (mark-page-stale! root)
+                   (push root marked)))
           (error (condition)
             (push (cons root condition) failed)
-            (format *error-output* "~&refresh-redefined-pages!: update! of ~s failed: ~a~%"
-                    root condition))))
-      (values (nreverse refreshed) (nreverse failed)))))
+            (note-page-refresh-failure root condition))))
+      (values (nreverse refreshed) (nreverse failed) (nreverse marked) (nreverse fenced)))))
 
 (pushnew 'refresh-redefined-pages! *class-redefinition-hooks*)
 
@@ -642,6 +827,7 @@ datastar-actions) with the page's signals, for a data-on attribute.
             js-string-literal *datastar-request* *datastar-url*
             *class-redefinition-hooks*
             *refresh-pages-on-redefinition?* refresh-redefined-pages!
+            refresh-page-root! refresh-on-redefinition?
             ;; ajax.lisp's allowlist, kept with the rest of what a public page needs
             *viewport-ajax-functions* ajax-callable-functions
             register-ajax-call! valid-instance-id? request-body-admissible?)

@@ -1,3 +1,4 @@
 
-((:streaming t :marked-changed-before nil :both-refreshed t :marked-changed-after t
-  :quiet-root-has-a-channel nil))
+((:streaming :unchanged-before :streaming-refreshed-now :quiet-marked
+  :stream-told :channel-given-back :streaming-unmarked :streaming-answers-new
+  :quiet-untouched :quiet-has-no-channel))

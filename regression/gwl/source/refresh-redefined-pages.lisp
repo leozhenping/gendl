@@ -8,14 +8,19 @@
 
 ;;
 ;; gwl:refresh-redefined-pages! (gwl/ajax/source/datastar.lisp), the
-;; class-redefinition hook that calls update! on the live page roots of
-;; redefined classes when gwl:*refresh-pages-on-redefinition?* is set.
-;; The tests call it by hand with a list of classes, so nothing sleeps
-;; and no thread is made: gwl:*class-redefinition-hooks* is bound to nil
-;; while they define and amend, which keeps the settle thread from
-;; starting, and the switch is bound, never set.  Each puts its roots
-;; in gwl:*instance-hash-table* as publish-shared does, a list of the
-;; root, and takes them out again.
+;; class-redefinition hook that brings the live page roots of redefined
+;; classes up to date when gwl:*refresh-pages-on-redefinition?* is set:
+;; a root with a stream open has update! called on it at once, any other
+;; is marked and brought up to date at its next request, at the door.
+;; The doors themselves, under real requests, are in
+;; refresh-stale-pages.lisp; here the hook, and refresh-stale-page!,
+;; what every door calls, called by hand.  The tests call the hook by
+;; hand with a list of classes, so nothing sleeps and no thread is made:
+;; gwl:*class-redefinition-hooks* is bound to nil while they define and
+;; amend, which keeps the settle thread from starting, and the switch is
+;; bound, never set.  Each puts its roots in gwl:*instance-hash-table*
+;; as publish-shared does, a list of the root, and takes them out again,
+;; with any mark the hook put on them.
 ;;
 ;; The pages are of two packages of their own.  The function refreshes a
 ;; root of a redefined class and a root whose type is of a redefined
@@ -25,8 +30,9 @@
 ;; these packages use gwl's, whose exports a short name could be.
 ;;
 ;; Each test defines the pages again, which takes an earlier test's
-;; amendment away.  The suite compares numbers loosely, so everything
-;; here is a keyword, a string, or T or NIL.
+;; amendment away.  The suite compares numbers loosely and drops NILs, so
+;; each test judges for itself and answers a keyword for each thing it
+;; looked at, one word when it is as it should be and another when not.
 ;;
 
 (gwl:define-package :gwl-lift-refreshed
@@ -80,13 +86,22 @@ there is one more child."
     (setf (gethash key *instance-hash-table*) (list root))
     root))
 
+(defun forget-refresh-test-root (key)
+  "Take the root under KEY out of the instance table, with its mark and
+its channel."
+  (let ((root (first (gethash key *instance-hash-table*))))
+    (when root (gwl::forget-stale-page! root)))
+  (remhash key *instance-hash-table*)
+  (gwl::drop-sheet-channel key))
+
 (defmacro with-refresh-test-roots ((&rest keys) &body body)
   "BODY with no redefinition hooks and nothing written to *error-output*;
-the roots under KEYS are taken out of the instance table afterwards."
+the roots under KEYS are taken out of the instance table afterwards, and
+unmarked."
   `(let ((*class-redefinition-hooks* nil)
          (*error-output* (make-broadcast-stream)))
      (unwind-protect (progn ,@body)
-       (dolist (key ',keys) (remhash key *instance-hash-table*)))))
+       (dolist (key ',keys) (forget-refresh-test-root key)))))
 
 (defun refresh-test-state (page)
   "What PAGE answers for its children and for a plain computed slot."
@@ -96,17 +111,28 @@ the roots under KEYS are taken out of the instance table afterwards."
 
 (defun refresh-test-call (switch classes)
   "refresh-redefined-pages! on CLASSES with the switch bound to SWITCH:
-a list of its two values."
+a list of its four values, refreshed, failed, marked and fenced."
   (let ((*refresh-pages-on-redefinition?* switch))
     (multiple-value-list (refresh-redefined-pages! classes))))
 
 (defun refresh-test-classes ()
   (list (find-class 'gwl-lift-refreshed:refreshed-page)))
 
+(defun verdict (good? yes no)
+  "YES when GOOD?, else NO: a keyword either way, which the suite's
+comparison neither drops nor reads loosely."
+  (if good? yes no))
+
+(defparameter *old-state* '(:children (:first-part) :motto :before))
+(defparameter *new-state* '(:children (:first-part :second-part) :motto :after))
+
 
 ;;
-;; 1. A root that had answered before the amendment answers the same
-;; after it with the switch off, and what the definition says with it on.
+;; 1. With the switch off the hook does nothing.  With it on, a root that
+;; had answered before the amendment is marked, not updated: it answers
+;; as before until it is next asked through a door, and then (here
+;; refresh-stale-page!, which every door calls) from the definition as
+;; it stands, and is no longer marked.
 ;;
 (defun refresh-pages-fresh-and-stale-results ()
   (let ((registered? (and (member 'refresh-redefined-pages! *class-redefinition-hooks*) t))
@@ -117,16 +143,27 @@ a list of its two values."
              (before (refresh-test-state page)))
         (gwl-lift-refreshed:amend-refreshed-page)
         (let* ((off (refresh-test-call nil (refresh-test-classes)))
-               (stale (refresh-test-state page))
+               (marked-when-off? (gwl::page-stale-p page))
                (on (refresh-test-call t (refresh-test-classes)))
-               (fresh (refresh-test-state page)))
-          (list :hook-registered registered?
-                :off-by-default off-by-default?
-                :before before
-                :switch-off (list :refreshed (first off) :state stale)
-                :switch-on (list :refreshed-this-page (equal (first on) (list page))
-                                 :failed (second on)
-                                 :state fresh)))))))
+               (marked? (gwl::page-stale-p page))
+               (status (the-object page (slot-status :motto)))
+               (stale (refresh-test-state page))
+               (refreshed? (gwl::refresh-stale-page! page))
+               (fresh (refresh-test-state page))
+               (again? (gwl::refresh-stale-page! page)))
+          (list (verdict registered? :hook-registered :hook-not-registered)
+                (verdict off-by-default? :off-by-default :on-by-default)
+                (verdict (equal before *old-state*) :old-before :not-old-before)
+                (verdict (and (every #'null off) (not marked-when-off?)) :off-does-nothing :off-did-something)
+                (verdict (equal (third on) (list page)) :on-marks-the-page :on-did-not-mark-it)
+                (verdict (null (first on)) :on-refreshes-nothing-now :on-refreshed-at-once)
+                (verdict marked? :page-marked :page-not-marked)
+                (verdict (and (eq status :evaluated) (equal stale *old-state*))
+                         :untouched-until-asked :touched-before-asked)
+                (verdict refreshed? :door-refreshed :door-did-not-refresh)
+                (verdict (equal fresh *new-state*) :answers-new :answers-old)
+                (verdict (not (gwl::page-stale-p page)) :mark-cleared :mark-kept)
+                (verdict (not again?) :refreshed-once :refreshed-twice)))))))
 
 (define-object refresh-pages-fresh-and-stale ()
   :computed-slots ((regression-test-data (refresh-pages-fresh-and-stale-results))))
@@ -137,28 +174,30 @@ a list of its two values."
 ;;
 ;; 2. Slots set by hand, on the root and on a child, are still set after
 ;; the refresh; the root keeps the instance id it was made with and the
-;; response lock it had.
+;; response lock it had, the same objects.
 ;;
 (defun refresh-pages-set-slots-survive-results ()
   (with-refresh-test-roots (:refresh-pages-2)
     (gwl-lift-refreshed:define-refreshed-pages)
     (let* ((page (refresh-test-root 'gwl-lift-refreshed:refreshed-page :refresh-pages-2))
-           (lock (the-object page response-lock)))
+           (lock (the-object page response-lock))
+           (iid (the-object page instance-id)))
       (refresh-test-state page)
       (the-object page (set-slot! :remark "set by hand"))
       (the-object page first-part (set-slot! :size 7))
       (gwl-lift-refreshed:amend-refreshed-page)
-      (let ((on (refresh-test-call t (refresh-test-classes))))
-        (list :refreshed-this-page (equal (first on) (list page))
-              :state (refresh-test-state page)
-              :root-slot (the-object page remark)
-              :root-slot-status (the-object page (slot-status :remark))
-              :child-slot-kept (eql (the-object page first-part size) 7)
-              :child-slot-status (the-object page first-part (slot-status :size))
-              :new-child-at-its-default (eql (the-object page second-part size) 1)
-              :instance-id-kept (eq (the-object page instance-id) :refresh-pages-2)
-              :locks-responses (and (the-object page lock-responses?) t)
-              :same-response-lock (eq (the-object page response-lock) lock))))))
+      (let ((on (refresh-test-call t (refresh-test-classes)))
+            (refreshed? (gwl::refresh-stale-page! page)))
+        (list (verdict (and (equal (third on) (list page)) refreshed?) :marked-then-refreshed :not-refreshed)
+              (verdict (equal (refresh-test-state page) *new-state*) :answers-new :answers-old)
+              (verdict (equal (the-object page remark) "set by hand") :root-slot-kept :root-slot-lost)
+              (the-object page (slot-status :remark))
+              (verdict (eql (the-object page first-part size) 7) :child-slot-kept :child-slot-lost)
+              (the-object page first-part (slot-status :size))
+              (verdict (eql (the-object page second-part size) 1) :new-child-at-its-default :new-child-wrong)
+              (verdict (eq (the-object page instance-id) iid) :same-instance-id :new-instance-id)
+              (verdict (the-object page lock-responses?) :locks-responses :locks-no-responses)
+              (verdict (eq (the-object page response-lock) lock) :same-response-lock :new-response-lock))))))
 
 (define-object refresh-pages-set-slots-survive ()
   :computed-slots ((regression-test-data (refresh-pages-set-slots-survive-results))))
@@ -169,8 +208,8 @@ a list of its two values."
 ;;
 ;; 3. Which roots: the redefined class's, one of another class of its
 ;; package, and one of another package that inherits from it are
-;; refreshed; a root with nothing of the redefined class is not, and a
-;; slot it had computed is still computed.
+;; marked; a root with nothing of the redefined class is neither marked
+;; nor refreshed, and a slot it had computed is still computed.
 ;;
 (defun refresh-pages-bystander-untouched-results ()
   (with-refresh-test-roots (:refresh-pages-3a :refresh-pages-3b :refresh-pages-3c :refresh-pages-3d)
@@ -182,22 +221,29 @@ a list of its two values."
           (bystander (refresh-test-root 'gwl-lift-bystander:bystander-page :refresh-pages-3d)))
       (dolist (root (list page same-package borrowing bystander)) (refresh-test-state root))
       (gwl-lift-refreshed:amend-refreshed-page)
-      (let* ((refreshed (first (refresh-test-call t (refresh-test-classes))))
+      (let* ((on (refresh-test-call t (refresh-test-classes)))
+             (marked (third on))
              ;; read before anything is asked again
              (statuses (mapcar #'(lambda (root) (the-object root (slot-status :motto)))
                                (list page same-package borrowing bystander))))
-        (list :refreshed (list :of-the-class (and (member page refreshed) t)
-                               :of-its-package (and (member same-package refreshed) t)
-                               :inheriting-from-it (and (member borrowing refreshed) t)
-                               :bystander (and (member bystander refreshed) t)
-                               :three-in-all (eql (length refreshed) 3))
-              :motto-status (list :of-the-class (first statuses)
-                                  :of-its-package (second statuses)
-                                  :inheriting-from-it (third statuses)
-                                  :bystander (fourth statuses))
-              :bystander-children-status (the-object bystander (slot-status :children))
-              :inheriting-state (refresh-test-state borrowing)
-              :bystander-state (refresh-test-state bystander))))))
+        (list (verdict (member page marked) :of-the-class-marked :of-the-class-not-marked)
+              (verdict (member same-package marked) :of-its-package-marked :of-its-package-not-marked)
+              (verdict (member borrowing marked) :inheriting-marked :inheriting-not-marked)
+              (verdict (not (member bystander marked)) :bystander-not-marked :bystander-marked)
+              (verdict (not (gwl::page-stale-p bystander)) :bystander-unmarked :bystander-stale)
+              (verdict (and (eql (length marked) 3) (null (first on)) (null (fourth on)))
+                       :three-marked-none-refreshed :other-count)
+              (verdict (every #'(lambda (status) (eq status :evaluated)) statuses)
+                       :all-untouched-by-the-hook :some-touched-by-the-hook)
+              (the-object bystander (slot-status :children))
+              (progn (gwl::refresh-stale-page! borrowing)
+                     (gwl::refresh-stale-page! bystander)
+                     (verdict (equal (refresh-test-state borrowing) *new-state*)
+                              :inheriting-answers-new :inheriting-answers-old))
+              (verdict (eq (the-object bystander (slot-status :motto)) :evaluated)
+                       :bystander-still-computed :bystander-refreshed)
+              (verdict (equal (refresh-test-state bystander) '(:children nil :motto :bystander))
+                       :bystander-as-it-was :bystander-changed))))))
 
 (define-object refresh-pages-bystander-untouched ()
   :computed-slots ((regression-test-data (refresh-pages-bystander-untouched-results))))
@@ -206,34 +252,50 @@ a list of its two values."
 
 
 ;;
-;; 4. A root whose update! signals an error is reported, and the other
-;; root is refreshed all the same.  The table is walked in no promised
-;; order, so the scene is played twice, the faulty root first under one
-;; key and then second under the other: in one of the two it is met
-;; before the good one.
+;; 4. A root whose update! signals an error: the refresh answers nil,
+;; the failure is reported once, as a line of text, the mark is cleared
+;; (it is not tried again at every request) and the root is as it was;
+;; another root marked by the same batch is refreshed all the same.  The
+;; same with the root's stream open, where the hook updates at once: the
+;; failure is in its second value and the other root is still marked.
 ;;
-(defun refresh-test-failure-scene (first-type second-type)
-  (with-refresh-test-roots (:refresh-pages-4a :refresh-pages-4b)
-    (gwl-lift-refreshed:define-refreshed-pages)
-    (let* ((root-a (refresh-test-root first-type :refresh-pages-4a))
-           (root-b (refresh-test-root second-type :refresh-pages-4b))
-           (faulty (if (typep root-a 'gwl-lift-refreshed:faulty-page) root-a root-b))
-           (good (if (eq faulty root-a) root-b root-a)))
-      (refresh-test-state good)
-      (refresh-test-state faulty)
-      (gwl-lift-refreshed:amend-refreshed-page)
-      (let ((on (refresh-test-call t (refresh-test-classes))))
-        (list :good-refreshed (equal (first on) (list good))
-              :faulty-reported (equal (mapcar #'car (second on)) (list faulty))
-              :reported-an-error (and (typep (cdr (first (second on))) 'error) t)
-              :good (refresh-test-state good)
-              :faulty (refresh-test-state faulty))))))
+(defun refresh-test-failure-count (iid)
+  (count iid gwl::*page-refresh-failures* :key #'car :test #'equal))
 
 (defun refresh-pages-failure-isolated-results ()
-  (list :faulty-first (refresh-test-failure-scene 'gwl-lift-refreshed:faulty-page
-                                                  'gwl-lift-refreshed:refreshed-page)
-        :faulty-second (refresh-test-failure-scene 'gwl-lift-refreshed:refreshed-page
-                                                   'gwl-lift-refreshed:faulty-page)))
+  (with-refresh-test-roots (:refresh-pages-4a :refresh-pages-4b :refresh-pages-4c)
+    (gwl-lift-refreshed:define-refreshed-pages)
+    (let* ((faulty (refresh-test-root 'gwl-lift-refreshed:faulty-page :refresh-pages-4a))
+           (good (refresh-test-root 'gwl-lift-refreshed:refreshed-page :refresh-pages-4b))
+           (streaming (refresh-test-root 'gwl-lift-refreshed:faulty-page :refresh-pages-4c))
+           (channel (gwl::sheet-channel streaming))
+           (failures-before (refresh-test-failure-count :refresh-pages-4a)))
+      (push (list nil) (gwl::sheet-channel-subscribers channel))
+      (dolist (root (list faulty good streaming)) (refresh-test-state root))
+      (gwl-lift-refreshed:amend-refreshed-page)
+      (let* ((on (refresh-test-call t (refresh-test-classes)))
+             (faulty-refreshed? (gwl::refresh-stale-page! faulty))
+             (failures (- (refresh-test-failure-count :refresh-pages-4a) failures-before))
+             (faulty-again? (gwl::refresh-stale-page! faulty))
+             (failures-again (- (refresh-test-failure-count :refresh-pages-4a) failures-before))
+             (good-marked? (gwl::page-stale-p good))
+             (good-refreshed? (gwl::refresh-stale-page! good)))
+        (list (verdict (and (member faulty (third on)) (member good (third on)))
+                       :both-quiet-roots-marked :not-both-marked)
+              (verdict (equal (mapcar #'car (second on)) (list streaming))
+                       :streaming-failure-in-second-value :streaming-failure-not-reported)
+              (verdict (typep (cdr (first (second on))) 'error) :reported-an-error :reported-no-error)
+              (verdict (not faulty-refreshed?) :faulty-not-refreshed :faulty-refreshed)
+              (verdict (eql failures 1) :reported-once :not-reported-once)
+              (verdict (stringp (cdr (find :refresh-pages-4a gwl::*page-refresh-failures* :key #'car)))
+                       :kept-as-text :kept-otherwise)
+              (verdict (not (gwl::page-stale-p faulty)) :faulty-mark-cleared :faulty-mark-kept)
+              (verdict (and (not faulty-again?) (eql failures-again 1)) :not-tried-again :tried-again)
+              (verdict (equal (refresh-test-state faulty) *old-state*) :faulty-as-it-was :faulty-changed)
+              (verdict (and good-marked? good-refreshed?) :good-refreshed-after :good-not-refreshed)
+              (verdict (equal (refresh-test-state good) *new-state*) :good-answers-new :good-answers-old)
+              (verdict (null (gwl::sheet-channel-collecting? channel))
+                       :channel-given-back :channel-held))))))
 
 (define-object refresh-pages-failure-isolated ()
   :computed-slots ((regression-test-data (refresh-pages-failure-isolated-results))))
@@ -242,9 +304,11 @@ a list of its two values."
 
 
 ;;
-;; 5. A refreshed root whose page has a stream open is marked changed,
-;; which is what wakes the stream; one with no stream gets no channel.
-;; The open stream is a subscriber put on the root's channel by hand.
+;; 5. A root whose page has a stream open is updated as the batch is
+;; heard, and its channel is marked changed, which is what wakes the
+;; stream, and given back; a root with no stream is marked, left as it
+;; is until a request, and gets no channel.  The open stream is a
+;; subscriber put on the root's channel by hand.
 ;;
 (defun refresh-pages-stream-told-results ()
   (with-refresh-test-roots (:refresh-pages-5a :refresh-pages-5b)
@@ -252,23 +316,25 @@ a list of its two values."
     (let* ((streaming (refresh-test-root 'gwl-lift-refreshed:refreshed-page :refresh-pages-5a))
            (quiet (refresh-test-root 'gwl-lift-refreshed:refreshed-page :refresh-pages-5b))
            (channel (gwl::sheet-channel streaming)))
-      (unwind-protect
-           (progn
-             (push (list nil) (gwl::sheet-channel-subscribers channel))
-             (refresh-test-state streaming)
-             (refresh-test-state quiet)
-             (gwl-lift-refreshed:amend-refreshed-page)
-             (let* ((streaming? (and (sheet-streaming-p streaming) t))
-                    (marked-before? (and (gwl::sheet-channel-dirty? channel) t))
-                    (refreshed (first (refresh-test-call t (refresh-test-classes)))))
-               (list :streaming streaming?
-                     :marked-changed-before marked-before?
-                     :both-refreshed (and (member streaming refreshed) (member quiet refreshed)
-                                          (eql (length refreshed) 2))
-                     :marked-changed-after (and (gwl::sheet-channel-dirty? channel) t)
-                     :quiet-root-has-a-channel (and (gwl::sheet-channel quiet :create? nil) t))))
-        (gwl::drop-sheet-channel :refresh-pages-5a)
-        (gwl::drop-sheet-channel :refresh-pages-5b)))))
+      (push (list nil) (gwl::sheet-channel-subscribers channel))
+      (refresh-test-state streaming)
+      (refresh-test-state quiet)
+      (gwl-lift-refreshed:amend-refreshed-page)
+      (let* ((streaming? (sheet-streaming-p streaming))
+             (changed-before? (gwl::sheet-channel-dirty? channel))
+             (on (refresh-test-call t (refresh-test-classes)))
+             (quiet-status (the-object quiet (slot-status :motto))))
+        (list (verdict streaming? :streaming :not-streaming)
+              (verdict (not changed-before?) :unchanged-before :changed-before)
+              (verdict (equal (first on) (list streaming)) :streaming-refreshed-now :streaming-not-refreshed)
+              (verdict (equal (third on) (list quiet)) :quiet-marked :quiet-not-marked)
+              (verdict (gwl::sheet-channel-dirty? channel) :stream-told :stream-not-told)
+              (verdict (null (gwl::sheet-channel-collecting? channel)) :channel-given-back :channel-held)
+              (verdict (not (gwl::page-stale-p streaming)) :streaming-unmarked :streaming-marked)
+              (verdict (equal (refresh-test-state streaming) *new-state*)
+                       :streaming-answers-new :streaming-answers-old)
+              (verdict (eq quiet-status :evaluated) :quiet-untouched :quiet-touched)
+              (verdict (not (gwl::sheet-channel quiet :create? nil)) :quiet-has-no-channel :quiet-has-a-channel))))))
 
 (define-object refresh-pages-stream-told ()
   :computed-slots ((regression-test-data (refresh-pages-stream-told-results))))

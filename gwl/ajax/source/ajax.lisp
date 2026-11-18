@@ -259,9 +259,25 @@ and the answer is nil."
 	 ;; reload then lands on the /sessions/ prefix fallback
 	 ;; (see unknown-session below).
 	 (%session-alive% (or self (return-from gdlAjax
-				     (respond-session-expired req ent iid))))
+				     (respond-session-expired req ent iid)))))
+    (declare (ignorable %iid-ok% %session-alive%))
+    ;; The objects the request names are found in SELF's tree by
+    ;; gdlajax-respond.  With *refresh-pages-on-redefinition?* on, SELF is
+    ;; first brought up to date if it is marked for it, and its response
+    ;; lock, where it keeps one, is held from before those objects are
+    ;; found until the reply is written: a request that waited on the lock
+    ;; then acts on the tree as it is, not on objects an update dropped
+    ;; while it waited.
+    (if *refresh-pages-on-redefinition?*
+        (with-fresh-page-root (self held)
+          (gdlajax-respond req ent self iid query query-plist plist fields raw-fields held))
+        (gdlajax-respond req ent self iid query query-plist plist fields raw-fields nil))))
 
-	 (plist-raw plist)
+(defun gdlajax-respond (req ent self iid query query-plist plist fields raw-fields held)
+  "The rest of gdlAjax, from finding the objects PLIST names in the tree
+of SELF, the session's root.  HELD is SELF's response lock when the
+caller holds it already (with-fresh-page-root), else nil."
+  (let* ((plist-raw plist)
          (plist (decode-from-ajax plist self))
          (bashee (getf plist :|bashee|))
          (respondent (progn (when *debug?* (print-variables plist))
@@ -271,7 +287,6 @@ and the answer is nil."
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
 		    (when jsvals (read-safe-string jsvals))))
          (arguments (getf plist :|arguments|)))
-    (declare (ignorable %iid-ok% %session-alive%))
     (when *debug?* (print-variables query))
 
 
@@ -282,7 +297,7 @@ and the answer is nil."
     (unless (ajax-call-allowed? self function arguments)
       (format *error-output* "~&gdlAjax: ~s refused on ~a (not in its ajax-callable-functions)~%"
               function iid)
-      (return-from gdlAjax
+      (return-from gdlajax-respond
         (with-http-response (req ent :response *response-forbidden* :content-type "text/xml")
           (with-http-body (req ent)
             (with-html-output (*html-stream* nil) (:document))))))
@@ -301,7 +316,7 @@ and the answer is nil."
 
 	  )
       
-      (gwl::with-response-lock (respondent)
+      (with-response-lock-unless (respondent held)
       (let ((f-e-p (make-object 'form-element-processor 
                                 :bashee bashee 
                                 :query-plist (merge-plist-duplicates fields))))

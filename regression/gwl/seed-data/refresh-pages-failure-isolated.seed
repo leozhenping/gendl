@@ -1,7 +1,5 @@
 
-((:faulty-first (:good-refreshed t :faulty-reported t :reported-an-error t
-                 :good (:children (:first-part :second-part) :motto :after)
-                 :faulty (:children (:first-part) :motto :before))
-  :faulty-second (:good-refreshed t :faulty-reported t :reported-an-error t
-                  :good (:children (:first-part :second-part) :motto :after)
-                  :faulty (:children (:first-part) :motto :before))))
+((:both-quiet-roots-marked :streaming-failure-in-second-value :reported-an-error
+  :faulty-not-refreshed :reported-once :kept-as-text :faulty-mark-cleared
+  :not-tried-again :faulty-as-it-was
+  :good-refreshed-after :good-answers-new :channel-given-back))

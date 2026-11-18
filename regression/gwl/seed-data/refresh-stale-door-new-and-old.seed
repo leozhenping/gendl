@@ -1,0 +1,5 @@
+
+((:switch-on (:showed-old :marked :showed-new :root-slot-kept :same-instance-id
+              :same-response-lock :unmarked)
+  :switch-off (:showed-old :not-marked :showed-old :root-slot-kept :same-instance-id
+               :same-response-lock :unmarked)))

@@ -1,5 +1,4 @@
 
-((:hook-registered t :off-by-default t
-  :before (:children (:first-part) :motto :before)
-  :switch-off (:refreshed nil :state (:children (:first-part) :motto :before))
-  :switch-on (:refreshed-this-page t :failed nil :state (:children (:first-part :second-part) :motto :after))))
+((:hook-registered :off-by-default :old-before :off-does-nothing
+  :on-marks-the-page :on-refreshes-nothing-now :page-marked :untouched-until-asked
+  :door-refreshed :answers-new :mark-cleared :refreshed-once))

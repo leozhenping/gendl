@@ -87,7 +87,8 @@ the object hierarchies rooted at the instances, as well as all associated publis
 
 (defparameter *instance-finalizers* (list 'clear-session-local-published-assets
                                           ;; ajax/source/datastar.lisp
-                                          'drop-sheet-channel)
+                                          'drop-sheet-channel
+                                          'forget-stale-pages-of)
   "CL Function of one argument. The argument is a keyword representing
 a GWL Instance ID. This is an application-specific function (either a
 symbol naming a function, or a lambda expression) which will be run

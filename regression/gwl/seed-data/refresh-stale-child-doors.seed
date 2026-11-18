@@ -1,0 +1,6 @@
+
+((:present (:marked :showed-new :root-has-a-new-child :unmarked)
+  :answer (:marked (:answered :reached-new) :root-has-a-new-child :unmarked)
+  :gdl-ajax (:marked (:answered :reached-new) :root-has-a-new-child :unmarked)
+  :gdl-action (:marked (:answered :reached-new) :unmarked)
+  :gdl-stream (:marked (:stream-answered-200 :root-fresh) :unmarked)))
