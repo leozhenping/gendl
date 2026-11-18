@@ -37,6 +37,35 @@
 		  (dolist (trickle trickles ht)
 		    (setf (gethash (make-keyword trickle) ht) t))))))))
 
+(defun class-child-keywords (self hidden?)
+  "List of keywords, fresh.  The messages of SELF that are child objects,
+sequences among them; with HIDDEN?, its hidden ones instead.
+
+The answer is the same for every instance of a class, so it is kept
+with the class, in the metaclass's objects-cache and
+hidden-objects-cache, which clear-metaclass-caches empties after every
+define-object and define-object-amendment.  The cache holds the list
+inside a cons, so that a class with no child objects is remembered as
+well: that is most primitives.  A class clear-metaclass-caches would not
+clear (any metaclass but gdl-class itself) is asked every time, as every
+class was before."
+  (let ((class (class-of self)))
+    (flet ((ask ()
+             (if hidden?
+                 (append (the-object self (message-list :category :hidden-objects))
+                         (the-object self (message-list :category :quantified-hidden-objects)))
+                 (append (the-object self (message-list :category :objects))
+                         (the-object self (message-list :category :quantified-objects))))))
+      (if (eq (class-of class) (find-class 'gdl-class))
+          (let ((cache (if hidden? (hidden-objects-cache class) (objects-cache class))))
+            (unless cache
+              (setq cache (list (ask)))
+              (if hidden?
+                  (setf (hidden-objects-cache class) cache)
+                  (setf (objects-cache class) cache)))
+            (copy-list (first cache)))
+          (ask)))))
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -164,18 +193,14 @@ sequence."  strings-for-display (format
                                  #'string-lessp))
 
 
-   ;;
-   ;; Put this (maybe slow) one back for
-   ;; now... new one hasn't been tested enough.
-   ;;
-   ;; After release we can provide hotpatches to test other variants.
-   ;; Infrastructure in define-object macro remains in place to allow
-   ;; switching to it for testing. Hopefully that will not noticeably
-   ;; bloat the .fasl files.
-   ;;
-   ;; #+nil
-   (%object-keywords% (let ((unsorted (append (the (message-list :category :objects))
-                                             (the (message-list :category :quantified-objects)))))
+   ;; The names of an object's children are its class's to say, so they
+   ;; are kept with the class (class-child-keywords, above this
+   ;; definition) and each instance reads them from there.  Until
+   ;; 2026-11-17 every instance ran message-list twice here: about a
+   ;; millisecond for each object of a tree, and most of what `leaves'
+   ;; and `children' cost.  The variants above stay as the record of
+   ;; what was tried before.
+   (%object-keywords% (let ((unsorted (class-child-keywords self nil)))
                         (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
                           
    
@@ -186,8 +211,7 @@ sequence."  strings-for-display (format
                                                 (the (message-list :category :quantified-hidden-objects)))
                                         #'string-lessp))
 
-   (%hidden-object-keywords% (let ((unsorted (append (the (message-list :category :hidden-objects))
-                                                (the (message-list :category :quantified-hidden-objects)))))
+   (%hidden-object-keywords% (let ((unsorted (class-child-keywords self t)))
                                (if *sort-children?* (safe-sort unsorted #'string-lessp) unsorted)))
 
 

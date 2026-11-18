@@ -1181,6 +1181,29 @@ classic; nothing selects the MOP kernel unless asked to.
   kernels; the policy's record is the release note
   `2026-10-26-gendl-and-the-map.org`.
 
+## A class's child names are kept with the class (2026-11-17)
+
+`children`, `hidden-children`, `leaves` and everything built on them
+read an object's child names from `%object-keywords%` and
+`%hidden-object-keywords%` (base/rest/source/vanilla-mixin.lisp).
+Until this date each instance found them with two `message-list`
+calls, about a millisecond an object, which was 80 to 95 percent of
+the time to find a model's leaves.  `class-child-keywords` now keeps
+the answer in the metaclass's `objects-cache` and
+`hidden-objects-cache`, inside a cons so that "none" is remembered
+too, and `clear-metaclass-caches` empties them after every
+define-object and amendment, as it does `settable-table`.  Only
+classes whose metaclass is exactly `gdl-class` are cached, the same
+test `clear-caches` is reached by; the MOP kernel has its own
+`children` and never comes here.  `*sort-children?*` is applied to a
+copy, per instance.  An instance still keeps the list it was first
+given, as before: one asked before an amendment answers its old
+children afterwards.  The generated `gdl-rule::%object-keywords%`
+methods in define-object stay under `#+nil`; they were never live.
+Measured: a new box's children 1454 to 27 microseconds on Allegro,
+657 to 16 on CCL, 217 to 4 on SBCL; a 66-leaf model built from cold
+105 to 4.4 ms, 48 to 5.5 and 19 to 0.9.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
