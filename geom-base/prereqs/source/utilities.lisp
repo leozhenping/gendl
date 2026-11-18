@@ -455,7 +455,7 @@ if given, must be orthogonal to the first two.
 	      (list vector-1 vector-2 reference-vector :-ve (first args)))
 	     ((evenp length)
 	      ;; angle-between-vectors signature:
-	      ;; (vector-1 vector-2 &optional reference-vector &key (epsilon *zero-epsilon*) -ve)
+	      ;; (vector-1 vector-2 &optional reference-vector &key (epsilon *angle-epsilon*) -ve)
 	      (nconc (list vector-1 vector-2 reference-vector) args))
 	     (t
 	      ;; not allowed.
@@ -489,21 +489,23 @@ if given, must be orthogonal to the first two.
      (angle-between-vectors vector-1 vector-2))))
 
 
-(defun angle-between-vectors (vector-1 vector-2 
-			      &optional reference-vector 
-			      &key (epsilon *zero-epsilon*) -ve negative?)
-  "Number. Returns the angle in radians between **vector-1** and **vector-2**. 
-   If no **reference-vector** given, the smallest possible angle is returned. 
-   If a **reference-vector** is given, computes according to the right-hand rule. 
-   If **-ve** is given,  returns a negative number for angle if it really is 
-   negative according to the right-hand rule.
+(defun angle-between-vectors (vector-1 vector-2
+			      &optional reference-vector
+			      &key (epsilon *angle-epsilon*) -ve negative?)
+  "Number. Returns the angle in radians between **vector-1** and **vector-2**.
+   If no **reference-vector** given, the smallest possible angle is returned.
+   If a **reference-vector** is given, computes according to the right-hand rule.
+   If **-ve** is given,  returns a negative number for angle if it really is
+   negative according to the right-hand rule.  Both vectors are made unit
+   length first (unitize-vector at *unit-length-epsilon*); until 2026-11-18
+   **epsilon** was their unit-length tolerance as well.
 :arguments (vector-1 \"3D Vector\"
             vector-2 \"3D Vector\")
 :&optional ((reference-vector nil) \"3D Vector\")
-:&key      ((epsilon *zero-epsilon*) \"Number. Determines how small of an angle is considered to be zero.\"
+:&key      ((epsilon *angle-epsilon*) \"Number. An angle smaller than this, in radians, is answered as zero.\"
             (-ve nil) \"Boolean\")"
-  (let ((vector-1 (unitize-vector vector-1 :epsilon epsilon))
-        (vector-2 (unitize-vector vector-2 :epsilon epsilon)))
+  (let ((vector-1 (unitize-vector vector-1))
+        (vector-2 (unitize-vector vector-2)))
     (let ((dot-vector (dot-vectors vector-1 vector-2)))
       (when (> dot-vector 1.0) (setq dot-vector 1.0))
       (when (< dot-vector -1.0) (setq dot-vector -1.0))
@@ -550,17 +552,20 @@ if given, must be orthogonal to the first two.
 
 
 
-(defun unitize-vector (vector &key (epsilon *zero-epsilon*)) 
+(defun unitize-vector (vector &key (epsilon *unit-length-epsilon*))
   "Unit Vector. Returns the normalized unit-length vector corresponding to **vector**.
 :arguments (vector \"3D Vector\")
-:&key ((espsilon *zero-epsilon*) \"Number. How close vector should be to 1.0 to be considered unit-length.\")"
+:&key ((epsilon *unit-length-epsilon*) \"Number. How close the length of vector should be to 1 for vector to be returned as given.\")"
 
   (when (and *zero-vector-checking?* (zero-vector? vector))
     (error "~s has Euclidean length zero; cannot unitize." vector))
 
-  (if (near-to? (length-vector vector) 1.0 epsilon)
-      vector
-    (scalar*vector (/ (length-vector vector)) vector)))
+  (let ((length (length-vector vector)))
+    (if (or (= length 1) (< (abs (- length 1)) epsilon))
+        vector
+        ;; the same arithmetic as before, so a vector that was normalized
+        ;; before comes out bit for bit as it did
+        (scalar*vector (/ length) vector))))
 
 
 

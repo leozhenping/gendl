@@ -147,6 +147,26 @@ increase execution speed marginally, at the cost of decreased safety. Modify
 the value of this parameter at your own risk.")
 
 
+(defparameter *unit-length-epsilon* 1d-12
+  "Number. unitize-vector returns its argument as given when the argument's
+length is within this of 1, and normalizes it otherwise.  Defaults to 1.0e-12,
+the size of rounding error: a vector already normalized comes back as the same
+object, and any other vector is made unit length.  Until 2026-11-18 the
+tolerance was *zero-epsilon* (0.001), so a vector between 0.999 and 1.001 long
+was returned as unit; bind this to *zero-epsilon* for that behavior.")
+
+
+(defparameter *angle-epsilon* 1d-7
+  "Number. angle-between-vectors and angle-between-vectors-d answer zero for
+an angle smaller than this, in radians.  Defaults to 1.0e-7 (0.0000057
+degree), the resolution of the arc cosine the angle is computed with: two
+directions that differ only by rounding give exactly zero, and every larger
+angle is answered as measured.  Until 2026-11-18 the default was
+*zero-epsilon* (0.001 radian, 0.057 degree), and the same number was also the
+unit-length tolerance of the two vectors; bind this and *unit-length-epsilon*
+to *zero-epsilon* for that behavior.")
+
+
 (defparameter *break-leaders?* t "Boolean. Indicates whether to try making a gap in dimension leaders for the text block. Defaults to t.")
 
 (defparameter *dxf-translation* (make-vector 0 0))

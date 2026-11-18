@@ -1291,6 +1291,43 @@ constrained-arc and the thread tests do, rather than getting a looser
 tolerance; bind `*seed-tolerance*` to chase a failure.  The study, its
 tables and the cases it measured: `tmp-shots/gendl-316/PROPOSAL.md`.
 
+## Unit vectors are unit, small angles are not zero (2026-11-18)
+
+`unitize-vector` (geom-base/prereqs/source/utilities.lisp) returns a
+vector as given only when its length is within `*unit-length-epsilon*`
+(1e-12) of 1, and normalizes any other; `angle-between-vectors` and
+`angle-between-vectors-d` answer zero only for an angle under
+`*angle-epsilon*` (1e-7 radian), and always make their two arguments
+unit length first.  The two are special variables in
+geom-base/prereqs/source/parameters.lisp, exported from geom-base.
+Until this date both tolerances were `*zero-epsilon*` (0.001): a vector
+between 0.999 and 1.001 long counted as unit, an angle under 0.057
+degree was 0, and the angle's `:epsilon` was also passed on as the
+unit-length tolerance of its arguments (two vectors 1.0009 long and 3
+degrees apart read 0).  Through `unitize-vector` the slack reached
+`alignment` (two vectors 87.44 to 92.56 degrees apart, or one vector up
+to 2.56 degrees off a global plane, gave rows short by the sine of the
+angle), `orthogonal-component`, `translate-along-vector`, `translate`,
+face centers and rotations; none of those was edited.  Setting both
+variables to `*zero-epsilon*` brings back the old answer of every call
+that does not pass `:epsilon` itself; there is no other switch.
+`*zero-epsilon*` and the tolerance tests that use it are unchanged.
+What moved, measured on SBCL over the demos and a catalog of models:
+corrections only, the largest 0.46 mm (pod-line's cable shoes, drawn
+0.06 percent long) and 0.093 mm in the catalog (a tire); the bus's right
+wheel now turns for steering under 0.058 degree.  The suite could not
+see any of it, its vectors being the global axes:
+`regression/geom-base/source/off-axis-vectors.lisp` now normalizes a
+near-unit vector, aligns two vectors 88 degrees apart and one 2 degrees
+off level, translates along a near-unit vector and measures an angle of
+1e-4 radian, judging each itself; with both variables bound to 0.001 it
+answers six of its seven cases wrong.  The suite with it (31 tests)
+passed on SBCL 2.3.3, CCL 1.13 and ANSI Allegro CL 11.0, each loading
+Gendl from source; with the old values bound, the test's answer failed
+against its seed on all three.  The study:
+`tmp-shots/gendl-313/PROPOSAL.md`, with `override.lisp` and `NOTES.md`
+beside it.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

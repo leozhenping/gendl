@@ -521,6 +521,8 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:point-expression   
 	   #:+postnet-bits+   
 	   #:*hash-transforms?*
+	   #:*unit-length-epsilon*
+	   #:*angle-epsilon*
 	   #:get-x
 	   #:get-y
 	   #:get-z
