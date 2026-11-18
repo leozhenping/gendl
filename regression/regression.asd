@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261116" :depends-on
+ :serial t :version "20261118" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -22,6 +22,7 @@
   (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")
   (:file "geom-base/source/box-matrix")
+  (:file "geom-base/source/constrained-arc")
   (:file "geom-base/source/drawing")
   (:file "geom-base/source/general-note")
   (:file "geom-base/source/hidden-line") (:file "gwl/source/package")

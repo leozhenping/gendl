@@ -296,8 +296,12 @@
 	     :tangent-arc-tangent-line-radius)
 
 
-	    ((and (getf plist :tangent-to)(getf plist :center-on)(getf plist :through-point) (getf plist :select-side))
-	     :tangent-to--center-on--through-point--select-side)
+	    ;; Recognized, and not built yet: its constraint object below is
+	    ;; an empty shell, which would have the arc ask it for a center
+	    ;; that it asks the arc for.
+	    ((and (getf constraints :tangent-to) (getf constraints :center-on)
+		  (getf constraints :through-point) (getf constraints :select-side))
+	     (error "Constrained-arc --- tangent-to, center-on, through-point and select-side is not yet supported"))
 	    
 
 	    ((let ((keys (plist-keys (the arc-constraints))))
@@ -385,11 +389,24 @@ and it automatically trims the result to each point of tangency")
 
 
 		   (P-Q-vector (subtract-vectors (the point-Q) (the point-P)))
+
+		   ;; The plane of the line and the two points.  As for
+		   ;; three points, the arc's orientation comes from here,
+		   ;; so this object's own faces are not to be asked for.
+		   (plane-normal
+		    (let* ((along (the tangent-to-line direction-vector))
+			   (normal (cross-vectors along (subtract-vectors (the point-P)
+									  (the tangent-to-line start)))))
+		      (if (< (length-vector normal) *zero-epsilon*)
+			  (cross-vectors along (subtract-vectors (the point-Q)
+								 (the tangent-to-line start)))
+			  normal)))
+		   (orientation (alignment :top (the plane-normal)))
 		   (parallel-case? (parallel-vectors? (the tangent-to-line direction-vector) (the P-Q-vector)))
 
 		   (point-T (when (the parallel-case?)
 			      (let ((bisector-point (midpoint (the point-P) (the point-Q)))
-				    (bisector-vector (cross-vectors (the P-Q-vector) (the (face-normal-vector :top)))))
+				    (bisector-vector (cross-vectors (the P-Q-vector) (the plane-normal))))
 				(inter-line-line bisector-point bisector-vector
 						 (the tangent-to-line start) (the tangent-to-line direction-vector)))))
 
@@ -435,7 +452,7 @@ and it automatically trims the result to each point of tangency")
 									   :radius (the circle-C-radius)))
 						   :side-vector (cross-vectors (subtract-vectors (the point-G)
 												 (the circle-C-center))
-									       (the (face-normal-vector :top)))))
+									       (the plane-normal))))
 	    (constrained-circle :type 'constrained-arc
 				:arc-constraints (list :through-point (the point-P)
 						       :through-point (the point-Q)
@@ -461,13 +478,19 @@ and it automatically trims the result to each point of tangency")
 		    (a-b-length (3d-distance (the point-a) (the point-b)))
 		    (a-b-vector (subtract-vectors (the point-b) (the point-a)))
 		    (a-b-bisector-start (midpoint (the point-a) (the point-b)))
-		    (a-b-bisector-vector (cross-vectors (the a-b-vector) (the (face-normal-vector :top))))
+		    ;; The plane of the three points.  The arc takes its
+		    ;; orientation from this object, so nothing here may ask
+		    ;; for its own faces: that would ask the arc, which asks
+		    ;; here.
+		    (plane-normal (cross-vectors (the a-b-vector) (the b-c-vector)))
+		    (orientation (alignment :top (the plane-normal)))
+		    (a-b-bisector-vector (cross-vectors (the a-b-vector) (the plane-normal)))
 		    
 
 		    (b-c-length (3d-distance (the point-b) (the point-c)))
 		    (b-c-vector (subtract-vectors (the point-c) (the point-b)))
 		    (b-c-bisector-start (midpoint (the point-b) (the point-c)))
-		    (b-c-bisector-vector (cross-vectors (the b-c-vector) (the (face-normal-vector :top))))
+		    (b-c-bisector-vector (cross-vectors (the b-c-vector) (the plane-normal)))
 		    
 
 		    (center (inter-line-line (the a-b-bisector-start) (the a-b-bisector-vector)
