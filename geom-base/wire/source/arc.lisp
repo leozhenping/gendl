@@ -70,17 +70,33 @@ angles are measured anti-clockwise."
    
 
    
+   ;; The ends come from the arc's geometry -- center, radius and angles
+   ;; -- as its drawing curves place them (sub-arc), but without making
+   ;; the curves.  Until 2026-11-17 they were read off the curves, so
+   ;; asking an arc where it ends, or for any point on it, built its
+   ;; drawing first.
    ("3D Point. The start point of the arc."
-    start (first (first (the :curves))))
+    start (the (%point-at-angle% (the :start-angle-normalized))))
    
    ("3D Point. The end point of the arc."
-    end (fourth (lastcar (the :curves))))
+    end (the (%point-at-angle% (+ (the :start-angle-normalized)
+                                  (the :start-to-end-angle)))))
    
    (height 0) (width (twice (the radius))) (length (the width)))
 
   
   :functions
-  ((circle-point-list
+  ((%point-at-angle%
+    (angle)
+    ;; NIL for an arc of no radius, which has no curves either.
+    (unless (zerop (the :radius))
+      (translate-along-vector (the :center)
+                              (rotate-vector (the (:face-normal-vector :right))
+                                             angle
+                                             (the (:face-normal-vector :top)))
+                              (the :radius))))
+
+   (circle-point-list
     (face-1 face-2)
     (let ((center (the :center))
           (radius (the :radius))

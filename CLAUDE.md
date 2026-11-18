@@ -1204,6 +1204,22 @@ Measured: a new box's children 1454 to 27 microseconds on Allegro,
 657 to 16 on CCL, 217 to 4 on SBCL; a 66-leaf model built from cold
 105 to 4.4 ms, 48 to 5.5 and 19 to 0.9.
 
+## An arc's ends come from its geometry (2026-11-17)
+
+`arc`'s `start` and `end` (geom-base/wire/source/arc.lisp) are the
+center moved one radius along `:right` turned about `:top` by the
+normalized start angle, and by that plus `start-to-end-angle`: the
+same `rotate-vector` `sub-arc` uses for the first and last points of
+the drawing curves, which is where they used to be read from.  So
+asking where an arc ends, or for `point-on-arc`, `tangent` or
+`equi-spaced-points`, no longer builds the arc's Bezier curves.  An
+arc of no radius still answers NIL for both and its center for a
+point on it.  The ends are within 1.1e-14 of the curves' over 27 arcs
+checked; `circle`, `fillet`, `constrained-arc` and `constrained-fillet`
+answer as before, and `surf:arc-curve` takes its ends from `curve`.
+About 1.7 times faster for an arc's end from cold on SBCL, CCL and
+Allegro.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
