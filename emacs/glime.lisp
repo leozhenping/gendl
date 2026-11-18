@@ -35,7 +35,7 @@
 
 (defvar *enable-glime* t "If true, GLIME extensions are enabled. If false, run the unmodified original SWANK versions of everything.")
 
-(defparameter *gendl-slime-release* "0.1.2")
+(defparameter *gendl-slime-release* "0.2.0")
 
 ;;;; Utilities
 
@@ -1308,36 +1308,109 @@ Second, a boolean value telling whether the returned string can be cached."
          :prefix "" :suffix "")))))
 
 ;; used by slime-complete-symbol, m-t, c-c c-i, when glime.el is enabled.
-(defslimefun glime-completions (string default-package-name raw-form)
+(defun contextual-completions (string default-package-name raw-form)
+  "Two values.  The first is the set of completions of STRING in the context RAW-FORM: message or
+keyword completions if the context has any, otherwise symbol and package completions.  The second
+describes those of them that are GDL messages, each as MESSAGE-ARG-INFO gives it."
   (multiple-value-bind (name package-name package internal-p)
       (parse-completion-arguments string default-package-name)
-    (let* ((strings (or (with-buffer-syntax ()
-                          (let ((arglist (find-immediately-containing-arglist raw-form)))
-                            (when (arglist-available-p arglist)
-                              (when (message-arglist-p arglist)
-                                ;; message contexts interpret all arguments as if keywords
-                                (setq package keyword-package))
-                              (when (eq package keyword-package)
-                                ;; It would be possible to complete keywords only if we are in
-                                ;; a keyword position, but it is not clear if we want that.
-                                (let* ((keywords
-                                        (append (mapcar #'keyword-arg.keyword (arglist.keyword-args arglist))
-                                                (remove-if-not #'keywordp (arglist.any-args arglist))))
-                                       (matching-keywords
-                                        (find-matching-symbols-in-list name keywords (make-compound-prefix-matcher #\-))))
-                                  (when matching-keywords
-                                    (mapcar (completion-output-symbol-converter string)
-                                            (mapcar #'symbol-name matching-keywords))))))))
-                        (let* ((symbol-set  (symbol-completion-set 
-                                             name package-name package internal-p
-                                             (make-compound-prefix-matcher #\-)))
-                               (package-set (package-completion-set 
-                                             name package-name package internal-p
-                                             (make-compound-prefix-matcher '(#\. #\-)))))
-                          (nconc symbol-set package-set))))
-           (completion-set (format-completion-set strings internal-p package-name)))
-      (when completion-set
-        (list completion-set (longest-compound-prefix completion-set))))))
+    (let* ((infos nil)
+           (strings
+            (or (with-buffer-syntax ()
+                  (let ((arglist (find-immediately-containing-arglist raw-form)))
+                    (when (arglist-available-p arglist)
+                      (when (message-arglist-p arglist)
+                        ;; message contexts interpret all arguments as if keywords
+                        (setq package keyword-package))
+                      (when (eq package keyword-package)
+                        ;; It would be possible to complete keywords only if we are in
+                        ;; a keyword position, but it is not clear if we want that.
+                        (let* ((keyword-args (arglist.keyword-args arglist))
+                               (keywords
+                                (append (mapcar #'keyword-arg.keyword keyword-args)
+                                        (remove-if-not #'keywordp (arglist.any-args arglist))))
+                               (matching-keywords
+                                (find-matching-symbols-in-list name keywords (make-compound-prefix-matcher #\-))))
+                          (when matching-keywords
+                            (dolist (keyword matching-keywords)
+                              (let ((arg (find keyword keyword-args :key #'keyword-arg.keyword)))
+                                (when (message-arg-p arg)
+                                  (push (message-arg-info arg) infos))))
+                            (mapcar (completion-output-symbol-converter string)
+                                    (mapcar #'symbol-name matching-keywords))))))))
+                (let* ((symbol-set  (symbol-completion-set
+                                     name package-name package internal-p
+                                     (make-compound-prefix-matcher #\-)))
+                       (package-set (package-completion-set
+                                     name package-name package internal-p
+                                     (make-compound-prefix-matcher '(#\. #\-)))))
+                  (nconc symbol-set package-set)))))
+      (values (format-completion-set strings internal-p package-name)
+              (nreverse infos)))))
+
+(defun message-arg-info (arg)
+  "What a completion front end shows beside a message: (NAME CATEGORY CLASS DESIGNATOR).  NAME is
+the message's name, CATEGORY its GDL category (e.g. \"computed-slots\") and CLASS the name of the
+class that defines it, all lowercase strings.  DESIGNATOR is that class name printed so that
+GLIME-MESSAGE-DOCUMENTATION can read it back in any package.  CLASS and DESIGNATOR are NIL
+when the class is not a symbol."
+  (flet ((lower (thing) (and thing (string-downcase (string thing)))))
+    (let ((classname (message-arg-classname arg)))
+      (list (lower (message-arg-keyword arg))
+            (lower (message-arg-category arg))
+            (and classname (symbolp classname) (lower classname))
+            (and classname (symbolp classname)
+                 (let ((*package* keyword-package) (*print-case* :upcase))
+                   (prin1-to-string classname)))))))
+
+;; used by slime-complete-symbol, m-t, c-c c-i, when glime.el is enabled.
+(defslimefun glime-completions (string default-package-name raw-form)
+  (let ((completion-set (contextual-completions string default-package-name raw-form)))
+    (when completion-set
+      (list completion-set (longest-compound-prefix completion-set)))))
+
+;; used by glime.el's completion-at-point function, which company and the like read.
+(defslimefun glime-completions-info (string default-package-name raw-form)
+  "Like GLIME-COMPLETIONS, with a third element: a MESSAGE-ARG-INFO for each completion that is a
+GDL message."
+  (multiple-value-bind (completion-set infos)
+      (contextual-completions string default-package-name raw-form)
+    (when completion-set
+      (list completion-set (longest-compound-prefix completion-set) infos))))
+
+(defslimefun glime-message-documentation (message-name class-designator)
+  "The documentation string of the message named MESSAGE-NAME in the class CLASS-DESIGNATOR (a
+string, as MESSAGE-ARG-INFO gives it), or NIL if it has none."
+  (let* ((classname (ignore-errors
+                      (let ((*read-eval* nil) (*package* keyword-package))
+                        (read-from-string class-designator))))
+         (prototype (and classname (symbolp classname) (gendl-class-prototype classname)))
+         (key (find-symbol (if (eq (readtable-case *readtable*) :preserve)
+                               message-name
+                               (string-upcase message-name))
+                           keyword-package)))
+    (when (and prototype key)
+      (let ((doc (ignore-errors (cadr (gendl:the-object prototype (:slot-documentation key))))))
+        (and (stringp doc) (> (length doc) 0) (gdl-clean-doc doc))))))
+
+;; used by glime.el's checker.
+(defslimefun glime-class-messages (class-names)
+  "For each of CLASS-NAMES (strings, read in the buffer package) a list (NAME . MESSAGES), where
+MESSAGES is every message an instance of that class answers, inherited ones included, as lowercase
+strings -- or :UNKNOWN if NAME does not name a GDL class in this image."
+  (with-buffer-syntax ()
+    (loop for name in class-names
+       collect (cons name
+                     (multiple-value-bind (symbol foundp) (ignore-errors (parse-symbol name))
+                       (let ((prototype (and foundp (gendl-class-prototype symbol))))
+                         (if prototype
+                             (mapcar (lambda (message) (string-downcase (symbol-name message)))
+                                     (gendl:the-object prototype (:message-list)))
+                             :unknown)))))))
+
+(defslimefun glime-release ()
+  "The release of the GLIME code loaded in this image."
+  *gendl-slime-release*)
 
 ;; used by slime-complete-symbol, m-t, c-c c-i, when glime.el is not enabled.
 (redefslimefun completions-for-keyword (keyword-string raw-form)
