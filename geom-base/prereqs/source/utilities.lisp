@@ -837,32 +837,45 @@ is of possible use if **arc-length** is used to specify the rotation).
 
 
 ;;
-;; Uses Rodrigues' Rotation Formula.
+;; Uses Rodrigues' Rotation Formula, with k the unit normal:
+;;
+;;   v + sin(angle) (k x v) + (1 - cos(angle)) (k x (k x v))
+;;
+;; worked out in components.  Until 2026-11-18 the same formula went
+;; through the cross-product matrix of the normal, its square and their
+;; weighted sum, three general 3x3 arrays and two matrix products for
+;; every vector turned.
 ;;
 (defun rotate-vector (vector angle normal)
-  "Number. Rotates **vector** around **normal** by an amount of rotation 
-specified by **angle**, which is an angle measured in radians.
+  "3D Vector. Rotates **vector** around **normal** by an amount of rotation
+specified by **angle**, which is an angle measured in radians.  The result
+is a new vector of the same length as **vector**.
 
 :arguments (vector \"3D Vector\"
             angle \"Number\"
             normal \"3D Vector\")"
+  (unless (= (length vector) 3)
+    (error "rotate-vector given a vector which is not 3D: ~s~%" vector))
   (let* ((normal (unitize-vector normal))
-         (w1 (svref normal 0))
-         (w2 (svref normal 1))
-         (w3 (svref normal 2))
-         (w-matrix (let ((array (make-array (list 3 3) :initial-element 0d0)))
-                     (setf (aref array 0 1) (- w3)
-                           (aref array 0 2) w2
-                           (aref array 1 0) w3
-                           (aref array 1 2) (- w1)
-                           (aref array 2 0) (- w2)
-                           (aref array 2 1) w1) array))
-         (w-squared (matrix:multiply-matrix w-matrix w-matrix)))
-    (let ((transform (matrix:add-matrix
-                      +identity-3x3+
-                      (scalar*matrix (sin angle) w-matrix)
-                      (scalar*matrix (- 1 (cos angle)) w-squared))))
-      (matrix*vector transform vector))))
+         (k1 (svref normal 0))
+         (k2 (svref normal 1))
+         (k3 (svref normal 2))
+         (v1 (aref vector 0))
+         (v2 (aref vector 1))
+         (v3 (aref vector 2))
+         (sine (sin angle))
+         (versine (- 1 (cos angle)))
+         ;; k x v
+         (c1 (- (* k2 v3) (* k3 v2)))
+         (c2 (- (* k3 v1) (* k1 v3)))
+         (c3 (- (* k1 v2) (* k2 v1)))
+         ;; k x (k x v)
+         (d1 (- (* k2 c3) (* k3 c2)))
+         (d2 (- (* k3 c1) (* k1 c3)))
+         (d3 (- (* k1 c2) (* k2 c1))))
+    (make-vector (+ v1 (* sine c1) (* versine d1))
+                 (+ v2 (* sine c2) (* versine d2))
+                 (+ v3 (* sine c3) (* versine d3)))))
 
 
 

@@ -1368,6 +1368,35 @@ against its seed on all three.  The study:
 `tmp-shots/gendl-313/PROPOSAL.md`, with `override.lisp` and `NOTES.md`
 beside it.
 
+## Turning a vector without matrices (2026-11-18)
+
+`rotate-vector` (geom-base/prereqs/source/utilities.lisp) is Rodrigues'
+formula worked out in components: with k the unit normal, v + sin(a)
+(k x v) + (1 - cos(a)) (k x (k x v)).  Until this date the same formula
+went through the cross-product matrix of the normal, its square and
+their weighted sum, three general 3x3 arrays and two matrix products for
+every vector turned, 3.2 KB a call.  It is what `rotate-point`,
+`rotate-vector-d`, `rotate-point-d`, an arc's points and every model
+that places things by turning a direction about an axis pay per point: a
+catalog gear that turns its :right once per outline point spent 37
+percent of a slider move there.  Measured, old to new, microseconds a
+call: 5.4 to 1.5 on CCL 1.13, 1.5 to 0.27 on SBCL 2.3.3, 6.0 to 0.81 on
+Allegro CL 11.0; bytes 3,168 to 736 on CCL.  The answers are the old
+ones to rounding: over 200,000 random vectors, angles and normals the
+largest difference is 7.3e-16 of the vector's length, identical on the
+three Lisps; the result is still a new simple-vector of three
+double-floats whatever the arguments' number types, an angle given as a
+single-float or a ratio still gives single-float accuracy, and a zero
+normal signals as before.  A vector that is not 3D is refused by
+rotate-vector itself now, where matrix*vector used to refuse it.  The
+suite (36 tests) passed on all three Lisps before and after; six catalog
+models' 22,186 numbers moved by at most 5.5e-12.  Still as they were,
+and the next costs of the same kind: `alignment` (about 9 to 13
+microseconds and 4 to 7 KB a call on CCL; it works its cross products out
+twice) and `transform-numeric-point`, which multiplies through a 1x3
+array.  The new function's arithmetic is not declared, so it still boxes
+its doubles (about 700 bytes a call).
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
