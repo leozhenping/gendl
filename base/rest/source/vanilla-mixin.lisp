@@ -973,7 +973,12 @@ tree from this node, forcing all code to run again the next time values are
 demanded. This is useful for updating an existing model or part of an existing 
 model after making changes and recompiling/reloading the code of the underlying 
 definitions.  Any set (modified) slot values will, however, be preserved 
-by the update."
+by the update.
+
+Nothing else brings an existing instance up to date with a definition
+that has changed since the instance first answered: not asking again,
+and not setting an input, which recomputes only what depends on that
+input."
     update!
     (&key (replace-bashed-values? t) immune-message-keys)
     (let ((all-messages (the (:message-list)))

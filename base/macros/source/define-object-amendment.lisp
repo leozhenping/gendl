@@ -14,6 +14,20 @@ Note that there is currently no way to undefine messages defined with this macro
 original object or restarting the GDL session. Support for surgically removing messages will be added in a
 future GenDL release.
 
+An instance made before an amendment (or before its define-object was
+compiled again) keeps what it has already computed.  Its children,
+hidden-children, leaves and every other cached slot answer as they did
+until (the update!) is called on it or on an object above it in its
+tree.  A new message answers by name at once, so until then such an
+instance can reach a child that its children does not list, and after
+a child is removed it still lists one it can no longer reach.  Setting
+an input does not bring it up to date: that recomputes what depends on
+the input, not what the definition changed.  An instance made
+afterwards is current, and so is one that had not been asked yet.  The
+sluice calls update! on the models of its open pages when their
+definitions are compiled again; anything else you have kept, you
+update.
+
 The expansion is the current kernel's (gdl:*kernel*, or the amendment's
 own :kernel clause; base/macros/source/kernel.lisp).  The classic
 expansion is %define-object-amendment%."  

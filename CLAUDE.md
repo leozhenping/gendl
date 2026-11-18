@@ -1204,6 +1204,33 @@ Measured: a new box's children 1454 to 27 microseconds on Allegro,
 657 to 16 on CCL, 217 to 4 on SBCL; a 66-leaf model built from cold
 105 to 4.4 ms, 48 to 5.5 and 19 to 0.9.
 
+## After a definition changes, an instance kept from before is stale until update! (2026-11-17)
+
+This is the kernel's standing rule, not a fault: an instance caches a
+slot until something it depends on changes, and nothing it depends on
+records its class's definition.  So after a `define-object-amendment`,
+or a `define-object` compiled again, an instance that had already
+answered keeps its old `children`, `safe-children`, `hidden-children`,
+`leaves` and every other cached slot, a plain number as much as a
+child list.  What is current at once: `message-list` (a function), a
+new message asked for by name, `%settable-slots%`, any instance made
+afterwards, and an old one that had not been asked.  So a stale
+instance can reach a child its `children` does not list, and after a
+removal lists one it can no longer reach.  `(the update!)` on the
+instance, or on anything above it, clears it and keeps slots set by
+hand; setting an input does not (the sequence that depends on it
+resizes, the new child still does not appear).  The sluice needs no
+click: `reinitialize-instance :after` on `gdl-class`
+(gwl/ajax/source/datastar.lisp) batches redefined classes to
+`gwl:*class-redefinition-hooks*`, and the sluice's `refresh-redefined!`
+calls `update!` on the model of every open sluice of that class or
+package; an amendment evals a `defclass`, so it fires there too.
+Anything else that outlives a redefinition is the caller's to update:
+a REPL variable, and the session instances of a server that is
+hot-loaded.  Proved 2026-11-17 on Allegro CL in a throwaway container,
+the same with and without the class-held child names above.  The
+`define-object-amendment` and `update!` doc strings say the same.
+
 ## An arc's ends come from its geometry (2026-11-17)
 
 `arc`'s `start` and `end` (geom-base/wire/source/arc.lisp) are the
