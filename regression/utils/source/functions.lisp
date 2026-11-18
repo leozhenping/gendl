@@ -72,17 +72,32 @@
 (defun get-regression-data-from-object (object)
   (multiple-value-list (the-object object :regression-test-data)))
 
+(defmacro ensure-matches-seed (seed data)
+  "A lift ensure-same of SEED and DATA under equivalent-data, whose failure
+also says where the two first differ and what each holds there
+(seed-difference-report).  Every regression test is one of these."
+  `(ensure-same ,seed ,data :test 'equivalent-data
+                :report "~a" :arguments ((seed-difference-report))))
+
 (defun test-object (object)
-  (ensure-same (get-seed-data (the-object object type)) (get-regression-data-from-object object) :test 'equivalent-data))
+  (ensure-matches-seed (get-seed-data (the-object object type))
+                       (get-regression-data-from-object object)))
 
 (defun seed-test-data (symbol)
-  (let ((*print-length* nil))
-    (with-open-file (out (gethash symbol *seed-files-hash*)
-		         :direction :output
-		         :if-exists :supersede
-		         :if-does-not-exist :create
-                         :external-format :utf-8)
-      (print (get-regression-data symbol) out))))
+  ;; A seed is read with double-float as the reader's default
+  ;; (get-seed-data), so it is printed with the same: a double carries no
+  ;; exponent marker and a single carries its own, whatever the image's
+  ;; default is.  The data is computed before the binding, as a test
+  ;; computes it.
+  (let ((data (get-regression-data symbol)))
+    (let ((*print-length* nil)
+          (*read-default-float-format* 'double-float))
+      (with-open-file (out (gethash symbol *seed-files-hash*)
+                           :direction :output
+                           :if-exists :supersede
+                           :if-does-not-exist :create
+                           :external-format :utf-8)
+        (print data out)))))
 
 
 #+nil
@@ -150,7 +165,7 @@ written in either case reads the same."
   (let ((lift:*test-evaluate-when-defined?* nil)
         (test
          (format nil 
-                 "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (lift:ensure-same (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s) :test 'gdl-lift-utils::equivalent-data))" symbol symbol symbol)))
+                 "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (gdl-lift-utils::ensure-matches-seed (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s)))" symbol symbol symbol)))
     (eval (read-from-string test))))
 
 
@@ -219,6 +234,8 @@ written in either case reads the same."
 ;; equivalent-lists and equivalent-atoms, which flattened both sides
 ;; (dropping every NIL and all nesting) and called two numbers equal by
 ;; their absolute values within 11, or within 10 percent above 100.
+;; seed-difference does the comparing and answers where the two first
+;; differ; equivalent-data is the predicate over it that the tests use.
 ;;
 
 (defparameter *seed-tolerance* 1d-9
@@ -236,25 +253,83 @@ magnitude 1 and a relative tolerance above it.  Two rationals must be =.")
   (and (eq (symbol-package a) (symbol-package b))
        (string-equal (symbol-name a) (symbol-name b))))
 
-(defun equivalent-data (seed data)
-  "True when DATA matches SEED: the same shape, numbers within
+(defun array-subscripts (array index)
+  "The subscripts of ARRAY's element at row-major INDEX."
+  (let (subscripts)
+    (dolist (dimension (reverse (array-dimensions array)) subscripts)
+      (multiple-value-bind (quotient subscript) (floor index dimension)
+        (push subscript subscripts)
+        (setq index quotient)))))
+
+(defun seed-difference (seed data)
+  "NIL when DATA matches SEED: the same shape, numbers within
 *seed-tolerance* (equivalent-numbers), symbols by equivalent-symbols,
-strings by string=, everything else by equal."
-  (cond ((and (numberp seed) (numberp data)) (equivalent-numbers seed data))
-        ((and (consp seed) (consp data))
-         (loop (unless (equivalent-data (pop seed) (pop data)) (return nil))
-               (unless (and (consp seed) (consp data))
-                 (return (equivalent-data seed data)))))
-        ((and (symbolp seed) (symbolp data)) (equivalent-symbols seed data))
-        ((and (stringp seed) (stringp data)) (string= seed data))
-        ((and (vectorp seed) (vectorp data))
-         (and (= (length seed) (length data)) (every #'equivalent-data seed data)))
-        ((and (arrayp seed) (arrayp data))
-         (and (equal (array-dimensions seed) (array-dimensions data))
-              (loop for i below (array-total-size seed)
-                    always (equivalent-data (row-major-aref seed i)
-                                            (row-major-aref data i)))))
-        (t (equal seed data))))
+strings by string=, everything else by equal.  Otherwise a list (PATH
+SEED-ELEMENT DATA-ELEMENT) for the first place the two differ, found depth
+first.  PATH is the steps down from the top, NIL for the top itself: an
+integer N is element N of a list or vector, counted from 0; (:tail N) is
+what a list holds from element N on, where one list ended before the other
+or the two end in different atoms; a list of integers is an array's
+subscripts.  Two vectors of different lengths, or two arrays of different
+dimensions, differ as wholes."
+  (flet ((here () (list nil seed data))
+         (below (step difference)
+           (when difference
+             (cons (cons step (first difference)) (rest difference)))))
+    (cond ((and (numberp seed) (numberp data))
+           (unless (equivalent-numbers seed data) (here)))
+          ((and (consp seed) (consp data))
+           (loop for n from 0
+                 for difference = (seed-difference (pop seed) (pop data))
+                 when difference
+                   return (below n difference)
+                 unless (and (consp seed) (consp data))
+                   return (below (list :tail (1+ n))
+                                 (seed-difference seed data))))
+          ((and (symbolp seed) (symbolp data))
+           (unless (equivalent-symbols seed data) (here)))
+          ((and (stringp seed) (stringp data))
+           (unless (string= seed data) (here)))
+          ((and (vectorp seed) (vectorp data))
+           (if (/= (length seed) (length data))
+               (here)
+               (loop for n from 0 below (length seed)
+                     for difference = (seed-difference (aref seed n) (aref data n))
+                     when difference
+                       return (below n difference))))
+          ((and (arrayp seed) (arrayp data))
+           (if (not (equal (array-dimensions seed) (array-dimensions data)))
+               (here)
+               (loop for n from 0 below (array-total-size seed)
+                     for difference = (seed-difference (row-major-aref seed n)
+                                                       (row-major-aref data n))
+                     when difference
+                       return (below (array-subscripts seed n) difference))))
+          ((equal seed data) nil)
+          (t (here)))))
+
+(defvar *seed-difference* nil
+  "List or NIL.  What seed-difference answered at the last call of
+equivalent-data: where a seed and its data first differ, NIL when they
+matched.  seed-difference-report reads it for a failing test's report.")
+
+(defun equivalent-data (seed data)
+  "True when DATA matches SEED, as seed-difference describes.  The first
+difference, or NIL, is left in *seed-difference*."
+  (null (setq *seed-difference* (seed-difference seed data))))
+
+(defun seed-difference-report (&optional (difference *seed-difference*))
+  "String.  One line for a failing test's report: the path to where a seed
+and its data first differ (see seed-difference), and what each holds there."
+  (if difference
+      (destructuring-bind (path seed data) difference
+        (format nil "first difference at ~a: seed ~s, data ~s"
+                (if path
+                    (let ((*print-length* nil) (*print-level* nil))
+                      (format nil "~s" path))
+                    "the top")
+                seed data))
+      "no difference found"))
 
 (defun quick-test (symbol &key (times 100) (report-interval 10) (warmup-runs 0)
 			       (output-stream *trace-output*))

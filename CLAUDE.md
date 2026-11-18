@@ -1308,6 +1308,29 @@ constrained-arc and the thread tests do, rather than getting a looser
 tolerance; bind `*seed-tolerance*` to chase a failure.  The study, its
 tables and the cases it measured: `tmp-shots/gendl-316/PROPOSAL.md`.
 
+A seed is written as it is read, and a failing test says where it
+differs (also 2026-11-18).  `seed-test-data` computes the data and then
+prints it with `*read-default-float-format*` bound to `double-float`.
+Before, a Lisp whose default is single-float wrote a double with a `d0`
+marker and a single bare; the single was then read back as a double,
+1.5e-9 away from the data, and the new seed failed its own test.  The
+comparing is done by `seed-difference`, which answers NIL or `(path
+seed-element data-element)` for the first place the two differ, depth
+first: in the path an integer is an element of a list or vector counted
+from 0, `(:tail N)` is what a list holds from element N on (one list
+ended first, or the two end in different atoms), and a list of integers
+is an array's subscripts.  `equivalent-data` is the predicate over it
+and leaves the answer in `*seed-difference*`; every test is an
+`ensure-matches-seed`, so a failing test's report ends `(first difference
+at (0 1 1): seed -3.0, data 3.0)`.  Proved on SBCL 2.3.3, CCL 1.13 and
+ANSI Allegro CL 11.0, each loading Gendl from source: the suite (36
+tests) passed before and after; all 36 seeds written again to a scratch
+directory read back the same as the ones kept here, type for type; no
+seed was refreshed.  Not tried: a seed written by one Lisp and read by
+another (CCL marks a single `S`, the other two `f`), and modern-mode
+Allegro.  lift's `run-test` takes `:name`, not the `:test-case` of the
+`#+nil` `run-regression-test`.
+
 ## Unit vectors are unit, small angles are not zero (2026-11-18)
 
 `unitize-vector` (geom-base/prereqs/source/utilities.lisp) returns a
