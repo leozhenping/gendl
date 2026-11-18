@@ -1264,6 +1264,33 @@ answer as before, and `surf:arc-curve` takes its ends from `curve`.
 About 1.7 times faster for an arc's end from cold on SBCL, CCL and
 Allegro.
 
+## The suite compares data with seeds strictly (2026-11-18)
+
+`get-seed-data` (regression/utils/source/functions.lisp) reads a seed
+with `*read-default-float-format*` bound to `double-float`, and every
+test's data is compared with its seed by `equivalent-data`: the
+structure is kept (conses, vectors and arrays element by element, NIL a
+value like any other); two numbers agree when `|a-b| <= *seed-tolerance*
+* max(1, |a|, |b|)`, signed, with `*seed-tolerance*` 1e-9, and two
+rationals only when `=`; strings by `string=`; symbols when they are in
+the same package and their names are `string-equal` (one seed serves
+both case modes); anything else by `equal`.  Until this date
+`equivalent-lists` and `equivalent-atoms` flattened both sides, which
+dropped every NIL and all nesting, and called two numbers equal by their
+absolute values within 11 below 100 and within 10 percent of the seed
+above it, so a wrong sign always passed; strings were compared without
+regard to case; and a Lisp that loads Gendl as a library read a seed's
+doubles as singles.  Both functions are gone.  Nothing moved: read as
+doubles, every seed matched its data exactly on SBCL, CCL and ANSI
+Allegro, and no seed was refreshed.  Under the new comparison the whole
+suite (30 tests) passed on SBCL 2.3.3, CCL 1.13 and ANSI Allegro CL 11.0,
+each loading Gendl from source as a library, so with single-float as the
+global reader default.  A test whose answer
+legitimately varies judges itself and answers a keyword, as
+constrained-arc and the thread tests do, rather than getting a looser
+tolerance; bind `*seed-tolerance*` to chase a failure.  The study, its
+tables and the cases it measured: `tmp-shots/gendl-316/PROPOSAL.md`.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

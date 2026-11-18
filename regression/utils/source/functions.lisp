@@ -73,7 +73,7 @@
   (multiple-value-list (the-object object :regression-test-data)))
 
 (defun test-object (object)
-  (ensure-same (get-seed-data (the-object object type)) (get-regression-data-from-object object) :test 'equivalent-lists))
+  (ensure-same (get-seed-data (the-object object type)) (get-regression-data-from-object object) :test 'equivalent-data))
 
 (defun seed-test-data (symbol)
   (let ((*print-length* nil))
@@ -107,7 +107,7 @@ not the true value: every seed holding either failed against the very
 same data (make-keyword, raster-render-test, 2026-11-16).  On a modern
 image the seed is read downcased, which gives T and NIL their own names;
 strings, characters and |escaped| names are untouched, and other symbols
-are compared without regard to case anyway (equivalent-atoms), so a seed
+are compared without regard to case anyway (equivalent-symbols), so a seed
 written in either case reads the same."
   (let ((readtable (copy-readtable *readtable*)))
     #+allegro
@@ -124,7 +124,11 @@ written in either case reads the same."
 			    ;;:external-format :utf-8
 			    )
 	  (print-variables seed-file)
-	  (let (*read-eval* (*readtable* (seed-readtable))) (read in)))
+	  ;; seeds are printed by images whose default is double-float, so
+	  ;; their doubles carry no exponent marker
+	  (let (*read-eval* (*readtable* (seed-readtable))
+		(*read-default-float-format* 'double-float))
+	    (read in)))
 	(error "No seed file for ~a~%" symbol))))
 
 (defun read-all-seed-data ()
@@ -146,7 +150,7 @@ written in either case reads the same."
   (let ((lift:*test-evaluate-when-defined?* nil)
         (test
          (format nil 
-                 "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (lift:ensure-same (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s) :test 'gdl-lift-utils::equivalent-lists))" symbol symbol symbol)))
+                 "(lift:addtest (gdl-lift-utils::gdl-regression-tests) ~s (lift:ensure-same (gdl-lift-utils::get-seed-data '~s) (gdl-lift-utils::get-regression-data '~s) :test 'gdl-lift-utils::equivalent-data))" symbol symbol symbol)))
     (eval (read-from-string test))))
 
 
@@ -211,36 +215,46 @@ written in either case reads the same."
   nil)
 
 ;;
-;; FLAG -- convert this to proper recursive comparison of nested lists
+;; Comparing a test's data with its seed.  Until 2026-11-18 this was
+;; equivalent-lists and equivalent-atoms, which flattened both sides
+;; (dropping every NIL and all nesting) and called two numbers equal by
+;; their absolute values within 11, or within 10 percent above 100.
 ;;
-(defun equivalent-lists (list1 list2)
-  (cond ((and (consp list1) (consp list2))
-	 (let ((l1 (flatten list1))
-	       (l2 (flatten list2)))
-	   (when (equal (length l1) (length l2))
-	     (every #'(lambda (test)
-			(equal test t))
-		    (mapcar #'equivalent-atoms l1 l2)))))
-	((and (atom list1) (atom list2))
-	 (equivalent-atoms list1 list2))
-	(t nil)))
 
-(defun equivalent-atoms (a1 a2)
-  (cond ((and (numberp a1) (numberp a2))
-	 (cond ((and (near-zero? a1 0.1) (near-zero? a2 0.1)) t)
-	       ((< (abs a1) 100) 
-		(or (near-to? (abs a1) (abs a2) 11.0)
-		    (format t "~&~% ~s is not equal enough to ~s to pass the test.~%~%" a1 a2)))
-	       (t (or (near-to? (abs a1) (abs a2) (* (abs a1) 0.1))
-		      (format t "~&~% ~s is not equal enough to ~s to pass the test.~%~%" a1 a2)))))
-	((and (stringp a1) (stringp a2))
-	 (string-equal a1 a2))
-	((and (arrayp a1) (arrayp a2))
-	 (equivalent-lists (coerce a1 'list) (coerce a2 'list)))
-	((and (symbolp a1) (symbolp a2))
-	 (equal (intern (string-upcase (string a1)) (symbol-package a1))
-		(intern (string-upcase (string a2)) (symbol-package a2))))
-	(t nil)))
+(defparameter *seed-tolerance* 1d-9
+  "Number. Two numbers of a seed and its data agree when
+|a-b| <= *seed-tolerance* * max(1, |a|, |b|): an absolute floor below
+magnitude 1 and a relative tolerance above it.  Two rationals must be =.")
+
+(defun equivalent-numbers (a b)
+  (if (and (rationalp a) (rationalp b))
+      (= a b)
+      (<= (abs (- a b)) (* *seed-tolerance* (max 1 (abs a) (abs b))))))
+
+(defun equivalent-symbols (a b)
+  "Same package, same name but for case: one seed serves both case modes."
+  (and (eq (symbol-package a) (symbol-package b))
+       (string-equal (symbol-name a) (symbol-name b))))
+
+(defun equivalent-data (seed data)
+  "True when DATA matches SEED: the same shape, numbers within
+*seed-tolerance* (equivalent-numbers), symbols by equivalent-symbols,
+strings by string=, everything else by equal."
+  (cond ((and (numberp seed) (numberp data)) (equivalent-numbers seed data))
+        ((and (consp seed) (consp data))
+         (loop (unless (equivalent-data (pop seed) (pop data)) (return nil))
+               (unless (and (consp seed) (consp data))
+                 (return (equivalent-data seed data)))))
+        ((and (symbolp seed) (symbolp data)) (equivalent-symbols seed data))
+        ((and (stringp seed) (stringp data)) (string= seed data))
+        ((and (vectorp seed) (vectorp data))
+         (and (= (length seed) (length data)) (every #'equivalent-data seed data)))
+        ((and (arrayp seed) (arrayp data))
+         (and (equal (array-dimensions seed) (array-dimensions data))
+              (loop for i below (array-total-size seed)
+                    always (equivalent-data (row-major-aref seed i)
+                                            (row-major-aref data i)))))
+        (t (equal seed data))))
 
 (defun quick-test (symbol &key (times 100) (report-interval 10) (warmup-runs 0)
 			       (output-stream *trace-output*))

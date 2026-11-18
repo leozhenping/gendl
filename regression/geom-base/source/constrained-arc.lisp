@@ -17,10 +17,11 @@
 ;;; object for an orientation that it asked them for.  No test made a
 ;;; constrained-arc, so nothing noticed.
 ;;;
-;;; The test judges for itself and answers :ok or what it got.  The
-;;; seed comparison (equivalent-atoms) calls two numbers under 100 equal
-;;; when they are within 11 of each other, which would pass a circle
-;;; with the wrong center; a keyword it compares exactly.  Each case is
+;;; The test judges for itself and answers :ok or what it got.  When it
+;;; was written the seed comparison (equivalent-atoms, replaced on
+;;; 2026-11-18) called two numbers under 100 equal when they were within
+;;; 11 of each other, which would pass a circle with the wrong center; a
+;;; keyword it compared exactly.  Each case is
 ;;; answerable by hand: the circle through (0 0 0), (1 0 0) and (2 1 0)
 ;;; is centered at (1/2 3/2 0); the one through (0 0 0), (0 2 0) and
 ;;; (0 0 2) at (0 1 1), with the x axis as its normal; a circle tangent
