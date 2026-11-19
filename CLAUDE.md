@@ -1495,6 +1495,41 @@ a millisecond of a CCL slider move.  Not done: the table is still a
 plain hash table that several threads read and write, as it always
 was; no test here exercises that.
 
+## A cached function's table is synchronized on ECL too (2026-11-19)
+
+A `:cached` function keeps its answers in a hash table that several
+threads read and store into at once (`cached-function`,
+base/expanders/source/functions.lisp).  The table is made
+`:synchronized t` on the Lisps whose tables are not safe for that by
+default: SBCL, EGCL, dotcl and, since this date, ECL, which had been
+left out.  On ECL 26.5.5 every reader thread but one signalled
+`ext:segmentation-violation` ("Detected access to an invalid or
+protected memory address") in the readers-only rounds of
+`cached-function-threads`: readers minus one, in every run; the
+answers stayed right and no key was lost.  A bare `make-hash-table`
+with four threads storing into it does the same in plain ECL, and none
+with `:synchronized t`.  The test had answered `:errors 3` on ECL since
+it was written; the suite's old comparison took 3 for 0 (numbers within
+11), and the strict comparison of 2026-11-18 showed it, as test-ecl's
+one failure in every pipeline from then on.  With `ecl` in the list:
+the test's rounds with 1 to 8 readers, with and without a setter, 35
+runs, no error; the suite (37 tests) passed on ECL 26.5.5 in the Common
+Lisp Foundation's image, as CI runs it.  The other Lisps' compiled code
+is unchanged (the reader drops the same forms).  `ext:hash-table-
+synchronized-p` answers T for every table on ECL 26.5.5, so it shows
+nothing; the expansion was checked instead.  OPEN: the list is by
+name, so a Lisp outside it gets a plain table.  Of the Lisps Gendl's
+own pipeline builds on, CCL (tables safe by default), SBCL, ECL and
+dotcl are covered.  Allegro CL is outside the list and has passed this
+test in every run seen, on its SMP build; why, its tables' default, is
+not established here.  Nothing is known for any other Lisp Gendl has
+been loaded on (ABCL, Clasp, CLISP): none is in the pipeline.  Also
+seen on ECL and not changed: a write to a socket whose client has gone
+signals a stream-error whose stream slot is unbound, so zaserve's
+`stream-error-stream` call in `process-connection` signals a second
+error, which the worker logs before going on (two such lines in every
+ECL run of the suite, for the dropped event streams of the gwl tests).
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
