@@ -44,11 +44,18 @@ sequences among them; with HIDDEN?, its hidden ones instead.
 The answer is the same for every instance of a class, so it is kept
 with the class, in the metaclass's objects-cache and
 hidden-objects-cache, which clear-metaclass-caches empties after every
-define-object and define-object-amendment.  The cache holds the list
-inside a cons, so that a class with no child objects is remembered as
-well: that is most primitives.  A class clear-metaclass-caches would not
-clear (any metaclass but gdl-class itself) is asked every time, as every
-class was before."
+define-object and define-object-amendment.  The cache is a cons of the
+generation the list was worked out in (*metaclass-cache-generation*) and
+the list, so that a class with no child objects is remembered as well:
+that is most primitives.  It is believed only in its own generation.
+Several threads may fill a class's cache at once, with no lock: each
+works out the same list and the last one stored stays.  A thread that
+was working its list out from the old definitions while a define-object
+cleared the caches stores it carrying the old generation, and the next
+caller works it out again; before 2026-11-18 that list stayed as the
+class's until the next define-object of any class.  A class
+clear-metaclass-caches would not clear (any metaclass but gdl-class
+itself) is asked every time, as every class was before."
   (let ((class (class-of self)))
     (flet ((ask ()
              (if hidden?
@@ -57,13 +64,15 @@ class was before."
                  (append (the-object self (message-list :category :objects))
                          (the-object self (message-list :category :quantified-objects))))))
       (if (eq (class-of class) (find-class 'gdl-class))
-          (let ((cache (if hidden? (hidden-objects-cache class) (objects-cache class))))
-            (unless cache
-              (setq cache (list (ask)))
+          ;; The generation is read before the cache and before asking.
+          (let* ((generation *metaclass-cache-generation*)
+                 (cache (if hidden? (hidden-objects-cache class) (objects-cache class))))
+            (unless (and cache (eq (car cache) generation))
+              (setq cache (cons generation (ask)))
               (if hidden?
                   (setf (hidden-objects-cache class) cache)
                   (setf (objects-cache class) cache)))
-            (copy-list (first cache)))
+            (copy-list (cdr cache)))
           (ask)))))
 
 (define-object vanilla-mixin* ()

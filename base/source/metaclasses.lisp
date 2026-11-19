@@ -66,6 +66,15 @@
 (defmethod glisp:validate-superclass  ((class gdl-skin-class) (superclass standard-class)) t)
 
 
+(defvar *metaclass-cache-generation* (list nil)
+  "A fresh cons from every clear-metaclass-caches: which generation of
+the class definitions this is.  An answer worked out from the definitions
+and kept with a class carries the generation it was worked out in, and is
+believed only while that is still the current one (class-child-keywords).
+So an answer that was being worked out from the old definitions while a
+define-object cleared the caches cannot be kept as the new ones': it
+arrives carrying a generation that has passed.")
+
 (defmethod clear-caches ((class gdl-class))
   (setf (trickle-down-cache class) nil
 	(settable-cache class) nil

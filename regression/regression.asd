@@ -47,6 +47,7 @@
   (:file "surf/source/batten-surfaces")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
+  (:file "threads/source/class-cache-race")
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
   (:file "threads/source/kb-throughput-ab")

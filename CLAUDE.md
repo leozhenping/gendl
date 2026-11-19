@@ -1204,6 +1204,37 @@ Measured: a new box's children 1454 to 27 microseconds on Allegro,
 657 to 16 on CCL, 217 to 4 on SBCL; a 66-leaf model built from cold
 105 to 4.4 ms, 48 to 5.5 and 19 to 0.9.
 
+The kept list carries its generation (2026-11-18).
+`clear-metaclass-caches` sets `gdl::*metaclass-cache-generation*` to a
+fresh cons, and `class-child-keywords` keeps `(generation . list)` on
+the class and believes it only while that generation is the current
+one.  Several threads may fill a class's cache at once with no lock:
+each works out the same list and the last stored stays.  What the
+generation stops is a thread that began working its list out from the
+old definition, was overtaken by a define-object's last clear, and
+stored the old list after it: until this date every instance made
+afterwards listed the old children, until the next define-object of any
+class.  Such a list now arrives carrying a generation that has passed
+and the next caller works it out again.  The three older class caches
+cleared by the same call (`trickle-down-cache`, `settable-cache`,
+`settable-table`) are filled without this guard, as they always were;
+two of them are filled by code define-object expands into every
+compiled file, so the form of what they keep cannot change under fasls
+compiled earlier.  `glisp:with-lock-held` and `glisp:make-lock` in base
+(base/source/genworks.lisp) are placeholders that lock nothing, so none
+of this could lean on a lock.  Test:
+`regression/threads/source/class-cache-race.lisp`, exact and without
+threads: a list planted with a past generation is not believed (it was
+believed before the change, on SBCL, CCL and Allegro).  The suite with
+it (37 tests) passed twice on each of SBCL 2.3.3, CCL 1.13 and ANSI
+Allegro CL 11.0; the guard costs nothing measurable on the hit path.
+The same file keeps `class-cache-race-soak`, which is NOT part of the
+test: redefining a class while other threads instantiate it failed on
+the kernel with and without the guard (instances that signal on CCL, a
+dead process on SBCL and on Allegro CL), so it cannot tell one from the
+other.  What that is, and whether it is the probe's way of redefining
+or the kernel's, was still being worked out when this was written.
+
 ## After a definition changes, an instance kept from before is stale until update! (2026-11-17)
 
 This is the kernel's standing rule, not a fault: an instance caches a

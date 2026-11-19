@@ -654,6 +654,9 @@ or `~/genworks/gendl/emacs/glime.lisp`.
 each; now it walks *gdl-classes*, which gdl-class's initialize-instance
 fills.  On a native Lisp the old walk looked instantaneous; on EGCL it was
 23,807 clear-caches calls and most of a geom-base load."
+  ;; A new generation first: whatever is still being worked out from the
+  ;; definitions as they were now carries a generation that has passed.
+  (setq *metaclass-cache-generation* (list nil))
   (let ((gdl-class (find-class 'gdl-class)))
     (maphash (lambda (class flag)
                (declare (ignore flag))
