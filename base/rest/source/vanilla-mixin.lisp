@@ -1408,13 +1408,46 @@ If the slot is not currently bound to a plain value, fall back to NIL
 		(not (%computing-marker%-p v))
 		v)))))
 
+(defun %revived-in-walk?% (object slot)
+  "True when the cell of SLOT in OBJECT, already invalidated by the walk
+now running, must be invalidated again: since that visit another thread
+has claimed it for computing, or has published a value in it.
+
+A walk takes many steps, and demanders run beside it.  One of them may
+start to recompute a slot the walk has just invalidated and read, for
+it, a slot the walk has not reached yet: an old value, with nothing to
+make the read fail.  When the walk does reach that slot it finds the
+demander's edge, and until 2026-11-19 it skipped the edge, the dependant
+being on its list of slots done; the dependant was then published from
+an old value and nothing would invalidate it (a sum over 1,000 children
+ended stale in about one run in six on CCL, four threads reading during
+300 sets).  Stealing the claim, or invalidating the value published,
+sends the demander round again.
+
+NIL for a cell still invalidated; for one this thread itself holds (the
+slot being set, or a computation further up this thread's own stack);
+and for a slot set by hand, which keeps its value through a walk."
+  (and (slot-exists-p object slot)
+       (let ((cell (slot-value object slot)))
+	 (and (consp cell)
+	      (let ((occupant (car cell)))
+		(cond ((eq occupant 'gdl-rule::%unbound%) nil)
+		      ((%computing-marker%-p occupant)
+		       (not (eq (%computing-marker%-owner occupant)
+				(glisp:current-thread))))
+		      (t (not (and (consp (cdr cell)) (third cell))))))))))
+
 (defun %unbind-dependent-slots--structural% (object slot &key updating?)
   "Cell-identity-preserving invalidation (Race D, invalidator side).
 Runs only under *structural-binding-lock*, so there is exactly one
 walker at a time and any marker it meets belongs to a demander (whose
 publish will fail and retry after the steal).  The claim is released
-on ALL exits -- a leaked marker would strand every future demander."
-  (unless (gethash (list object slot) *unbound-slots*)
+on ALL exits -- a leaked marker would strand every future demander.
+
+A cell this walk has already visited is visited again when it has come
+back to life since (%revived-in-walk?%)."
+  (when (or (not (gethash (list object slot) *unbound-slots*))
+	    (%revived-in-walk?% object slot))
     (setf (gethash (list object slot) *unbound-slots*) t)
     (if (slot-exists-p object slot)
 	(let ((cell (slot-value object slot)))

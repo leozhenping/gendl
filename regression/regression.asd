@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261118" :depends-on
+ :serial t :version "20261119" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -51,4 +51,5 @@
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
   (:file "threads/source/kb-throughput-ab")
+  (:file "threads/source/walk-revisit")
   (:file "yayao/source/yayao-regression")))

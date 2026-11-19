@@ -1530,6 +1530,57 @@ signals a stream-error whose stream slot is unbound, so zaserve's
 error, which the worker logs before going on (two such lines in every
 ECL run of the suite, for the dropped event streams of the gwl tests).
 
+## A walk invalidates again what came back to life behind it (2026-11-19)
+
+A `set-slot!` invalidates the slot's dependants in one walk
+(`%unbind-dependent-slots--structural%`,
+base/rest/source/vanilla-mixin.lisp), which keeps a list of the slots
+it has done (`*unbound-slots*`) and used to visit each once.  Under
+structural thread safety other threads read beside the walk.  One of
+them could begin to recompute a slot the walk had just invalidated and
+read, for it, a slot the walk had not reached yet: an old value, with
+nothing to make the read fail.  When the walk reached that slot it
+found the edge back to the slot being recomputed and skipped it as
+done; the dependant was then published from an old value and nothing
+was left to invalidate it.  A slot already on the list is now visited
+again when, since its first visit, another thread has claimed it for
+computing (the claim is taken, so that thread's publish fails and it
+computes again) or has published a value in it (`%revived-in-walk?%`).
+A slot still invalidated, one this thread itself holds, and one set by
+hand are skipped as before, so with no other thread running the walk
+does what it did.  Measured in throwaway containers, a parent's sum
+over 1,000 children read by four threads during 300 sets: stale at the
+end, with every thread stopped, in 4 runs of 20 on CCL 1.13 and 14 of
+60 on SBCL 2.3.3 before; in 0 of 60 on both after (twelve readers: 0 of
+20; 5,000 children: 0 of 10).  On Allegro CL the same run showed nothing
+before or after, but its readers barely overlapped the sets, so that
+says little.  The cost of a set is unchanged within the scatter of the
+machine it was measured on.  Test:
+`regression/threads/source/walk-revisit.lisp`, exact and without
+threads: it makes the walk's first visit to a slot, puts the cell in
+each of five states it can be in by the second visit, and reports what
+the walk then does; before the change the first two (claimed by another
+thread, published by another thread) were left as they were.  The suite
+with it (38 tests) passed on SBCL, CCL and ANSI Allegro CL 11.0.
+
+THIS IS ONE HOLE OF SEVERAL, and the others are open.  Found the same
+day, in reading beside a set: a computation whose claim was taken still
+writes the slot's notify log before it learns the claim is gone
+(`%demand-value-structurally%`, base/source/utilities.lisp), and so can
+empty the log of a value another thread has published meanwhile, whose
+dependants are then never invalidated again (shown by a two-thread
+probe; with a dependant behind the sum above, twelve readers left it
+stale in 20 runs of 20 on SBCL with this change alone); a dependent
+read re-checks the value but not the log it recorded on; the edge
+`add-notify-cons` records on a sequence's `number-of-elements` is not
+re-checked at all; sequences' own cells are guarded by a lock that
+locks nothing; and geom-base's shared face table is a plain table that
+SBCL refuses to have two threads use at once.  Until those are closed,
+a tree read by one thread while another sets it can serve a stale
+value, and an application that cannot have that keeps its sets and its
+reads apart.  Two readers with no setter use only the claim and the
+push, which the thread-safety harness has covered since July.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
