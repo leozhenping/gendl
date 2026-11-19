@@ -191,7 +191,7 @@ Converting to a string to avoid error."
 	  (htm ((:ul :id "tree-root" :class "sluice-tree") 
 		(str (the tree-node-view))))
 	  (htm ((:span :class "sluice-tree")
-		"No Object Instantiated")))))
+		"Nothing built yet: the parts appear here.")))))
    
    
    (tree-node-view

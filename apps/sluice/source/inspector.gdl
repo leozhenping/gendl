@@ -209,7 +209,7 @@ one node is open again on coming back to it.  Settable."
    (inner-html
     (with-lhtml-string ()
       (cond ((null (the node))
-             (htm (:div :class "p-2 italic text-gray-500" "No object instantiated.")))
+             (htm (:div :class "p-2 italic text-gray-500" "Nothing built yet: a part's inputs appear here.")))
             (t (str (the heading-html))
                (str (the inputs html))
                (when (the slots-shown?) (str (the slots-html)))))))
