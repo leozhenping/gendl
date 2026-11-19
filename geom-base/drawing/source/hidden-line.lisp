@@ -511,6 +511,75 @@ parameters U0 and U1, or nil when the piece is empty."
         (butlast result)
         result)))
 
+;; The ear clipper proper works on the ring as three parallel vectors (the
+;; points, and their two coordinates in the polygon's plane) holding the
+;; live ring in elements 0 to n-1.  It is written once and compiled twice:
+;; for coordinates that are all double-floats, with the arithmetic declared,
+;; and for any other numbers.  Both clip the same ears in the same order.
+(macrolet ((define-ear-clipper (name vector-type number-type plus-one minus-one)
+             `(defun ,name (objects us vs count)
+                (declare (simple-vector objects) (type ,vector-type us vs) (fixnum count)
+                         (optimize (speed 3) (safety 1) (debug 0)))
+                (let ((n count)
+                      (sign (let ((total 0d0))
+                              (dotimes (i count)
+                                (let ((j (if (= i (1- count)) 0 (1+ i))))
+                                  (incf total (- (* (aref us i) (aref vs j))
+                                                 (* (aref us j) (aref vs i))))))
+                              (if (minusp total) ,minus-one ,plus-one)))
+                      (triangles nil))
+                  (declare (fixnum n) (type ,number-type sign))
+                  (flet ((area2 (ua va ub vb uc vc)
+                           (declare (type ,number-type ua va ub vb uc vc))
+                           (- (* (- ub ua) (- vc va)) (* (- uc ua) (- vb va)))))
+                    (declare (inline area2))
+                    (loop while (> n 3)
+                          do (let ((ear
+                                     (dotimes (i n nil)
+                                       (let* ((ia (if (zerop i) (1- n) (1- i)))
+                                              (ic (if (= i (1- n)) 0 (1+ i)))
+                                              (a (aref objects ia)) (b (aref objects i)) (c (aref objects ic))
+                                              (ua (aref us ia)) (va (aref vs ia))
+                                              (ub (aref us i)) (vb (aref vs i))
+                                              (uc (aref us ic)) (vc (aref vs ic)))
+                                         (when (and (> (* sign (area2 ua va ub vb uc vc)) 0)
+                                                    ;; no other point of the ring in the ear
+                                                    (dotimes (k n t)
+                                                      (let ((p (aref objects k)))
+                                                        (when (and (not (eq p a)) (not (eq p b)) (not (eq p c))
+                                                                   (let ((up (aref us k)) (vp (aref vs k)))
+                                                                     (and (>= (* sign (area2 ua va ub vb up vp)) 0)
+                                                                          (>= (* sign (area2 ub vb uc vc up vp)) 0)
+                                                                          (>= (* sign (area2 uc vc ua va up vp)) 0))))
+                                                          (return nil)))))
+                                           (return i))))))
+                               (if ear
+                                   (let* ((ia (if (zerop ear) (1- n) (1- ear)))
+                                          (ic (if (= ear (1- n)) 0 (1+ ear)))
+                                          (b (aref objects ear)))
+                                     (push (list (aref objects ia) b (aref objects ic)) triangles)
+                                     ;; the first element that is this point
+                                     ;; leaves the ring, as (remove b ring
+                                     ;; :count 1) took it
+                                     (let ((gone (or (position b objects :end n :test #'eq) ear)))
+                                       (declare (fixnum gone))
+                                       (loop for k of-type fixnum from gone below (1- n)
+                                             do (setf (aref objects k) (aref objects (1+ k))
+                                                      (aref us k) (aref us (1+ k))
+                                                      (aref vs k) (aref vs (1+ k))))
+                                       (decf n)))
+                                   ;; No ear: degenerate ring, fan the rest.
+                                   (progn
+                                     (loop for k of-type fixnum from 1 below (1- n)
+                                           do (push (list (aref objects 0) (aref objects k) (aref objects (1+ k)))
+                                                    triangles))
+                                     (setq n 0)))))
+                    (when (= n 3)
+                      (push (list (aref objects 0) (aref objects 1) (aref objects 2)) triangles))
+                    triangles)))))
+  (define-ear-clipper ear-clip-doubles (simple-array double-float (*)) double-float 1d0 -1d0)
+  (define-ear-clipper ear-clip-numbers simple-vector real 1 -1))
+
 (defun triangulate-polygon (points)
   "List of triangles (lists of three 3D points) covering the planar polygon
 POINTS, by ear clipping in the polygon's plane; falls back to a fan for a
@@ -525,45 +594,18 @@ polygon it cannot clip."
                   (u (if (and (>= ax ay) (>= ax az)) #'get-y #'get-x))
                   (v (cond ((and (>= ax ay) (>= ax az)) #'get-z)
                            ((>= ay az) #'get-z)
-                           (t #'get-y))))
-             (labels ((area2 (a b c)
-                        (- (* (- (funcall u b) (funcall u a)) (- (funcall v c) (funcall v a)))
-                           (* (- (funcall u c) (funcall u a)) (- (funcall v b) (funcall v a)))))
-                      (inside? (p a b c sign)
-                        (and (>= (* sign (area2 a b p)) 0)
-                             (>= (* sign (area2 b c p)) 0)
-                             (>= (* sign (area2 c a p)) 0))))
-               (let* ((ring (copy-list points))
-                      (sign (let ((total 0d0))
-                              (loop for (a b) on ring
-                                    do (incf total (- (* (funcall u a) (funcall v (or b (first ring))))
-                                                      (* (funcall u (or b (first ring))) (funcall v a)))))
-                              (if (minusp total) -1 1)))
-                      triangles)
-                 (loop while (> (length ring) 3)
-                       do (let ((ear (loop for i from 0 below (length ring)
-                                           for a = (nth (mod (1- i) (length ring)) ring)
-                                           for b = (nth i ring)
-                                           for c = (nth (mod (1+ i) (length ring)) ring)
-                                           when (and (> (* sign (area2 a b c)) 0)
-                                                     (notany #'(lambda (p)
-                                                                 (and (not (eq p a)) (not (eq p b)) (not (eq p c))
-                                                                      (inside? p a b c sign)))
-                                                             ring))
-                                             return i)))
-                            (if ear
-                                (let ((a (nth (mod (1- ear) (length ring)) ring))
-                                      (b (nth ear ring))
-                                      (c (nth (mod (1+ ear) (length ring)) ring)))
-                                  (push (list a b c) triangles)
-                                  (setq ring (remove b ring :count 1)))
-                                ;; No ear: degenerate ring, fan the rest.
-                                (progn
-                                  (loop for (b c) on (rest ring)
-                                        when c do (push (list (first ring) b c) triangles))
-                                  (setq ring nil)))))
-                 (when (= (length ring) 3) (push ring triangles))
-                 triangles)))))))
+                           (t #'get-y)))
+                  (objects (coerce points 'simple-vector))
+                  (objects (if (eq objects points) (copy-seq objects) objects)) ; the clipper shifts it
+                  (us (map 'simple-vector u points))
+                  (vs (map 'simple-vector v points)))
+             (if (and (every #'(lambda (number) (typep number 'double-float)) us)
+                      (every #'(lambda (number) (typep number 'double-float)) vs))
+                 (ear-clip-doubles objects
+                                   (coerce us '(simple-array double-float (*)))
+                                   (coerce vs '(simple-array double-float (*)))
+                                   count)
+                 (ear-clip-numbers objects us vs count)))))))
 
 
 ;;
@@ -582,10 +624,18 @@ polygon it cannot clip."
   (occluders nil)                                           ; hlr-occluder structs
   projection-vector view-transform snap-to)
 
+;; The triangle's corners in view space are kept on it, typed, so that
+;; the tests run on every point and every candidate (triangle-contains?,
+;; the depth comparison) read unboxed doubles from the triangle itself
+;; and do the same arithmetic as before without consing.
 (defstruct hlr-triangle
-  a b c            ; vertex ids
-  xmin xmax ymin ymax
-  pa pb pc         ; depth plane: d = pa x + pb y + pc
+  (a 0 :type fixnum) (b 0 :type fixnum) (c 0 :type fixnum) ; vertex ids
+  (x0 0d0 :type double-float) (y0 0d0 :type double-float)
+  (x1 0d0 :type double-float) (y1 0d0 :type double-float)
+  (x2 0d0 :type double-float) (y2 0d0 :type double-float)
+  (xmin 0d0 :type double-float) (xmax 0d0 :type double-float)
+  (ymin 0d0 :type double-float) (ymax 0d0 :type double-float)
+  (pa 0d0 :type double-float) (pb 0d0 :type double-float) (pc 0d0 :type double-float) ; depth plane: d = pa x + pb y + pc
   (occludes? t))   ; nil for the mesh of an analytic object: splits only, the exact test hides
 
 (defstruct hlr-candidate
@@ -645,6 +695,7 @@ polygon it cannot clip."
              (pb (/ (- (* (- x1 x0) (- d2 d0)) (* (- x2 x0) (- d1 d0))) det))
              (pc (- d0 (* pa x0) (* pb y0))))
         (make-hlr-triangle :a a :b b :c c
+                           :x0 x0 :y0 y0 :x1 x1 :y1 y1 :x2 x2 :y2 y2
                            :xmin (min x0 x1 x2) :xmax (max x0 x1 x2)
                            :ymin (min y0 y1 y2) :ymax (max y0 y1 y2)
                            :pa pa :pb pb :pc pc
@@ -1114,9 +1165,12 @@ primitives the remover treats exactly, else nil."
 ;; Classification.
 ;;
 
+(declaim (inline segment-parameter))
 (defun segment-parameter (ax ay bx by ux uy vx vy)
   "Parameter t along A->B where it crosses U->V strictly inside both, or nil.
 For a collinear overlap, the parameters of U and V that fall inside A->B."
+  (declare (double-float ax ay bx by ux uy vx vy)
+           (optimize (speed 3) (safety 1) (debug 0)))
   (let* ((rx (- bx ax)) (ry (- by ay))
          (sx (- vx ux)) (sy (- vy uy))
          (denominator (- (* rx sy) (* ry sx)))
@@ -1135,19 +1189,55 @@ For a collinear overlap, the parameters of U and V that fall inside A->B."
           (when (and (>= u -1d-9) (<= u (+ 1 1d-9)) (> u-t 1d-9) (< u-t (- 1 1d-9)))
             (list u-t))))))
 
+(declaim (inline triangle-contains?))
 (defun triangle-contains? (scene triangle x y tolerance)
-  (let* ((xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene))
-         (a (hlr-triangle-a triangle)) (b (hlr-triangle-b triangle)) (c (hlr-triangle-c triangle))
-         (x0 (aref xs a)) (y0 (aref ys a))
-         (x1 (aref xs b)) (y1 (aref ys b))
-         (x2 (aref xs c)) (y2 (aref ys c))
+  ;; The corners are the scene's own xs and ys, copied onto the triangle
+  ;; when it was made (hlr-make-triangle).
+  (declare (ignore scene) (type hlr-triangle triangle) (double-float x y tolerance)
+           (optimize (speed 3) (safety 1) (debug 0)))
+  (let* ((x0 (hlr-triangle-x0 triangle)) (y0 (hlr-triangle-y0 triangle))
+         (x1 (hlr-triangle-x1 triangle)) (y1 (hlr-triangle-y1 triangle))
+         (x2 (hlr-triangle-x2 triangle)) (y2 (hlr-triangle-y2 triangle))
          (area (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0))))
-         (sign (if (minusp area) -1 1))
+         (sign (if (minusp area) -1d0 1d0))
          (e0 (* sign (- (* (- x1 x0) (- y y0)) (* (- x x0) (- y1 y0)))))
          (e1 (* sign (- (* (- x2 x1) (- y y1)) (* (- x x1) (- y2 y1)))))
          (e2 (* sign (- (* (- x0 x2) (- y y2)) (* (- x x2) (- y0 y2)))))
          (limit (- (* tolerance (abs area)))))
     (and (>= e0 limit) (>= e1 limit) (>= e2 limit))))
+
+(defun sorted-distinct-splits (splits)
+  "The double-floats SPLITS in increasing order, without the ones that lie
+within 1e-9 of a split pushed after them: exactly
+(sort (remove-duplicates SPLITS :test (lambda (u v) (< (abs (- u v)) 1d-9))) #'<),
+which keeps the later of two near ones, but in n log n rather than n^2.  The
+splits within 1e-9 of a value are next to it once sorted, so each needs only
+its neighbors looked at."
+  (let* ((count (length splits))
+         (values (make-array count :element-type 'double-float))
+         (order (make-array count :element-type 'fixnum)))
+    (declare (fixnum count))
+    ;; SPLITS is pushed, so its order is newest first: position 0 is the
+    ;; last pushed.  remove-duplicates keeps the element nearer the END.
+    (let ((index 0))
+      (declare (fixnum index))
+      (dolist (u splits)
+        (setf (aref values index) (float u 1d0)
+              (aref order index) index)
+        (incf index)))
+    (setq order (sort order #'< :key #'(lambda (index) (aref values index))))
+    (let (kept)
+      (loop for p from (1- count) downto 0
+            for index = (aref order p)
+            for value = (aref values index)
+            unless (or (loop for q from (1+ p) below count
+                             while (< (abs (- (aref values (aref order q)) value)) 1d-9)
+                               thereis (> (aref order q) index))
+                       (loop for q from (1- p) downto 0
+                             while (< (abs (- (aref values (aref order q)) value)) 1d-9)
+                               thereis (> (aref order q) index)))
+              do (push value kept))
+      kept)))
 
 (defun merge-pieces (pieces)
   "PIECES (u0 u1 state) with consecutive equal states merged."
@@ -1243,10 +1333,16 @@ lists of four bezier control points."
     (setq pass-through (nreverse pass-through)
           clipped-objects (nreverse clipped-objects))
     ;; Grid the occluders.
-    (let* ((triangles (hlr-scene-triangles scene))
-           (xs (hlr-scene-xs scene)) (ys (hlr-scene-ys scene)) (ds (hlr-scene-ds scene))
+    (let* ((triangles (coerce (hlr-scene-triangles scene) 'simple-vector))
+           ;; the scene is complete: simple copies of its growing arrays
+           ;; for the reading that follows
+           (xs (coerce (hlr-scene-xs scene) '(simple-array double-float (*))))
+           (ys (coerce (hlr-scene-ys scene) '(simple-array double-float (*))))
+           (ds (coerce (hlr-scene-ds scene) '(simple-array double-float (*))))
            (count (length triangles))
            (xmin 0d0) (xmax 0d0) (ymin 0d0) (ymax 0d0) (dmin 0d0) (dmax 0d0))
+      (declare (double-float xmin xmax ymin ymax dmin dmax) (fixnum count)
+               (simple-vector triangles) (type (simple-array double-float (*)) xs ys ds))
       (dotimes (index (length xs))
         (let ((x (aref xs index)) (y (aref ys index)) (d (aref ds index)))
           (when (zerop index) (setq xmin x xmax x ymin y ymax y dmin d dmax d))
@@ -1267,23 +1363,63 @@ lists of four bezier control points."
              (stamps (make-array count :element-type 'fixnum :initial-element -1))
              (stamp-box (list 0))
              (results (make-hash-table)))
-        (labels ((cell-x (x) (max 0 (min (1- cells-per-side) (floor (/ (- x xmin) cell-width)))))
-                 (cell-y (y) (max 0 (min (1- cells-per-side) (floor (/ (- y ymin) cell-height)))))
+        ;; All of these are doubles by construction (the scene's coordinates
+        ;; are); saying so lets the tests below run without boxing.
+        (declare (double-float diagonal depth-tolerance box-pad cell-width cell-height)
+                 (fixnum cells-per-side) (type (simple-array t (* *)) grid))
+        (labels ((cell-x (x)
+                   (declare (double-float x))
+                   (max 0 (min (1- cells-per-side) (floor (/ (- x xmin) cell-width)))))
+                 (cell-y (y)
+                   (declare (double-float y))
+                   (max 0 (min (1- cells-per-side) (floor (/ (- y ymin) cell-height)))))
                  (nearby-triangles (stamps stamp-box sxmin sxmax symin symax)
+                   (declare (double-float sxmin sxmax symin symax)
+                            (type (simple-array fixnum (*)) stamps))
                    (let ((stamp (incf (car stamp-box)))
                          (nearby nil))
+                     (declare (fixnum stamp))
                      (loop for i from (cell-x sxmin) to (cell-x sxmax)
                            do (loop for j from (cell-y symin) to (cell-y symax)
                                     do (dolist (index (aref grid i j))
+                                         (declare (fixnum index))
                                          (unless (= (aref stamps index) stamp)
                                            (setf (aref stamps index) stamp)
                                            (let ((triangle (aref triangles index)))
+                                             (declare (type hlr-triangle triangle))
                                              (unless (or (< (hlr-triangle-xmax triangle) sxmin)
                                                          (> (hlr-triangle-xmin triangle) sxmax)
                                                          (< (hlr-triangle-ymax triangle) symin)
                                                          (> (hlr-triangle-ymin triangle) symax))
                                                (push triangle nearby)))))))
                      nearby))
+                 (triangles-reaching-line (triangles pa pb)
+                   ;; TRIANGLES without those whose three corners all lie to
+                   ;; one side of the view line through PA and PB, further
+                   ;; off than the box pad.  Such a triangle neither crosses
+                   ;; the segment nor covers a point of it, so it yields no
+                   ;; split and hides nothing: leaving it out only skips
+                   ;; work.  A flat face cut into long slivers puts most of
+                   ;; them in the box of every line near it; few reach it.
+                   (multiple-value-bind (ax ay) (hlr-project scene pa)
+                     (declare (double-float ax ay))
+                     (multiple-value-bind (bx by) (hlr-project scene pb)
+                       (declare (double-float bx by))
+                       (let* ((dx (- bx ax)) (dy (- by ay))
+                              (limit (* box-pad (sqrt (+ (* dx dx) (* dy dy))))))
+                         (declare (double-float dx dy limit))
+                         (remove-if #'(lambda (triangle)
+                                        (declare (type hlr-triangle triangle))
+                                        (let ((s0 (- (* dx (- (hlr-triangle-y0 triangle) ay))
+                                                     (* dy (- (hlr-triangle-x0 triangle) ax))))
+                                              (s1 (- (* dx (- (hlr-triangle-y1 triangle) ay))
+                                                     (* dy (- (hlr-triangle-x1 triangle) ax))))
+                                              (s2 (- (* dx (- (hlr-triangle-y2 triangle) ay))
+                                                     (* dy (- (hlr-triangle-x2 triangle) ax)))))
+                                          (declare (double-float s0 s1 s2))
+                                          (or (and (> s0 limit) (> s1 limit) (> s2 limit))
+                                              (and (< s0 (- limit)) (< s1 (- limit)) (< s2 (- limit))))))
+                                    triangles)))))
                  (nearby-occluders (sxmin sxmax symin symax)
                    (remove-if #'(lambda (occluder)
                                   (or (< (hlr-occluder-xmax occluder) sxmin)
@@ -1295,17 +1431,24 @@ lists of four bezier control points."
                    ;; the mesh test for the faceted occluders, the exact
                    ;; test for the analytic ones
                    (multiple-value-bind (x y d) (hlr-project scene point)
+                     ;; hlr-project answers doubles; said so, the tests below
+                     ;; run on unboxed floats
+                     (declare (double-float x y d box-pad depth-tolerance))
                      (or (some #'(lambda (triangle)
+                                   (declare (type hlr-triangle triangle))
                                    ;; Reject on the triangle's screen box before the
                                    ;; barycentric test: BLOCKING spans the whole candidate.
                                    (and (<= (- (hlr-triangle-xmin triangle) box-pad) x (+ (hlr-triangle-xmax triangle) box-pad))
                                         (<= (- (hlr-triangle-ymin triangle) box-pad) y (+ (hlr-triangle-ymax triangle) box-pad))
                                         (hlr-triangle-occludes? triangle)
-                                        (triangle-contains? scene triangle x y 1d-9)
+                                        ;; in front of the point (cheap) before
+                                        ;; over it: the same conjunction, so the
+                                        ;; same answer, with fewer containment tests
                                         (> (+ (* (hlr-triangle-pa triangle) x)
                                               (* (hlr-triangle-pb triangle) y)
                                               (hlr-triangle-pc triangle))
-                                           (+ d depth-tolerance))))
+                                           (+ d depth-tolerance))
+                                        (triangle-contains? scene triangle x y 1d-9)))
                                blocking)
                          (some #'(lambda (occluder)
                                    ;; Reject on the occluder's (padded) screen box before
@@ -1322,35 +1465,47 @@ lists of four bezier control points."
                  (line-pieces (pa pb candidate nearby blocking occluders)
                    ;; (u0 u1 hidden?) along the straight segment PA->PB
                    (multiple-value-bind (ax ay ad) (hlr-project scene pa)
+                     (declare (double-float ax ay ad box-pad))
                      (multiple-value-bind (bx by bd) (hlr-project scene pb)
+                       (declare (double-float bx by bd) (type (simple-array double-float (*)) xs ys))
                        (let ((splits (list 0d0 1d0))
                              (lxmin (- (min ax bx) box-pad)) (lxmax (+ (max ax bx) box-pad))
                              (lymin (- (min ay by) box-pad)) (lymax (+ (max ay by) box-pad)))
+                         (declare (double-float lxmin lxmax lymin lymax))
                          ;; Split parameters: crossings with triangle
                          ;; edges, and piercings of triangle planes.
                          ;; NEARBY spans the whole candidate; a triangle whose
                          ;; screen box misses this segment's yields neither.
                          (dolist (triangle nearby)
+                           (declare (type hlr-triangle triangle))
                            (unless (or (< (hlr-triangle-xmax triangle) lxmin)
                                        (> (hlr-triangle-xmin triangle) lxmax)
                                        (< (hlr-triangle-ymax triangle) lymin)
                                        (> (hlr-triangle-ymin triangle) lymax))
                            (let ((ta (hlr-triangle-a triangle)) (tb (hlr-triangle-b triangle)) (tc (hlr-triangle-c triangle)))
-                             (dolist (edge (list (cons ta tb) (cons tb tc) (cons tc ta)))
-                               (dolist (u (segment-parameter ax ay bx by
-                                                             (aref xs (car edge)) (aref ys (car edge))
-                                                             (aref xs (cdr edge)) (aref ys (cdr edge))))
-                                 (push u splits)))
+                             ;; the edges a-b, b-c, c-a in that order, as the
+                             ;; list of conses this walked before: the order of
+                             ;; the pushes decides which of two near splits stays
+                             (macrolet ((edge-splits (from to)
+                                          `(dolist (u (segment-parameter ax ay bx by
+                                                                         (aref xs ,from) (aref ys ,from)
+                                                                         (aref xs ,to) (aref ys ,to)))
+                                             (push u splits))))
+                               (edge-splits ta tb)
+                               (edge-splits tb tc)
+                               (edge-splits tc ta))
                              (let* ((f0 (- ad (+ (* (hlr-triangle-pa triangle) ax) (* (hlr-triangle-pb triangle) ay) (hlr-triangle-pc triangle))))
                                     (f1 (- bd (+ (* (hlr-triangle-pa triangle) bx) (* (hlr-triangle-pb triangle) by) (hlr-triangle-pc triangle)))))
+                               (declare (double-float f0 f1))
                                (when (< (* f0 f1) 0)
                                  (let* ((u (/ f0 (- f0 f1)))
                                         (x (+ ax (* u (- bx ax))))
                                         (y (+ ay (* u (- by ay)))))
+                                   (declare (double-float u x y))
                                    (when (and (> u 1d-9) (< u (- 1 1d-9))
                                               (triangle-contains? scene triangle x y 1d-9))
                                      (push u splits))))))))
-                         (setq splits (sort (remove-duplicates splits :test #'(lambda (u v) (< (abs (- u v)) 1d-9))) #'<))
+                         (setq splits (sorted-distinct-splits splits))
                          (loop for (u0 u1) on splits
                                when (and u1 (> (- u1 u0) 1d-9))
                                  collect (let ((um (/ (+ u0 u1) 2)))
@@ -1381,7 +1536,10 @@ lists of four bezier control points."
               ;; BLOCKING: the nearby triangles that can hide anything.  An
               ;; analytic primitive's mesh only supplies split points, so
               ;; testing a point against its triangles can never succeed.
-              (let* ((nearby (nearby-triangles stamps stamp-box sxmin sxmax symin symax))
+              (let* ((nearby (let ((gathered (nearby-triangles stamps stamp-box sxmin sxmax symin symax)))
+                               (if (eq (hlr-candidate-kind candidate) :line)
+                                   (triangles-reaching-line gathered (first points) (second points))
+                                   gathered)))
                      (blocking (remove-if-not #'hlr-triangle-occludes? nearby))
                      (occluders (nearby-occluders sxmin sxmax symin symax)))
                 (ecase (hlr-candidate-kind candidate)

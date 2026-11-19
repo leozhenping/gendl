@@ -1581,6 +1581,65 @@ value, and an application that cannot have that keeps its sets and its
 reads apart.  Two readers with no setter use only the claim and the
 push, which the thread-safety harness has covered since July.
 
+## The hidden-line remover on a face of many points (2026-11-19)
+
+A flat face with a long outline (a gear's, 320 and 752 points) reaches
+the hidden-line remover (geom-base/drawing/source/hidden-line.lisp) as
+that many long thin triangles, ear-clipped.  Every line near the face
+found some 200 of them in its box, was cut at each sliver edge it
+crossed, and had each piece's midpoint tested against all of them: for
+one trimetric drawing of a 19-part gear pair, 11.8 million
+`triangle-contains?` calls, 2.6 million `segment-parameter` calls and
+10.5 GB allocated on CCL, 9.5 s where the same model's wireframe takes
+0.1 s.  What changed, all in that file, none of it in what is drawn:
+
+- A scene triangle (`hlr-triangle`) keeps its three corners in view
+  space, in typed double-float slots; `triangle-contains?` reads them
+  and is declared and inlined.  `hidden-point?` asks whether a triangle
+  is in front of the point before whether it covers it.
+- `segment-parameter` is declared and inlined, and a triangle's edges
+  are walked without consing a list of them.  The split list is put in
+  order by `sorted-distinct-splits`, which keeps what
+  `remove-duplicates` and `sort` kept (of two splits within 1e-9, the
+  one pushed later) in n log n.
+- The classification pass reads simple double-float copies of the
+  scene's coordinate vectors.
+- `triangulate-polygon` clips ears on vectors (`ear-clip-doubles`, and
+  `ear-clip-numbers` for coordinates that are not all doubles) where it
+  walked a list with `nth`, which was cubic in the outline's length.
+  The same ears in the same order.
+- For a straight candidate, a gathered triangle whose corners all lie
+  to one side of the candidate's line, further off than the box pad, is
+  left out (`triangles-reaching-line`): it can neither cut the line nor
+  hide a point of it.
+
+Measured, one drawing of the gear pair, before to after: CCL 1.14 image
+9.5 to 2.5 s (1.6 GB allocated), SBCL image 5.6 to 0.5 s; with Gendl
+loaded from source, CCL 1.13 21.2 to 5.4 s, SBCL 2.3.3 5.5 to 0.76 s,
+Allegro CL 11.0 20.2 to 5.0 s.  With 120 teeth: CCL 46 to 10 s, SBCL 29
+to 1.6 s.
+The drawings are the old ones byte for byte: 34 catalog models in four
+views each (trimetric removed and dashed, front, top), 136 SVG files,
+old tree against new, identical on SBCL, CCL and Allegro CL, and the
+same with `*hidden-line-threads*` 4 on the gear.  The suite (38 tests)
+passed on all three.  A hot-load into a running image redefines the
+`hlr-triangle` structure: restart the image rather than accept the
+redefinition under drawings in flight.
+
+STILL AS IT WAS, and the next cost: a line is cut at every triangle edge
+it crosses, the edges inside one flat face included, where nothing can
+change.  Leaving those cuts out is worth another 2 times on the gear and
+2.4 on its 120-tooth form, and is exact wherever no analytic solid is
+near; but near a full cylinder, cone, sphere or torus the remover
+finds where the solid starts to hide a line only by sampling the pieces'
+midpoints and bisecting, and those cuts were serving as samples (9 of the
+136 drawings changed, by up to 23 units of line on a 612 by 792 page;
+against the same models drawn at `*hidden-line-sections*` 360 neither
+drawing is the closer one).  An analytic solid's transitions want cutting
+at its true outline first.  CCL has no statistical profiler here: a
+sampler on `process-interrupt` lands where CCL next allows the
+interrupt, not where the time goes.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
