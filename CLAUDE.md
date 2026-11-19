@@ -1428,6 +1428,48 @@ twice) and `transform-numeric-point`, which multiplies through a 1x3
 array.  The new function's arithmetic is not declared, so it still boxes
 its doubles (about 700 bytes a call).
 
+## A dependency is recorded once (2026-11-18)
+
+Under structural thread safety (the default) every read of a slot from
+inside another slot's computation used to push a fresh edge, 48 bytes,
+onto the read slot's notify log, with no check for one already there;
+a log is emptied only when its OWN cell is invalidated.  So a slot that
+never changes while its readers are recomputed (an input nobody sets, a
+fixed part's center, a child's parent link, a sequence's size) gained
+an entry for each read at every recomputation, for as long as the
+object lived: a leaf spring kept 54 KB at every slider move, a
+generated gear 0.9 KB, and setting a slot whose log had grown to a
+million entries took 0.41 s on CCL to walk it.  `add-notify-cons`
+(base/rest/source/utilities.lisp) now looks through the newest
+`*notify-log-scan-limit*` (128) entries of the log, read from the same
+tail the push would go to, and records nothing when an entry for the
+same object and message is among them (`%edge-in-log-head?%`).  It only
+reads: an edge found is the edge, one not found is pushed as before,
+and two threads that both miss both push, a duplicate the design
+already allowed.  Measured on CCL 1.13 and SBCL 2.3.3, moves 1,000 to
+5,000 of five catalog models: bytes kept per move 864 to 57,132 before,
+0 after; 5,000 moves of the leaf spring ended 286 MB up before and 1.8
+MB after, in about a fifth less time on CCL; the million-entry walk is
+0.11 ms.  A dependent read costs less than before in the usual case
+(CCL 560 to 450 ns, SBCL 63 to 43, 16 bytes where it was 64), since a
+skipped push allocates nothing; a hit 127 entries deep or a full miss
+costs about 0.25 microsecond.  WHAT STILL GROWS: a slot re-read at
+every recomputation by MORE distinct slots than the limit (a parent's
+slot read directly by 1,000 children) gains an entry for each of them
+each time, as before; bounding that means rewriting a long log without
+its duplicates and swapping it in, which is not done.  The suite (37
+tests) passed on SBCL, CCL and ANSI Allegro CL 11.0 and the
+thread-safety gates were green in every run, with the harness's
+stress entry points at larger sizes green on CCL and SBCL.  Of the
+harness, only race-d, cached-function-threads and the throughput run
+exercise a skipped push under contention; the older race-b and race-c
+characterizations install an instrumented copy of add-notify-cons and
+test neither this code nor what it replaced.  Known and not from this:
+cached-function-threads' reader-and-setter round ends inconsistent on
+CCL in about 2.4 percent of rounds, before and after alike, so that
+test fails about one CCL suite run in 14.  The study:
+`tmp-shots/gendl-growth/RESULTS.md` and `RESULTS-347.md`.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

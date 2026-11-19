@@ -1079,6 +1079,35 @@ toplevel inputs as specified in the snapshot file.
 
 (defparameter *dep-hash-threshhold* 1000)
 
+(defparameter *notify-log-scan-limit* 128
+  "Integer.  How many of the newest entries of a cell's notify log
+add-notify-cons looks through for the edge it is about to record, under
+structural thread safety.  An edge found there is not recorded again.
+So the log of a slot that never changes stays as long as the number of
+slots that read it, up to this many; a slot read at every recomputation
+by more distinct slots than this still gains an entry for each of them
+each time.  A full miss costs about a quarter of a microsecond at 128.")
+
+(declaim (inline %edge-in-log-head?%))
+(defun %edge-in-log-head?% (edge log)
+  "True when one of the first *notify-log-scan-limit* entries of LOG, a
+notify log as read from its cell, is for the same object and message as
+EDGE.  Reads only; LOG may be anything, and what is not a list of
+entries answers NIL."
+  (when (consp log)
+    (let ((object (first edge))
+          (message (second edge))
+          (limit *notify-log-scan-limit*))
+      (loop for rest = log then (cdr rest)
+            for n fixnum from 0
+            while (and (consp rest) (< n limit))
+            do (let ((entry (car rest)))
+                 (when (and (consp entry)
+                            (eq (car entry) object)
+                            (consp (cdr entry))
+                            (eq (cadr entry) message))
+                   (return t)))))))
+
 (defparameter *invalid-aggregate-behavior* :error)
 
 
@@ -1156,7 +1185,13 @@ toplevel inputs as specified in the snapshot file.
 	;;
 	(let ((tail (cdr value)))
 	  (when (consp tail)
-	    (glisp:atomic-push-car (copy-list notify-cons) tail)))
+	    ;; An edge already among the log's newest entries is the
+	    ;; same edge: recording it again only lengthens a log that
+	    ;; nothing shortens until this cell itself is invalidated
+	    ;; (2026-11-18).  The log is read from the same tail the
+	    ;; push would go to.
+	    (unless (%edge-in-log-head?% notify-cons (car tail))
+	      (glisp:atomic-push-car (copy-list notify-cons) tail))))
 	(if (and (listp second) (< (length second) *dep-hash-threshhold*))
 	    (let ((matching-sublist (assoc (first notify-cons) (second value))))
 	      (if matching-sublist (pushnew (second notify-cons) (rest matching-sublist))
