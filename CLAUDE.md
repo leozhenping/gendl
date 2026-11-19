@@ -1640,6 +1640,41 @@ at its true outline first.  CCL has no statistical profiler here: a
 sampler on `process-interrupt` lands where CCL next allows the
 interrupt, not where the time goes.
 
+## Sets made from inside a computation are counted (2026-11-19)
+
+`set-slot!`, `restore-slot-default!` and `update!` change the model; a
+cached computation (the body of a computed slot, a child's input, a
+cached function, or a plain function one of those calls) is working an
+answer out FROM the model, and should not change it as it goes.
+`*notify-cons*` is bound on a thread for exactly the time such a
+computation runs there, so the three operations can tell.  `set-slot!`
+has long warned of it, but a caller could decline the warning
+(`:warn-on-non-toplevel? nil`) and nothing was kept.  Now every such
+call is counted in `gdl:*sets-inside-computations*` by (operation, type,
+slot, computing type, computing slot), whatever the caller said, and
+handed to `gdl:*set-inside-computation-hook*` (operation, object, slot,
+computing object, computing slot); `(gdl:sets-inside-computations)`
+lists the counts, most frequent first, and
+`(gdl:clear-sets-inside-computations)` empties them.  The warning is a
+condition of its own, `gdl:set-inside-computation-warning`, one line,
+and `gdl:*set-inside-computation-warnings*` says when it comes: `:first`
+(the default) the first time each distinct case is counted, `t` every
+time, `nil` never.  `restore-slot-default!` and `update!` did not warn
+before and now do, by the same rule.  The kernel's own `update!` of a
+child object it uses again (`instantiate-part-on-demand`) is not
+counted.  The count is the survey: run an application with it on and
+read the table.  It is the first step toward refusing such sets, which
+is not done yet; known cases still in the tree are gwl's remote objects
+(`remote-id`, `encode-for-http`, `send`'s recovery), the svg lens's
+`user-scale` and the raster sheet's `view-toggle`.  The regression
+suite works every test's data out in a computed slot, so a test that
+sets a slot shows in the table as set from inside its own
+`regression-test-data`; a test that means "from outside" binds
+`gdl::*notify-cons*` to nil, as
+`regression/gdl/source/set-inside-computation.lisp` does.  The MOP
+kernel's `set-slot!` (gendl-mop/source/dispatch.lisp) has its own
+warning and is not counted here.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

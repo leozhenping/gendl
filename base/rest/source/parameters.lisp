@@ -115,6 +115,123 @@ with it.  Returns normally when the set is to go ahead."
       (cerror "Set the slot anyway." condition :object object :slot slot :value value))
   nil)
 
+;;; A set made from inside a cached computation (2026-11-19).
+;;;
+;;; set-slot!, restore-slot-default! and update! change the model.  A
+;;; cached computation -- the body of a computed slot, a child's input, a
+;;; cached function, or a plain function that one of those calls -- is
+;;; working an answer out FROM the model.  One that changes the model as
+;;; it goes leaves its own dependency records in a state nothing else
+;;; produces, and with other threads reading it is the one case the
+;;; kernel's invalidation walk has to treat specially.  Bashing belongs
+;;; in the body of a function called from outside any computation: a
+;;; request handler, a :functions message sent from one, the REPL.
+;;;
+;;; *notify-cons* is bound, on a thread, for exactly the time a cached
+;;; computation runs on it, so these three operations can tell.  Since
+;;; this date every such call is counted and handed to a hook, whatever
+;;; the caller said about warnings; set-slot! has warned of it for years,
+;;; but a caller could turn the warning off and nothing was kept.  The
+;;; count is how the cases are found in a running application; what is to
+;;; be done about each is the application's to decide while that is so.
+
+(define-condition set-inside-computation-condition ()
+  ((operation :initarg :operation :reader set-inside-computation-operation)
+   (object :initarg :object :reader set-inside-computation-object)
+   (slot :initarg :slot :reader set-inside-computation-slot)
+   (computing-object :initarg :computing-object :reader set-inside-computation-computing-object)
+   (computing-slot :initarg :computing-slot :reader set-inside-computation-computing-slot))
+  (:documentation "What was done (:set-slot!, :restore-slot-default! or :update!), to which object and slot (the slot is NIL for :update!), and the object and slot whose cached computation was running when it was done.  Carried by `set-inside-computation-warning`."))
+
+(defun report-set-inside-computation (condition stream)
+  (flet ((place (object slot)
+           (let ((path (ignore-errors (reverse (the-object object root-path)))))
+             (cons 'the (if slot (append path (list slot)) path)))))
+    (let ((object (set-inside-computation-object condition))
+          (computing-object (set-inside-computation-computing-object condition)))
+      (format stream "~(~a~) on ~s, in an object of type ~a, was called from inside the computation of ~s, in an object of type ~a.  A cached computation should not change the model. [~a]"
+              (set-inside-computation-operation condition)
+              (place object (set-inside-computation-slot condition))
+              (ignore-errors (the-object object type))
+              (place computing-object (set-inside-computation-computing-slot condition))
+              (ignore-errors (the-object computing-object type))
+              (iso-8601-date (get-universal-time) :include-time? t)))))
+
+(define-condition set-inside-computation-warning (set-inside-computation-condition warning) ()
+  (:report report-set-inside-computation))
+
+(defparameter *set-inside-computation-warnings* :first
+  "T, :first or NIL.  When `set-slot!`, `restore-slot-default!` or
+`update!` is called from inside a cached computation: T warns every time
+(`set-inside-computation-warning`), :first, the default, warns the first
+time each distinct case is counted, and NIL never warns.  Every call is
+counted in `*sets-inside-computations*` and handed to
+`*set-inside-computation-hook*` whatever this says.")
+
+(defvar *set-inside-computation-hook* nil
+  "Nil, or a function of five arguments called on every `set-slot!`,
+`restore-slot-default!` or `update!` made from inside a cached
+computation: the operation (:set-slot!, :restore-slot-default! or
+:update!), the object, the slot keyword (NIL for :update!), and the
+object and slot keyword whose computation was running.  An application's
+own logging goes here; an error in the hook is ignored.")
+
+(defvar *sets-inside-computations* (make-hash-table :test #'equal)
+  "Every `set-slot!`, `restore-slot-default!` and `update!` made from
+inside a cached computation, counted by (operation type slot
+computing-type computing-slot).  `sets-inside-computations` lists it;
+`clear-sets-inside-computations` empties it.")
+
+(defvar *sets-inside-computations-lock* (glisp:make-recursive-lock "gdl sets inside computations"))
+
+(defvar *set-inside-computation-exempt?* nil
+  "Bound to T by the kernel around a change it makes itself while a
+computation runs (the `update!` of a child object being used again), so
+that it is not counted as the application's.")
+
+(defun sets-inside-computations ()
+  "Alist ((operation type slot computing-type computing-slot) . count) of
+the sets, restores and updates made from inside a cached computation and
+counted so far, most frequent first."
+  (let (result)
+    (glisp:with-recursive-lock-held (*sets-inside-computations-lock*)
+      (maphash #'(lambda (key count) (push (cons key count) result)) *sets-inside-computations*))
+    (sort result #'> :key #'cdr)))
+
+(defun clear-sets-inside-computations ()
+  "Void.  Forget the counts."
+  (glisp:with-recursive-lock-held (*sets-inside-computations-lock*)
+    (clrhash *sets-inside-computations*))
+  nil)
+
+(defun %note-set-inside-computation% (operation object slot &optional (warn? t))
+  "Called by set-slot!, restore-slot-default! and update! on every call.
+When a cached computation is running on this thread, counts the call,
+hands it to the hook and, unless WARN? is nil, warns as
+*set-inside-computation-warnings* says.  Otherwise does nothing.
+Returns NIL."
+  (let ((computing *notify-cons*))
+    (when (and computing (not *set-inside-computation-exempt?*))
+      (let* ((computing-object (first computing))
+             (computing-slot (let ((name (second computing)))
+                               (if (symbolp name) (make-keyword (symbol-name name)) name)))
+             (key (list operation (type-of object) slot
+                        (type-of computing-object) computing-slot))
+             (count (glisp:with-recursive-lock-held (*sets-inside-computations-lock*)
+                      (incf (gethash key *sets-inside-computations* 0)))))
+        (when *set-inside-computation-hook*
+          (ignore-errors (funcall *set-inside-computation-hook*
+                                  operation object slot computing-object computing-slot)))
+        (when (and warn?
+                   (case *set-inside-computation-warnings*
+                     ((nil) nil)
+                     (:first (= count 1))
+                     (t t)))
+          (warn 'set-inside-computation-warning
+                :operation operation :object object :slot slot
+                :computing-object computing-object :computing-slot computing-slot)))))
+  nil)
+
 (defparameter *bias-to-double-float?* nil 
   "Boolean. Indicates whether the following functions should always return double-floats: 
 

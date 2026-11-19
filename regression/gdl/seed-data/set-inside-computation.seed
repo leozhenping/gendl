@@ -1,0 +1,2 @@
+
+((:COUNTED-FROM-OUTSIDE 0 :SET-DECLINING-THE-WARNING 2 :SET-THROUGH-A-FUNCTION 2 :RESTORE 1 :UPDATE 1 :WARNED-OF ("restore-slot-default! b restores" "set-slot! c sets-through-function" "update! nil updates") :HANDED-TO-THE-HOOK 6 :VALUES-AFTER (20 30)))

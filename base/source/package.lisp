@@ -92,6 +92,17 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:non-settable-sets
            #:clear-non-settable-sets
            #:%note-non-settable-set%
+           #:set-inside-computation-warning
+           #:set-inside-computation-operation
+           #:set-inside-computation-object
+           #:set-inside-computation-slot
+           #:set-inside-computation-computing-object
+           #:set-inside-computation-computing-slot
+           #:*set-inside-computation-warnings*
+           #:*set-inside-computation-hook*
+           #:*sets-inside-computations*
+           #:sets-inside-computations
+           #:clear-sets-inside-computations
            #:*gdl-init-functions*
 	   #:*gendl-version*
 	   #:*gendl-patch-level*

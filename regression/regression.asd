@@ -18,6 +18,7 @@
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
   (:file "gdl/source/make-keyword")
+  (:file "gdl/source/set-inside-computation")
   (:file "gdl/source/settable-slots")
   (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")

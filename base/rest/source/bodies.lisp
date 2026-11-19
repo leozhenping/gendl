@@ -13,7 +13,10 @@
     (if current-object
         (prog1 (change-class current-object self-type) 
           (unless (eql attr-sym 'gdl-acc::root-object-object)
-            (the-object current-object (update! :replace-bashed-values? nil))))
+            ;; The kernel's own change, made while the child is being
+            ;; demanded: not one of the application's to be counted.
+            (let ((*set-inside-computation-exempt?* t))
+              (the-object current-object (update! :replace-bashed-values? nil)))))
       (make-object-internal self-type 
                             :%name% (list attr-sym nil t) 
                             :%parent% (list self nil t) 

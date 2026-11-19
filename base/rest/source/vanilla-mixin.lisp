@@ -499,6 +499,7 @@ reading from databases or external files). Defaults to nil.\")"
     restore-slot-default!
     (attribute &key (force? *force-restore-slot-default?*))
     (when (or force? (eql (the (slot-status attribute)) :set))
+      (%note-set-inside-computation% :restore-slot-default! self attribute)
       (let (*leaf-resets*)
         (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
           (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
@@ -626,17 +627,22 @@ symbol (i.e. prepended with a colon (\":\")), otherwise it will be evaluated as 
 to normal Lisp functional evaluation rules.
 
 <p>
-Note also that this must not be called (either directly or indirectly)
-from within the body of a Gendl computed-slot. The caching and
-dependency tracking mechanism in Gendl will not work properly if this
-is called from the body of a computed-slot, and furthermore a runtime
-error will be generated.
+Note also that this should not be called, directly or indirectly, from
+inside a cached computation: the body of a computed slot, a child's
+input, a cached function, or a function one of those calls. A
+computation that changes the model while it works its answer out
+leaves the dependency records in a state nothing else produces. Every
+such call is counted in `*sets-inside-computations*` (listed by
+`sets-inside-computations`) and handed to
+`*set-inside-computation-hook*`, and is warned of as
+`*set-inside-computation-warnings*` says. Set slots from a function
+called from outside any computation.
 </p>
  :arguments (slot \"Keyword Symbol\"
              value \"Lisp Object. (e.g. Number, String, List, etc.)\")
 
  :&key ((remember? t) \"Boolean. Determines whether to save in current version-tree.\"
-        (warn-on-non-toplevel? t) \"Boolean. Determines whether to warn if this is called from the body of a cached slot.\"
+        (warn-on-non-toplevel? t) \"Boolean. NIL declines the warning for a call made from inside a cached computation; the call is still counted.\"
         (override-non-settable? *override-non-settables?*) \"Boolean. For a slot that is not settable: nil (the default since 2026-10-29) refuses the set with a continuable error of type `non-settable-slot`; t sets it after a `non-settable-slot-warning`.  Every such attempt is counted in `*non-settable-sets*` and reported to `*non-settable-set-hook*`.\")"
     set-slot!
     (attribute value &key (remember? t) (warn-on-non-toplevel? t) (override-non-settable? *override-non-settables?*)
@@ -651,28 +657,10 @@ error will be generated.
         ;; (non-settable-slot, continuable) or, with override, warned
         (%note-non-settable-set% self attribute value override-non-settable?))
     
-      (when (and warn-on-non-toplevel?
-                 *notify-cons*)
-        (warn "It is not recommended to call set-slot! from within dependency-tracking context, e.g. from the body of a computed-slot. 
-
-THIS CAN LEAD TO INCONSISTENT DEPENDENCY-TRACKING!!!
-
-Set-slot was called on 
-
-  ~s 
-
-with value 
-
-  ~s
-
-from 
-
-  ~s.~%"
-              (cons 'the (append (reverse (the root-path))
-                                 (list (make-keyword attribute))))
-              value
-              (cons 'the (append (reverse (the-object (first *notify-cons*) root-path))
-                                 (list (make-keyword (second *notify-cons*)))))))
+      ;; Counted and handed to *set-inside-computation-hook* whenever a
+      ;; cached computation is running on this thread; the warning is the
+      ;; caller's to decline, the count is not.
+      (%note-set-inside-computation% :set-slot! self attribute warn-on-non-toplevel?)
       (glisp:with-recursive-lock-held (*binding-lock*)
         (unless (eql attribute :%primary?%)
           (when (not *run-with-dependency-tracking?*)
@@ -990,6 +978,7 @@ and not setting an input, which recomputes only what depends on that
 input."
     update!
     (&key (replace-bashed-values? t) immune-message-keys)
+    (%note-set-inside-computation% :update! self nil)
     (let ((all-messages (the (:message-list)))
           (methods (the (:message-list :category :functions)))
           (immune-messages (append (list :object-unique-id)
