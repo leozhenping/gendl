@@ -77,6 +77,22 @@ Returns a vector of double-floats from up to 4 numbers."
 
 (defparameter *standard-face-hts* (make-hash-table :test #'equalp))
 
+(defparameter *standard-face-hts-limit* 1000
+  "Integer.  How many orientations' face tables *standard-face-hts*
+keeps.  The table is there so that the objects of one orientation, the
+few standard ones above all, share one table of face vectors; nothing
+ever removes an entry.  Until 2026-11-18 it kept every orientation any
+object was ever asked a face in, so a part turned by a slider added an
+entry of about 1.8 KB at every new position, for the life of the image.")
+
+(defun remember-face-ht (key face-ht)
+  "FACE-HT.  Keeps it in *standard-face-hts* under KEY while the table
+holds fewer than *standard-face-hts-limit* entries; past that the object
+that asked simply keeps its own."
+  (when (< (hash-table-count *standard-face-hts*) *standard-face-hts-limit*)
+    (setf (gethash key *standard-face-hts*) face-ht))
+  face-ht)
+
 (defparameter *line-thickness-default* 0.5)
 
 (defparameter *standard-views*

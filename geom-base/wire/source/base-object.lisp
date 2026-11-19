@@ -293,7 +293,7 @@ with this matrix will always result in the absolute orientation for this part.
                             (gethash :front ht) (reverse-vector (gethash :rear ht))
                             (gethash :bottom ht) (reverse-vector (gethash :top ht)))
                       (glisp:w-o-interrupts
-                         (setf (gethash ob-key *standard-face-hts*)
+                         (remember-face-ht ob-key
                            ht))))))
 
 

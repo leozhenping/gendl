@@ -1470,6 +1470,31 @@ CCL in about 2.4 percent of rounds, before and after alike, so that
 test fails about one CCL suite run in 14.  The study:
 `tmp-shots/gendl-growth/RESULTS.md` and `RESULTS-347.md`.
 
+## The shared face table is bounded (2026-11-18)
+
+`geom-base::*standard-face-hts*` keeps one table of the six face
+vectors per orientation, so that the objects of one orientation, the
+few standard ones above all, share it.  Nothing ever removed an entry,
+and `%face-ht%` (geom-base/wire/source/base-object.lisp) added one for
+every orientation any object was ever asked a face in: a part turned by
+a slider left about 1.8 KB behind at every new position (2 or 3 entries
+a move for the catalog's constructive models), for the life of the
+image, the model long gone.  `remember-face-ht`
+(geom-base/prereqs/source/parameters.lisp) now keeps a table only while
+the shared one holds fewer than `*standard-face-hts-limit*` (1,000)
+entries; past that the object that asked keeps its own, which goes when
+the object does.  The answers are the same: past the limit a box's six
+face normals and face centers differ by exactly 0 from one made with
+the limit at a million, on CCL and SBCL, and two catalog models with the
+limit at 0 answer every result and every leaf's center and orientation
+as with it at 1,000.  Measured: 10,000 distinct orientations leave the
+table at 1,000 and the heap 1.8 MB up on CCL (17.8 MB before).  What
+the shared table is worth to a model whose parts keep their
+orientations: on the leaf spring 97 to 141 KB a build, and perhaps half
+a millisecond of a CCL slider move.  Not done: the table is still a
+plain hash table that several threads read and write, as it always
+was; no test here exercises that.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
