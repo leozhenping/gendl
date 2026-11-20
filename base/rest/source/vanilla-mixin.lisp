@@ -1472,40 +1472,43 @@ back to life since (%revived-in-walk?%)."
 	      ;; publish), so there is nothing to drain on the skipped
 	      ;; cell either.  Markers owned by OTHER threads are still
 	      ;; stolen -- that is the real Race D case.
-	      (loop
-		 (setq captured (car cell))
-		 (when (and (%computing-marker%-p captured)
-			    (eq (%computing-marker%-owner captured)
-				(glisp:current-thread)))
-		   (return-from %unbind-dependent-slots--structural% nil))
-		 (when (glisp:cas-car cell captured marker) (return)))
-	      (unwind-protect
-		   (let* ((was-unbound? (eq captured 'gdl-rule::%unbound%))
-			  (stolen-compute? (%computing-marker%-p captured))
-			  (settable? (and (consp (cdr cell)) (third cell)))
-			  (walked-any? (%drain-and-walk-notify-log% cell updating?)))
-		     (when (and *eager-setting-enabled?* (not walked-any?) (not was-unbound?))
-		       (push (list object slot) *leaf-resets*))
-		     (cond
-		       ;; Settable slots keep their pinned value; legacy just
-		       ;; clears the notify list, which the drain already did.
-		       ((and settable? (not stolen-compute?) (not was-unbound?))
-			(glisp:cas-car cell marker captured)
-			(setq released? t))
-		       ;; Already-invalidated cells: leave shape and history alone.
-		       (was-unbound?
-			(glisp:cas-car cell marker 'gdl-rule::%unbound%)
-			(setq released? t))
-		       ;; Bound (or mid-compute) dependants: invalidate in place,
-		       ;; reproducing the legacy invalidated shapes on this cons.
-		       (t
-			(setf (cdr cell)
-			      (if (and (not (%peek-remember-children?% object))
-				       (or updating? (not *remember-previous-slot-values?*)))
-				  nil
-				  (list nil nil (if stolen-compute? nil captured))))
-			(glisp:cas-car cell marker 'gdl-rule::%unbound%)
-			(setq released? t))))
+	      ;; Claimed inside the unwind-protect that releases the claim:
+	      ;; see %demand-value-structurally%.
+	      (glisp:with-uninterrupted-cleanup
+	           (progn
+	             (loop
+		        (setq captured (car cell))
+		        (when (and (%computing-marker%-p captured)
+			           (eq (%computing-marker%-owner captured)
+				       (glisp:current-thread)))
+		          (return-from %unbind-dependent-slots--structural% nil))
+		        (when (glisp:cas-car cell captured marker) (return)))
+		     (let* ((was-unbound? (eq captured 'gdl-rule::%unbound%))
+			    (stolen-compute? (%computing-marker%-p captured))
+			    (settable? (and (consp (cdr cell)) (third cell)))
+			    (walked-any? (%drain-and-walk-notify-log% cell updating?)))
+		       (when (and *eager-setting-enabled?* (not walked-any?) (not was-unbound?))
+		         (push (list object slot) *leaf-resets*))
+		       (cond
+		         ;; Settable slots keep their pinned value; legacy just
+		         ;; clears the notify list, which the drain already did.
+		         ((and settable? (not stolen-compute?) (not was-unbound?))
+			  (glisp:cas-car cell marker captured)
+			  (setq released? t))
+		         ;; Already-invalidated cells: leave shape and history alone.
+		         (was-unbound?
+			  (glisp:cas-car cell marker 'gdl-rule::%unbound%)
+			  (setq released? t))
+		         ;; Bound (or mid-compute) dependants: invalidate in place,
+		         ;; reproducing the legacy invalidated shapes on this cons.
+		         (t
+			  (setf (cdr cell)
+			        (if (and (not (%peek-remember-children?% object))
+				         (or updating? (not *remember-previous-slot-values?*)))
+				    nil
+				    (list nil nil (if stolen-compute? nil captured))))
+			  (glisp:cas-car cell marker 'gdl-rule::%unbound%)
+			  (setq released? t)))))
 		(unless released?
 		  (glisp:cas-car cell marker 'gdl-rule::%unbound%))))))
 	(when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
@@ -1515,11 +1518,13 @@ back to life since (%revived-in-walk?%)."
   (let ((marker (%make-computing-marker% (glisp:current-thread)))
 	(released? nil))
     ;; Claim, stealing an in-flight default compute if necessary.
-    (loop
-       (let ((current (car cell)))
-	 (when (glisp:cas-car cell current marker) (return))))
-    (unwind-protect
+    (glisp:with-uninterrupted-cleanup
 	 (progn
+           ;; Claimed inside the unwind-protect that releases the
+           ;; claim: see %demand-value-structurally%.
+           (loop
+              (let ((current (car cell)))
+	        (when (glisp:cas-car cell current marker) (return))))
 	   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
 	     ;; Never revisit the cell we hold.
 	     (setf (gethash (list self slot) *unbound-slots*) t)
@@ -1543,11 +1548,13 @@ values are remembered.  Runs under *structural-binding-lock*."
   (let ((marker (%make-computing-marker% (glisp:current-thread)))
 	(captured nil)
 	(released? nil))
-    (loop
-       (setq captured (car cell))
-       (when (glisp:cas-car cell captured marker) (return)))
-    (unwind-protect
+    (glisp:with-uninterrupted-cleanup
 	 (progn
+           ;; Claimed inside the unwind-protect that releases the
+           ;; claim: see %demand-value-structurally%.
+           (loop
+              (setq captured (car cell))
+              (when (glisp:cas-car cell captured marker) (return)))
 	   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
 	     (setf (gethash (list self slot) *unbound-slots*) t)
 	     (let ((walked-any? (%drain-and-walk-notify-log% cell nil)))

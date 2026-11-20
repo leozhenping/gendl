@@ -329,35 +329,42 @@ demander of the slot."
 	    (cond
 	      ;; Unbound box (virgin-boxed or invalidated): try to claim it.
 	      ((eq current 'gdl-rule::%unbound%)
-	       (let ((marker (%make-computing-marker% (glisp:current-thread))))
-		 (when (glisp:cas-car cell 'gdl-rule::%unbound% marker)
-		   ;; Claim won: compute exactly once, publish in place.
-		   (let ((resolved? nil))
-		     (unwind-protect
-			  (let ((new-value (funcall compute)))
-			    (if (eql new-value 'gdl-rule:%not-handled%)
-				(progn ;; release before dispatching not-handled
-				  (glisp:cas-car cell marker 'gdl-rule::%unbound%)
-				  (setq resolved? t)
-				  (not-handled self message)
-				  (return (list 'gdl-rule:%not-handled%)))
-				(progn
-				  ;; Rebuild the tail: notify log seeded with our
-				  ;; own initial edge.  Truncates any invalidation
-				  ;; old-value tail, exactly as the legacy fresh
-				  ;; (value notify) write did.  Cell identity is
-				  ;; preserved.
-				  (setf (cdr cell)
-					(list (when need? (list (copy-list *notify-cons*)))))
-				  ;; Publish; a failed CAS means an invalidator
-				  ;; stole the claim -- nothing left to release,
-				  ;; fall through and retry.
-				  (cond ((glisp:cas-car cell marker new-value)
-					 (setq resolved? t)
-					 (return (list new-value)))
-					(t (setq resolved? t))))))
-		       (unless resolved?
-			 (glisp:cas-car cell marker 'gdl-rule::%unbound%)))))))
+	       (let ((marker (%make-computing-marker% (glisp:current-thread)))
+		     (resolved? nil))
+		 ;; The claim is made INSIDE the unwind-protect that releases
+		 ;; it.  Until 2026-11-20 it was made just before: a thread
+		 ;; unwound between the two (a time limit, an interrupt) left
+		 ;; its marker in the cell for good, and every later demander
+		 ;; of the slot waiting on it.  The release is a CAS against
+		 ;; this marker, so it does nothing when the claim was never
+		 ;; made, or has been published or stolen.
+		 (glisp:with-uninterrupted-cleanup
+		      (when (glisp:cas-car cell 'gdl-rule::%unbound% marker)
+			;; Claim won: compute exactly once, publish in place.
+			(let ((new-value (funcall compute)))
+			  (if (eql new-value 'gdl-rule:%not-handled%)
+			      (progn ;; release before dispatching not-handled
+				(glisp:cas-car cell marker 'gdl-rule::%unbound%)
+				(setq resolved? t)
+				(not-handled self message)
+				(return (list 'gdl-rule:%not-handled%)))
+			      (progn
+				;; Rebuild the tail: notify log seeded with our
+				;; own initial edge.  Truncates any invalidation
+				;; old-value tail, exactly as the legacy fresh
+				;; (value notify) write did.  Cell identity is
+				;; preserved.
+				(setf (cdr cell)
+				      (list (when need? (list (copy-list *notify-cons*)))))
+				;; Publish; a failed CAS means an invalidator
+				;; stole the claim -- nothing left to release,
+				;; fall through and retry.
+				(cond ((glisp:cas-car cell marker new-value)
+				       (setq resolved? t)
+				       (return (list new-value)))
+				      (t (setq resolved? t)))))))
+		   (unless resolved?
+		     (glisp:cas-car cell marker 'gdl-rule::%unbound%)))))
 	      ;; Marker present: someone is computing (or invalidating).
 	      ((typep current '%computing-marker%)
 	       (if (eq (%computing-marker%-owner current) (glisp:current-thread))

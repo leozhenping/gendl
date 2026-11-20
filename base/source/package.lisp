@@ -411,6 +411,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:w-o-interrupts
    #:with-lock-held
    #:make-lock
+   #:with-uninterrupted-cleanup
    #:cas-car
    #:cas-cdr
    #:atomic-exchange-car

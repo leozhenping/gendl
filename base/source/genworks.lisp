@@ -676,6 +676,19 @@ from, or NIL when it is neither (typed at a REPL)."
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
+(defmacro with-uninterrupted-cleanup (protected-form &body cleanup-forms)
+  "As unwind-protect, with CLEANUP-FORMS run where an interrupt of this
+thread cannot cut them short.  On SBCL an interrupt-thread, which is how
+a time limit lands, can arrive while an unwind-protect's cleanup runs
+and throw out of it; there the whole form runs with interrupts deferred
+and PROTECTED-FORM turns them back on for itself.  With a plain
+unwind-protect no cleanup was seen cut short on Clozure CL or Allegro
+CL (2026-11-20), and on those and the rest this is unwind-protect."
+  #+sbcl `(sb-sys:without-interrupts
+            (unwind-protect (sb-sys:with-local-interrupts ,protected-form)
+              ,@cleanup-forms))
+  #-sbcl `(unwind-protect ,protected-form ,@cleanup-forms))
+
 (defmacro cas-car (cons old new)
   "Atomic compare-and-swap on (car CONS): if (car CONS) is EQ to OLD,
 store NEW and return T, else return NIL.  Arguments are evaluated
