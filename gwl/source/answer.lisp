@@ -359,7 +359,11 @@ upload knows when it is done with it."
 
 (defun gwl-make-part (&rest args) (apply #'gwl-make-object args))
 
-(defparameter *weak-objects* (glisp:make-weak-hash-table))
+(defparameter *weak-objects* (glisp:make-weak-hash-table :weakness :key)
+  "Hash table, weak on its keys: every session root, so that clearing
+can drop it; the value is always t.  Weak on keys only: a table weak on
+its values too must not hold t on ECL, where the first garbage
+collection after such an entry stops the Lisp (ECL 26.5.5, 2026-11-20).")
 
 
 (defmethod restore-ui-object ((ui-server gwl-gdl-ui) object)

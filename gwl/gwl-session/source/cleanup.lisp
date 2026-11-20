@@ -236,6 +236,6 @@ since the last flush."
     ;;
     #+allegro
     (setq *weak-objects*
-          (let ((new (glisp:make-weak-hash-table)))
+          (let ((new (glisp:make-weak-hash-table :weakness :key)))
             (maphash #'(lambda (key val) (setf (gethash key new) val)) *weak-objects*)
             new)))))
