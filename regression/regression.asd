@@ -60,6 +60,7 @@
   (:file "threads/source/kb-throughput-ab")
   (:file "threads/source/publish-claim")
   (:file "threads/source/restore-beside-set")
+  (:file "threads/source/sequence-members")
   (:file "threads/source/set-under-deadline")
   (:file "threads/source/walk-revisit")
   (:file "yayao/source/yayao-regression")))

@@ -24,10 +24,12 @@ each member of the sequence will be reinstantiated as it is demanded.")
   (
    (safe-list-elements (multiple-value-bind (list error)
                            (ignore-errors
-                            (let ((result-list nil))
-                              (dotimes (n (length (the :array)) (nreverse result-list))
+                            (let ((result-list nil)
+                                  (array (the :array))
+                                  (child-types (the child-types)))
+                              (dotimes (n (length array) (nreverse result-list))
                                 (multiple-value-bind (object error) 
-                                    (ignore-errors (the (:get-member n)))
+                                    (ignore-errors (%standard-sequence-member% self array n child-types))
                                   (let 
                                       ((child (cond ((typep error 'error)
                                                      (list :object-key (list (make-keyword (the %name%)) n)
@@ -41,15 +43,23 @@ each member of the sequence will be reinstantiated as it is demanded.")
                                          :error error))
                            list)))
 
-   (list-elements-uncached (let ((result-list nil))
-			     (dotimes (n (length (the :array)) (nreverse result-list))
-			       (let ((object (the (:get-member n))))
+   (list-elements-uncached (let ((result-list nil)
+                                 (array (the :array))
+                                 (child-types (the child-types)))
+			     (dotimes (n (length array) (nreverse result-list))
+			       (let ((object (%standard-sequence-member% self array n child-types)))
 				 (when (not (typep object 'null-object))
 				   (push  object result-list))))) :uncached)
 
-   (list-elements (let ((result-list nil))
-                    (dotimes (n (length (the :array)) (nreverse result-list))
-                      (let ((object (the (:get-member n))))
+   ;; The array is read once: a member is looked up in the array this
+   ;; computation began with, so a resize under it cannot send an index
+   ;; past the end of a newer array.  (A computation that overlapped the
+   ;; resize is invalidated by it and not published.)
+   (list-elements (let ((result-list nil)
+                        (array (the :array))
+                        (child-types (the child-types)))
+                    (dotimes (n (length array) (nreverse result-list))
+                      (let ((object (%standard-sequence-member% self array n child-types)))
                         (when (not (typep object 'null-object))
                           (push  object result-list))))))
    
@@ -113,19 +123,7 @@ the root-path to the sequence is ~s.
 " 
 		      index (length array) (cons 'the (reverse (the root-path)))))
 	       (:silent nil))
-	     (or (aref array index)
-
-		 (setf (aref array index)
-		       (make-object-internal (if (atom child-types)
-						 child-types
-						 (or (nth index child-types)
-						     (first 
-						      (last child-types))))
-					     :%name% (list (glisp:intern (symbol-name (the :name-for-display)) :gdl-acc) nil t)
-					     :%parent% (list (the :parent) nil t)
-					     :%root% (gdl-acc::%root% self)
-					     :%aggregate% (list self nil t)
-					     :%index% (list index nil t))))))
+	     (%standard-sequence-member% self array index child-types)))
 	(keyword
 	 (ecase index
 	   (:first (the :first))
@@ -146,22 +144,30 @@ with <tt>:sequence (:size ...))</tt>), elements can be surgically inserted and d
    :child-types)
 
   :computed-slots
-  ((lock (glisp:make-lock (format nil "sequence lock for ~s" (the root-path))))
+  (;; A real lock since 2026-11-20 (glisp:make-lock made none): insert!,
+   ;; delete! and reset! hold it, and so does the making of a member.
+   (lock (glisp:make-recursive-lock (format nil "sequence lock for ~s" (the root-path))))
 
    (ht (progn (the :child-types)
               ;;
               ;; FLAG -- consider increasing initial size or rehash-size
               ;;
-              (let ((ht (make-hash-table :size (length (the :element-index-list)))))
+              ;; Read by every thread that asks a member, and stored into
+              ;; by insert!, delete! and the making of a member.
+              (let ((ht (make-hash-table :size (length (the :element-index-list))
+                                         #+(or sbcl egcl ecl dotcl) :synchronized #+(or sbcl egcl ecl dotcl) t)))
                 (dolist (index (the :element-index-list) ht)
                   (setf (gethash index ht) nil)))) :settable)
 
    (safe-list-elements (multiple-value-bind (list error)
                            (ignore-errors
-                            (let ((result-list nil))
+                            (let ((result-list nil)
+                                  (ht (the ht))
+                                  (child-types (the child-types))
+                                  (lock (the lock)))
                               (dolist (n (the element-index-list) (nreverse result-list))
                                 (multiple-value-bind (object error) 
-                                    (ignore-errors (the (:get-member n)))
+                                    (ignore-errors (%variable-sequence-member% self ht lock n child-types :skip))
                                   (let 
                                       ((child (cond ((typep error 'error)
                                                      (list :object-key (list (make-keyword (the %name%)) n)
@@ -175,9 +181,15 @@ with <tt>:sequence (:size ...))</tt>), elements can be surgically inserted and d
                                          :error error))
                            list)))
    
-   (list-elements (mapcar #'(lambda(index)
-                              (the (:get-member index)))
-                          (the :element-index-list)))
+   ;; An index deleted while this computation runs is passed over: the
+   ;; delete invalidates this computation, which is then not published.
+   (list-elements (let ((ht (the ht))
+                        (child-types (the child-types))
+                        (lock (the lock)))
+                    (remove nil
+                            (mapcar #'(lambda(index)
+                                        (%variable-sequence-member% self ht lock index child-types :skip))
+                                    (the :element-index-list)))))
 
    (number-of-elements (length (the :element-index-list)))
    
@@ -191,7 +203,7 @@ with <tt>:sequence (:size ...))</tt>), elements can be surgically inserted and d
 re-evaluates the expression to compute the original list of indices)"
     reset!
     ()
-    (glisp:with-lock-held ((the lock))
+    (glisp:with-recursive-lock-held ((the lock))
       (the (restore-slot-default! :element-index-list))
       (the (restore-slot-default! :ht))))
    
@@ -202,20 +214,7 @@ re-evaluates the expression to compute the original list of indices)"
    (get-member 
     (index)
     
-    (multiple-value-bind (value found?)
-        (gethash index (the ht))
-      (cond (value value)
-            (found? (setf (gethash index (the :ht))
-                      (make-object-internal 
-                       (the :child-types)
-                       :%name% (list (glisp:intern 
-                                      (symbol-name (the :name-for-display)) 
-                                      :gdl-acc) nil t)
-                       :%parent% (list (the :parent) nil t)
-                       :%root% (gdl-acc::%root% self)
-                       :%aggregate% (list self nil t)
-                       :%index% (list index nil t))))
-            (t (error "The element ~a is not active in ~s" index self)))))
+    (%variable-sequence-member% self (the ht) (the lock) index (the :child-types) :error))
 
    (deactivate! (index) (the (:delete! index)))
    
@@ -224,7 +223,7 @@ re-evaluates the expression to compute the original list of indices)"
 :arguments (index \"Integer, Symbol, or other object matching with <tt>eql</tt>. The identifier used when the element was initialized or inserted.\")"
     delete!
     (index)
-    (glisp:with-lock-held ((the lock))
+    (glisp:with-recursive-lock-held ((the lock))
       (the (:set-slot! :ht (the :ht) :remember? nil))
       (remhash index (the ht))
       (the (:modify-attribute! :element-index-list
@@ -239,16 +238,19 @@ re-evaluates the expression to compute the original list of indices)"
 :arguments (index \"Integer, Symbol, or other object matching with <tt>eql</tt>. The identifier to be used to access this element.\")"
     insert!
     (index)
-    (multiple-value-bind (value found?) 
-	(gethash index (the ht))
-      (declare (ignore value))
-      (if (not found?)
-	  (glisp:with-lock-held ((the lock))
-	    (setf (gethash index (the ht)) nil)
-	    (the (set-slot! :ht (the ht) :remember? nil))
-	    (the (set-slot! :element-index-list
-			    (append (the element-index-list) (list index)))))
-	  (error "The element ~a is already active in ~s" index self))))))
+    ;; The test and the change are made under one hold of the lock, so
+    ;; two inserts of one index cannot both pass the test.
+    (glisp:with-recursive-lock-held ((the lock))
+      (multiple-value-bind (value found?) 
+          (gethash index (the ht))
+        (declare (ignore value))
+        (if (not found?)
+            (progn
+              (setf (gethash index (the ht)) nil)
+              (the (set-slot! :ht (the ht) :remember? nil))
+              (the (set-slot! :element-index-list
+                              (append (the element-index-list) (list index)))))
+            (error "The element ~a is already active in ~s" index self)))))))
 
 
 
@@ -286,11 +288,13 @@ a single number as with a normal sequence.")
   :computed-slots
   ((safe-list-elements (multiple-value-bind (list error)
                            (ignore-errors
-                            (let ((result-list nil))
-                              (dotimes (m (second (the number-of-elements)) (nreverse result-list))
-                                (dotimes (n (fourth (the number-of-elements)))
+                            (let ((result-list nil)
+                                  (array (the array))
+                                  (child-types (the child-types)))
+                              (dotimes (m (array-dimension array 0) (nreverse result-list))
+                                (dotimes (n (array-dimension array 1))
                                   (multiple-value-bind (object error) 
-                                      (ignore-errors (the (:get-member m n)))
+                                      (ignore-errors (%matrix-sequence-member% self array m n child-types))
                                     (let 
                                         ((child (cond ((typep error 'error)
                                                        (list :object-key (list (make-keyword (the %name%)) m n)
@@ -307,10 +311,12 @@ a single number as with a normal sequence.")
    
    
    
-   (list-elements (let ((result-list nil))
-                    (dotimes (m (second (the number-of-elements)) (nreverse result-list))
-                      (dotimes (n (fourth (the number-of-elements)))
-                        (let ((object (the (:get-member m n))))
+   (list-elements (let ((result-list nil)
+                        (array (the array))
+                        (child-types (the child-types)))
+                    (dotimes (m (array-dimension array 0) (nreverse result-list))
+                      (dotimes (n (array-dimension array 1))
+                        (let ((object (%matrix-sequence-member% self array m n child-types)))
                           (when (not (typep object 'null-object))
                             (push  object result-list)))))))
    
@@ -353,19 +359,7 @@ Malformed Matrix Sequence"))
           (array (the array)))
       (typecase row
         (number
-         (or (aref array row column)
-             (setf (aref array row column)
-               (make-object-internal (if (atom child-types)
-                                         child-types
-                                       ;;
-                                       ;; FLAG -- allow list of list of child types
-                                       ;;
-                                       (first child-types))
-                                     :%name% (list (glisp:intern (symbol-name (the :name-for-display)) :gdl-acc) nil t)
-                                     :%parent% (list (the :parent) nil t)
-                                     :%root% (gdl-acc::%root% self)
-                                     :%aggregate% (list self nil t)
-                                     :%index% (list (list row column) nil t)))))
+         (%matrix-sequence-member% self array row column child-types))
         (keyword
          (ecase row
            (:first (the :first))
@@ -378,3 +372,69 @@ Malformed Matrix Sequence"))
     (let ((value (slot-value object slot)))
       (when (and (consp value) (eq (first value) 'gdl-rule::%unbound%))
         (fourth value)))))
+
+
+;;; Members are made on first demand.  Two threads asking for the same
+;;; member at once each made one, and each went on with its own
+;;; (2026-11-20).  A member is now made outside any lock (making one
+;;; runs its initialize-instance!) and kept only if no other thread has
+;;; stored one in its place meanwhile; the one stored is the one every
+;;; asker gets.
+
+(defun %new-sequence-member% (self child-type index)
+  (make-object-internal child-type
+                        :%name% (list (glisp:intern (symbol-name (the-object self :name-for-display))
+                                                    :gdl-acc)
+                                      nil t)
+                        :%parent% (list (the-object self :parent) nil t)
+                        :%root% (gdl-acc::%root% self)
+                        :%aggregate% (list self nil t)
+                        :%index% (list index nil t)))
+
+(defun %standard-sequence-member% (self array index child-types)
+  "The member INDEX of the standard sequence SELF, from ARRAY, made and
+stored there if it is not yet."
+  (or (aref array index)
+      (let ((new (%new-sequence-member%
+                  self
+                  (if (atom child-types)
+                      child-types
+                      (or (nth index child-types) (first (last child-types))))
+                  index)))
+        (glisp:with-recursive-lock-held ((%slot-init-lock self))
+          (or (aref array index)
+              (setf (aref array index) new))))))
+
+(defun %matrix-sequence-member% (self array row column child-types)
+  "The member at ROW and COLUMN of the matrix sequence SELF, from ARRAY,
+made and stored there if it is not yet."
+  (or (aref array row column)
+      (let ((new (%new-sequence-member%
+                  self
+                  (if (atom child-types) child-types (first child-types))
+                  (list row column))))
+        (glisp:with-recursive-lock-held ((%slot-init-lock self))
+          (or (aref array row column)
+              (setf (aref array row column) new))))))
+
+(defun %variable-sequence-member% (self ht lock index child-types missing)
+  "The member INDEX of the variable sequence SELF, from HT, made and
+stored there if it is active and not made yet.  For an index that is not
+active: an error when MISSING is :error, nil when it is :skip."
+  (multiple-value-bind (value found?) (gethash index ht)
+    (cond (value value)
+          ((not found?)
+           (if (eq missing :error)
+               (error "The element ~a is not active in ~s" index self)
+               nil))
+          (t
+           (let ((new (%new-sequence-member% self child-types index)))
+             ;; under the lock insert! and delete! hold, so an index
+             ;; deleted meanwhile is not brought back
+             (glisp:with-recursive-lock-held (lock)
+               (multiple-value-bind (value found?) (gethash index ht)
+                 (cond (value value)
+                       (found? (setf (gethash index ht) new))
+                       ((eq missing :error)
+                        (error "The element ~a is not active in ~s" index self))
+                       (t nil)))))))))
