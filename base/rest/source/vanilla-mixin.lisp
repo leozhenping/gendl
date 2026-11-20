@@ -528,10 +528,17 @@ represented by the given path.
 :arguments (path \"List of Symbols or Pairs of Symbol and Integer\")"
     follow-root-path
     (path)
-    ;;
-    ;; FLAG -- get rid of this eval!!!
-    ;;
-    (eval `(the-object ,self ,@(reverse path))))
+    ;; Each step is sent as a message, with its index, if it has one,
+    ;; passed as it stands.  Until 2026-11-20 the path was spliced into
+    ;; a the-object form and handed to eval, which evaluated whatever
+    ;; stood in an index position as Lisp; and a path may come from a
+    ;; request.
+    (let ((object self))
+      (dolist (step (reverse path) object)
+        (setq object
+              (if (consp step)
+                  (the-object object ((evaluate (first step)) (:apply (rest step))))
+                  (the-object object (evaluate step)))))))
 
    
    ("List of Symbols. Returns the names of the immediate superclasses of this object.
