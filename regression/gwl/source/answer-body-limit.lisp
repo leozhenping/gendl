@@ -123,7 +123,14 @@ Allegro it is the shim's reader that answers."
       (net.aserve:publish :path path :server server :remove t))))
 
 (defun answer-body-limit-file (filename)
-  (merge-pathnames filename (glisp:temporary-folder)))
+  "Where gwl saved an upload named FILENAME: in a directory of its own
+under the temporary folder (since 2026-11-19); when it was not saved, a
+path that does not exist."
+  (or (first (directory (merge-pathnames
+                         (make-pathname :directory '(:relative :wild)
+                                        :defaults (pathname filename))
+                         (glisp:temporary-folder))))
+      (merge-pathnames filename (glisp:temporary-folder))))
 
 (defun answer-body-limit-probes ()
   "Run the four requests under the test's limit; answer a plist of what
@@ -150,7 +157,11 @@ each got and whether the over-limit file reached the disk."
           (makunbound 'net.aserve::*max-request-body-bytes*))
       (dolist (file (list over-file under-file))
         (let ((path (answer-body-limit-file file)))
-          (when (probe-file path) (ignore-errors (delete-file path))))))))
+          (when (probe-file path)
+            (ignore-errors (delete-file path))
+            ;; the upload's own directory, now empty
+            (ignore-errors
+             (uiop:delete-empty-directory (uiop:pathname-directory-pathname path)))))))))
 
 (define-object answer-body-limit (base-object)
 

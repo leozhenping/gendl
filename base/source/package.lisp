@@ -431,6 +431,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:*temporary-folder-function*
    #:*utf-16-ef*
    #:temporary-file
+   #:unique-name
 
    #:find-gs-path
    #:get-pid

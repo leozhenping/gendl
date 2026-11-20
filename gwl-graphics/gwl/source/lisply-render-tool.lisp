@@ -37,7 +37,7 @@
            (value (eval (read-from-string expression)))
            (objects (if (listp value) value (list value)))
            (output-file (merge-pathnames
-                         (format nil "render-~(~a~).png" (gensym "G"))
+                         (format nil "~a.png" (glisp:unique-name "render"))
                          (glisp:temporary-folder))))
       (when (gendl-raster:raster-available?)
         ;; In process: no file, no Ghostscript.

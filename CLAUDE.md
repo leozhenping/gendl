@@ -1712,8 +1712,7 @@ fails on all four.
 The lock could not help with two sessions given the SAME id, which the
 old ids allowed; the next section is that change.  Still unguarded: the remote-object tables (publish.lisp makes four
 locks for them and every use is commented out), invite-gate's use
-counts, and the files uploads and `glisp:temporary-file` write under
-names that can repeat.  The list of every table several threads store
+counts.  The list of every table several threads store
 into is being worked through.
 
 ## Session ids are 128 random bits, taken with their place (2026-11-19)
@@ -1770,6 +1769,40 @@ Session addresses are longer by about 21 characters.  Not changed: the
 remote-object ids of gwl/source/publish.lisp and remote-object.lisp,
 which are made from these ids and are simply longer; and
 `gwl/source/cookies/`, which no system loads.
+
+## Temporary files and uploads get names that cannot repeat (2026-11-19)
+
+`glisp:temporary-file` named its file `(string (gensym))` and nothing
+else, and gwl's multipart reader (`process-multipart-submission`,
+gwl/source/answer.lisp) saved an uploaded file straight into the
+temporary folder under whatever its sender called it, superseding.  So
+two requests could be handed one file.  Measured before the change: of
+1,600 temporary files made by 8 threads at once, 1,597 to 1,599 had
+names of their own on SBCL and 1,581 to 1,595 on Allegro CL (a gensym's
+number is not safe between threads there); and of two uploads sent
+under one file name, one file was left, the second.
+
+`glisp:unique-name` (glisp/source/genworks.lisp) answers a name made of
+a prefix, the process id, the second, a count kept for the whole image
+under a lock, and eight random characters, lower-case letters, digits
+and hyphens only, such as `gdl-4711-2n8f4k3-1c-0x9qk3zp`.  It is for
+files and directories and is not a secret.  `glisp:temporary-file` uses
+it and makes sure the name is free; so do the raster lens's temporary
+pdf and png and render_png's Ghostscript fallback.  Each uploaded file
+now goes into a directory of its own, `upload-<unique name>/` under the
+temporary folder, under the name its sender gave it (directories
+stripped; no name, `.` and `..` become `upload`); the path put in the
+query is that file's, as before, so a page that reads its upload from
+the query needs no change.  Two file fields of one form that carry the
+same file name are both kept.  A file field left empty saves nothing,
+as before.  Nothing removes the directory afterwards: the application
+that asked for the upload knows when it is done, and a page that
+deletes its uploaded file now leaves an empty directory behind (nothing
+in gendl cleans the temporary folder, before or after).  Test:
+`regression/gwl/source/unique-names.lisp`; `answer-body-limit.lisp`
+finds its upload in the new place.  Found in passing and not changed:
+a multipart POST to /answer that names no session saves its file and
+then signals "no applicable method for ... POSSIBLE-NILS" in the worker.
 
 ## The lisply_search corpus rides in the image
 

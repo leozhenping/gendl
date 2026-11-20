@@ -291,7 +291,7 @@
   ((cad-output
     ()
     (let ((temp-dir (glisp:temporary-folder))
-          (temp-name (format nil "~a-~a" (glisp:get-pid) (gensym))))
+          (temp-name (glisp:unique-name "raster")))
 
       (let ((temp-pdf (make-pathname :directory (pathname-directory temp-dir)
                                      :device (pathname-device temp-dir)

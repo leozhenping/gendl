@@ -43,7 +43,7 @@
   (:file "gwl/source/session-registries")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
-  (:file "gwl/source/test-seq")
+  (:file "gwl/source/test-seq") (:file "gwl/source/unique-names")
   (:file "gwl/source/visitor-log-names")
   (:file "issues/source/issue-68")
   (:file "surf/source/batten-curves")

@@ -293,9 +293,18 @@ disk, the connection is closed after the answer, and the answer is nil."
 
 
 (defun process-multipart-submission (req)
-  (let (sep query 
-        (directory 
-         (glisp:temporary-folder)))
+  "Reads a multipart form: answers the query, an alist from each field's
+name to its value.  The value of a file field is the full path of the
+file as it was saved.  Each file goes into a directory of its own, made
+under the temporary folder when the file arrives (upload-<unique name>/),
+under the name its sender gave it with any directories stripped; so two
+file fields of one form that carry the same file name are both kept.
+Until 2026-11-19 every upload went straight into the temporary folder
+under the sender's name, superseding: two visitors sending files of one
+name overwrote each other, and each could be handed the other's file.
+Nothing here removes the directory; the application that asked for the
+upload knows when it is done with it."
+  (let (sep query)
     (do ()(nil)
       (multiple-value-bind (kind name filename content-type)
           (parse-multipart-header (get-multipart-header req))
@@ -303,16 +312,28 @@ disk, the connection is closed after the answer, and the answer is nil."
         (when filename
           (setq sep (max (or (position #\/ filename :from-end t) -1) (or (position #\\ filename :from-end t) -1)))
           (setq filename (subseq filename (1+ sep) (length filename))))
-        
-        
+
+
         (case kind
           (:eof (return query))
           (:data (push (cons name (get-all-multipart-data req)) query))
-          (:file (let ((output-path (merge-pathnames filename directory)))
+          (:file (let* ((directory
+                          (ensure-directories-exist
+                           (merge-pathnames
+                            (make-pathname
+                             :directory (list :relative (glisp:unique-name "upload")))
+                            (glisp:temporary-folder))))
+                        ;; A name that is no name, or that names a
+                        ;; directory, is not allowed to choose where
+                        ;; the file goes.
+                        (filename (if (member filename '(nil "" "." "..") :test #'equal)
+                                      "upload"
+                                      filename))
+                        (output-path (merge-pathnames filename directory)))
                    (push (cons name (format nil "~a" output-path)) query)
                    (with-open-file (out output-path :direction :output
                                     :if-exists :supersede :element-type '(unsigned-byte 8))
-                     
+
                      (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8))))
                        (do ()(nil)
                          (let ((count (get-multipart-sequence req buffer)))

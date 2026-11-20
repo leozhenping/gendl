@@ -227,10 +227,49 @@ The command line was: ~%~%~s~%" command result error command-line)))))
         folder)))
 
 
+;;
+;; Names that cannot repeat (2026-11-19).
+;;
+;; A temporary file used to be named by GENSYM and nothing else, and an
+;; upload by whatever its sender called it.  A gensym's number is only
+;; as unique as *gensym-counter*, which a thread may see its own copy
+;; of, and which starts again with the image; so two requests could be
+;; handed one file.  A unique name is made of this process's id, the
+;; second it was made in, a count kept for the whole image under a
+;; lock, and eight characters drawn at random under the same lock.
+;;
+(defvar *unique-name-lock* (make-recursive-lock "glisp unique names"))
+
+(defvar *unique-name-count* 0)
+
+(defvar *unique-name-random-state* (make-random-state t))
+
+(defun unique-name (&optional (prefix "gdl"))
+  "String.  A name no other call in this image answers, and that a call in
+another process or a later run of this one will not answer either: PREFIX,
+the process id, the time in seconds, a count and eight random characters,
+lower-case letters, digits and hyphens only, for example
+\"gdl-4711-2n8f4k3-1c-0x9qk3zp\".  For the names of temporary files and
+directories.  It is not a secret: do not use it as a token.
+
+:&optional ((prefix \"gdl\") \"String. What the name starts with.\")"
+  (multiple-value-bind (count noise)
+      (with-recursive-lock-held (*unique-name-lock*)
+        (values (incf *unique-name-count*)
+                (random (expt 36 8) *unique-name-random-state*)))
+    (string-downcase
+     (format nil "~a-~a-~36r-~36r-~36,8,'0r"
+             prefix (get-pid) (get-universal-time) count noise))))
+
+
 (defun temporary-file (&key (extension nil) create?)
-  (let ((file (merge-pathnames (make-pathname :name (string (gensym))
-                                              :type extension)
-                               (temporary-folder))))
+  "String.  The name of a file in the temporary folder that no other call
+answers (see unique-name) and that does not exist.  With CREATE? the file
+is made, empty."
+  (let ((file (loop for candidate = (merge-pathnames (make-pathname :name (unique-name)
+                                                                    :type extension)
+                                                     (temporary-folder))
+                    unless (probe-file candidate) return candidate)))
     (when create? 
       (with-open-file 
           (out file :direction :output :if-does-not-exist :create :if-exists :append)
