@@ -41,6 +41,7 @@
   (:file "gwl/source/large-data") (:file "gwl/source/raster")
   (:file "gwl/source/refresh-redefined-pages")
   (:file "gwl/source/refresh-stale-pages")
+  (:file "gwl/source/remote-registries")
   (:file "gwl/source/session-ids")
   (:file "gwl/source/session-registries")
   (:file "gwl/source/short-form-element-test")

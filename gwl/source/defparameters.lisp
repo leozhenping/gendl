@@ -118,9 +118,40 @@ in emacs when setSelf link is pressed and `*break-on-set-self?*` is nil.
 Defaults to t.")
 
 
-(defparameter *remote-objects-hash* (glisp:make-weak-hash-table :weakness :value))
-				
-(defparameter *remote-proxies-hash* (make-hash-table :test #'equalp))
+(defparameter *remote-objects-hash* (glisp:make-weak-hash-table :weakness :value)
+  "Hash table, weak on its values.  A dgdl server's root objects by the
+remote id a client knows each by.  Used only through `remote-object-root`,
+`store-remote-root!` and `drop-remote-root!`.")
+
+(defparameter *remote-proxies-hash* (make-hash-table :test #'equalp)
+  "Hash table.  The local stand-in for each remote object this image has
+been sent, by (id root-path).  Used only inside `with-remote-registries`.")
+
+(defvar *remote-registries-lock* (glisp:make-recursive-lock "gwl remote registries")
+  "The lock every use of *remote-objects-hash* and *remote-proxies-hash*
+is made under, lookups included: request threads register, look up and
+drop remote objects at once, and the first of the two is a weak table.
+Nothing else is done holding it: no message is sent to an object, no
+slot is set and no request is made.")
+
+(defmacro with-remote-registries (&body body)
+  "Runs BODY holding *remote-registries-lock*, a recursive lock."
+  `(glisp:with-recursive-lock-held (*remote-registries-lock*) ,@body))
+
+(defun remote-object-root (id)
+  "The root object registered under the remote id ID, or nil."
+  (with-remote-registries (values (gethash id *remote-objects-hash*))))
+
+(defun store-remote-root! (id root)
+  "Registers ROOT under the remote id ID.  Returns ROOT."
+  (with-remote-registries (setf (gethash id *remote-objects-hash*) root)))
+
+(defun drop-remote-root! (id)
+  "Removes the remote id ID.  Returns the root it stood for, or nil."
+  (with-remote-registries
+    (let ((root (gethash id *remote-objects-hash*)))
+      (remhash id *remote-objects-hash*)
+      root)))
 (defparameter *ipaddr* nil)
 
 (defparameter *compass-regions*

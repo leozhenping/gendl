@@ -324,7 +324,7 @@
 (defmethod encode-for-http ((item gdl-remote))
   (let ((id (or (the-object item root local-remote-id)
                 (let ((new-id (make-keyword (make-new-instance-id))))
-                  (setf (gethash new-id *remote-objects-hash*) (the-object item root))
+                  (store-remote-root! new-id (the-object item root))
                   (the-object item root (set-slot! :local-remote-id new-id 
 						   :remember? nil 
 						   :warn-on-non-toplevel? nil))
@@ -334,7 +334,7 @@
 (defmethod encode-for-http ((item gdl::gdl-basis))
   (let ((id (or (the-object item root remote-id)
                 (let ((new-id (make-keyword (make-new-instance-id))))
-                  (setf (gethash new-id *remote-objects-hash*) (the-object item root))
+                  (store-remote-root! new-id (the-object item root))
                   (the-object item root (set-slot! :remote-id new-id 
 						   :remember? nil 
 						   :warn-on-non-toplevel? nil))

@@ -10,8 +10,6 @@
 
 (defparameter *bug* nil)
 
-(defparameter *remote-hash-lock* (bt:make-lock "remote-hash-lock"))
-(defparameter *remote-proxy-lock* (bt:make-lock "remote-proxy-lock"))
 (defparameter *remote-evaluate-lock* (bt:make-lock "remote-evaluate-lock"))
 (defparameter *remote-fetch-input-lock* (bt:make-lock "remote-fetch-input-lock"))
 
@@ -88,12 +86,11 @@ ENABLE-DGDL!."
                 ;; FLAG -- consider a warning if package not found
                 ;;
                 (let ((*package* (or (find-package (igetf args-list :package)) *package*)))
-                  (let* ((object (the-object (gethash (let ((id (igetf args-list :remote-id)))
+                  (let* ((object (the-object (remote-object-root (let ((id (igetf args-list :remote-id)))
 							#+allegro (when (eql excl:*current-case-mode* :case-sensitive-lower)
 								    (setq id (make-keyword (string-downcase id))))
 							(print-variables id)
-							id)
-						      *remote-objects-hash*)
+								   id))
                                              (follow-root-path (igetf args-list :remote-root-path))))
 
                          (part-name (make-keyword (normalize-case (igetf args-list :part-name))))
@@ -187,8 +184,7 @@ ENABLE-DGDL!."
 	   :function
            (remote-function-handler
             #'(lambda (args-list)
-                (let ((object (let ((root (the-object (gethash (getf args-list :remote-id)
-                                                               *remote-objects-hash*))))
+                (let ((object (let ((root (remote-object-root (getf args-list :remote-id))))
                                 (when root (the-object root (follow-root-path
                                                              (getf args-list :remote-root-path))))))
                       (slot (getf args-list :slot)))
@@ -210,7 +206,7 @@ ENABLE-DGDL!."
            (remote-function-handler
             #'(lambda (args-list)
                 (let ((*package* (or (find-package (getf args-list :package)) *package*)))
-                  (let ((object (the-object (gethash (getf args-list :remote-id) *remote-objects-hash*)
+                  (let ((object (the-object (remote-object-root (getf args-list :remote-id))
                                             (follow-root-path (getf args-list :remote-root-path))))
                         (*%format%* (apply #'make-instance (getf (getf args-list :format) :type)
                                            (decode-from-http (rest (rest (getf args-list :format))))))
@@ -249,7 +245,7 @@ ENABLE-DGDL!."
                           (construct-object-for-http type plist)))
 
                   (when current-id
-                    (let ((removed? (remhash current-id *remote-objects-hash*)))
+                    (let ((removed? (drop-remote-root! current-id)))
                       (when removed?
                         (format t "~&~%Removed stale remote object with ID ~s.~%~%" current-id))))
                   (let ((object (make-object (read-safe-string (getf args-list :type))
@@ -264,7 +260,7 @@ ENABLE-DGDL!."
                     (the-object object (set-slot! :%index% index :warn-on-non-toplevel? nil))
                     (setf (slot-value object 'gdl-acc::%parent%)
                           (list (decode-from-http parent-form) nil t))
-                    (setf (gethash new-id *remote-objects-hash*) object)
+                    (store-remote-root! new-id object)
                     (format t "~&~%Created new remote object with ID ~s and arglist:
 ~s~%~%"
                             new-id rest-args)
@@ -277,9 +273,8 @@ ENABLE-DGDL!."
            (remote-function-handler
             #'(lambda (args-list)
                 (let* ((current-id (getf args-list :current-id))
-                       (object (gethash current-id *remote-objects-hash*)))
+                       (object (drop-remote-root! current-id)))
                   (cond (object
-                         (remhash current-id *remote-objects-hash*)
                          (the-object object (set-slot! :remote-id nil :remember? nil :warn-on-non-toplevel? nil))
                          :ok)
                         (t :unknown-id))))
@@ -316,9 +311,9 @@ server (see ENABLE-DGDL!).  NIL by default.")
 
   
   (let ((*package* (or (find-package (getf args-list :package)) *package*)))
-    (let ((object (when (gethash (getf args-list :remote-id) *remote-objects-hash*)
-                    (the-object (gethash (getf args-list :remote-id) *remote-objects-hash*)
-                                (follow-root-path (getf args-list :remote-root-path)))))
+    (let ((object (let ((root (remote-object-root (getf args-list :remote-id))))
+                    (when root
+                      (the-object root (follow-root-path (getf args-list :remote-root-path))))))
           (message (getf args-list :message))
           (gdl::*notify-cons* (decode-from-http (getf args-list :notify-cons)))
           (args (getf args-list :args)))
@@ -346,26 +341,30 @@ server (see ENABLE-DGDL!).  NIL by default.")
 ;;;
 (defmethod evaluate-object ((category (eql :remote-gdl-instance)) args)
   (let ((hash-key (list (getf args :id) (getf args :root-path))))
-    (progn ;; bt:with-lock-held (*remote-proxy-lock*)
-      (or (gethash hash-key gwl::*remote-proxies-hash* )
-	  (progn
-	    (format t "~%~%~s Not found in hash - creating fresh ~%~%" (getf args :id))
-	    (setf (gethash hash-key *remote-proxies-hash*)
-                  ;; Note that this avoids the usual request to create a new target on the remote
-                  ;; by specifying the :remote-id arg explicitly.
-		  (gdl::make-object-internal 'remote-object
-					     :%parent% (list nil nil t)
-					     :%index% (list (getf args :index) nil t)
-					     :remote-id (list (getf args :id) nil t)
-					     :host (list (or *ipaddr* (getf args :host)) nil t)
-					     :port (list (getf args :port) nil t)
-					     :remote-root-path (list (getf args :root-path) nil t)
-					     :remote-type (list (multiple-value-bind (result error)
-								    (ignore-errors (read-from-string (getf args :type)))
-								  (if (typep error 'error) :unknown result)) nil t))))))))
+    (or (with-remote-registries (gethash hash-key *remote-proxies-hash*))
+        ;; Made outside the lock, and kept only if no other thread has
+        ;; stored one for this key meanwhile.
+        (let ((fresh
+               ;; Note that this avoids the usual request to create a new target on the remote
+               ;; by specifying the :remote-id arg explicitly.
+               (gdl::make-object-internal 'remote-object
+                                          :%parent% (list nil nil t)
+                                          :%index% (list (getf args :index) nil t)
+                                          :remote-id (list (getf args :id) nil t)
+                                          :host (list (or *ipaddr* (getf args :host)) nil t)
+                                          :port (list (getf args :port) nil t)
+                                          :remote-root-path (list (getf args :root-path) nil t)
+                                          :remote-type (list (multiple-value-bind (result error)
+                                                                 (ignore-errors (read-safe-string (getf args :type)))
+                                                               (if (typep error 'error) :unknown result)) nil t))))
+          (format t "~%~%~s Not found in hash - creating fresh ~%~%" (getf args :id))
+          (with-remote-registries
+            (or (gethash hash-key *remote-proxies-hash*)
+                (setf (gethash hash-key *remote-proxies-hash*) fresh)))))))
 
 
 
 (defun clear-dgdl ()
-  (clrhash *remote-proxies-hash*)
-  (clrhash *remote-objects-hash*))
+  (with-remote-registries
+    (clrhash *remote-proxies-hash*)
+    (clrhash *remote-objects-hash*)))
