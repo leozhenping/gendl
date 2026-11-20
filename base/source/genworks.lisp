@@ -676,15 +676,26 @@ from, or NIL when it is neither (typed at a REPL)."
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
+(defvar *interrupts-deferred?* nil
+  "True in a thread while it runs a stretch that must not be cut short
+(without-interrupts).")
+
 (defmacro without-interrupts (&body body)
   "Runs BODY with interrupts of this thread deferred until it ends: an
 interrupt-thread, which is how a time limit lands, waits.  For short
-stretches that must not be left half done.  On a Lisp not named here
-BODY simply runs."
+stretches that must not be left half done.
+
+On SBCL, Clozure CL and Allegro CL the Lisp's own form holds the
+interrupt for the whole of BODY.  ECL 26.5.5's mp:without-interrupts
+lets a waiting interrupt in at the next generic-function call; so on
+ECL, and on a Lisp with no such form, BODY also runs with
+*interrupts-deferred?* true, which a time limit's interrupt looks at and
+stands back from (call-with-deadline)."
   #+sbcl `(sb-sys:without-interrupts ,@body)
   #+ccl `(ccl:without-interrupts ,@body)
   #+allegro `(excl:with-delayed-interrupts ,@body)
-  #-(or sbcl ccl allegro) `(progn ,@body))
+  #+ecl `(let ((*interrupts-deferred?* t)) (mp:without-interrupts ,@body))
+  #-(or sbcl ccl allegro ecl) `(let ((*interrupts-deferred?* t)) ,@body))
 
 (defmacro with-uninterrupted-cleanup (protected-form &body cleanup-forms)
   "As unwind-protect, with CLEANUP-FORMS run where an interrupt of this

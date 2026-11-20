@@ -413,6 +413,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:make-lock
    #:with-uninterrupted-cleanup
    #:without-interrupts
+   #:*interrupts-deferred?*
    #:cas-car
    #:cas-cdr
    #:atomic-exchange-car

@@ -1021,6 +1021,9 @@ to cl+ssl as the TLS hostname (SNI and certificate host check)."
 (define-condition deadline-reached ()
   ((mark :initarg :mark :reader deadline-reached-mark)))
 
+;; On the Lisps whose own form holds an interrupt (without-interrupts)
+;; this is the definition as it has been since 2026-11.
+#+(or sbcl ccl allegro)
 (defun call-with-deadline (seconds function)
   "Value of FUNCTION, a function of no arguments, called in this thread.
 Signals bt2:timeout, a serious-condition, in this thread if FUNCTION has
@@ -1060,6 +1063,80 @@ later.
             ;; the interrupt is on its way: let it land here, where it
             ;; finds no handler, and not on whatever this thread does next
             (loop repeat 200 until delivered? do (sleep 0.01))
+            (when (bt2:thread-alive-p sleeper)
+              (ignore-errors (bt2:destroy-thread sleeper))))))))
+
+(defvar *deadline-resend-seconds* 60
+  "How long, in seconds, a time limit that keeps standing back from a
+stretch that must not be cut short is sent again before it is given up.
+Read only where call-with-deadline has no native form to rely on.")
+
+#-(or sbcl ccl allegro)
+(defun call-with-deadline (seconds function)
+  "Value of FUNCTION, a function of no arguments, called in this thread.
+Signals bt2:timeout, a serious-condition, in this thread if FUNCTION has
+not returned within SECONDS.  However FUNCTION is left -- a return, an
+error, a throw -- no timer is left behind to interrupt this thread
+later.
+
+This is the definition for a Lisp with no form of its own that holds an
+interrupt for the whole of a stretch (ECL: see without-interrupts).  A
+limit that comes due while this thread is in such a stretch stands back
+and is sent again, at lengthening intervals, until it lands outside one
+or FUNCTION has returned; it is given up after
+*deadline-resend-seconds*, so that a thread which stays in such
+stretches does not draw interrupts without end.
+
+:arguments (seconds \"Number\"
+            function \"Function of no arguments\")"
+  (let* ((caller (bt2:current-thread))
+         (lock (bt2:make-lock :name "glisp deadline"))
+         (state :running)               ; then :fired or :done, under the lock
+         (delivered? nil)
+         (finished? nil)                ; the caller is past waiting, or the limit was given up
+         (mark (list seconds))
+         (sleeper
+           (bt2:make-thread
+            #'(lambda ()
+                (sleep seconds)
+                (when (bt2:with-lock-held (lock)
+                        (when (eq state :running)
+                          (setq state :fired)
+                          t))
+                  (let ((pause 0.005) (waited 0))
+                    (loop
+                      (when (or delivered? finished?) (return))
+                      (when (> waited *deadline-resend-seconds*)
+                        (setq finished? t)
+                        (return))
+                      (ignore-errors
+                       (bt2:interrupt-thread
+                        caller
+                        #'(lambda ()
+                            (cond (finished? nil)
+                                  ;; not now: it is sent again
+                                  (*interrupts-deferred?* nil)
+                                  (t (setq delivered? t)
+                                     (signal 'deadline-reached :mark mark))))))
+                      (sleep pause)
+                      (incf waited pause)
+                      (setq pause (min 0.2 (* 2 pause)))))))
+            :name "glisp deadline")))
+    (unwind-protect
+         (handler-bind ((deadline-reached
+                          #'(lambda (condition)
+                              (when (eq (deadline-reached-mark condition) mark)
+                                (error 'bt2:timeout :length seconds)))))
+           (funcall function))
+      (let ((fired? (bt2:with-lock-held (lock)
+                      (prog1 (eq state :fired)
+                        (when (eq state :running) (setq state :done))))))
+        (if fired?
+            ;; the interrupt is on its way: let it land here, where it
+            ;; finds no handler, and not on whatever this thread does next
+            (progn
+              (loop repeat 200 until (or delivered? finished?) do (sleep 0.01))
+              (setq finished? t))
             (when (bt2:thread-alive-p sleeper)
               (ignore-errors (bt2:destroy-thread sleeper))))))))
 
