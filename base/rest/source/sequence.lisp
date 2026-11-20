@@ -368,9 +368,21 @@ Malformed Matrix Sequence"))
 
 
 (defun previous-value (object slot)
+  "The value SLOT of OBJECT held before it was last invalidated, when that
+was remembered (*remember-previous-slot-values?*, remember-children?);
+otherwise nil.  Asked from inside the slot's own computation (a
+sequence's array, a child made on demand).  Under structural thread
+safety that computation holds the cell, whose car is then its own
+marker, not %unbound%; until 2026-11-20 this answered nil there, and a
+resized sequence or a remade child started from nothing."
   (let ((slot (glisp:intern slot :gdl-acc)))
     (let ((value (slot-value object slot)))
-      (when (and (consp value) (eq (first value) 'gdl-rule::%unbound%))
+      (when (and (consp value)
+                 (let ((occupant (first value)))
+                   (or (eq occupant 'gdl-rule::%unbound%)
+                       (and (%computing-marker%-p occupant)
+                            (eq (%computing-marker%-owner occupant)
+                                (glisp:current-thread))))))
         (fourth value)))))
 
 
