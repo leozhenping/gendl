@@ -1491,9 +1491,9 @@ as with it at 1,000.  Measured: 10,000 distinct orientations leave the
 table at 1,000 and the heap 1.8 MB up on CCL (17.8 MB before).  What
 the shared table is worth to a model whose parts keep their
 orientations: on the leaf spring 97 to 141 KB a build, and perhaps half
-a millisecond of a CCL slider move.  Not done: the table is still a
-plain hash table that several threads read and write, as it always
-was; no test here exercises that.
+a millisecond of a CCL slider move.  The table is made to take stores
+from several threads since 2026-11-19 (see "More tables that several
+threads store into").
 
 ## A cached function's table is synchronized on ECL too (2026-11-19)
 
@@ -1803,6 +1803,27 @@ in gendl cleans the temporary folder, before or after).  Test:
 finds its upload in the new place.  Found in passing and not changed:
 a multipart POST to /answer that names no session saves its file and
 then signals "no applicable method for ... POSSIBLE-NILS" in the worker.
+
+## More tables that several threads store into (2026-11-19)
+
+After gwl's session tables, the other long-lived tables in gendl that
+request threads store into are being given guards one at a time; the
+list is in the session's notes and what is done is here.
+
+`geom-base::*standard-face-hts*` and `*view-transform-inverses-hash*`
+are made by `geom-base::make-shared-geometry-table`
+(geom-base/prereqs/source/parameters.lisp): an EQUALP table,
+`:synchronized` on SBCL, EGCL, ECL and dotcl.  Whichever thread first
+meets an orientation or a view stores its entry, and on SBCL two
+threads doing so into a plain table signalled "Unsafe concurrent
+operations on #<HASH-TABLE :TEST EQUALP ...>" or "Corrupt NEXT-chain",
+after which everything that asked the table signalled too: 8 threads
+making 800 boxes in orientations of their own all signalled, every run,
+and 80 of a catalog's 136 drawings failed with eight hidden-line
+threads (`gdl:*hidden-line-threads*`).  With the change neither
+happens, and the drawings are the one-thread drawings byte for byte.
+CCL 1.14 and Allegro CL showed no fault before or after.  Test:
+`regression/geom-base/source/shared-face-table.lisp`.
 
 ## The lisply_search corpus rides in the image
 

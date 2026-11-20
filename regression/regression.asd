@@ -28,6 +28,7 @@
   (:file "geom-base/source/general-note")
   (:file "geom-base/source/hidden-line")
   (:file "geom-base/source/off-axis-vectors")
+  (:file "geom-base/source/shared-face-table")
   (:file "gwl/source/package") (:file "gwl/source/ajax-allowlist")
   (:file "gwl/source/ajax-json")
   (:file "gwl/source/answer-body-limit")

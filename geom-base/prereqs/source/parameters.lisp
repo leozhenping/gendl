@@ -75,7 +75,18 @@ Returns a vector of double-floats from up to 4 numbers."
 (glisp:define-constant +half-sqrt-2+ (half (sqrt 2.0)))
 
 
-(defparameter *standard-face-hts* (make-hash-table :test #'equalp))
+(defun make-shared-geometry-table ()
+  "An empty EQUALP table for geometry worked out once and shared by every
+object and every thread: *standard-face-hts* and
+*view-transform-inverses-hash*.  Whichever thread first needs an entry
+stores it, so the table must take stores from several threads at once;
+it is made synchronized on the Lisps whose plain tables do not (on SBCL
+two threads storing into a plain table signalled \"Unsafe concurrent
+operations\" or damaged it).  Until 2026-11-19 both were plain tables."
+  (make-hash-table :test #'equalp
+                   #+(or sbcl egcl ecl dotcl) :synchronized #+(or sbcl egcl ecl dotcl) t))
+
+(defparameter *standard-face-hts* (make-shared-geometry-table))
 
 (defparameter *standard-face-hts-limit* 1000
   "Integer.  How many orientations' face tables *standard-face-hts*
@@ -139,7 +150,7 @@ to two-dimensional display coordinates are cached in memory. Set this to NIL to 
 expense of some execution speed. *Note: in the current GDL release, transform caching is temporarily disabled, so this parameter will have no effect.* Defaults to T.")
 
 
-(defparameter *view-transform-inverses-hash* (make-hash-table :test #'equalp))
+(defparameter *view-transform-inverses-hash* (make-shared-geometry-table))
 
 ;;
 ;; used as dynamically bound variable in obj format and maybe other
