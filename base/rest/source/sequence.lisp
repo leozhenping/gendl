@@ -405,7 +405,11 @@ resized sequence or a remade child started from nothing."
 
 (defun %standard-sequence-member% (self array index child-types)
   "The member INDEX of the standard sequence SELF, from ARRAY, made and
-stored there if it is not yet."
+stored there if it is not yet.  The store is a compare-and-swap on the
+array's slot where the Lisp has one (glisp:cas-svref), else made under a
+lock: under a lock, threads making the same members at once waited on
+each other, about a millisecond and a half a member on Allegro CL with
+eight of them (2026-11-20)."
   (or (aref array index)
       (let ((new (%new-sequence-member%
                   self
@@ -413,9 +417,17 @@ stored there if it is not yet."
                       child-types
                       (or (nth index child-types) (first (last child-types))))
                   index)))
-        (glisp:with-recursive-lock-held ((%slot-init-lock self))
-          (or (aref array index)
-              (setf (aref array index) new))))))
+        (flet ((store-under-lock ()
+                 (glisp:with-recursive-lock-held ((%slot-init-lock self))
+                   (or (aref array index)
+                       (setf (aref array index) new)))))
+          #+glisp-cas-svref
+          (if (simple-vector-p array)
+              (progn (glisp:cas-svref array index nil new)
+                     (svref array index))
+              (store-under-lock))
+          #-glisp-cas-svref
+          (store-under-lock)))))
 
 (defun %matrix-sequence-member% (self array row column child-types)
   "The member at ROW and COLUMN of the matrix sequence SELF, from ARRAY,

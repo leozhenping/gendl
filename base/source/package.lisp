@@ -414,6 +414,7 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:with-uninterrupted-cleanup
    #:without-interrupts
    #:*interrupts-deferred?*
+   #:cas-svref
    #:cas-car
    #:cas-cdr
    #:atomic-exchange-car
