@@ -229,7 +229,6 @@ interface. Defaults to nil."
                  ui-specific-layout-js nil :settable)
 
 
-		(evaluate-html-sections? nil)
                 
                 
                 ;;(respondent (the bashee) :defaulting) 
@@ -350,9 +349,11 @@ interface. Defaults to nil."
 			    
 			    )
 
+	      ;; Does nothing since 2026-11-20: the list it emptied is gone.
+	      ;; Kept so that a page whose own body calls it still renders.
 	      (reset-html-sections! 
 	       ()
-	       (the (restore-slot-default! :%html-section-root-paths%))
+	       nil
 	       )
               
 	      (self-link 
@@ -415,7 +416,6 @@ from a saved snapshot file."
 	       :onpageshow (the body-onpageshow)
                :onload (the body-onload)
 	       :onresize (the body-onresize))
-        (the reset-html-sections!)
 
         (str (the main-sheet-body))
         
@@ -628,7 +628,6 @@ in the applicable lens for html-format."
 	                  :onpageshow (the body-onpageshow)
                           :onload (the body-onload)
 	                  :onresize (the body-onresize))
-                   (the reset-html-sections!)
                    
                    (str (the body))))))
 

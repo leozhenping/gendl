@@ -8,20 +8,9 @@
 
 (in-package :gwl)
 
-(defparameter *reload-debug?* nil)
-
 (defparameter *ajax-snap-restore?* nil)
 
 (defparameter *self* nil)
-
-(let ((timeout-counter nil) (lockout-lock (bt:make-lock)))
-  (defun set-layout-refresh-lockout (&key (timeout 1))
-    (bt:with-lock-held (lockout-lock)
-      (setq timeout-counter (bt:make-thread #'(lambda()
-						(sleep timeout)
-						(setq timeout-counter nil))))))
-  (defun get-layout-refresh-lockout () timeout-counter))
-
 
 (defun quick-save (self &key (snap-folder (glisp:snap-folder)))
   (when *ajax-snap-restore?*
@@ -596,56 +585,28 @@ a model's text can hold one), so it is split across two sections."
     (when *debug?* (print-messages replace-lists))
 
     
-    (let* ((replace-lists (the replace-lists))
-           (layed-out-root-paths-before-after
-	     (when (the respondent evaluate-html-sections?)
-	       (let ((before (the respondent %html-section-root-paths%)))
-		 (the respondent reset-html-sections!)
-		 (the respondent (restore-slot-default! :main-sheet-body))
-		 (the respondent main-sheet-body) ;; evaluate it to force setting
-		 (list before (the respondent %html-section-root-paths%)))))
-           (layout-same? (or (null layed-out-root-paths-before-after)
-			     (destructuring-bind (before after) layed-out-root-paths-before-after
-			       (let ((same? (equalp before after)))
-				 same?)))))
-
-      
-      (when *reload-debug?* (print-variables  layed-out-root-paths-before-after))
-
-
-      
+    (let ((replace-lists (the replace-lists)))
       (with-http-response ((the req) (the ent) :content-type "text/xml")
         (with-http-body ((the req) (the ent))
-	  (with-html-output (*html-stream* nil)
+          (with-html-output (*html-stream* nil)
+            (:document
+             (mapc #'(lambda(replace-pair )
 
-	    (when *debug?* (print-variables layout-same? (get-layout-refresh-lockout)))
-	    (if (or layout-same? (get-layout-refresh-lockout))
-                (htm
-		 (set-layout-refresh-lockout :timeout 1)
-                 (:document
-	          (mapc #'(lambda(replace-pair )
+                       (declare (ignore js-to-eval-status)) ;; this can play into the flag
 
-		            (declare (ignore js-to-eval-status)) ;; this can play into the flag
-
-		            (when *debug?* (print-variables (base64-decode-safe (getf replace-pair :dom-id))))
-		            (destructuring-bind (&key dom-id inner-html js-to-eval) replace-pair
-		              (let ((js-to-eval? (and js-to-eval (not (string-equal js-to-eval "")))))
-			        (when (or inner-html js-to-eval?)
-			          (htm
-			           (:html-section (:|replaceId| (str dom-id))
-					          (:|newHTML| (str (if inner-html
-								       (wrap-cdata (if (the security-ok?) inner-html
-										       (with-cl-who-string ()
-										         (:i "Security Error")))) "")))
-					          (:|jsToEval| (str (if (and js-to-eval? (the security-ok?))
-								        (wrap-cdata js-to-eval) "")))))))))
-		        replace-lists )))
-
-                (htm (:document (:html-section (:|replaceId| nil)
-					       (:|newHTML| nil)
-					       (:|jsToEval| "location.reload(true);"))))
-
-                ))))))))
+                       (when *debug?* (print-variables (base64-decode-safe (getf replace-pair :dom-id))))
+                       (destructuring-bind (&key dom-id inner-html js-to-eval) replace-pair
+                         (let ((js-to-eval? (and js-to-eval (not (string-equal js-to-eval "")))))
+                           (when (or inner-html js-to-eval?)
+                             (htm
+                              (:html-section (:|replaceId| (str dom-id))
+                                             (:|newHTML| (str (if inner-html
+                                                                  (wrap-cdata (if (the security-ok?) inner-html
+                                                                                  (with-cl-who-string ()
+                                                                                    (:i "Security Error")))) "")))
+                                             (:|jsToEval| (str (if (and js-to-eval? (the security-ok?))
+                                                                   (wrap-cdata js-to-eval) "")))))))))
+                   replace-lists)))))))))
 
 
 (define-object html-replacement-section ()

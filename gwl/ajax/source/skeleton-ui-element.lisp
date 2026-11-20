@@ -342,18 +342,6 @@ form-controls (default of these is also nil) will be respected. Default is nil."
    
    
    (main-div (progn (when *debug?* (print-variables (the respondent)))
-                    ;; register-html-section! RETIRED here 2026-07-23:
-                    ;; %html-section-root-paths% has had no consumer on
-                    ;; the default path since the
-                    ;; instantiated-html-sections refactor, and the
-                    ;; read-then-set from inside this (:uncached) slot
-                    ;; was an in-demand set-slot! -- discouraged (that
-                    ;; is what warn-on-non-toplevel? warns about) and
-                    ;; the trigger of the structural-mode
-                    ;; self-invalidation livelock.  The function
-                    ;; definition remains below for source
-                    ;; compatibility; if you call it, call it from
-                    ;; :functions or toplevel only.
                     (the main-div%))
              :uncached)
    
@@ -365,7 +353,6 @@ form-controls (default of these is also nil) will be respected. Default is nil."
    (url-encoded-root-path (root-path-to-query-arg (the :root-path)))
    
    
-   (%html-section-root-paths% nil :settable)
    
    
    
@@ -435,28 +422,6 @@ participate in ajax responses.  [2026-07-20]"
         ((:div :id (the (fragment-dom-id key)) :class class :style style)
          (str (the (evaluate key)))))))
 
-   ;; DEPRECATED 2026-07-23: no longer called by main-div (see note
-   ;; there).  Retained for source compatibility.  Contains an
-   ;; in-demand-hostile read-then-set; only call from :functions or
-   ;; toplevel.
-   (register-html-section!
-    (section)
-
-    #+gwl-debug
-    (progn
-      (format *trace-output* "~&Before:~%")
-      (print-variables self)
-      (print-messages %html-section-root-paths%))
-    
-    (let ((html-sections (reverse (copy-list (the %html-section-root-paths%)))))
-      (the (set-slot! :%html-section-root-paths% (reverse (pushnew (the-object section root-path) html-sections :test #'equalp))
-                      ;;:remember? nil
-		      :warn-on-non-toplevel? nil)))
-
-    #+gwl-debug
-    (progn
-      (format *trace-output* "~&After:~%")
-      (print-messages %html-section-root-paths%)))
 
     
    
