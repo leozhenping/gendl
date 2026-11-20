@@ -75,6 +75,14 @@ itself) is asked every time, as every class was before."
             (copy-list (cdr cache)))
           (ask)))))
 
+(defparameter *binding-lock* (glisp:make-recursive-lock "binding-lock")
+  "Real recursive lock (R0, response-lock retirement prerequisite):
+serializes the set-slot!/set-slots! bodies, including the root's
+%version-tree% bookkeeping (push/nconc + sort + getf setf), which is not
+thread-safe on its own.  This was a no-op stub lock through 2026-07; the
+gwl response lock incidentally serialized it until structural mode made
+concurrent sets reachable.")
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -418,7 +426,9 @@ slots would not be affected by this function." restore-root! (&key root-paths-to
                     (dolist (key (plist-keys plist))
                       (incf messages)
                       (with-error-handling () (the-object node (restore-slot-default! key)))))))))
-          (setf (gdl-acc::%version-tree% (the root)) nil) (values root-paths messages)))
+          (glisp:with-recursive-lock-held (*binding-lock*)
+            (setf (gdl-acc::%version-tree% (the root)) nil))
+          (values root-paths messages)))
 
    
    ;;
@@ -438,7 +448,8 @@ recursively in all descendant instances, to their default values."
                      (the parent) self)))
        (if quick?
            (progn
-             (setf (gdl-acc::%version-tree% node) nil)
+             (glisp:with-recursive-lock-held (*binding-lock*)
+               (setf (gdl-acc::%version-tree% node) nil))
              (the-object node (update! :immune-message-keys (list :root-object-object
                                                                   :root-object-type)))
              (unless (eql self node) (the-object node root-object-object update!)))
@@ -500,54 +511,57 @@ reading from databases or external files). Defaults to nil.\")"
     (attribute &key (force? *force-restore-slot-default?*))
     (when (or force? (eql (the (slot-status attribute)) :set))
       (%note-set-inside-computation% :restore-slot-default! self attribute)
-      (let (*leaf-resets*)
-        (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
-          (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
-            (if *run-with-structural-thread-safety?*
-                ;; The structural walk keeps a settable slot's pinned
-                ;; value in place by design (it is the legacy
-                ;; clear-the-notify-list); a restore must ALSO
-                ;; invalidate the cell itself, on the same cons, under
-                ;; the binding lock -- the setter's discipline with
-                ;; %unbound% published in place of a value.  Until
-                ;; 2026-09-09 this branch skipped the unbind on the
-                ;; strength of a comment, and restore-slot-default! was
-                ;; a no-op for every set slot in structural mode.
-                (glisp:with-recursive-lock-held (*structural-binding-lock*)
-                  (let ((cell (slot-value self slot)))
-                    (if (consp cell)
-                        (%restore-slot-in-cell% self slot cell)
-                        (unbind-dependent-slots self slot))))
-                (progn
-                  (unbind-dependent-slots self slot)
-                  (setf (slot-value self slot)
-                        (if (or *remember-previous-slot-values?* (the remember-children?))
-                            (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
-                            'gdl-rule::%unbound%))))))
-        (let ((root (let ((maybe-root (the :root)))
-                      (if (the-object maybe-root root?)
-                          maybe-root
-                          (the-object maybe-root parent))))
+      ;; Under the lock set-slot! takes: the two edit the same
+      ;; version tree, and until 2026-11-20 restore held nothing.
+      (glisp:with-recursive-lock-held (*binding-lock*)
+        (let (*leaf-resets*)
+          (let ((slot (glisp:intern (symbol-name attribute) :gdl-acc)))
+            (unless (eq (first (ensure-list (slot-value self slot))) 'gdl-rule::%unbound%)
+              (if *run-with-structural-thread-safety?*
+                  ;; The structural walk keeps a settable slot's pinned
+                  ;; value in place by design (it is the legacy
+                  ;; clear-the-notify-list); a restore must ALSO
+                  ;; invalidate the cell itself, on the same cons, under
+                  ;; the binding lock -- the setter's discipline with
+                  ;; %unbound% published in place of a value.  Until
+                  ;; 2026-09-09 this branch skipped the unbind on the
+                  ;; strength of a comment, and restore-slot-default! was
+                  ;; a no-op for every set slot in structural mode.
+                  (glisp:with-recursive-lock-held (*structural-binding-lock*)
+                    (let ((cell (slot-value self slot)))
+                      (if (consp cell)
+                          (%restore-slot-in-cell% self slot cell)
+                          (unbind-dependent-slots self slot))))
+                  (progn
+                    (unbind-dependent-slots self slot)
+                    (setf (slot-value self slot)
+                          (if (or *remember-previous-slot-values?* (the remember-children?))
+                              (list 'gdl-rule::%unbound% nil nil (first (slot-value self slot)))
+                              'gdl-rule::%unbound%))))))
+          (let ((root (let ((maybe-root (the :root)))
+                        (if (the-object maybe-root root?)
+                            maybe-root
+                            (the-object maybe-root parent))))
               
-              ;;(root-path (remove :root-object-object (the root-path)))
-              (root-path (the root-path))
+                ;;(root-path (remove :root-object-object (the root-path)))
+                (root-path (the root-path))
               
-              )
-          ;;
-          ;; FLAG -- this pushnew should never be necessary...
-          ;;
-          (pushnew (list root-path)
-                   (gdl-acc::%version-tree% root) :test #'equalp :key #'(lambda(item) (list (first item))))
-          (setf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) 
-                (remove-plist-key  (rest (assoc root-path
-                                                (gdl-acc::%version-tree% root) :test #'equalp)) attribute))
+                )
+            ;;
+            ;; FLAG -- this pushnew should never be necessary...
+            ;;
+            (pushnew (list root-path)
+                     (gdl-acc::%version-tree% root) :test #'equalp :key #'(lambda(item) (list (first item))))
+            (setf (rest (assoc root-path (gdl-acc::%version-tree% root) :test #'equalp)) 
+                  (remove-plist-key  (rest (assoc root-path
+                                                  (gdl-acc::%version-tree% root) :test #'equalp)) attribute))
 
-          (setf (gdl-acc::%version-tree% root)
-                (double-length-sort (gdl-acc::%version-tree% root))))
+            (setf (gdl-acc::%version-tree% root)
+                  (double-length-sort (gdl-acc::%version-tree% root))))
 
-        (when *eager-setting-enabled?*
-          (dolist (reset *leaf-resets*)
-            (the-object (first reset) (evaluate (second reset))))))))
+          (when *eager-setting-enabled?*
+            (dolist (reset *leaf-resets*)
+              (the-object (first reset) (evaluate (second reset)))))))))
    
    
    (restore-attribute-default! (attribute) (the (restore-slot-default! attribute)))
@@ -1313,14 +1327,6 @@ a separate object hierarchy." object self)))
 (defmethod restore-ui-object ((ui-server base-gdl-ui) object) (declare (ignore object)))
 
 (defparameter *unbound-slots* nil)
-
-(defparameter *binding-lock* (glisp:make-recursive-lock "binding-lock")
-  "Real recursive lock (R0, response-lock retirement prerequisite):
-serializes the set-slot!/set-slots! bodies, including the root's
-%version-tree% bookkeeping (push/nconc + sort + getf setf), which is not
-thread-safe on its own.  This was a no-op stub lock through 2026-07; the
-gwl response lock incidentally serialized it until structural mode made
-concurrent sets reachable.")
 
 (defun unbind-dependent-slots (object slot &key updating?)
   (let ((*unbound-slots* (glisp:make-sans-value-equalp-hash-table)))
