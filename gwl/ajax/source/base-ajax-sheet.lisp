@@ -684,11 +684,14 @@ in the applicable lens for html-format."
             (destination-name (namestring (probe-file destination))))
        (gwl:with-all-servers (server)
          (let ((key (list server prefix destination-name)))
-           (unless (gethash key *session-local-published-directories*)
-             (publish-directory :prefix prefix
-                                :server server
-                                :destination destination-name)
-             (setf (gethash key *session-local-published-directories*) t))))
+           ;; looked up, published and noted in one step, under the
+           ;; registries' lock
+           (with-session-registries
+             (unless (gethash key *session-local-published-directories*)
+               (publish-directory :prefix prefix
+                                  :server server
+                                  :destination destination-name)
+               (setf (gethash key *session-local-published-directories*) t)))))
        (the (register-session-local-published-url! prefix))))
 
     (session-local-file-url
@@ -703,11 +706,12 @@ in the applicable lens for html-format."
             (file-name (namestring (probe-file file))))
        (gwl:with-all-servers (server)
          (let ((key (list server url file-name)))
-           (unless (gethash key *session-local-published-files*)
-             (publish-file :path url
-                           :server server
-                           :file file-name)
-             (setf (gethash key *session-local-published-files*) t))))
+           (with-session-registries
+             (unless (gethash key *session-local-published-files*)
+               (publish-file :path url
+                             :server server
+                             :file file-name)
+               (setf (gethash key *session-local-published-files*) t)))))
        (the (register-session-local-published-url! url))))
 
 

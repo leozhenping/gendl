@@ -366,7 +366,7 @@ upload knows when it is done with it."
     (let* ((instance-id (the-object object instance-id))
            (current (gethash (instance-key instance-id) *instance-hash-table*))
            (root-part-and-version (list object *dummy-version*)))
-      (setf (gethash (first root-part-and-version) *weak-objects*) t)
+      (with-session-registries (setf (gethash (first root-part-and-version) *weak-objects*) t))
       (when current
         (warn "Instance ID of restored object, ~a, is already in use. Generating new instance id..." instance-id)
         (setq instance-id (reserve-new-instance-id))
@@ -386,7 +386,7 @@ upload knows when it is done with it."
               (list (apply #'%make-minted-object% instance-id part
                            :instance-id instance-id
                            make-object-args) *dummy-version*) current)))
-    (setf (gethash (first root-part-and-version) *weak-objects*) t)
+    (with-session-registries (setf (gethash (first root-part-and-version) *weak-objects*) t))
     (setq root-part-and-version (append root-part-and-version (list skin)))
     (when (or (not share?) (not current))
       (register-instance! instance-id root-part-and-version))
@@ -473,7 +473,7 @@ package-qualified object name\")
 			       make-object-args)
                         *dummy-version*)
                 current)))
-        (setf (gethash (first root-part-and-version) *weak-objects*) t)
+        (with-session-registries (setf (gethash (first root-part-and-version) *weak-objects*) t))
         (setq root-part-and-version (append root-part-and-version (list skin)))
         (when (or (not share?) (not current)) 
           (register-instance! instance-id root-part-and-version))

@@ -1835,6 +1835,25 @@ reads under it.  The gate's structure gained a slot, so an image
 carrying a gate made before this is restarted, not hot-loaded with the
 new file.  Test: `regression/gwl/source/invite-gate-uses.lisp`.
 
+`gwl::*weak-objects*` and the two tables of session-local published
+directories and files are stored into, walked and emptied only inside
+`gwl:with-session-registries` now (gwl/source/answer.lisp,
+gwl/gwl-session/source/cleanup.lisp, the two `session-local-...-url`
+functions in gwl/ajax/source/base-ajax-sheet.lisp, which look, publish
+and note in one step).  No fault was measured for these three; the
+change is from reading.
+
+Still to do on that list: the remote-object tables (publish.lisp makes
+four locks for them and every use is commented out), a variable
+sequence's member table and the lock in sequence.lisp that locks
+nothing, the MOP kernel's tables, and the tables a define-object stores
+into when it is evaluated at request time.  Cached functions' tables
+are synchronized on SBCL, EGCL, ECL and dotcl; on CCL they are sound
+from 1.14 on (1.13 and earlier pair keys with other keys' values under
+concurrent stores); on Allegro CL 11.0 SMP plain tables took 80 builds
+of concurrent stores with nothing lost, and no option was found to ask
+for more.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

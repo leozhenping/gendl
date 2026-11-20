@@ -50,7 +50,10 @@ in a web application.
 
 
 (defun clear-session-local-published-assets (id)
-  (let ((needle (format nil "/sessions/~(~a~)/" id)))
+  ;; Both tables are walked, and entries removed from them, under the
+  ;; registries' lock: pages store into them as they render.
+  (with-session-registries
+   (let ((needle (format nil "/sessions/~(~a~)/" id)))
     (maphash (lambda (key value)
                (declare (ignore value))
                (when (and (second key)
@@ -62,7 +65,7 @@ in a web application.
                (when (and (second key)
                           (search needle (second key) :test #'char-equal))
                  (remhash key *session-local-published-files*)))
-             *session-local-published-files*)))
+             *session-local-published-files*))))
 
 (defun clear-all-instances ()
   "Void. Clears all instances from GWL's master table of root-level instances.
@@ -132,7 +135,7 @@ the object hierarchy rooted at the instance, as well as all associated published
   ;; pins the entire session tree.
   ;;
   (let ((object (first (gethash id *instance-hash-table*))))
-    (when object (remhash object *weak-objects*)))
+    (when object (with-session-registries (remhash object *weak-objects*))))
   (clear-instance-from-hash id)
   (unpublish-instance-urls id)
   (with-session-registries (incf *instances-cleared-since-flush*))
