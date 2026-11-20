@@ -304,7 +304,7 @@ sections (outside the lock) and hand them to every open stream."
 (defun %sheet-for-request (req)
   (let ((iid (request-query-value "iid" req)))
     (when (and iid (plusp (length iid)))
-      (first (gethash (make-keyword-sensitive iid) *instance-hash-table*)))))
+      (first (gethash (instance-key iid) *instance-hash-table*)))))
 
 (defun %fresh-sheet-for-request (req)
   "The sheet the request names, as %sheet-for-request finds it, brought up

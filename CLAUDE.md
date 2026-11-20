@@ -1709,16 +1709,67 @@ on SBCL, CCL 1.14, CCL 1.13 and Allegro CL SMP.  Test:
 `regression/gwl/source/session-registries.lisp`; before the change it
 fails on all four.
 
-NOT part of this: the ids themselves.  `make-new-instance-id` answers
-`(random 999)` in hex followed by the second, so two sessions minted in
-the same second share an id about once in 999 pairs, and the later one
-is stored over the earlier (800 minted at once: 531 kept their own).
-The lock cannot help with equal ids; that waits for its own change.
-Also still unguarded: the remote-object tables (publish.lisp makes four
+The lock could not help with two sessions given the SAME id, which the
+old ids allowed; the next section is that change.  Still unguarded: the remote-object tables (publish.lisp makes four
 locks for them and every use is commented out), invite-gate's use
 counts, and the files uploads and `glisp:temporary-file` write under
 names that can repeat.  The list of every table several threads store
 into is being worked through.
+
+## Session ids are 128 random bits, taken with their place (2026-11-19)
+
+A gwl session or instance id used to be `(random 999)` in hex followed
+by the second it was made in (`make-new-instance-id`,
+gwl/source/base-html-utils.lisp).  Sessions minted within one second
+shared ids by the hundred, and a mint stored over whatever was there:
+of 800 minted at once, 533 to 559 kept an id of their own on SBCL, CCL
+and Allegro CL, and each of the others had been replaced by a later
+session, whose tree its visitor then reached.  Anyone who knew about
+when a session was made could find its id in under a thousand tries.
+
+An id is now 128 bits from the operating system's random source,
+`/dev/urandom`, written as 32 hex digits in upper case (through
+`glisp:upcase`, the case `make-keyword` gives), for example
+`81FDB71C01A8BBD97D99DDA7AD77B21F`.  Where that source cannot be read,
+the bits come from a random state under the registries' lock, mixed
+with the clock and the process id: enough not to repeat (100,000 from 8
+threads, all distinct), not enough to keep a secret.  gwl mints with
+`gwl:reserve-new-instance-id`, which draws an id, sees that no session
+and no other mint has it, and sets it aside, all under
+`*session-registries-lock*`; the session is then stored with
+`gwl:register-instance!`.  Ids set aside are kept in a small table of
+their own (`gwl::*reserved-instance-keys*`), so nothing that walks the
+session table ever meets a place-holder; a mint whose object cannot be
+made gives its id back (`release-instance-id`).
+`gwl:*max-id-value*` is still there and exported and no longer does
+anything.
+
+Every store and lookup of a session, and of its addresses, makes its
+key with `gwl:instance-key`: a keyword as it is, anything else as the
+keyword of exactly its characters.  Until this date the mint and the
+request doors kept the id's case (`make-keyword-sensitive`) while
+clearing, the recovery object, snapshot restore and the address table
+upcased it (`make-keyword`).  That agreed only because an id held no
+lower-case letter: a page registered under an id of its own with
+lower-case letters in it could be found but its addresses were filed
+under another key and `clear-instance` on its id removed nothing.  An
+application that stores into `gwl:*instance-hash-table*` itself uses
+`gwl:register-instance!`, or `gwl:instance-key` inside
+`gwl:with-session-registries`; one that makes the key with
+`make-keyword` or `make-keyword-sensitive` still finds the minted ids,
+since they are upper case.
+
+Cost: an id takes about 28 microseconds to make on SBCL 2.3.3 and 64
+on CCL 1.14, where it took 1 and 2, because each one opens
+`/dev/urandom`; minting a session costs about 35 and 105 microseconds
+more than before.  That is once for each new session.  Tests:
+`regression/gwl/source/session-ids.lisp` (800 minted by 8 threads at
+once, every one under its own id; a page under a mixed-case id found,
+its address kept, both gone when cleared) and `session-registries.lisp`.
+Session addresses are longer by about 21 characters.  Not changed: the
+remote-object ids of gwl/source/publish.lisp and remote-object.lisp,
+which are made from these ids and are simply longer; and
+`gwl/source/cookies/`, which no system loads.
 
 ## The lisply_search corpus rides in the image
 

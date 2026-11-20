@@ -53,7 +53,7 @@
   
   (let ((cookies (when *process-cookies?* (get-cookie-values req)))
         (components (split url #\/)))
-    (let* ((hash-entry (gethash (ensure-keyword (or instance-id (second components))) *instance-hash-table*))
+    (let* ((hash-entry (gethash (instance-key (or instance-id (second components))) *instance-hash-table*))
            (root-object (first hash-entry)) (skin (third hash-entry))
            (root-path (multiple-value-bind (value found?) (gethash url *descriptive-url-hash*)
                         (if found? value

@@ -312,7 +312,7 @@ with one of those first arguments.  Defaults to *ajax-callable-default*,
 		      :function #'(lambda (req ent)
 				    (respond-with-part self req ent))))
 		 (with-session-registries
-		   (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal))
+		   (pushnew url (gethash (instance-key (the instance-id)) *url-hash-table*) :test #'string-equal))
 		 (let ((root-path (the root-path)))
 		   (with-session-registries
 		     (setf (gethash url *descriptive-url-hash*) root-path)))
@@ -428,7 +428,7 @@ values are set into the specified bashee."
    (%present-part (req ent)
   
      (let ((cookies (when *process-cookies?* (get-cookie-values req))))
-       (let* ((skin (third (gethash (the instance-id) *instance-hash-table*)))
+       (let* ((skin (third (gethash (instance-key (the instance-id)) *instance-hash-table*)))
 	      (respondent self))
 
 

@@ -951,6 +951,10 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*instance-hash-table*
      #:*session-registries-lock*
      #:with-session-registries
+     #:instance-key
+     #:reserve-new-instance-id
+     #:release-instance-id
+     #:register-instance!
      #:*instance-finalizers*
      #:*max-node-depth*
      #:*developing?*

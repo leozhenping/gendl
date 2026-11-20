@@ -62,23 +62,119 @@ it is asked for, so a drawing and a tree can name it to each other."
 
 
 ;;
-;; FLAG -- this is not thread-safe - you can get the same instance ID
-;; if called simultaneously by two threads.
+;; Session and instance ids (2026-11-19).
 ;;
-;; FLAG -- we also have to protect against the (unlikely but possible)
-;; case that the same number comes back twice within a second from the
-;; random generator. Only way is to store the resutls and check
-;; against previous results.
+;; An id used to be (random 999) written in hex followed by the second it
+;; was made in.  Two sessions minted within one second were given the
+;; same id about once in 999 pairs, and the later one was stored over the
+;; earlier, whose visitor then reached the later one's tree (800 minted
+;; at once: 531 kept their own); and anyone who knew about when a session
+;; was made could find its id in under a thousand tries.  An id is now
+;; 128 bits from the operating system's random source, written as 32 hex
+;; digits, and a new one is taken together with its place in the table,
+;; under the registries' lock, so that no mint can store over a session
+;; that is there.
 ;;
+;; Every store and every lookup of a session goes through INSTANCE-KEY.
+;; Until this date some places made the table's key with make-keyword,
+;; which upcases, and others with make-keyword-sensitive, which does not;
+;; that was right only as long as an id held no lower-case letter, and a
+;; session given an id of its own in lower case could be stored and
+;; found but never cleared.  New ids are written in upper case, so code
+;; outside gwl that still makes the key either way finds them.
 ;;
-(defun make-new-instance-id (&key (max-value *max-id-value*))
-  (let ((*print-base* 16) (universal-time (get-universal-time))
-        (random (random max-value *iid-random-state*)))
-    (let ((string (format nil "~a~a" random universal-time)))
-      (if (and (glisp:featurep :allegro) 
-	       (eql (symbol-value (read-from-string "excl:*current-case-mode*"))
-		    :case-insensitive-upper))
-	  (string-upcase string) string))))
+
+(defun instance-key (id)
+  "Keyword.  The key a session or instance ID is kept under in
+*instance-hash-table* and *url-hash-table*: ID itself when it is a
+keyword, otherwise the keyword of exactly ID's characters, in the case
+they are in.  Every store and lookup in gwl goes through this.
+
+:arguments (id \"String, keyword or number. A session or instance id.\")"
+  (if (keywordp id)
+      id
+      (glisp:intern (if (stringp id) id (princ-to-string id)) :keyword)))
+
+(defun %random-id-octets% (count)
+  "A vector of COUNT octets from the operating system's random source,
+/dev/urandom, or NIL where there is none or it cannot be read."
+  (ignore-errors
+   (with-open-file (in "/dev/urandom" :element-type '(unsigned-byte 8))
+     (let ((octets (make-array count :element-type '(unsigned-byte 8))))
+       (when (= (read-sequence octets in) count)
+         octets)))))
+
+(defun %fallback-id-octets% (count)
+  "COUNT octets for an id where the operating system offers no random
+source: drawn from *iid-random-state* under the registries' lock and
+mixed with the clock and the process id.  Good enough not to repeat; not
+good enough to keep a secret."
+  (with-session-registries
+    (let ((octets (make-array count :element-type '(unsigned-byte 8)))
+          (mix (logxor (get-universal-time)
+                       (get-internal-real-time)
+                       (or (ignore-errors (glisp:get-pid)) 0))))
+      (dotimes (n count octets)
+        (setf (aref octets n)
+              (logand #xff
+                      (logxor (random 256 *iid-random-state*)
+                              (ash mix (- (* 8 (mod n 8)))))))))))
+
+(defun make-new-instance-id (&key max-value)
+  "String.  A new session or instance id: 128 bits from the operating
+system's random source, written as 32 hex digits in upper case.  It says
+nothing about whether a session of that id exists: gwl mints with
+reserve-new-instance-id, which takes the id's place in the table in the
+same step.  MAX-VALUE is accepted and ignored; it bounded the random part
+of the old ids."
+  (declare (ignore max-value))
+  (let ((octets (or (%random-id-octets% 16) (%fallback-id-octets% 16))))
+    (glisp:upcase (format nil "~{~2,'0x~}" (coerce octets 'list)))))
+
+(defvar *reserved-instance-keys* (make-hash-table :test #'eq)
+  "The keys of ids taken with reserve-new-instance-id and not yet stored
+under.  Read and written only inside with-session-registries.")
+
+(defun reserve-new-instance-id ()
+  "String.  A new id (make-new-instance-id) that is no session's and that
+no other caller will be given: looked for and set aside in one step,
+under the registries' lock.  The caller stores its session with
+register-instance!, or gives the id back with release-instance-id."
+  (with-session-registries
+    (loop
+      (let* ((id (make-new-instance-id))
+             (key (instance-key id)))
+        (unless (or (nth-value 1 (gethash key *instance-hash-table*))
+                    (gethash key *reserved-instance-keys*))
+          (setf (gethash key *reserved-instance-keys*) t)
+          (return id))))))
+
+(defun release-instance-id (id)
+  "Void.  Gives back an id taken with reserve-new-instance-id under which
+no session was stored after all."
+  (with-session-registries
+    (remhash (instance-key id) *reserved-instance-keys*))
+  nil)
+
+(defun register-instance! (id entry)
+  "ENTRY.  Stores ENTRY, a list of a root object, a version and perhaps a
+skin, as the session or instance of ID, under the registries' lock.  An
+id taken with reserve-new-instance-id is no longer set aside."
+  (with-session-registries
+    (let ((key (instance-key id)))
+      (remhash key *reserved-instance-keys*)
+      (setf (gethash key *instance-hash-table*) entry))))
+
+(defun %make-minted-object% (instance-id part &rest make-object-args)
+  "The object made for a new session: PART, a string naming its type, with
+MAKE-OBJECT-ARGS.  When making it signals, INSTANCE-ID, taken with
+reserve-new-instance-id, is given back."
+  (let ((made? nil))
+    (unwind-protect
+         (multiple-value-prog1
+             (apply #'make-object (read-safe-string part) make-object-args)
+           (setq made? t))
+      (unless made? (release-instance-id instance-id)))))
          
 
 

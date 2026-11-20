@@ -48,9 +48,7 @@
                                                       :expires-at)))))))
         
       (when new-self
-        (with-session-registries
-          (setf (gethash (make-keyword (the-object new-self instance-id)) *instance-hash-table*)
-                (list new-self nil)))
+        (register-instance! (the-object new-self instance-id) (list new-self nil))
         (when (typep new-self 'session-control-mixin) (the-object new-self set-expires-at))
         (the-object new-self set-instantiation-time!)
         (the-object new-self set-time-last-touched!)
@@ -250,7 +248,7 @@ and the answer is nil."
          (%iid-ok% (unless (valid-instance-id? iid)
                      (return-from gdlAjax (respond-bad-request req ent "malformed session id"))))
 
-         (self (first (gethash (make-keyword-sensitive iid) gwl:*instance-hash-table*)))
+         (self (first (gethash (instance-key iid) gwl:*instance-hash-table*)))
 
 	 (self (or self (restore-from-snap iid)))
 

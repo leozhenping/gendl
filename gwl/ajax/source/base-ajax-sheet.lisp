@@ -670,7 +670,7 @@ in the applicable lens for html-format."
      (url)
      (with-session-registries
        (pushnew url
-                (gethash (make-keyword (the instance-id)) *url-hash-table*)
+                (gethash (instance-key (the instance-id)) *url-hash-table*)
                 :test #'string-equal))
      url)
 

@@ -24,8 +24,10 @@
 (defparameter *bypass-security-check?* nil
   "Boolean. Indicates whether security check for same IP address is bypassed. Defaults to nil.")
 
-(defparameter *max-id-value* 999 "Integer. The maximum number to use for the randomly-generated 
-instance ids for URI identifiers. Defaults to 999." )
+(defparameter *max-id-value* 999 "Integer. No longer used. It bounded the random part of the
+instance ids made before 2026-11-19; an id is now 128 random bits (see
+make-new-instance-id). Kept, and exported, so that code which sets it
+still loads." )
 
 (defparameter *ajax-callable-default* :emitted
   "Keyword :emitted or :any. What a root sheet's ajax-callable-functions is

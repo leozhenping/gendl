@@ -58,7 +58,7 @@ those pages, how many are still in the instance table and how many still
 have an entry in the address table."
   (let* ((page (make-object 'session-registries-page
                             :instance-id "session-registries-test"))
-         (key (make-keyword (the-object page instance-id)))
+         (key (gwl:instance-key (the-object page instance-id)))
          (signalled 0))
     ;; Addresses added to one page's entry by every thread at once.
     (incf signalled
@@ -80,7 +80,7 @@ have an entry in the address table."
       (dolist (id (apply #'append ids))
         (let ((object (make-object 'session-registries-page :instance-id id)))
           (gwl::with-session-registries
-            (setf (gethash (make-keyword id) gwl:*instance-hash-table*)
+            (setf (gethash (gwl:instance-key id) gwl:*instance-hash-table*)
                   (list object)))))
       ;; Each thread takes its own pages in turn: three addresses added
       ;; to the page, then the page cleared.
@@ -91,7 +91,7 @@ have an entry in the address table."
                threads
                #'(lambda (thread)
                    (dolist (id (nth thread ids))
-                     (let ((object (first (gethash (make-keyword id) gwl:*instance-hash-table*))))
+                     (let ((object (first (gethash (gwl:instance-key id) gwl:*instance-hash-table*))))
                        (dotimes (n 3)
                          (the-object object (register-session-local-published-url!
                                              (format nil "/~a/~a" id n))))
@@ -99,8 +99,8 @@ have an entry in the address table."
                        (bt2:with-lock-held (lock) (incf (car cleared))))))))
         (let ((left 0) (address-entries 0))
           (dolist (id (apply #'append ids))
-            (when (gethash (make-keyword id) gwl:*instance-hash-table*) (incf left))
-            (when (gethash (make-keyword id) gwl::*url-hash-table*) (incf address-entries)))
+            (when (gethash (gwl:instance-key id) gwl:*instance-hash-table*) (incf left))
+            (when (gethash (gwl:instance-key id) gwl::*url-hash-table*) (incf address-entries)))
           (list :threads-that-signalled signalled
                 :addresses-kept kept
                 :pages-cleared (car cleared)

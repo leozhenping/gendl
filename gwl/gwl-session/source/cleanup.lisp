@@ -123,7 +123,7 @@ the object hierarchy rooted at the instance, as well as all associated published
 
 "
   
-  (when (not (keywordp id)) (setq id (make-keyword id)))
+  (when (not (keywordp id)) (setq id (instance-key id)))
   ;;
   ;; Remove the object from the *weak-objects* registry explicitly
   ;; rather than trusting its key-weakness: on Allegro 11 SMP a
@@ -142,7 +142,7 @@ the object hierarchy rooted at the instance, as well as all associated published
 
 
 (defun unpublish-instance-urls (id &optional base-url)
-  (when (not (keywordp id)) (setq id (make-keyword id)))
+  (when (not (keywordp id)) (setq id (instance-key id)))
   
   (setq base-url (cond
 		   ((and base-url (search "index.html" base-url))
@@ -192,7 +192,7 @@ the object hierarchy rooted at the instance, as well as all associated published
 (defun clear-instance-from-hash (id)
   (forget-ajax-calls! id)
   (when (not (keywordp id))
-    (setq id (make-keyword id)))
+    (setq id (instance-key id)))
   (with-session-registries (remhash id *instance-hash-table*)))
 
 

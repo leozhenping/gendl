@@ -61,7 +61,7 @@ instance at what time should the recovery instance expire?"
                                        :recovery-url (the recovery-url)
                                        :state-plist (the %state-plist%)
                                        :org-type (the org-type))))
-            (setf (gethash (make-keyword (the instance-id)) *instance-hash-table*) 
+            (setf (gethash (instance-key (the instance-id)) *instance-hash-table*) 
                   ;;
                   ;; FLAG -- that last entry is actually supposed to be the skin class.
                   ;;
@@ -138,7 +138,7 @@ disk, the connection is closed after the answer, and the answer is nil."
     (when gwl::*debug?* (print-variables query))
     
     (let* ((requestor (query-arg-to-root-path query "requestor"))
-           (iid (make-keyword-sensitive 
+           (iid (instance-key
                  (rest (assoc "iid" query :test #'string-equal))))
            (hash-entry (gethash iid *instance-hash-table*))
 	   (root-object (or (first hash-entry) (restore-from-snap iid))))
@@ -343,32 +343,32 @@ disk, the connection is closed after the answer, and the answer is nil."
     ;; FLAG -- handle skins
     ;;
     (let* ((instance-id (the-object object instance-id))
-           (current (gethash (make-keyword-sensitive instance-id) *instance-hash-table*))
+           (current (gethash (instance-key instance-id) *instance-hash-table*))
            (root-part-and-version (list object *dummy-version*)))
       (setf (gethash (first root-part-and-version) *weak-objects*) t)
       (when current
         (warn "Instance ID of restored object, ~a, is already in use. Generating new instance id..." instance-id)
-        (setq instance-id (make-new-instance-id))
+        (setq instance-id (reserve-new-instance-id))
         (format t "~&New Instance ID is: ~a~%" 
                 (progn (the-object object (set-slot! :instance-id instance-id))
                        (the-object object instance-id))))
       (the-object (first root-part-and-version) url)
-      (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))))
+      (register-instance! instance-id root-part-and-version))))
 
 
 (defun %gwl-make-object% (part &key make-object-args share? skin)
-  (let* ((instance-id (if share? "share" (make-new-instance-id)))
-         (current (gethash (make-keyword-sensitive instance-id) *instance-hash-table*))
+  (let* ((instance-id (if share? "share" (reserve-new-instance-id)))
+         (current (gethash (instance-key instance-id) *instance-hash-table*))
          (skin (if skin (make-instance skin) t))
          (root-part-and-version 
           (if (or (not share?) (not current))
-              (list (apply #'make-object (read-safe-string part)
+              (list (apply #'%make-minted-object% instance-id part
                            :instance-id instance-id
                            make-object-args) *dummy-version*) current)))
     (setf (gethash (first root-part-and-version) *weak-objects*) t)
     (setq root-part-and-version (append root-part-and-version (list skin)))
     (when (or (not share?) (not current))
-      (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))
+      (register-instance! instance-id root-part-and-version))
     (first root-part-and-version)))
 
 (defun %request-header-keyword-candidates (header-name)
@@ -438,16 +438,16 @@ package-qualified object name\")
 
 "
 
-  (unless instance-id (setq instance-id (make-new-instance-id)))
+  (unless instance-id (setq instance-id (reserve-new-instance-id)))
 
 
   (let ((query (request-query req)))
     (let ((part (or part (rest (assoc "part" query :test #'string-equal)))))
-      (let* ((current (gethash (make-keyword-sensitive instance-id) *instance-hash-table*))
+      (let* ((current (gethash (instance-key instance-id) *instance-hash-table*))
              (skin (if skin (make-instance skin) t))
              (root-part-and-version 
               (if (or (not share?) (not current))
-                  (list (apply #'make-object (read-safe-string part) 
+                  (list (apply #'%make-minted-object% instance-id part 
                                :instance-id instance-id :query-toplevel query 
 			       make-object-args)
                         *dummy-version*)
@@ -455,7 +455,7 @@ package-qualified object name\")
         (setf (gethash (first root-part-and-version) *weak-objects*) t)
         (setq root-part-and-version (append root-part-and-version (list skin)))
         (when (or (not share?) (not current)) 
-          (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))
+          (register-instance! instance-id root-part-and-version))
         
         (let ((object (first root-part-and-version)))
           (when (typep object 'session-control-mixin)
@@ -625,7 +625,7 @@ being generated dynamically.
 	 (existing nil)
 	 (self (or object
 		   (unless overwrite?
-		     (setq existing (first (gethash key *instance-hash-table*)))
+		     (setq existing (first (gethash (instance-key key) *instance-hash-table*)))
 		     (when (and existing (typep existing requested-type)) existing))
 		  (apply #'make-object requested-type
 			 :compute-urls paths
@@ -638,7 +638,7 @@ being generated dynamically.
 Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 		requested-type)
 	;; set self into there. 
-	(with-session-registries (setf (gethash key *instance-hash-table*) (list self))))
+	(register-instance! key (list self)))
 
     
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
@@ -648,7 +648,7 @@ Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
       
       (dolist (path paths)
 	(with-session-registries
-	  (pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*)
+	  (pushnew path (gethash (instance-key (the instance-id)) *url-hash-table*)
 		   :test #'string-equal))
 
 	(when *debug?* (print-variables path server host
@@ -727,7 +727,7 @@ registering it in gwl:*instance-hash-table* if needed. The instance's
 host is scoped to all hosts mapping to OBJECT-TYPE in HOST-MAP."
   (let* ((host-map (%map-to-plist host-map))
          (key (make-keyword (symbol-name object-type)))
-         (existing (first (gethash key *instance-hash-table*))))
+         (existing (first (gethash (instance-key key) *instance-hash-table*))))
     ;; Same-named types from different packages hash to the same key
     ;; (e.g. two site systems each defining a GORNSKEW-ASSEMBLY during
     ;; a migration): an existing instance only satisfies the request
@@ -746,7 +746,7 @@ host is scoped to all hosts mapping to OBJECT-TYPE in HOST-MAP."
                                  :host (loop for (host type) on host-map by #'cddr
                                              when (eq type object-type)
                                                collect host))))
-          (with-session-registries (setf (gethash key *instance-hash-table*) (list self)))
+          (register-instance! key (list self))
           self))))
 
 (defun publish-virtual-hosts (&key (server *http-server*)
