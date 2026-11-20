@@ -42,8 +42,10 @@
 ;; (name-problem).  The file lives on the server and the token
 ;; never leaves it except in that link.
 ;;
-;; Uses only AllegroServe and net.uri, so it loads cold anywhere gwl
-;; does, and as a single file into an older image.
+;; Uses only AllegroServe, net.uri and bordeaux-threads (the lock on the
+;; use counts, since 2026-11-19), so it loads cold anywhere gwl does, and
+;; as a single file into an older image.  A gate made before that date
+;; has no lock: an image carrying one is restarted, not hot-loaded.
 ;;
 
 (gwl:define-package :invite-gate
@@ -66,7 +68,10 @@ PUBLIC-BASE what invite links start with; DAYS how long a cookie
 lasts."
   name prefix cookie invites-file public-base days
   (cache nil)
-  (seen (make-hash-table :test 'equal)))
+  (seen (make-hash-table :test 'equal))
+  ;; SEEN is stored into by every request thread that comes through the
+  ;; gate, and read by the roster: both under this lock (2026-11-19).
+  (lock (bt:make-lock "invite gate")))
 
 (defun gate-on? (gate)
   "True when GATE requires an invite."
@@ -168,9 +173,11 @@ An error, and nothing written, when NAME cannot be one (name-problem)."
   "Every invite at GATE as (:name :issued :token :uses :last), last a
 universal time or nil."
   (loop for (token name issued) in (read-invites gate)
-        for seen = (gethash token (gate-seen gate))
+        for (uses . last) = (bt:with-lock-held ((gate-lock gate))
+                              (let ((seen (gethash token (gate-seen gate))))
+                                (if seen (cons (car seen) (cdr seen)) (cons 0 nil))))
         collect (list :name name :issued issued :token token
-                      :uses (if seen (car seen) 0) :last (and seen (cdr seen)))))
+                      :uses uses :last last)))
 
 ;;; Requests.
 
@@ -190,11 +197,20 @@ anything, as a string of four bytes a character on SBCL."
   (or (not (gate-on? gate))
       (let ((invite (find-invite gate (request-token gate req))))
         (when invite
-          (let ((cell (or (gethash (first invite) (gate-seen gate))
-                          (setf (gethash (first invite) (gate-seen gate)) (cons 0 0)))))
-            (incf (car cell))
-            (setf (cdr cell) (get-universal-time)))
+          (note-invite-use! gate (first invite))
           t))))
+
+(defun note-invite-use! (gate token)
+  "Counts one more use of TOKEN at GATE and notes the time, under the
+gate's lock.  Until 2026-11-19 the count was found, raised and stored
+with nothing between two request threads doing it at once: uses were
+lost, and the table itself was stored into by several threads."
+  (bt:with-lock-held ((gate-lock gate))
+    (let ((cell (or (gethash token (gate-seen gate))
+                    (setf (gethash token (gate-seen gate)) (cons 0 0)))))
+      (incf (car cell))
+      (setf (cdr cell) (get-universal-time))))
+  nil)
 
 (defun secure-request? (req)
   "True when the browser reached us over https (the proxy says so)."

@@ -1825,6 +1825,16 @@ happens, and the drawings are the one-thread drawings byte for byte.
 CCL 1.14 and Allegro CL showed no fault before or after.  Test:
 `regression/geom-base/source/shared-face-table.lisp`.
 
+An invite gate (gwl/source/invite-gate.lisp) counts each invite's uses
+in a table of its own.  The count was found, raised and stored with no
+lock: of 16,000 uses of one token by 8 threads, 6,363 to 11,441 were
+counted on SBCL (where the table itself was damaged once), about 15,600
+on CCL 1.14 and 13,500 on Allegro CL.  A gate now has a lock;
+`invite-gate::note-invite-use!` counts under it and `invites-report`
+reads under it.  The gate's structure gained a slot, so an image
+carrying a gate made before this is restarted, not hot-loaded with the
+new file.  Test: `regression/gwl/source/invite-gate-uses.lisp`.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
