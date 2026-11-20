@@ -1110,6 +1110,43 @@ entries answers NIL."
 
 (defparameter *invalid-aggregate-behavior* :error)
 
+(defun %record-aggregate-edge% (edge agg)
+  "Records EDGE, (object message), on the notify log of AGG's
+number-of-elements, so that a change in the number of AGG's members
+invalidates it (structural thread safety).  The edge goes onto the log of
+a bound value and is checked afterwards, as a dependant's edge is
+(%demand-value-structurally%): the value and the tail must be the ones
+it was put on.  If number-of-elements is invalidated, or is invalidated
+and published again meanwhile, it is asked for again and the edge
+recorded on the new log.  Until 2026-11-20 the edge was pushed onto
+whatever tail the cell had: on an invalidated cell it was dropped, and
+on a cell invalidated meanwhile it went onto a log already walked, so
+the object was not invalidated by the next change in the number of
+members."
+  (loop repeat 1000
+        do (let* ((cell (gdl-acc::number-of-elements agg))
+                  (current (and (consp cell) (car cell)))
+                  (tail (and (consp cell) (cdr cell))))
+             (cond ((and (%computing-marker%-p current)
+                         (eq (%computing-marker%-owner current) (glisp:current-thread)))
+                    ;; computed further up this thread's own stack: it
+                    ;; reads its members, and there is no log to put the
+                    ;; edge on yet
+                    (return nil))
+                   ((or (not (consp cell))
+                        (eq current 'gdl-rule::%unbound%)
+                        (%computing-marker%-p current)
+                        (not (consp tail)))
+                    ;; not bound now: have it computed, then try again
+                    (let ((*notify-cons* nil))
+                      (the-object agg number-of-elements)))
+                   (t
+                    (unless (%edge-in-log-head?% edge (car tail))
+                      (glisp:atomic-push-car (copy-list edge) tail))
+                    (when (and (eq (car cell) current)
+                               (eq (cdr cell) tail))
+                      (return t)))))))
+
 
 (defun add-notify-cons (notify-cons value &optional self message)
   ;;
@@ -1136,7 +1173,9 @@ entries answers NIL."
 			     (not 
 			      (and (consp value) 
 				   (typep (first value) 'gdl-basis)))))
-		  (add-notify-cons (list self message) num-value)))
+		  (if *run-with-structural-thread-safety?*
+		      (%record-aggregate-edge% (list self message) agg)
+		      (add-notify-cons (list self message) num-value))))
 
 	      (let ((error-message (format nil "
 !!! 

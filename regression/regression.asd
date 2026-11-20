@@ -15,6 +15,7 @@
   (:file "gdl/source/object-amendment")
   (:file "gdl/source/object-amendment-amendment")
   (:file "gdl/source/restore-slot-default")
+  (:file "gdl/source/aggregate-edge")
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
   (:file "gdl/source/follow-root-path-data")
