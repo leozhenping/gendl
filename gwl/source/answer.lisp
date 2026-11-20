@@ -146,28 +146,33 @@ disk, the connection is closed after the answer, and the answer is nil."
                 (hash-entry (gethash iid *instance-hash-table*))
                 (root-object (or (first hash-entry) (restore-from-snap iid))))
       
-           (cond ((null root-object)
-                  ;; No session answers to this id, or the form carried none.
-                  ;; Until 2026-11-20 this went on into finish-answer, which
-                  ;; asked NIL for its possible-nils: an error in the worker,
-                  ;; and the connection closed with nothing sent.  The files
-                  ;; the form sent are removed before it is answered.
-                  (remove-upload-directories uploads)
-                  (setq uploads nil)
-                  (net.aserve::failed-request req))
-                 ;; the root is brought up to date, if it is marked for it
-                 ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
-                 ;; the requestor in its tree, and under the lock that is then held
-                 ;; for the whole answer
-                 ((and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
-                  (setq session-found? t)
-                  (bt2:with-lock-held ((theo root-object response-lock))
-                    (ensure-page-fresh root-object :lock-held? t)
-                    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
-                 (t
-                  (setq session-found? t)
-                  (ensure-page-fresh root-object)
-                  (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))
+           (handler-case
+               (cond ((null root-object)
+                      ;; No session answers to this id, or the form carried none.
+                      ;; Until 2026-11-20 this went on into finish-answer, which
+                      ;; asked NIL for its possible-nils: an error in the worker,
+                      ;; and the connection closed with nothing sent.  The files
+                      ;; the form sent are removed before it is answered.
+                      (remove-upload-directories uploads)
+                      (setq uploads nil)
+                      (net.aserve::failed-request req))
+                     ;; the root is brought up to date, if it is marked for it
+                     ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
+                     ;; the requestor in its tree, and under the lock that is then held
+                     ;; for the whole answer
+                     ((and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
+                      (setq session-found? t)
+                      (bt2:with-lock-held ((theo root-object response-lock))
+                        (ensure-page-fresh root-object :lock-held? t)
+                        (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
+                     (t
+                      (setq session-found? t)
+                      (ensure-page-fresh root-object)
+                      (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
+             ;; a requestor, or a field naming a tree to toggle, whose path
+             ;; names anything but children (follow-request-path)
+             (request-path-refused (condition)
+               (answer-request-path-refused req ent condition))))
       ;; Files sent with a form that no session answered are not kept:
       ;; each went into a directory of its own, made for this request.
       (unless session-found?
@@ -186,8 +191,7 @@ one request, with what is in them."
   (let* ((skin (third hash-entry))
          (recovery-object? (typep root-object 'session-recovery))
          (requestor (when (and root-object (not recovery-object?)) 
-                      (the-object root-object 
-                                  (follow-root-path requestor))))
+                      (follow-request-path root-object requestor)))
          (bashee (when requestor (the-object requestor bashee)))
          (rest-plist (when (not recovery-object?)
                        (merge-plist-duplicates
@@ -975,11 +979,19 @@ Elevated from krishna-iast (2026-07-31)."
                                             ;; form-control object for
                                             ;; each key
                                             ;;
+                                            ;; a key whose path names
+                                            ;; anything but children is
+                                            ;; passed over, its message
+                                            ;; never sent: a form also
+                                            ;; carries fields that are
+                                            ;; not paths at all
                                             (typep 
-                                             (ignore-errors 
-                                              (the bashee root
-                                                   (follow-root-path 
-                                                    (base64-decode-list (string key))))) 'base-form-control))
+                                             (handler-case
+                                                 (ignore-errors 
+                                                  (follow-request-path (the bashee root)
+                                                                       (base64-decode-list (string key))))
+                                               (request-path-refused () nil))
+                                             'base-form-control))
                                         query-plist-keys))
 
                    ;;
@@ -1039,7 +1051,7 @@ Elevated from krishna-iast (2026-07-31)."
       (dolist (key (plist-keys (the form-elements-to-bash)))
         
         (let ((*out-of-bounds-sequence-reference-action* :silent))
-          (let ((element (the bashee root (follow-root-path (base64-decode-list (string key))))))
+          (let ((element (follow-request-path (the bashee root) (base64-decode-list (string key)))))
             (when element
               (unless (eql (first (the-object element root-path)) :%delete-button%)
                 (when (or (= n 1) (the bashee preset-all?) (the-object element preset?))
@@ -1047,7 +1059,7 @@ Elevated from krishna-iast (2026-07-31)."
     
     (dolist (key (plist-keys (the form-elements-to-bash)))
       (let ((*out-of-bounds-sequence-reference-action* :silent))
-        (let ((element (the bashee root (follow-root-path (base64-decode-list (string key))))))
+        (let ((element (follow-request-path (the bashee root) (base64-decode-list (string key)))))
           (when element
             (when *debug?* (print-variables (the-object element root-path)))
             (when (eql (first (the-object element root-path)) :%delete-button%)

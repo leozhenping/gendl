@@ -41,6 +41,48 @@ by user application code.")
                    (setq skip? t)))
                 (t (push (make-keyword (nth position components)) result-list))))))))
 
+(define-condition request-path-refused (serious-condition)
+  ((path :initarg :path :reader request-path-refused-path)
+   (step :initarg :step :reader request-path-refused-step))
+  (:report (lambda (condition stream)
+             (format stream "A request's root path ~s has the step ~s, which names no child object"
+                     (request-path-refused-path condition)
+                     (request-path-refused-step condition))))
+  (:documentation "Signalled by follow-request-path.  Not an error, so that
+no ignore-errors on the way swallows it: the door that read the path
+answers it (with 403)."))
+
+(defun follow-request-path (root path)
+  "The object PATH, a root path that came with a request, names in the
+tree of ROOT.  Each step must name a child of the object reached so far:
+one of its :objects or :hidden-objects, or a member of such a child that
+is a sequence, with its index.  Any other step signals
+request-path-refused, and no message of it is sent.  Paths the kernel
+makes for its own use go through follow-root-path, which takes any
+message."
+  (let ((object root))
+    (dolist (step (reverse path) object)
+      (let* ((name (if (consp step) (first step) step))
+             (indices (when (consp step) (rest step)))
+             (key (when (or (symbolp name) (stringp name)) (make-keyword name))))
+        (unless (and key
+                     (or (member key (the-object object %object-keywords%))
+                         (member key (the-object object %hidden-object-keywords%)))
+                     (every #'atom indices)
+                     (or (null indices)
+                         (typep (the-object object (evaluate key)) 'gdl::quantification)))
+          (error 'request-path-refused :path path :step step))
+        (setq object (if indices
+                         (the-object object ((evaluate key) (:apply indices)))
+                         (the-object object (evaluate key))))))))
+
+(defun answer-request-path-refused (req ent condition)
+  "Answers REQ with 403 for a root path follow-request-path refused."
+  (format *error-output* "~&~a: ~a; answering 403.~%"
+          (net.aserve::uri-path (net.aserve::request-uri req)) condition)
+  (with-http-response (req ent :response *response-forbidden*)
+    (with-http-body (req ent))))
+
 (defun root-path-to-query-arg (root-path)
   (format nil "~{~(~a~)~^+~}"
           (mapcar #'(lambda(component)

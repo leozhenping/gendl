@@ -41,13 +41,19 @@
           (when *incoming-remote-to-case*
             (setq args-list (change-plist-case args-list *incoming-remote-case*)))
           (glisp:with-heuristic-case-mode ()
-            (with-http-response (req ent)
-              (with-http-body (req ent)
+            ;; The value is worked out before the answer begins, so that a
+            ;; root path naming anything but children (follow-request-path)
+            ;; can be answered 403.
+            (handler-case
                 (let ((value (funcall handler args-list)))
-                  (if encode
-                      (let ((encoded-value (base64-encode-safe (format nil "~s" (encode-for-http value)))))
-                        (html (format *html-stream* "~a" encoded-value)))
-                      (html (format *html-stream* "~s" value)))))))))))
+                  (with-http-response (req ent)
+                    (with-http-body (req ent)
+                      (if encode
+                          (let ((encoded-value (base64-encode-safe (format nil "~s" (encode-for-http value)))))
+                            (html (format *html-stream* "~a" encoded-value)))
+                          (html (format *html-stream* "~s" value))))))
+              (request-path-refused (condition)
+                (answer-request-path-refused req ent condition))))))))
 
 
 (defun igetf (plist key)
@@ -86,12 +92,12 @@ ENABLE-DGDL!."
                 ;; FLAG -- consider a warning if package not found
                 ;;
                 (let ((*package* (or (find-package (igetf args-list :package)) *package*)))
-                  (let* ((object (the-object (remote-object-root (let ((id (igetf args-list :remote-id)))
+                  (let* ((object (follow-request-path (remote-object-root (let ((id (igetf args-list :remote-id)))
 							#+allegro (when (eql excl:*current-case-mode* :case-sensitive-lower)
 								    (setq id (make-keyword (string-downcase id))))
 							(print-variables id)
 								   id))
-                                             (follow-root-path (igetf args-list :remote-root-path))))
+                                             (igetf args-list :remote-root-path)))
 
                          (part-name (make-keyword (normalize-case (igetf args-list :part-name))))
 
@@ -185,8 +191,7 @@ ENABLE-DGDL!."
            (remote-function-handler
             #'(lambda (args-list)
                 (let ((object (let ((root (remote-object-root (getf args-list :remote-id))))
-                                (when root (the-object root (follow-root-path
-                                                             (getf args-list :remote-root-path))))))
+                                (when root (follow-request-path root (getf args-list :remote-root-path)))))
                       (slot (getf args-list :slot)))
 
                   (when object (gdl::unbind-dependent-slots object slot))
@@ -206,8 +211,8 @@ ENABLE-DGDL!."
            (remote-function-handler
             #'(lambda (args-list)
                 (let ((*package* (or (find-package (getf args-list :package)) *package*)))
-                  (let ((object (the-object (remote-object-root (getf args-list :remote-id))
-                                            (follow-root-path (getf args-list :remote-root-path))))
+                  (let ((object (follow-request-path (remote-object-root (getf args-list :remote-id))
+                                                     (getf args-list :remote-root-path)))
                         (*%format%* (apply #'make-instance (getf (getf args-list :format) :type)
                                            (decode-from-http (rest (rest (getf args-list :format))))))
                         (message (getf args-list :message))
@@ -313,7 +318,7 @@ server (see ENABLE-DGDL!).  NIL by default.")
   (let ((*package* (or (find-package (getf args-list :package)) *package*)))
     (let ((object (let ((root (remote-object-root (getf args-list :remote-id))))
                     (when root
-                      (the-object root (follow-root-path (getf args-list :remote-root-path))))))
+                      (follow-request-path root (getf args-list :remote-root-path)))))
           (message (getf args-list :message))
           (gdl::*notify-cons* (decode-from-http (getf args-list :notify-cons)))
           (args (getf args-list :args)))

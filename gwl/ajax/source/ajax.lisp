@@ -256,10 +256,16 @@ and the answer is nil."
     ;; found until the reply is written: a request that waited on the lock
     ;; then acts on the tree as it is, not on objects an update dropped
     ;; while it waited.
-    (if *refresh-pages-on-redefinition?*
-        (with-fresh-page-root (self held)
-          (gdlajax-respond req ent self iid query query-plist plist fields raw-fields held))
-        (gdlajax-respond req ent self iid query query-plist plist fields raw-fields nil))))
+    ;; A bashee, respondent or argument whose root path names anything
+    ;; but children is refused before anything is called
+    ;; (follow-request-path, through decode-from-ajax).
+    (handler-case
+        (if *refresh-pages-on-redefinition?*
+            (with-fresh-page-root (self held)
+              (gdlajax-respond req ent self iid query query-plist plist fields raw-fields held))
+            (gdlajax-respond req ent self iid query query-plist plist fields raw-fields nil))
+      (request-path-refused (condition)
+        (answer-request-path-refused req ent condition)))))
 
 (defun gdlajax-respond (req ent self iid query query-plist plist fields raw-fields held)
   "The rest of gdlAjax, from finding the objects PLIST names in the tree

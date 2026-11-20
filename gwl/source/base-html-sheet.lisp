@@ -28,7 +28,8 @@
 (defmethod decode-from-ajax ((item list) self)
   (when item
     (cond ((eql (first item) :%rp%)
-           (the (follow-root-path (getf item :%rp%))))
+           ;; a path from the request: children only
+           (follow-request-path self (getf item :%rp%)))
 	  ((eql (first item) :%container-rp%)
            (make-object 'gdl::root-path-container :root-path (getf item :%container-rp%)))
           (t (cons (decode-from-ajax (first item) self)

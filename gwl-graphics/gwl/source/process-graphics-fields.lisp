@@ -36,7 +36,7 @@
     
     (cond 
      ((second tree-toggle-path)
-      (let ((tree-toggle-node (the-object root-object (:follow-root-path (first tree-toggle-path)))))
+      (let ((tree-toggle-node (follow-request-path root-object (first tree-toggle-path))))
         (the-object tree-toggle-node
                     (:set-slot! :tree-state (ecase (the-object tree-toggle-node :tree-state)
                                               (:open :closed) (:closed :open))))))
