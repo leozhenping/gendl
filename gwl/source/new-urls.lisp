@@ -29,10 +29,10 @@
                     (pop root-path-components)))
         ((null component) (nreverse result-list))
       (cond ((string-equal component "index.html"))
-            ((numberp (read-from-string component))
+            ((numberp (read-safe-string component))
              (let ((part (pop root-path-components)))
                (push (list (make-keyword part)
-                           (read-from-string component)) result-list)))
+                           (read-safe-string component)) result-list)))
             (t (push (make-keyword component) result-list))))))
 
 

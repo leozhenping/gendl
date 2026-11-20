@@ -22,8 +22,15 @@ by user application code.")
     (when value
       (setq value (glisp:replace-regexp  value "\\+" " "))
       (let (skip? 
-            (components (read-from-string 
-                         (string-append "(" value ")")))
+            ;; read-safe-string: the text is a request's, and the reader
+            ;; must not evaluate #. in it.  What it cannot read is
+            ;; signalled as a plain error: a reader's own conditions are
+            ;; stream errors, which the web server takes for trouble
+            ;; with its socket.
+            (components (handler-case (read-safe-string
+                                       (string-append "(" value ")"))
+                          (error ()
+                            (error "The root path ~s of a request could not be read." value))))
             (result-list nil))
         (dotimes (position (length components) (nreverse result-list))
           (cond (skip? (setq skip? nil))

@@ -48,7 +48,7 @@
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq") (:file "gwl/source/unique-names")
   (:file "gwl/source/visitor-log-names")
-  (:file "issues/source/issue-68")
+  (:file "gwl/source/wire-readers") (:file "issues/source/issue-68")
   (:file "surf/source/batten-curves")
   (:file "surf/source/batten-surfaces")
   (:file "threads/source/box-solid")
