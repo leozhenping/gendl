@@ -83,6 +83,48 @@ thread-safe on its own.  This was a no-op stub lock through 2026-07; the
 gwl response lock incidentally serialized it until structural mode made
 concurrent sets reachable.")
 
+(defparameter *structural-binding-lock*
+  (glisp:make-recursive-lock "structural-binding-lock")
+  "Serializes structural-mode setter/invalidation walks.  The demand
+path never takes this lock.")
+
+(defvar *pending-remote-unbinds* :none
+  "Inside a walk on this thread: the list of (object slot) for the remote
+objects the walk reached, which are told once the walk is over.
+Outside one: :none.")
+
+(defun %call-as-walk% (function)
+  "Calls FUNCTION as one walk: under *structural-binding-lock*, with
+interrupts of this thread deferred, so that a time limit cannot leave a
+set or an invalidation half made (until 2026-11-20 it could: the
+dependants not yet reached stayed bound to old values with nothing left
+to reach them).  A walk calls no application code.  The requests that
+tell remote objects of the change are made afterwards, outside the walk:
+outside its lock, with interrupts as they were, and able to start walks
+of their own.  Inside a walk already running on this thread FUNCTION is
+simply called."
+  (if (listp *pending-remote-unbinds*)
+      (funcall function)
+      (let ((remotes nil))
+        (multiple-value-prog1
+            (let ((*pending-remote-unbinds* nil))
+              (multiple-value-prog1
+                  (glisp:with-recursive-lock-held (*structural-binding-lock*)
+                    (glisp:without-interrupts (funcall function)))
+                (setq remotes (reverse *pending-remote-unbinds*))))
+          (dolist (remote remotes)
+            (the-object (first remote) (unbind-remote-slot (second remote))))))))
+
+(defmacro %with-walk% (&body body)
+  "BODY as one walk (%call-as-walk%).  Inside a walk already running on
+this thread, which is every step of a walk but its first, BODY is run
+as it stands."
+  `(flet ((%walk-body% () ,@body))
+     (declare (dynamic-extent #'%walk-body%))
+     (if (listp *pending-remote-unbinds*)
+         (%walk-body%)
+         (%call-as-walk% #'%walk-body%))))
+
 (define-object vanilla-mixin* ()
   
   :no-vanilla-mixin? t
@@ -527,7 +569,7 @@ reading from databases or external files). Defaults to nil.\")"
                   ;; 2026-09-09 this branch skipped the unbind on the
                   ;; strength of a comment, and restore-slot-default! was
                   ;; a no-op for every set slot in structural mode.
-                  (glisp:with-recursive-lock-held (*structural-binding-lock*)
+                  (%with-walk%
                     (let ((cell (slot-value self slot)))
                       (if (consp cell)
                           (%restore-slot-in-cell% self slot cell)
@@ -1357,10 +1399,6 @@ a separate object hierarchy." object self)))
 ;; referencing never takes it.
 ;;
 
-(defparameter *structural-binding-lock*
-  (glisp:make-recursive-lock "structural-binding-lock")
-  "Serializes structural-mode setter/invalidation walks.  The demand
-path never takes this lock.")
 
 (defun %walk-notify-edges% (edges updating?)
   (if (hash-table-p edges)
@@ -1512,7 +1550,10 @@ back to life since (%revived-in-walk?%)."
 		(unless released?
 		  (glisp:cas-car cell marker 'gdl-rule::%unbound%))))))
 	(when (and (find-class 'gdl-remote nil) (typep object 'gdl-remote))
-	  (the-object object (unbind-remote-slot slot))))))
+	  ;; told once the walk is over, outside its lock (%call-as-walk%)
+	  (if (listp *pending-remote-unbinds*)
+	      (push (list object slot) *pending-remote-unbinds*)
+	      (the-object object (unbind-remote-slot slot)))))))
 
 (defun %set-slot-value-in-cell% (self slot cell value)
   (let ((marker (%make-computing-marker% (glisp:current-thread)))
@@ -1583,7 +1624,7 @@ publish the new value on the SAME cons (Race D, setter side)."
   (if (not *run-with-structural-thread-safety?*)
       (progn (unbind-dependent-slots self slot)
 	     (setf (slot-value self slot) (list value nil t)))
-      (glisp:with-recursive-lock-held (*structural-binding-lock*)
+      (%with-walk%
 	(let ((cell (slot-value self slot)))
 	  (if (not (consp cell))
 	      ;; Never demanded (bare symbol): no dependants can exist.
@@ -1600,7 +1641,7 @@ publish the new value on the SAME cons (Race D, setter side)."
 
 (defun %unbind-dependent-slots% (object slot &key updating?)
   (if *run-with-structural-thread-safety?*
-      (glisp:with-recursive-lock-held (*structural-binding-lock*)
+      (%with-walk%
 	(%unbind-dependent-slots--structural% object slot :updating? updating?))
       (let ((current (gethash (list object slot) *unbound-slots*)))
 	(unless current

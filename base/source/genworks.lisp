@@ -676,6 +676,16 @@ from, or NIL when it is neither (typed at a REPL)."
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (warn "glisp atomic cell primitives (cas-car etc.) have no native implementation on this Lisp; falling back to non-atomic operations."))
 
+(defmacro without-interrupts (&body body)
+  "Runs BODY with interrupts of this thread deferred until it ends: an
+interrupt-thread, which is how a time limit lands, waits.  For short
+stretches that must not be left half done.  On a Lisp not named here
+BODY simply runs."
+  #+sbcl `(sb-sys:without-interrupts ,@body)
+  #+ccl `(ccl:without-interrupts ,@body)
+  #+allegro `(excl:with-delayed-interrupts ,@body)
+  #-(or sbcl ccl allegro) `(progn ,@body))
+
 (defmacro with-uninterrupted-cleanup (protected-form &body cleanup-forms)
   "As unwind-protect, with CLEANUP-FORMS run where an interrupt of this
 thread cannot cut them short.  On SBCL an interrupt-thread, which is how
