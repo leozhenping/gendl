@@ -24,9 +24,10 @@
   
   :computed-slots
   ((root-instances (let (result)
-                     (maphash #'(lambda(key val)
-                                  (declare (ignore key))
-                                  (push (first val) result)) *instance-hash-table*)
+                     (with-session-registries
+                       (maphash #'(lambda(key val)
+                                    (declare (ignore key))
+                                    (push (first val) result)) *instance-hash-table*))
                      result))
    
    (old-timers-ids (mapsend (remove-if-not #'(lambda(instance) 
@@ -79,10 +80,15 @@ the object hierarchies rooted at the instances, as well as all associated publis
 ```
 
 "
-  (maphash #'(lambda(key val)
-               (declare (ignore val))
-               (unless (member key *keys-to-preserve*)
-                 (clear-instance key))) *instance-hash-table*))
+  ;; The keys are listed under the registries' lock and each instance
+  ;; is cleared outside it; clearing one takes the lock itself.
+  (dolist (key (with-session-registries
+                 (let (keys)
+                   (maphash #'(lambda (key val) (declare (ignore val)) (push key keys))
+                            *instance-hash-table*)
+                   keys)))
+    (unless (member key *keys-to-preserve*)
+      (clear-instance key))))
 
 
 (defparameter *instance-finalizers* (list 'clear-session-local-published-assets
@@ -129,7 +135,7 @@ the object hierarchy rooted at the instance, as well as all associated published
     (when object (remhash object *weak-objects*)))
   (clear-instance-from-hash id)
   (unpublish-instance-urls id)
-  (incf *instances-cleared-since-flush*)
+  (with-session-registries (incf *instances-cleared-since-flush*))
 
   (dolist (finalizer *instance-finalizers*)
     (funcall finalizer id)))
@@ -146,6 +152,10 @@ the object hierarchy rooted at the instance, as well as all associated published
   
   (when *debug?* (print-variables  id base-url))
 
+  ;; One pass under the registries' lock: the entry is read, worked
+  ;; through and stored back or removed, so nothing a page publishes
+  ;; meanwhile for this instance falls between the read and the store.
+  (with-session-registries
   (let ((urls (gethash id *url-hash-table*)) remaining-urls)
     (mapc #'(lambda(url) 
               
@@ -176,14 +186,14 @@ the object hierarchy rooted at the instance, as well as all associated published
                     (remhash url *descriptive-url-hash*))
                 (push url remaining-urls))) urls)
     (if remaining-urls (setf (gethash id *url-hash-table*) (nreverse remaining-urls))
-      (remhash id *url-hash-table*))))
+      (remhash id *url-hash-table*)))))
 
 
 (defun clear-instance-from-hash (id)
   (forget-ajax-calls! id)
   (when (not (keywordp id))
     (setq id (make-keyword id)))
-  (remhash id *instance-hash-table*))
+  (with-session-registries (remhash id *instance-hash-table*)))
 
 
 (defun flush-session-registries ()
@@ -195,7 +205,8 @@ where remhash releases immediately.  An entry added by another thread
 between copy and swap would be lost, so this belongs at session-reaper
 cadence, not in hot paths.  Does nothing unless clear-instance has run
 since the last flush."
-  (when (plusp *instances-cleared-since-flush*)
+  (with-session-registries
+   (when (plusp *instances-cleared-since-flush*)
     (setq *instances-cleared-since-flush* 0)
     (setq *instance-hash-table* (glisp:compact-hash-table *instance-hash-table*))
     (setq *url-hash-table* (glisp:compact-hash-table *url-hash-table*))
@@ -224,4 +235,4 @@ since the last flush."
     (setq *weak-objects*
           (let ((new (glisp:make-weak-hash-table)))
             (maphash #'(lambda (key val) (setf (gethash key new) val)) *weak-objects*)
-            new))))
+            new)))))

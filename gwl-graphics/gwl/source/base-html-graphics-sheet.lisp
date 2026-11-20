@@ -56,7 +56,7 @@
                                                    :page-width (the view-object page-width)
                                                    :page-length (the view-object page-length))
                                    (write-the view-object cad-output)))))))
-              (push url (gethash (make-keyword (the instance-id)) *url-hash-table*)) url))
+              (with-session-registries (push url (gethash (make-keyword (the instance-id)) *url-hash-table*))) url))
    
    
    
@@ -93,7 +93,7 @@
 					   (with-format (x3d reply-stream :use-bsplines? (the use-bsplines?))
 					     (write-the view-object cad-output)))))))))))))
 
-               (push url (gethash (make-keyword (the instance-id)) *url-hash-table*)) url) :uncached)
+               (with-session-registries (push url (gethash (make-keyword (the instance-id)) *url-hash-table*))) url) :uncached)
    
    
    
@@ -174,7 +174,7 @@
                           ;;
                           ;; FLAG -- we should unpublish all the previous ones here.
                           ;;
-                          (push url (gethash (make-keyword (the instance-id)) *url-hash-table*))))
+                          (with-session-registries (push url (gethash (make-keyword (the instance-id)) *url-hash-table*)))))
 
                       (if (typep error 'error) error url)))
                 

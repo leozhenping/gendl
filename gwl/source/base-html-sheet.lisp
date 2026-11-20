@@ -311,8 +311,11 @@ with one of those first arguments.  Defaults to *ajax-callable-default*,
 		      :host (the host)
 		      :function #'(lambda (req ent)
 				    (respond-with-part self req ent))))
-		 (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal)
-		 (setf (gethash url *descriptive-url-hash*) (the root-path))
+		 (with-session-registries
+		   (pushnew url (gethash (make-keyword (the instance-id)) *url-hash-table*) :test #'string-equal))
+		 (let ((root-path (the root-path)))
+		   (with-session-registries
+		     (setf (gethash url *descriptive-url-hash*) root-path)))
 		 (when *debug?* (print-variables url)))
 	    
 	       (when (the fixed-url-prefix) (publish-fixed-prefix (the fixed-url-prefix))) urls)))

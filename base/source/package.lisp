@@ -949,6 +949,8 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*ent*
      #:*html-referrer*
      #:*instance-hash-table*
+     #:*session-registries-lock*
+     #:with-session-registries
      #:*instance-finalizers*
      #:*max-node-depth*
      #:*developing?*

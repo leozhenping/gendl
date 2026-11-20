@@ -668,9 +668,10 @@ in the applicable lens for html-format."
 
    (register-session-local-published-url!
      (url)
-     (pushnew url
-              (gethash (make-keyword (the instance-id)) *url-hash-table*)
-              :test #'string-equal)
+     (with-session-registries
+       (pushnew url
+                (gethash (make-keyword (the instance-id)) *url-hash-table*)
+                :test #'string-equal))
      url)
 
     (session-local-directory-url

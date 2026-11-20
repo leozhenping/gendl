@@ -85,9 +85,25 @@ object within a write-html-sheet or main-sheet function.")
 (defparameter *query* nil "Association list. Dynamically bound to the current query 
 list within any of the form response methods.")
 
-(defvar *instance-hash-table* (make-hash-table)
+(defvar *instance-hash-table* (make-hash-table #+(or sbcl egcl ecl dotcl) :synchronized #+(or sbcl egcl ecl dotcl) t)
   "Hash table. Keys are session ids and values are lists 
-with GWL root objects and a dummy (for now) version.")
+with GWL root objects and a dummy (for now) version.  Read it freely;
+store into it, remove from it and walk it inside `with-session-registries`.")
+
+(defvar *session-registries-lock* (glisp:make-recursive-lock "gwl session registries")
+  "The lock every change to the session registries is made under:
+*instance-hash-table*, *url-hash-table* and *descriptive-url-hash*.
+Request threads make sessions, pages publish their addresses as they
+render and the reaper clears expired sessions, all at once.  A store, a
+removal, a change worked out from an entry's present value (pushnew on
+an entry), and a walk over a table are made holding it
+(`with-session-registries`); a plain gethash takes nothing.  The tables
+are made synchronized on the Lisps whose tables do not otherwise allow
+a read beside a store.")
+
+(defmacro with-session-registries (&body body)
+  "Runs BODY holding *session-registries-lock*, a recursive lock."
+  `(glisp:with-recursive-lock-held (*session-registries-lock*) ,@body))
 
 (defvar *break-on-set-self?* nil
   "Boolean. Set this to non-nil if you want a break and *background-interaction* in
@@ -117,7 +133,7 @@ Defaults to t.")
       (:polygon ((53 65) (65 52) (71 71)) :southeast)
       ))
 
-(defvar *url-hash-table* (make-hash-table :test #'equalp))
+(defvar *url-hash-table* (make-hash-table :test #'equalp #+(or sbcl egcl ecl dotcl) :synchronized #+(or sbcl egcl ecl dotcl) t))
 
 (defvar *debug?* nil)
 (defvar *warnings?* t)
@@ -133,7 +149,7 @@ Defaults to t.")
 
 
 
-(defparameter *descriptive-url-hash* (make-hash-table :test #'equalp))
+(defparameter *descriptive-url-hash* (make-hash-table :test #'equalp #+(or sbcl egcl ecl dotcl) :synchronized #+(or sbcl egcl ecl dotcl) t))
 
 (defparameter *failed-request-url* "/" "The redirection url that will be returned for a failed-request")
 

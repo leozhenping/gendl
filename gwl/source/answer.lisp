@@ -53,7 +53,7 @@ instance at what time should the recovery instance expire?"
                 (the (clear-now?))))
     (when (the clear-now?)
       (the (session-clean-up))
-      (glisp:w-o-interrupts (clear-instance (the instance-id))
+      (with-session-registries (clear-instance (the instance-id))
         (when (and (the use-recovery-object?) (the recovery-expires-at))
           (let ((recovery (make-object 'session-recovery 
                                        :instance-id (the instance-id)
@@ -353,7 +353,7 @@ disk, the connection is closed after the answer, and the answer is nil."
                 (progn (the-object object (set-slot! :instance-id instance-id))
                        (the-object object instance-id))))
       (the-object (first root-part-and-version) url)
-      (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version))))
+      (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))))
 
 
 (defun %gwl-make-object% (part &key make-object-args share? skin)
@@ -368,7 +368,7 @@ disk, the connection is closed after the answer, and the answer is nil."
     (setf (gethash (first root-part-and-version) *weak-objects*) t)
     (setq root-part-and-version (append root-part-and-version (list skin)))
     (when (or (not share?) (not current))
-      (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version))
+      (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))
     (first root-part-and-version)))
 
 (defun %request-header-keyword-candidates (header-name)
@@ -455,7 +455,7 @@ package-qualified object name\")
         (setf (gethash (first root-part-and-version) *weak-objects*) t)
         (setq root-part-and-version (append root-part-and-version (list skin)))
         (when (or (not share?) (not current)) 
-          (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version))
+          (with-session-registries (setf (gethash (make-keyword-sensitive instance-id) *instance-hash-table*) root-part-and-version)))
         
         (let ((object (first root-part-and-version)))
           (when (typep object 'session-control-mixin)
@@ -638,7 +638,7 @@ being generated dynamically.
 Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 		requested-type)
 	;; set self into there. 
-	(setf (gethash key *instance-hash-table*) (list self)))
+	(with-session-registries (setf (gethash key *instance-hash-table*) (list self))))
 
     
     (let ((hosts (or (ensure-list (or hosts host (the host))) (list nil)))
@@ -647,8 +647,9 @@ Not replacing existing ~a in `gwl:*instance-hash-table*`~%"
 		(respond-with-part self req ent))))
       
       (dolist (path paths)
-	(pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*)
-		 :test #'string-equal)
+	(with-session-registries
+	  (pushnew path (gethash (make-keyword (the instance-id)) *url-hash-table*)
+		   :test #'string-equal))
 
 	(when *debug?* (print-variables path server host
 					(or content-type (the content-type))
@@ -745,7 +746,7 @@ host is scoped to all hosts mapping to OBJECT-TYPE in HOST-MAP."
                                  :host (loop for (host type) on host-map by #'cddr
                                              when (eq type object-type)
                                                collect host))))
-          (setf (gethash key *instance-hash-table*) (list self))
+          (with-session-registries (setf (gethash key *instance-hash-table*) (list self)))
           self))))
 
 (defun publish-virtual-hosts (&key (server *http-server*)

@@ -29,10 +29,17 @@
          ;;(clear-nil-sessions)
          
          (when *reap-expired-sessions?*
-           (maphash #'(lambda(key val) (declare (ignore key))
-                             (when (typep (first val) 'session-control-mixin)
-                               (the-object (first val) (clear-expired-session :debug? debug?))))
-                    *instance-hash-table*)
+           ;; The roots are listed under the registries' lock and each is
+           ;; looked at outside it: clearing one takes the lock itself, and
+           ;; a session's own clean-up may take as long as it likes.
+           (dolist (object (with-session-registries
+                             (let (objects)
+                               (maphash #'(lambda (key val) (declare (ignore key))
+                                            (push (first val) objects))
+                                        *instance-hash-table*)
+                               objects)))
+             (when (typep object 'session-control-mixin)
+               (the-object object (clear-expired-session :debug? debug?))))
            (flush-session-registries))
          (when restart-server?
            (glisp:w-o-interrupts

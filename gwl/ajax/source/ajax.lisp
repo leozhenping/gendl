@@ -48,8 +48,9 @@
                                                       :expires-at)))))))
         
       (when new-self
-        (setf (gethash (make-keyword (the-object new-self instance-id)) *instance-hash-table*)
-              (list new-self nil))
+        (with-session-registries
+          (setf (gethash (make-keyword (the-object new-self instance-id)) *instance-hash-table*)
+                (list new-self nil)))
         (when (typep new-self 'session-control-mixin) (the-object new-self set-expires-at))
         (the-object new-self set-instantiation-time!)
         (the-object new-self set-time-last-touched!)

@@ -1675,6 +1675,51 @@ sets a slot shows in the table as set from inside its own
 kernel's `set-slot!` (gendl-mop/source/dispatch.lisp) has its own
 warning and is not counted here.
 
+## gwl's session tables are changed under one lock (2026-11-19)
+
+gwl keeps its sessions and their published addresses in three tables
+that every request thread stores into: `gwl:*instance-hash-table*` (id
+to root object), `gwl::*url-hash-table*` (id to the addresses published
+for it) and `gwl::*descriptive-url-hash*` (address to root path).
+Nothing guarded them.  A page adds an address to its instance's entry
+with `pushnew`, a read and a store with nothing between them: eight
+threads adding 2,400 addresses to one entry kept about 700 of them on
+CCL and on Allegro CL, and on SBCL, whose plain tables may not be stored
+into by two threads at once, the same run ended with "Corrupt NEXT-chain
+in #<HASH-TABLE ...>" and 666 dead sessions left in the table.  The
+reaper walked the instance table while request threads stored into it,
+and removed from it as it went.  `glisp:w-o-interrupts`, which two of
+these places were wrapped in, does nothing on a threaded Lisp.
+
+Every store, removal, change worked out from an entry's present value,
+and walk over one of the three tables is now made holding
+`gwl:*session-registries-lock*`, a recursive lock, through the macro
+`gwl:with-session-registries`; a plain `gethash` takes nothing.  The
+tables are made `:synchronized` on SBCL, EGCL, ECL and dotcl so that a
+read beside a store is allowed there.  The reaper and
+`clear-all-instances` list what they will look at under the lock and
+clear each instance outside it; `flush-session-registries` swaps its
+copies in under it.  An application that stores into these tables
+itself wraps the store the same way.  Measured: no difference in
+minting and clearing 10,000 sessions on CCL 1.14; on SBCL 2.3.3 about
+3.6 microseconds more a mint and 1 a clear (the synchronized tables and
+the lock).  Eight threads minting, publishing, registering and clearing
+for twenty seconds beside a walker every 100 ms: no hang and no signal
+on SBCL, CCL 1.14, CCL 1.13 and Allegro CL SMP.  Test:
+`regression/gwl/source/session-registries.lisp`; before the change it
+fails on all four.
+
+NOT part of this: the ids themselves.  `make-new-instance-id` answers
+`(random 999)` in hex followed by the second, so two sessions minted in
+the same second share an id about once in 999 pairs, and the later one
+is stored over the earlier (800 minted at once: 531 kept their own).
+The lock cannot help with equal ids; that waits for its own change.
+Also still unguarded: the remote-object tables (publish.lisp makes four
+locks for them and every use is commented out), invite-gate's use
+counts, and the files uploads and `glisp:temporary-file` write under
+names that can repeat.  The list of every table several threads store
+into is being worked through.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

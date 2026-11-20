@@ -39,6 +39,7 @@
   (:file "gwl/source/raster")
   (:file "gwl/source/refresh-redefined-pages")
   (:file "gwl/source/refresh-stale-pages")
+  (:file "gwl/source/session-registries")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq")
