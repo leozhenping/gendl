@@ -57,6 +57,7 @@
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
   (:file "threads/source/kb-throughput-ab")
+  (:file "threads/source/publish-claim")
   (:file "threads/source/restore-beside-set")
   (:file "threads/source/set-under-deadline")
   (:file "threads/source/walk-revisit")

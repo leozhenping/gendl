@@ -294,6 +294,25 @@ You have a dependency on caffeine. Your children are your dependants.
 (defun %slot-init-lock (self)
   (svref *slot-init-locks* (mod (sxhash self) *slot-init-lock-count*)))
 
+(defun %install-published-tail% (cell marker new-tail)
+  "Makes NEW-TAIL the tail of CELL for the computation that claimed CELL
+with MARKER and is about to publish its value.  The tail goes in by
+compare-and-swap against the tail read while the claim was still seen to
+hold.  A claim, once taken away, never comes back (a marker is made for
+one claim), and every publication and every set gives the cell a new
+cons for a tail; so a computation that has lost its claim since that
+look can still store only where the tail is what it was then: on a cell
+left invalidated, or being computed again, whose tail nobody is reading.
+Until 2026-11-20 the tail was stored outright, and a computation whose
+claim had been stolen replaced the log of whatever value another thread
+had published meanwhile: the dependants recorded there were never
+invalidated again.  Answers true when the tail went in; NIL when the
+claim was seen to be lost, and then nothing was written."
+  (loop
+     (let ((old-tail (cdr cell)))
+       (unless (eq (car cell) marker) (return nil))
+       (when (glisp:cas-cdr cell old-tail new-tail) (return t)))))
+
 (defun %demand-value-structurally% (self message reader writer compute need?)
   "Compute-once demand discipline for one slot (Race A) with edge recording
 through ADD-NOTIFY-CONS (which, under *run-with-structural-thread-safety?*,
@@ -312,7 +331,16 @@ invalidation intervened, the edge may have missed the walk, so we retry
 rather than return a value that would never be invalidated for us
 (Race D, reader side).  The claim is released on ALL exits, including a
 signaling rule body -- a leaked marker would strand every future
-demander of the slot."
+demander of the slot.
+
+Two rules were added 2026-11-20.  A computation installs its tail by
+compare-and-swap against the tail it read while it still held its claim,
+so one that has lost its claim can write only onto a cell that is
+invalidated or being computed again, never over the log of a value
+another thread has published since (%install-published-tail%).  And the
+bound path re-validates the tail as well as the car: a slot invalidated
+and published again with the very same value has a new tail, and the
+edge just recorded is on the old one."
   (loop
      (let ((cell (funcall reader)))
        (cond
@@ -354,8 +382,9 @@ demander of the slot."
 				;; old-value tail, exactly as the legacy fresh
 				;; (value notify) write did.  Cell identity is
 				;; preserved.
-				(setf (cdr cell)
-				      (list (when need? (list (copy-list *notify-cons*)))))
+				(%install-published-tail%
+				 cell marker
+				 (list (when need? (list (copy-list *notify-cons*)))))
 				;; Publish; a failed CAS means an invalidator
 				;; stole the claim -- nothing left to release,
 				;; fall through and retry.
@@ -393,10 +422,16 @@ demander of the slot."
 		   ;; publication.
 		   (glisp:thread-yield)))
 	      ;; Bound: record our dependency edge, re-validate, return.
+	      ;; The tail is read before the edge goes in and compared
+	      ;; after: every publication makes a new tail, so the same
+	      ;; tail and the same car mean the edge is in the log of the
+	      ;; value being returned.
 	      (t
-	       (when need? (add-notify-cons *notify-cons* cell self message))
-	       (when (eq (car cell) current)
-		 (return (list current)))))))))))
+	       (let ((tail (cdr cell)))
+		 (when need? (add-notify-cons *notify-cons* cell self message))
+		 (when (and (eq (car cell) current)
+			    (eq (cdr cell) tail))
+		   (return (list current))))))))))))
 
 
 
