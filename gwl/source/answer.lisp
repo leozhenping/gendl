@@ -143,17 +143,23 @@ disk, the connection is closed after the answer, and the answer is nil."
            (hash-entry (gethash iid *instance-hash-table*))
 	   (root-object (or (first hash-entry) (restore-from-snap iid))))
       
-      ;; the root is brought up to date, if it is marked for it
-      ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
-      ;; the requestor in its tree, and under the lock that is then held
-      ;; for the whole answer
-      (if (and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
-	  (bt2:with-lock-held ((theo root-object response-lock))
-	    (ensure-page-fresh root-object :lock-held? t)
-	    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))
-	  (progn
-	    (ensure-page-fresh root-object)
-	    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))))
+      (cond ((null root-object)
+             ;; No session answers to this id, or the form carried none.
+             ;; Until 2026-11-20 this went on into finish-answer, which
+             ;; asked NIL for its possible-nils: an error in the worker,
+             ;; and the connection closed with nothing sent.
+             (net.aserve::failed-request req))
+            ;; the root is brought up to date, if it is marked for it
+            ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
+            ;; the requestor in its tree, and under the lock that is then held
+            ;; for the whole answer
+            ((and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
+	     (bt2:with-lock-held ((theo root-object response-lock))
+	       (ensure-page-fresh root-object :lock-held? t)
+	       (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
+	    (t
+	     (ensure-page-fresh root-object)
+	     (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))))
 
 
 (defun finish-answer (req ent &key query requestor iid hash-entry root-object)
