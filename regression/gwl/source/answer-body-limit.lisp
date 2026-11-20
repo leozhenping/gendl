@@ -20,7 +20,10 @@
 ;; This test sets the limit to *answer-body-limit-test-bytes* for its own
 ;; requests, puts back what was there, and checks that a data part and a
 ;; file part over it are answered 413 with nothing written, that the same
-;; body on a GET is refused too, and that a file under it still lands.  A
+;; body on a GET is refused too, and that a file under it is read.  Since
+;; 2026-11-20 a file sent with a form that no session answers is removed
+;; again once the form is answered, and these posts carry no session, so
+;; the file under the limit is not found afterwards either.  A
 ;; client that declares a body over it and waits for 100 Continue gets the
 ;; 413 straight away, never an invitation to send the body (Ruling 246,
 ;; 2026-11-16).  And a declared body followed by a CR whose LF has not come

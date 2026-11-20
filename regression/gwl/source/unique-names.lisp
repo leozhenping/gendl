@@ -18,8 +18,28 @@
 ;;;
 ;;; The test makes names and temporary files from several threads at once
 ;;; and wants every one distinct, and sends /answer two uploads of one
-;;; file name and wants both kept, each with its own content.  It uses
-;;; the multipart body and the post of answer-body-limit.lisp.
+;;; file name and wants both kept, each with its own content.  The two
+;;; uploads are sent for a session the test registers: since 2026-11-20
+;;; the files of a form no session answers are removed.  It uses the post
+;;; of answer-body-limit.lisp.
+
+(define-object unique-names-page (base-html-page))
+
+(defun unique-names-body (iid filename size)
+  "A multipart body of an iid field and one file part named FILENAME,
+SIZE bytes long."
+  (let ((crlf (format nil "~c~c" #\return #\linefeed))
+        (boundary *answer-body-limit-boundary*))
+    (concatenate 'string
+                 "--" boundary crlf
+                 "Content-Disposition: form-data; name=\"iid\"" crlf crlf
+                 iid crlf
+                 "--" boundary crlf
+                 (format nil "Content-Disposition: form-data; name=\"a\"; filename=\"~a\"" filename)
+                 crlf
+                 "Content-Type: application/octet-stream" crlf crlf
+                 (make-string size :initial-element #\a) crlf
+                 "--" boundary "--" crlf)))
 
 (defun unique-names-from-threads (threads count function)
   "List of what FUNCTION answered, called COUNT times in each of THREADS
@@ -60,8 +80,14 @@ sent under one file name, how many were kept and their sizes."
          (existing (count-if #'probe-file all-files))
          (filename (format nil "~a.bin" (glisp:unique-name "same-name"))))
     (dolist (file all-files) (ignore-errors (delete-file file)))
-    (answer-body-limit-post (answer-body-limit-body "a" filename 10))
-    (answer-body-limit-post (answer-body-limit-body "a" filename 20))
+    (let* ((iid "UNIQUENAMESTEST")
+           (page (make-object 'unique-names-page :instance-id iid)))
+      (gwl::register-instance! (gwl:instance-key iid) (list page nil))
+      (unwind-protect
+           (progn
+             (answer-body-limit-post (unique-names-body iid filename 10))
+             (answer-body-limit-post (unique-names-body iid filename 20)))
+        (ignore-errors (gwl::clear-instance iid))))
     (let* ((saved (directory (merge-pathnames
                               (make-pathname :directory '(:relative :wild)
                                              :defaults (pathname filename))

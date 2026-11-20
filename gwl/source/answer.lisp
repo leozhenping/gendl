@@ -127,39 +127,59 @@ disk, the connection is closed after the answer, and the answer is nil."
           nil))))
 
 (defun answer (req ent)
-  (let ((query (request-query req)))
+  (let ((query (request-query req))
+        (uploads nil)
+        (session-found? nil))
     
     (when *debug?* (format t "before multi-part processing, query is: ~s~%" query))
     
     (when (null query)
       (unless (multipart-body-admissible? req ent) (return-from answer nil))
-      (setq query (process-multipart-submission req)))
+      (multiple-value-setq (query uploads) (process-multipart-submission req)))
     
     (when gwl::*debug?* (print-variables query))
     
-    (let* ((requestor (query-arg-to-root-path query "requestor"))
-           (iid (instance-key
-                 (rest (assoc "iid" query :test #'string-equal))))
-           (hash-entry (gethash iid *instance-hash-table*))
-	   (root-object (or (first hash-entry) (restore-from-snap iid))))
+    (unwind-protect
+         (let* ((requestor (query-arg-to-root-path query "requestor"))
+                (iid (instance-key
+                      (rest (assoc "iid" query :test #'string-equal))))
+                (hash-entry (gethash iid *instance-hash-table*))
+                (root-object (or (first hash-entry) (restore-from-snap iid))))
       
-      (cond ((null root-object)
-             ;; No session answers to this id, or the form carried none.
-             ;; Until 2026-11-20 this went on into finish-answer, which
-             ;; asked NIL for its possible-nils: an error in the worker,
-             ;; and the connection closed with nothing sent.
-             (net.aserve::failed-request req))
-            ;; the root is brought up to date, if it is marked for it
-            ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
-            ;; the requestor in its tree, and under the lock that is then held
-            ;; for the whole answer
-            ((and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
-	     (bt2:with-lock-held ((theo root-object response-lock))
-	       (ensure-page-fresh root-object :lock-held? t)
-	       (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
-	    (t
-	     (ensure-page-fresh root-object)
-	     (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))))
+           (cond ((null root-object)
+                  ;; No session answers to this id, or the form carried none.
+                  ;; Until 2026-11-20 this went on into finish-answer, which
+                  ;; asked NIL for its possible-nils: an error in the worker,
+                  ;; and the connection closed with nothing sent.  The files
+                  ;; the form sent are removed before it is answered.
+                  (remove-upload-directories uploads)
+                  (setq uploads nil)
+                  (net.aserve::failed-request req))
+                 ;; the root is brought up to date, if it is marked for it
+                 ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
+                 ;; the requestor in its tree, and under the lock that is then held
+                 ;; for the whole answer
+                 ((and (typep root-object 'base-html-sheet) (theo root-object lock-responses?))
+                  (setq session-found? t)
+                  (bt2:with-lock-held ((theo root-object response-lock))
+                    (ensure-page-fresh root-object :lock-held? t)
+                    (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object)))
+                 (t
+                  (setq session-found? t)
+                  (ensure-page-fresh root-object)
+                  (finish-answer req ent :query query :requestor requestor :iid iid :hash-entry hash-entry :root-object root-object))))
+      ;; Files sent with a form that no session answered are not kept:
+      ;; each went into a directory of its own, made for this request.
+      (unless session-found?
+        (remove-upload-directories uploads)))))
+
+(defun remove-upload-directories (directories)
+  "Deletes each of DIRECTORIES, made by process-multipart-submission for
+one request, with what is in them."
+  (dolist (directory directories)
+    (ignore-errors
+     (uiop:delete-directory-tree (uiop:ensure-directory-pathname directory)
+                                 :validate t))))
 
 
 (defun finish-answer (req ent &key query requestor iid hash-entry root-object)
@@ -309,8 +329,10 @@ Until 2026-11-19 every upload went straight into the temporary folder
 under the sender's name, superseding: two visitors sending files of one
 name overwrote each other, and each could be handed the other's file.
 Nothing here removes the directory; the application that asked for the
-upload knows when it is done with it."
-  (let (sep query)
+upload knows when it is done with it (answer removes them when no session
+answers to the form).  The second value is the list of the directories
+made."
+  (let (sep query directories)
     (do ()(nil)
       (multiple-value-bind (kind name filename content-type)
           (parse-multipart-header (get-multipart-header req))
@@ -321,7 +343,7 @@ upload knows when it is done with it."
 
 
         (case kind
-          (:eof (return query))
+          (:eof (return (values query (nreverse directories))))
           (:data (push (cons name (get-all-multipart-data req)) query))
           (:file (let* ((directory
                           (ensure-directories-exist
@@ -336,6 +358,7 @@ upload knows when it is done with it."
                                       "upload"
                                       filename))
                         (output-path (merge-pathnames filename directory)))
+                   (push directory directories)
                    (push (cons name (format nil "~a" output-path)) query)
                    (with-open-file (out output-path :direction :output
                                     :if-exists :supersede :element-type '(unsigned-byte 8))

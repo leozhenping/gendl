@@ -35,6 +35,7 @@
   (:file "gwl/source/package") (:file "gwl/source/ajax-allowlist")
   (:file "gwl/source/ajax-json")
   (:file "gwl/source/answer-body-limit")
+  (:file "gwl/source/answer-no-session-uploads")
   (:file "gwl/source/answer-no-session")
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")
