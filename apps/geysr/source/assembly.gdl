@@ -370,7 +370,11 @@ tree.addEventListener('onresize', function(){gdlResize();});
     
     (:perform-action!
      (&key root-path)
-     (let ((object (the root-object (follow-root-path root-path))))
+     ;; the path comes with the request: children only
+     ;; (gwl::follow-request-path), and gdlAjax answers a refused one 403.
+     ;; A node's root-path is absolute, so it is followed from the model's
+     ;; root, also after Set Root has made a sub-node the root-object.
+     (let ((object (gwl::follow-request-path (the root-object root) root-path)))
        (ecase (the click-mode)
 	 (:inspect (the inspector (set-object! object)))
 	 (:set-root (the (set-root! object)))
@@ -382,7 +386,7 @@ tree.addEventListener('onresize', function(){gdlResize();});
 	 (:delete-leaves (the viewport (delete-leaves! object)))
 	 (:add-node (the viewport (add-node! object)))
 	 (:user-interface (the (set-slot!
-				:ui-object (the root-object (follow-root-path root-path)))))
+				:ui-object object)))
       
 	 (:set-self 
 	  (set-self object)

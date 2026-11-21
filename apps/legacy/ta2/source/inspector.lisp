@@ -45,7 +45,11 @@
    
    (show-settables? nil :settable)
    
-   (node (when (the root-object) (the root-object (follow-root-path (the node-root-path)))))
+   (node (when (the root-object)
+           ;; a stale path, or one naming anything but children, falls back
+           ;; on the root object (stored-model-object, ajax.lisp)
+           (or (stored-model-object (the parent) (the node-root-path))
+               (the root-object))))
    
    (tatu-color (or (the (find-color (the node)))
                    (gethash (getf (the node display-controls) :color) *color-table*)))

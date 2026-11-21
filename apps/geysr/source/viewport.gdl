@@ -9,6 +9,16 @@
 
 (in-package :geysr)
 
+(defun stored-path-object (root-object root-path)
+  "The object ROOT-PATH names from the root of ROOT-OBJECT's tree, or nil.
+A stored root-path can go stale (a sequence shrinks, a child is renamed),
+and one that steps to anything but children is not followed
+(gwl::follow-request-path); either way it is dropped, and nothing is
+signalled: these paths are followed while a page is drawn."
+  (handler-case (gwl::follow-request-path (the-object root-object root) root-path)
+    (error () nil)
+    (gwl::request-path-refused () nil)))
+
 (define-object viewport (base-ajax-graphics-sheet)
   
   :input-slots
@@ -34,7 +44,7 @@
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
 		   (push (if (listp root-path)
-			     (the root-object (follow-root-path root-path))
+			     (stored-path-object (the root-object) root-path)
 			     root-path) result))
 	       (the view-object-roots-root-paths-hash))
       (when (some #'(lambda(obj)(typep obj 'base-object)) result) 
@@ -46,7 +56,8 @@
       (the recompute?)
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
-		   (push (the root-object (follow-root-path root-path)) result))
+		   (let ((object (stored-path-object (the root-object) root-path)))
+		     (when object (push object result))))
 	       (the view-objects-root-paths-hash))
       (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))
 	     
@@ -73,7 +84,8 @@
    
    (display-controls-hash (let ((ht (make-hash-table)))
                             (maphash #'(lambda(root-path plist)
-                                         (setf (gethash (the root-object (follow-root-path root-path)) ht) plist))
+                                         (let ((object (stored-path-object (the root-object) root-path)))
+                                           (when object (setf (gethash object ht) plist))))
                                      (the display-controls-root-path-hash)) ht))
    
    

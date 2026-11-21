@@ -30,6 +30,15 @@
 ;; so it survives an update! of the root object.
 ;;
 
+(defun stored-path-object (root-object root-path)
+  "The object ROOT-PATH names from the root of ROOT-OBJECT's tree, or nil.
+A stored root-path can go stale (a sequence shrinks, a child is renamed),
+and one that steps to anything but children is not followed
+(gwl::follow-request-path); either way it is dropped."
+  (handler-case (gwl::follow-request-path (the-object root-object root) root-path)
+    (error () nil)
+    (gwl::request-path-refused () nil)))
+
 (define-object viewport (viewport-html-div)
 
   :input-slots
@@ -72,7 +81,7 @@ in the scene, or a passthrough session with the model on the room's floor."
    ;;
    (display-controls-hash (let ((ht (make-hash-table)))
                             (maphash #'(lambda(root-path plist)
-                                         (let ((object (ignore-errors (the root-object root (follow-root-path root-path)))))
+                                         (let ((object (stored-path-object (the root-object) root-path)))
                                            (when object (setf (gethash object ht) plist))))
                                      (the display-controls-root-path-hash)) ht))
 
@@ -81,7 +90,7 @@ in the scene, or a passthrough session with the model on the room's floor."
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
 		   (let ((object (if (listp root-path)
-				     (ignore-errors (the root-object root (follow-root-path root-path)))
+				     (stored-path-object (the root-object) root-path)
 				     root-path)))
 		     (when object (push object result))))
 	       (the view-object-roots-root-paths-hash))
@@ -93,7 +102,7 @@ in the scene, or a passthrough session with the model on the room's floor."
       (the recompute?)
       (maphash #'(lambda(root-path value)
 		   (declare (ignore value))
-		   (let ((object (ignore-errors (the root-object root (follow-root-path root-path)))))
+		   (let ((object (stored-path-object (the root-object) root-path)))
 		     (when object (push object result))))
 	       (the view-objects-root-paths-hash))
       (when (some #'(lambda(obj) (typep obj 'base-object)) result) (nreverse result))))

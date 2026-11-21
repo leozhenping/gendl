@@ -21,6 +21,43 @@
 #+nil
 (defun reset-self (self)
   self)
+
+;;
+;; A door below that takes a root path from its request follows it with
+;; gwl::follow-request-path, which steps only to children.  Every door is
+;; published through refusing-request-paths, which answers a path
+;; stepping to anything else with 403 (gwl::answer-request-path-refused):
+;; the refusal is a serious-condition, not an error, and nothing else on
+;; a door's way would answer it.
+;;
+(defun request-model-object (sheet path)
+  "The object PATH, a root path of ta2's tree that came with a request,
+names, stepping only to children (gwl::follow-request-path).  A model the
+ta2 page SHEET made itself (its root-object-object, which is its own root)
+gives its nodes' paths from the page, with :root-object-object as their
+first step; any other model gives them from its own root."
+  (let ((step (lastcar path)))
+    (gwl::follow-request-path (if (eql (if (consp step) (first step) step) :root-object-object)
+                                  sheet
+                                  (the-object sheet root-object root))
+                              path)))
+
+(defun stored-model-object (sheet path)
+  "As request-model-object, for a path ta2 kept itself (the inspector's
+node, the viewport's tables): nil for one that is stale or names anything
+but children, never a signal, since these are followed while a page is
+drawn, where nothing would answer a refusal."
+  (handler-case (request-model-object sheet path)
+    (error () nil)
+    (gwl::request-path-refused () nil)))
+
+(defun refusing-request-paths (door)
+  "A publish function calling the function named DOOR, which answers a
+root path gwl::follow-request-path refused with 403."
+  #'(lambda (req ent)
+      (handler-case (funcall door req ent)
+        (gwl::request-path-refused (condition)
+          (gwl::answer-request-path-refused req ent condition)))))
       
 
 (defun ta2operate (req ent)
@@ -30,16 +67,16 @@
          (self (first (gethash (make-keyword iid) gwl:*instance-hash-table*)))
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
-         (object (the root-object (follow-root-path 
-                                   (read-safe-string 
-                                    (base64-decode-safe (getf plist :|rootPath|)))))))
+         (object (request-model-object self
+                                       (read-safe-string 
+                                        (base64-decode-safe (getf plist :|rootPath|))))))
     
     (the (perform-action! object))
     
     (respond-with-new-html-sections req ent self)))
 
 
-(publish :path "/ta2operate" :function 'ta2operate)                                
+(publish :path "/ta2operate" :function (refusing-request-paths 'ta2operate))                                
 
 
 (defun ta2treetoggle (req ent)
@@ -55,12 +92,12 @@
         
         (when *debug?* (print-variables self root-path))
         
-        (let ((object  (the (follow-root-path (read-safe-string root-path)))))
+        (let ((object (gwl::follow-request-path self (read-safe-string root-path))))
           (the-object object toggle-state!)
           (respond-with-new-html-sections req ent self))))))
 
               
-(publish :path "/ta2treetoggle" :function 'ta2treetoggle)                                  
+(publish :path "/ta2treetoggle" :function (refusing-request-paths 'ta2treetoggle))                                  
 
 
 
@@ -83,7 +120,7 @@
                                     (:|replaceId| (str (format nil "inspector_~a" message))))))))))
 
 
-(publish :path "/ta2evaluate" :function 'ta2evaluate)
+(publish :path "/ta2evaluate" :function (refusing-request-paths 'ta2evaluate))
 
 (defun ta2setcontrol (req ent)
   
@@ -103,7 +140,7 @@
     
     (respond-with-new-html-sections req ent self)))
 
-(publish :path "/ta2setcontrol" :function 'ta2setcontrol)
+(publish :path "/ta2setcontrol" :function (refusing-request-paths 'ta2setcontrol))
 
 
 
@@ -115,7 +152,7 @@
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
          (root-path (base64-decode-list (getf plist :|rootPath|)))
-         (object (the root-object (follow-root-path root-path)))
+         (object (request-model-object self root-path))
          (plist (remove-plist-key (remove-plist-key plist :|iid|) :|rootPath|)))
 
     
@@ -134,7 +171,7 @@
     (respond-with-new-html-sections req ent self)))
 
 
-(publish :path "/gdlsetslots" :function 'gdlsetslots)
+(publish :path "/gdlsetslots" :function (refusing-request-paths 'gdlsetslots))
 
 
 (defun gdlsetcontrol (req ent)
@@ -145,7 +182,7 @@
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
          (root-path (read-safe-string (getf plist :|rootPath|)))
-         (object (the (follow-root-path root-path)))
+         (object (gwl::follow-request-path self root-path))
          (slot (read-safe-string (getf plist :|control|)))
          (value (getf plist :|value|)))
     
@@ -162,7 +199,7 @@
     (respond-with-new-html-sections req ent self)))
 
 
-(publish :path "/gdlsetcontrol" :function 'gdlsetcontrol)
+(publish :path "/gdlsetcontrol" :function (refusing-request-paths 'gdlsetcontrol))
 
 
 
@@ -180,7 +217,7 @@
     (respond-with-new-html-sections req ent self)))
 
 
-(publish :path "/ta2setexpandmode" :function 'ta2setexpandmode)
+(publish :path "/ta2setexpandmode" :function (refusing-request-paths 'ta2setexpandmode))
 
 
 
@@ -252,7 +289,7 @@
     (respond-with-new-html-sections req ent (the parent))))
 
 
-(publish :path "/ta2clickbutton" :function 'ta2clickbutton)
+(publish :path "/ta2clickbutton" :function (refusing-request-paths 'ta2clickbutton))
 
 
 
@@ -263,7 +300,7 @@
          (self (first (gethash (make-keyword iid) gwl:*instance-hash-table*)))
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
-         (self (the (follow-root-path (read-safe-string (getf plist :|rootPath|))))))
+         (self (gwl::follow-request-path self (read-safe-string (getf plist :|rootPath|)))))
     
     ;;
     ;; FLAG -- this is internal stuff, should be handled by a simple function on the self object.
@@ -310,7 +347,7 @@
     (respond-with-new-html-sections req ent (the root))))
 
 
-(publish :path "/digitizePoint" :function 'digitize-point)                                 
+(publish :path "/digitizePoint" :function (refusing-request-paths 'digitize-point))                                 
 
 
 

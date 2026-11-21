@@ -801,8 +801,10 @@ sent it.
     (&key root-path)
     ;; a tree node's root-path is absolute, so it is followed from the
     ;; model's root, also after Set Root has made a sub-node the
-    ;; root-object (as the inspector does)
-    (let ((object (the root-object root (follow-root-path root-path))))
+    ;; root-object (as the inspector does).  It comes with the request,
+    ;; so it may only step to children (gwl::follow-request-path); gdlAjax
+    ;; answers a refused one with 403.
+    (let ((object (gwl::follow-request-path (the root-object root) root-path)))
       (ecase (the click-mode)
 	(:inspect (the inspector (set-object! object)))
 	(:set-root (the (set-root! object)))

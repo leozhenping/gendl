@@ -171,11 +171,13 @@ Settable, which is how the inspector is pointed at a node."
 holds the inputs alone."
     slots-shown? t)
 
-   ;; a path that leads nowhere any more (the tree changed under it)
-   ;; falls back on the root object
+   ;; a path that leads nowhere any more (the tree changed under it), or
+   ;; that steps to anything but children, falls back on the root object
    (node (when (the root-object)
-           (or (ignore-errors
-                (the root-object root (follow-root-path (the node-root-path))))
+           (or (handler-case
+                   (gwl::follow-request-path (the root-object root) (the node-root-path))
+                 (error () nil)
+                 (gwl::request-path-refused () nil))
                (the root-object)))))
 
   :computed-slots
@@ -306,6 +308,10 @@ one node is open again on coming back to it.  Settable."
 
    (set-node-root-path!
     (root-path)
+    ;; the path can come with a request: one that steps to anything but
+    ;; children is refused here, before it is kept (gdlAjax answers 403)
+    (when (the root-object)
+      (gwl::follow-request-path (the root-object root) root-path))
     (the (restore-slot-default! :asked))
     (the (set-slot! :node-root-path root-path)))
 

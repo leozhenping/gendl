@@ -25,7 +25,11 @@
    (relative-font-size "-1")
    
    
-   (node (when (the root-object) (the root-object (follow-root-path (the node-root-path)))))
+   (node (when (the root-object)
+           ;; a stale path, or one naming anything but children, falls back
+           ;; on the root object (stored-path-object, viewport.gdl)
+           (or (stored-path-object (the root-object) (the node-root-path))
+               (the root-object))))
 
    (expand? (< (the depth) 1) :settable)
    (depth 0)

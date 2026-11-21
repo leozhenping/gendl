@@ -31,7 +31,8 @@
                         (the recompute?)
                         (maphash #'(lambda(root-path value)
                                      (declare (ignore value))
-                                     (push (the root-object (follow-root-path root-path)) result))
+                                     (let ((object (stored-model-object (the parent) root-path)))
+                                       (when object (push object result))))
                                  (the view-object-roots-root-paths-hash)) (nreverse result)))
 
    
@@ -42,7 +43,8 @@
                    (the recompute?)
                    (maphash #'(lambda(root-path value)
                                 (declare (ignore value))
-                                (push (the root-object (follow-root-path root-path)) result))
+                                (let ((object (stored-model-object (the parent) root-path)))
+                                       (when object (push object result))))
                             (the view-objects-root-paths-hash)) (nreverse result)))
 
    
@@ -50,7 +52,8 @@
    
    (display-controls-hash (let ((ht (make-hash-table)))
                             (maphash #'(lambda(root-path plist)
-                                         (setf (gethash (the root-object (follow-root-path root-path)) ht) plist))
+                                         (let ((object (stored-model-object (the parent) root-path)))
+                                           (when object (setf (gethash object ht) plist))))
                                      (the display-controls-root-path-hash)) ht))
    
    
