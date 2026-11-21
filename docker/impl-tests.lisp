@@ -7,7 +7,8 @@
 ;;;;
 ;;;; Mounts (docker/impl-tests): /src/gendl the checkout, /src/quicklisp
 ;;;; the genworks/quicklisp tree, both read-only.  Exit 0 only when the
-;;;; report says all passed.
+;;;; report says all passed, after writing /tmp/home/impl-tests-passed,
+;;;; without which docker/impl-tests fails the run.
 
 (defpackage :impl-tests (:use :cl))
 (in-package :impl-tests)
@@ -146,4 +147,13 @@
     (let ((name (find-symbol kind "GDL-LIFT-UTILS")))
       (when (and name (fboundp name))
         (note "~(~a~): ~s" kind (ignore-errors (funcall name))))))
-  (quit (if (and (<= (count #\Newline report) 1) (search "all passed!" report)) 0 1)))
+  (let ((passed? (and (<= (count #\Newline report) 1) (search "all passed!" report))))
+    ;; docker/impl-tests counts an exit 0 as a pass only with this file:
+    ;; a Lisp can exit 0 without reaching this point.  Not writing it
+    ;; fails the run there, so an error writing it is not one here.
+    (when passed?
+      (ignore-errors
+       (with-open-file (s "/tmp/home/impl-tests-passed" :direction :output
+                                                        :if-exists :supersede)
+         (write-line "passed" s))))
+    (quit (if passed? 0 1))))

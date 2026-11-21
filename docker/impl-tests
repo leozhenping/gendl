@@ -39,6 +39,12 @@ image="${GENDL_IMPL_IMAGE:-$image}"
 
 # A nofile cap: Docker on Debian 13 hosts gives containers about a
 # billion, and some Lisps close every descriptor per child process.
+#
+# The verdict is the Lisp's exit status, but only with
+# /tmp/home/impl-tests-passed, which impl-tests.lisp writes just before
+# it quits 0 on a passing report.  A Lisp can exit 0 without getting
+# there: ECL 26.5.5 did partway through the suite, after a thread failed
+# to start, and the run printed no report and still passed.
 exec docker run --rm -i --ulimit nofile=1024:1048576 \
      -e HOME=/tmp/home \
      -v "$(pwd)":/src/gendl:ro -v "$quicklisp":/src/quicklisp:ro \
@@ -46,4 +52,10 @@ exec docker run --rm -i --ulimit nofile=1024:1048576 \
        mkdir -p /tmp/home/tmp &&
        cp -a /src/quicklisp /tmp/home/quicklisp &&
        cp -a /src/gendl/regression /tmp/home/tmp/regression &&
-       cd /tmp/home && $lisp"
+       cd /tmp/home && $lisp
+       status=\$?
+       if [ \$status -eq 0 ] && [ ! -e /tmp/home/impl-tests-passed ]; then
+         echo 'impl-tests: the Lisp exited 0 without reporting that the suite passed' >&2
+         exit 1
+       fi
+       exit \$status"
