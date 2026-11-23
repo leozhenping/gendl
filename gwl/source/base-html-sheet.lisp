@@ -277,7 +277,14 @@ viewport panes' own calls); :any admits every message; a list admits the
 keywords in it, and an entry (KEYWORD FIRST-ARG ...) admits KEYWORD only
 with one of those first arguments.  Defaults to *ajax-callable-default*,
 :emitted (see ajax.lisp)."
-    ajax-callable-functions *ajax-callable-default*))
+    ajax-callable-functions *ajax-callable-default*)
+
+   ("Boolean. Whether a form posted to /answer for this tree is taken, read
+from the root sheet.  T by default.  A page whose calls all go by gdlAjax
+or a stream, and that posts no form, says nil: /answer then answers a
+form that names its session as an address that does not exist, and sets
+nothing."
+    respond-to-forms? t))
 
   
   :computed-slots

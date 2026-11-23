@@ -156,6 +156,13 @@ disk, the connection is closed after the answer, and the answer is nil."
                       (remove-upload-directories uploads)
                       (setq uploads nil)
                       (net.aserve::failed-request req))
+                     ;; a tree that takes no forms (its root's
+                     ;; respond-to-forms?): answered the same way
+                     ((and (typep root-object 'base-html-sheet)
+                           (not (theo root-object respond-to-forms?)))
+                      (remove-upload-directories uploads)
+                      (setq uploads nil)
+                      (net.aserve::failed-request req))
                      ;; the root is brought up to date, if it is marked for it
                      ;; (*refresh-pages-on-redefinition?*), before finish-answer finds
                      ;; the requestor in its tree, and under the lock that is then held

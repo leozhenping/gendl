@@ -15,7 +15,7 @@
 ;; (gwl::form-settable-key).  A plain input slot is not one, though
 ;; set-slot! itself takes any input: what a page is configured with is
 ;; not a form's to set.  The test mints a page at an address of its own,
-;; as a visitor would, and sends one form naming five slots:
+;; as a visitor would, and sends one form naming six slots:
 ;;
 ;;   plain      an input slot, not declared :settable        stays
 ;;   offered    an input slot declared :settable             is set
@@ -23,6 +23,15 @@
 ;;   fixed      a computed slot                              stays
 ;;   narrowed   :settable in the page's parent type, a plain
 ;;              input in the page's own                      stays
+;;   ajax-callable-functions
+;;              a plain input every sheet has                stays
+;;
+;; A field's name is matched as the image spells its slots, so every
+;; field goes twice, in upper and in lower case: the answers are then the
+;; same on an image of either case.
+;;
+;; A page may also take no forms at all (the root sheet's
+;; respond-to-forms? nil): /answer then sets nothing and answers 404.
 ;;
 
 (define-object form-settable-parent (base-html-page)
@@ -36,7 +45,12 @@
                    (fixed "before")
                    (body (with-cl-who-string () (:p "form-settable")))))
 
+(define-object form-settable-closed (form-settable-page)
+  :input-slots ((respond-to-forms? nil)))
+
 (defparameter *form-settable-address* "/regression-form-settable")
+
+(defparameter *form-settable-closed-address* "/regression-form-settable-closed")
 
 (defun form-settable-url (path)
   (format nil "http://127.0.0.1:~a~a" (gwl::server-port :server *http-server*) path))
@@ -59,27 +73,39 @@ does; NIL when the request made none."
      (net.aserve.client:do-http-request (form-settable-url address) :redirect nil))
     (first (set-difference (form-settable-pages type) before))))
 
-(defun form-settable-field-name (slot)
-  "The name a form field for SLOT, a keyword, goes under in a query: the
-slot's name as the image spells it, a question mark escaped."
-  (glisp:replace-regexp (symbol-name slot) "\\?" "%3F"))
+(defun form-settable-field-names (slot)
+  "The two names a form field for SLOT, a keyword, is sent under: the
+slot's name in upper case and in lower, a question mark escaped."
+  (let ((name (glisp:replace-regexp (symbol-name slot) "\\?" "%3F")))
+    (list (string-upcase name) (string-downcase name))))
 
 (defun form-settable-post (page fields)
   "Status of a form sent to /answer for PAGE: FIELDS is a list of slot
-keyword and value, each sent under the slot's name as the image spells
-it.  :signaled if the request signals."
+keyword and value, each sent under the slot's name in both cases.
+:signaled if the request signals."
   (handler-case
       (nth-value 1 (net.aserve.client:do-http-request
                        (form-settable-url
                         (format nil "/answer?iid=~a~{&~a=~a~}"
                                 (the-object page instance-id)
-                                (mapcar #'(lambda (item)
-                                            (if (keywordp item)
-                                                (form-settable-field-name item)
-                                                item))
-                                        fields)))
+                                (mapcan #'(lambda (slot value)
+                                            (mapcan #'(lambda (name) (list name value))
+                                                    (form-settable-field-names slot)))
+                                        (plist-keys fields) (plist-values fields))))
                      :redirect nil))
     (error () :signaled)))
+
+(defun form-settable-closed-case ()
+  "A page whose type takes no forms, sent a form naming a slot it
+declares :settable: the status and the slot afterwards."
+  (gwl:publish-gwl-app *form-settable-closed-address* 'form-settable-closed)
+  (let ((page (form-settable-mint *form-settable-closed-address* 'form-settable-closed)))
+    (if (null page)
+        (list :not-minted)
+        (unwind-protect
+             (list (form-settable-post page '(:offered "after"))
+                   (the-object page offered))
+          (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
 
 (defun form-settable-cases ()
   (let ((gdl::*notify-cons* nil)
@@ -88,18 +114,22 @@ it.  :signaled if the request signals."
     (let ((page (form-settable-mint *form-settable-address* 'form-settable-page)))
       (if (null page)
           (list :minted nil)
-          (unwind-protect
-               (let ((status (form-settable-post page '(:plain "after" :offered "after"
-                                                        :declared "after" :fixed "after"
-                                                        :narrowed "after"))))
-                 (list :minted t
-                       :answered (and (member status '(200 302)) t)
-                       :plain (the-object page plain)
-                       :offered (the-object page offered)
-                       :declared (the-object page declared)
-                       :fixed (the-object page fixed)
-                       :narrowed (the-object page narrowed)))
-            (ignore-errors (gwl::clear-instance (the-object page instance-id))))))))
+          (append
+           (unwind-protect
+                (let ((status (form-settable-post page '(:plain "after" :offered "after"
+                                                         :declared "after" :fixed "after"
+                                                         :narrowed "after"
+                                                         :ajax-callable-functions "any"))))
+                  (list :minted t
+                        :answered (and (member status '(200 302)) t)
+                        :plain (the-object page plain)
+                        :offered (the-object page offered)
+                        :declared (the-object page declared)
+                        :fixed (the-object page fixed)
+                        :narrowed (the-object page narrowed)
+                        :ajax-callable-functions (the-object page ajax-callable-functions)))
+             (ignore-errors (gwl::clear-instance (the-object page instance-id))))
+           (list :takes-no-forms (form-settable-closed-case)))))))
 
 (define-object form-settable (base-object)
   :computed-slots
