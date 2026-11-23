@@ -481,6 +481,10 @@ Write no `loop` in code written with Gendl.  The main guide's section
 `/src/gendl/CLAUDE.md`) names the plain form for each use, and the rule
 that a replacement keeps time and space of the same order.
 
+A plain object is `(define-object name () ...)`.  Never name
+`vanilla-mixin` in a mixin list: `define-object` adds it to every
+object by itself.
+
 ```lisp
 ;; Basic object with individual instances
 (define-object assembly (base-object)

@@ -132,8 +132,9 @@ as it stands."
   :documentation (:description "Vanilla-Mixin is automatically
 inherited by every object created in GDL. It provides basic messages
 which are common to all GDL objects defined with the define-object
-macro, unless `:no-vanilla-mixin t` is specified at the
-toplevel of the define-object form.")
+macro, unless `:no-vanilla-mixin? t` is specified at the
+toplevel of the define-object form.  It is never named in a mixin
+list: define-object adds it by itself.")
   
   :input-slots
   (
