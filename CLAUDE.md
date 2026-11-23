@@ -585,6 +585,12 @@ as it streams).
   the viewport's svg stays hidden after a patch.
 - `datastar-head-content` also carries the viewport renderers' baseline
   script, which `base-html-page` does not emit by itself.
+- Datastar itself ships with gwl (2026-11-23): v1.0.4's bundle and its
+  license in `gwl/static/3rdpty/datastar/`.  A page loads it from
+  `/static/3rdpty/datastar/` when its `local-assets?` is true (the
+  default) and from `*datastar-url*`, the CDN, only when it is nil
+  (`datastar-script-url`), as with x3dom and X_ITE; no datastar-mixin
+  page fetches a script from another origin by default.
 - Behind cyclops an event stream needs its SSE relay (cyclops
   `source/sse-relay.lisp`, which keys on `Accept: text/event-stream`).
 - The doors are published `:compress nil` (2026-10-02): Allegro's

@@ -51,7 +51,16 @@
 
 (defparameter *datastar-url*
   "https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.4/bundles/datastar.js"
-  "String. Where a datastar-mixin page loads Datastar from.")
+  "String. Where a datastar-mixin page whose local-assets? is nil loads
+Datastar from.  With local-assets? true (the default) the page loads the
+copy shipped in gwl/static/3rdpty/datastar/ instead (datastar-script-url),
+as it does the other libraries there.")
+
+(defun datastar-script-url (local-assets?)
+  "String. Where a datastar-mixin page loads Datastar from: the copy under
+/static/3rdpty/datastar/ (the same release, with its license) when
+LOCAL-ASSETS? is true, else *datastar-url*."
+  (if local-assets? "/static/3rdpty/datastar/datastar-1.0.4.js" *datastar-url*))
 
 (defparameter *datastar-keepalive-seconds* 15
   "Integer. Seconds a quiet stream waits before it writes a comment line,
@@ -791,8 +800,10 @@ to nil: nothing."
    ("Boolean. The tree-wide response lock, off: see the mixin's description."
     lock-responses? nil)
 
-   ("String. Where Datastar is loaded from.  Defaults to *datastar-url*."
-    datastar-url *datastar-url*))
+   ("String. Where Datastar is loaded from.  Defaults to the copy shipped
+with gwl when the page's local-assets? is true (the default), else to
+*datastar-url* (datastar-script-url)."
+    datastar-url (datastar-script-url (the local-assets?))))
 
   :computed-slots
   (("String of HTML. Datastar, the gdlAjax contract's client half and the
@@ -824,7 +835,7 @@ datastar-actions) with the page's signals, for a data-on attribute.
   (export '(datastar-mixin datastar-actions datastar-head-content datastar-stream-attribute
             datastar-action sheet-changed! sheet-send! sheet-streaming-p
             datastar-patch-event datastar-signals-event datastar-script-event
-            js-string-literal *datastar-request* *datastar-url*
+            js-string-literal *datastar-request* *datastar-url* datastar-script-url
             *class-redefinition-hooks*
             *refresh-pages-on-redefinition?* refresh-redefined-pages!
             refresh-page-root! refresh-on-redefinition?
