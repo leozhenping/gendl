@@ -476,10 +476,12 @@ decodes UTF-8.  Doors of your own: read bodies with
 
 ### Gendl Object Definition Patterns
 
-Write no `loop` in code written with Gendl.  The main guide's section
-"Iteration: no `loop`" (`get_docs` id `claude-gendl-md`,
-`/src/gendl/CLAUDE.md`) names the plain form for each use, and the rule
-that a replacement keeps time and space of the same order.
+For iteration lean to the `do` and map families wherever they do the
+job perfectly well; where they do not fit, `loop` or iterate.  The main
+guide's section "Iteration: lean to the `do` and map families"
+(`get_docs` id `claude-gendl-md`, `/src/gendl/CLAUDE.md`) names the
+plain form for each use, and the rule that whichever form is chosen
+keeps time and space of the same order.
 
 A plain object is `(define-object name () ...)`.  Never name
 `vanilla-mixin` in a mixin list: `define-object` adds it to every

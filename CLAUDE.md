@@ -90,17 +90,20 @@ for exactly this.)
   `make-object` inside a computed slot, so they are part of the tree
   and appear in the leaves that `render_png` draws.
 
-### Iteration: no `loop`
+### Iteration: lean to the `do` and map families
 
-- Write no `loop` in code written with Gendl: models, pages, tests,
-  tools.  Write iteration in Lisp's plain forms, which anyone reviewing
-  the code reads at a glance.  Gendl's own older source has `loop`
-  forms; they are not the example to follow.
-- Keep each form's cost what the loop's would be, time and space of the
-  same order (the user, 2026-11-23).  An early exit stays an early exit;
-  a count is a `dotimes`, not a map over a list made for the purpose in
-  a hot path; never walk a whole list to find one element.
-- For each thing a `loop` is reached for:
+- For anything the `do` and map families do perfectly well, write
+  those: anyone reviewing the code reads them at a glance.  Where they
+  do not fit, write `loop` or iterate (`iter:iter`, which every Gendl
+  image carries), whichever says it better.  This is a lean for new
+  code (the user, 2026-11-23), not a ban: a `loop` already written is
+  left alone, and nothing is rewritten for the sake of it.
+- Whichever form is chosen, keep its cost what the plainest loop's
+  would be, time and space of the same order.  An early exit stays an
+  early exit; a count is a `dotimes`, not a map over a list made for
+  the purpose in a hot path; never walk a whole list to find one
+  element.
+- What the `do` and map families do well:
 
   | wanted | write |
   |---|---|
@@ -112,7 +115,7 @@ for exactly this.)
   | keeping some elements | `remove-if`, `remove-if-not`; changing and keeping in one pass: `mapcan` with `(when test (list value))` |
   | a running value | `reduce` (`#'+`, `#'max`, a lambda); neighbors: `(mapcar #'f (butlast xs) (rest xs))`; anything else: `do` with one variable for each value carried |
   | the first match, or a test over a list | `find`, `find-if`, `position`, `member`, `assoc`, `some`, `every`, which stop at the match; or `do` with `(return value)` |
-  | collecting where none of these fits | `do`, its accumulator reversed once at the end |
+  | collecting where none of these fits | `do`, its accumulator reversed once at the end; or `loop` / `iter:iter` with `collect` |
 
 - Over the members of a sequence use Gendl's own forms, which make no
   list of indices: `(list-elements (the parts) (the-element volume))`
