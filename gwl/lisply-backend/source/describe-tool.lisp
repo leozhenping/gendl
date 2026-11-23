@@ -21,7 +21,8 @@
 
 ;;;; describe_object: an extra Lisply tool.  What a Gendl object type
 ;;;; takes and answers, for an agent about to write it into a model:
-;;;; the type's description and mixins, its input slots (required and
+;;;; the type's description and mixins (but for vanilla-mixin, which
+;;;; every object has and nobody writes), its input slots (required and
 ;;;; optional) each with the documentation string its defining class
 ;;;; gave it, and its documented computed slots, children and
 ;;;; functions.  Read from a prototype's message list by category
@@ -145,7 +146,11 @@ from.  Signals an error naming NAME when no such type is defined."
     (let* ((type (class-name class))
            (object (make-object type))
            (description (ignore-errors (getf (the-object object documentation) :description)))
-           (mixins (ignore-errors (the-object object mixins))))
+           ;; vanilla-mixin is left out: define-object gives it to every
+           ;; object by itself, and a reader who sees it listed for a
+           ;; plain type writes it into the next one
+           (mixins (let ((all (ignore-errors (the-object object mixins))))
+                     (and (listp all) (remove 'gendl:vanilla-mixin all)))))
       (multiple-value-bind (base sentence) (%describe-base type)
         (with-output-to-string (out)
           (format out "~(~s~)~@[ (mixins: ~{~(~a~)~^, ~})~]~%~@[~a~%~]"

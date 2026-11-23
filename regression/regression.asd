@@ -41,6 +41,7 @@
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")
   (:file "gwl/source/datastar-local")
+  (:file "gwl/source/describe-mixins")
   (:file "gwl/source/form-element-tests")
   (:file "gwl/source/form-element-validation")
   (:file "gwl/source/hey-now") (:file "gwl/source/invite-gate-uses")

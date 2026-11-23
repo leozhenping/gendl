@@ -80,9 +80,10 @@ for exactly this.)
 - A plain object is `(define-object name () ...)`; one with geometry
   mixes in `base-object` or a type built on it.  Never name
   `vanilla-mixin` in a mixin list: `define-object` gives it to every
-  object by itself.  Where `describe_object` or an object's `mixins`
-  message answers `vanilla-mixin` for a plain type, that is what was
-  added for you, not something to write.
+  object by itself.  `describe_object` leaves it out of the mixins it
+  lists (since 2026-11-23); where an object's own `mixins` message
+  answers `vanilla-mixin` for a plain type, that is what was added for
+  you, not something to write.
 - Slot specs are `(name default)` or `("doc string" name default)`.
   There are no `:type` or `:documentation` keywords inside a slot spec.
 - Put parts under `:objects` (helpers under `:hidden-objects`), not
