@@ -20,7 +20,7 @@
 ;;; was common: a sum and a report read from it by twelve threads during
 ;;; 300 sets ended with the report stale in every run on SBCL.
 ;;;
-;;; The test is deterministic, two threads and two semaphores.  Thread R
+;;; The test is deterministic, two threads and two flags.  Thread R
 ;;; computes X and stops inside the computation.  The test sets STATE
 ;;; (R's claim is stolen), demands D (which recomputes X and records D on
 ;;; X's log), then lets R finish.  D's entry must still be on X's log,
@@ -28,17 +28,47 @@
 ;;; lets R finish before anyone recomputes X.  Every wait is bounded, so
 ;;; a kernel that hangs here answers :timed-out instead, and no thread is
 ;;; left behind.
+;;;
+;;; Every wait is on one condition variable, with a time limit.  Until
+;;; 2026-11-23 the test waited on semaphores with a time limit and polled
+;;; for its threads' ends with short sleeps.  On non-SMP Allegro CL a
+;;; thread that sleeps a hundredth of a second in a loop keeps the others
+;;; from running at all (one such thread, and the listener's own one-second
+;;; sleep never came back), so the test timed out there with nothing wrong
+;;; in the kernel.
 
 (defvar *publish-claim-gate* nil
-  "In thread R only: the gate whose semaphores stop R inside X once.")
+  "In thread R only: the gate whose flags stop R inside X once.")
 
 (defstruct (publish-claim-gate (:constructor make-publish-claim-gate ()))
-  (entered (bt2:make-semaphore))
-  (release (bt2:make-semaphore))
+  (lock (bt2:make-lock))
+  (changed (bt2:make-condition-variable))
+  (flags nil)
   (blocked? nil))
 
 (defparameter *publish-claim-timeout* 10
   "Seconds.  The bound on every wait in the test.")
+
+(defun publish-claim-raise (gate flag)
+  "Raises FLAG of GATE (:entered, :release, :r-done, :driver-done) and
+wakes whoever waits on it."
+  (bt2:with-lock-held ((publish-claim-gate-lock gate))
+    (pushnew flag (publish-claim-gate-flags gate))
+    (bt2:condition-broadcast (publish-claim-gate-changed gate))))
+
+(defun publish-claim-await (gate flag seconds)
+  "True when FLAG of GATE is raised within SECONDS."
+  (let ((deadline (+ (get-internal-real-time)
+                     (* seconds internal-time-units-per-second))))
+    (bt2:with-lock-held ((publish-claim-gate-lock gate))
+      (loop
+        (when (member flag (publish-claim-gate-flags gate)) (return t))
+        (let ((left (/ (- deadline (get-internal-real-time))
+                       internal-time-units-per-second)))
+          (when (<= left 0) (return nil))
+          (bt2:condition-wait (publish-claim-gate-changed gate)
+                              (publish-claim-gate-lock gate)
+                              :timeout left))))))
 
 (define-object publish-claim-probe ()
   :input-slots ((state 1))
@@ -49,9 +79,8 @@
         ;; claim sends it round again and it recomputes X itself.
         (when (and gate (not (publish-claim-gate-blocked? gate)))
           (setf (publish-claim-gate-blocked? gate) t)
-          (bt2:signal-semaphore (publish-claim-gate-entered gate))
-          (bt2:wait-on-semaphore (publish-claim-gate-release gate)
-                                 :timeout *publish-claim-timeout*))
+          (publish-claim-raise gate :entered)
+          (publish-claim-await gate :release *publish-claim-timeout*))
         (* 10 s)))
    (d (+ 1 (the x)))))
 
@@ -66,15 +95,6 @@
                log)
          t)))
 
-(defun publish-claim-wait-for (thread seconds)
-  "True when THREAD has ended within SECONDS."
-  (let ((deadline (+ (get-internal-real-time)
-                     (* seconds internal-time-units-per-second))))
-    (loop while (and (bt2:thread-alive-p thread)
-                     (< (get-internal-real-time) deadline))
-          do (sleep 0.01))
-    (not (bt2:thread-alive-p thread))))
-
 (defun publish-claim-run (control?)
   "Plist (:d D :log-kept KEPT), or :timed-out.  The probe (CONTROL? nil)
 lets R finish after D has recomputed X; the control before."
@@ -82,37 +102,40 @@ lets R finish after D has recomputed X; the control before."
          (gate (make-publish-claim-gate))
          (r (bt2:make-thread
              #'(lambda ()
-                 (let ((*publish-claim-gate* gate))
-                   (ignore-errors (the-object probe x))))
+                 (unwind-protect
+                      (let ((*publish-claim-gate* gate))
+                        (ignore-errors (the-object probe x)))
+                   (publish-claim-raise gate :r-done)))
              :name "publish-claim-r"))
          (result :timed-out)
          (driver
            (bt2:make-thread
             #'(lambda ()
-                (when (bt2:wait-on-semaphore (publish-claim-gate-entered gate)
-                                             :timeout *publish-claim-timeout*)
-                  ;; R is inside X, having read state 1.
-                  (the-object probe (set-slot! :state 2))
-                  (let ((kept nil))
-                    (flet ((recompute () (the-object probe d))
-                           (finish-r ()
-                             (bt2:signal-semaphore (publish-claim-gate-release gate))
-                             (publish-claim-wait-for r *publish-claim-timeout*)
-                             (setq kept (publish-claim-log-has-d? probe))))
-                      (if control?
-                          (progn (finish-r) (recompute) (setq kept (publish-claim-log-has-d? probe)))
-                          (progn (recompute) (finish-r))))
-                    (the-object probe (set-slot! :state 3))
-                    (setq result (list :d (the-object probe d) :log-kept kept)))))
+                (unwind-protect
+                     (when (publish-claim-await gate :entered *publish-claim-timeout*)
+                       ;; R is inside X, having read state 1.
+                       (the-object probe (set-slot! :state 2))
+                       (let ((kept nil))
+                         (flet ((recompute () (the-object probe d))
+                                (finish-r ()
+                                  (publish-claim-raise gate :release)
+                                  (publish-claim-await gate :r-done *publish-claim-timeout*)
+                                  (setq kept (publish-claim-log-has-d? probe))))
+                           (if control?
+                               (progn (finish-r) (recompute) (setq kept (publish-claim-log-has-d? probe)))
+                               (progn (recompute) (finish-r))))
+                         (the-object probe (set-slot! :state 3))
+                         (setq result (list :d (the-object probe d) :log-kept kept))))
+                  (publish-claim-raise gate :driver-done)))
             :name "publish-claim-driver")))
-    (unless (publish-claim-wait-for driver (* 3 *publish-claim-timeout*))
+    (unless (publish-claim-await gate :driver-done (* 3 *publish-claim-timeout*))
       (setq result :timed-out))
     ;; Leave no thread behind: R's and the driver's waits are bounded, so
     ;; both end; one that has not ended by now is destroyed.
-    (bt2:signal-semaphore (publish-claim-gate-release gate))
-    (dolist (thread (list r driver))
-      (unless (publish-claim-wait-for thread *publish-claim-timeout*)
-        (ignore-errors (bt2:destroy-thread thread))))
+    (publish-claim-raise gate :release)
+    (loop for (thread flag) in (list (list r :r-done) (list driver :driver-done))
+          do (unless (publish-claim-await gate flag *publish-claim-timeout*)
+               (ignore-errors (bt2:destroy-thread thread))))
     result))
 
 (defun publish-claim-cases ()
