@@ -187,6 +187,23 @@ one request, with what is in them."
                                  :validate t))))
 
 
+(defun form-settable-key (object name)
+  "Keyword or NIL.  The slot of OBJECT that a form field named NAME sets:
+a message OBJECT's type declares :settable, or requires as an input,
+going by the most specific type that defines it.  A plain input slot is
+not one, though set-slot! itself has taken any input since 2026-10-29: a
+form sets what a page offers to forms by declaring it settable, and the
+inputs a page is configured with are not a form's to set.  NAME is looked
+up as it is spelled and never made into a symbol; NIL for an object the
+classic kernel did not make."
+  (let ((key (and object (find-symbol (string name) :keyword))))
+    (when key
+      (flet ((names? (symbols)
+               (find (symbol-name key) symbols :key #'symbol-name :test #'string=)))
+        (dolist (class (glisp:class-precedence-list (class-of object)) nil)
+          (when (and (typep class 'gdl::gdl-class) (names? (gdl::messages class)))
+            (return (and (names? (gdl::settable-slots class)) key))))))))
+
 (defun finish-answer (req ent &key query requestor iid hash-entry root-object)
   (let* ((skin (third hash-entry))
          (recovery-object? (typep root-object 'session-recovery))
@@ -212,7 +229,7 @@ one request, with what is in them."
          (settables (when bashee (the-object bashee %settable-slots%)))
          (rest-keys (plist-keys rest-plist))
          (query-plist (mapcan #'(lambda(key) (list key (getf rest-plist key)))
-                              (remove-if #'(lambda(key) (gethash (make-keyword-sensitive key) settables)) rest-keys))))
+                              (remove-if #'(lambda(key) (form-settable-key bashee key)) rest-keys))))
       
     (let ((respondent (the-object requestor respondent)))
         
@@ -261,10 +278,12 @@ one request, with what is in them."
 
                (when *debug?* (setq *f-e-p* fe-processor))
                  
+               ;; a field sets a slot the page declares :settable
+               ;; (form-settable-key), and no other
                (dolist (key rest-keys)
-                 (when (gethash (make-keyword-sensitive key) settables)
-                   ;;(when *debug?* (print-variables key))
-                   (the-object bashee (set-slot-if-needed! (make-keyword-sensitive key) (getf rest-plist key)))))
+                 (let ((slot (form-settable-key bashee key)))
+                   (when slot
+                     (the-object bashee (set-slot-if-needed! slot (getf rest-plist key))))))
                  
                (the-object fe-processor validate-and-set!)
                  
