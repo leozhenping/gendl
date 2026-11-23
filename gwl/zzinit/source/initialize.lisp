@@ -111,6 +111,56 @@ Perhaps a zombie process is holding port ~a?~%" port port))
 (defvar *privkey-pem-path* nil)
 
 
+;;
+;; The server's threads all write their log lines to the same few
+;; streams: the terminal, and whatever *standard-output* and
+;; *error-output* stand for.  Allegro CL wants a stream that several
+;; threads write to marked as a synchronized output stream, so that each
+;; write to it is made under the stream's own lock; start-gwl marks them.
+;; An application that sends its threads' output to a stream of its own
+;; marks that one itself, the same way.  The other Lisps have no such
+;; mark and need none made here.
+;;
+#+allegro
+(defun output-stream-targets (stream)
+  "List of the streams that output sent to STREAM ends up in: STREAM
+itself, or what a synonym, two-way, echo or broadcast stream passes it on
+to."
+  (typecase stream
+    (synonym-stream
+     (output-stream-targets (symbol-value (synonym-stream-symbol stream))))
+    (two-way-stream
+     (output-stream-targets (two-way-stream-output-stream stream)))
+    (echo-stream
+     (output-stream-targets (echo-stream-output-stream stream)))
+    (broadcast-stream
+     (mapcan #'output-stream-targets
+             (copy-list (broadcast-stream-streams stream))))
+    (t (list stream))))
+
+(defun shared-output-streams ()
+  "List of the streams the server's threads share for their output, each
+once: the terminal, and what *standard-output* and *error-output* stand
+for in the calling thread.  NIL on a Lisp other than Allegro CL, where
+start-gwl has nothing to mark."
+  #+allegro
+  (remove-duplicates
+   (mapcan #'output-stream-targets
+           (list excl:*initial-terminal-io* *terminal-io*
+                 *standard-output* *error-output*)))
+  #-allegro nil)
+
+(defun synchronize-shared-output-streams ()
+  "Marks each of (shared-output-streams) as a synchronized output stream
+and answers the list.  Called by start-gwl; does nothing on a Lisp other
+than Allegro CL."
+  (let ((streams (shared-output-streams)))
+    #+allegro
+    (dolist (stream streams)
+      (setf (excl:synchronized-output-stream-p stream) t))
+    streams))
+
+
 
 (defun start-gwl (&key (https? *https?*)
                     (port (if https? *https-port* *http-port*))
@@ -124,7 +174,9 @@ Perhaps a zombie process is holding port ~a?~%" port port))
                     ;; user to set the paths.
                     ;;
                     )
-  
+
+  (synchronize-shared-output-streams)
+
   (dolist (server-type (list :non-ssl :ssl))
     (let ((doit? (or (and (eql server-type :non-ssl) *start-http?* (not https?))
                      (and (eql server-type :ssl) (or *start-https?* https?)))))

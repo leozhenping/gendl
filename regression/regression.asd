@@ -52,6 +52,7 @@
   (:file "gwl/source/request-paths")
   (:file "gwl/source/request-text") (:file "gwl/source/session-ids")
   (:file "gwl/source/session-registries")
+  (:file "gwl/source/shared-output-streams")
   (:file "gwl/source/short-form-element-test")
   (:file "gwl/source/svg-error-handling")
   (:file "gwl/source/test-seq") (:file "gwl/source/unique-names")
