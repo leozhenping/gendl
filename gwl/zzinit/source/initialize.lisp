@@ -319,6 +319,12 @@ other servers. Bailing.~&"))
   (and (uiop:getenv "HTTPS_PORT") (setq *https-port* (parse-integer (uiop:getenv "HTTPS_PORT"))))
   (and (uiop:getenv "HTTP_HOST") (setq *http-host* (uiop:getenv "HTTP_HOST")))
   (and (uiop:getenv "HTTPS_HOST") (setq *https-host* (uiop:getenv "HTTPS_HOST")))
+  ;; GENDL_DEVELOPING=true says this is a developer's own image: the
+  ;; object browsers (sluice, geysr) then default to their :developer
+  ;; audience and pages show their development links.  Unset, or anything
+  ;; else, leaves *developing?* as the image has it (NIL unless set).
+  (when (member (uiop:getenv "GENDL_DEVELOPING") '("true" "t" "1" "yes") :test #'equalp)
+    (setq *developing?* t))
 
 
   (glisp:initialize-multiprocessing)

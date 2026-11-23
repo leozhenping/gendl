@@ -963,6 +963,7 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*instance-finalizers*
      #:*max-node-depth*
      #:*developing?*
+     #:*make-door-types*
      #:*mime-file-types*
      #:*max-id-value*
      #:*ajax-callable-default*

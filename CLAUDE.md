@@ -728,13 +728,31 @@ eval the three forms, not the file (pitfall 5 above).
   with 411, before reading any of it (`request-body-admissible?`,
   which also drops keep-alive so `with-http-body` does not read the
   body to keep the connection).
-- `sluice:assembly` has an `audience` input: `:developer` (the default:
-  everything, File > Open included) or `:public`: `open-from-expression?`
+- `sluice:assembly` has an `audience` input: `:developer` (everything,
+  File > Open included) or `:public`: `open-from-expression?`
   nil, no File or Develop menu (`menu-included-children`, and the
   menus' own `included-children`), and gdlAjax limited to
   `sluice::*public-ajax-functions*`.  A function the public's menus
   newly call goes on that list, or it is refused.  The prompt lab's
   viewer is `:public`; its sheet has a list of its own.
+- Whose image it is: `gwl:*developing?*` (2026-11-23).  The sluice's
+  `audience` and the same input on `geysr:assembly` default to
+  `:developer` only in an image where it is true, and to `:public` in
+  any other; a page built on either says which it is.  A public geysr
+  has no File or Develop menu, no Set Self, Update or User Interface
+  mode, and what is behind them does nothing whatever a request names.
+  The same variable opens `/make`, which makes a page of any type its
+  address names: elsewhere `/make` makes only the types on
+  `gwl:*make-door-types*` (an application's own address, from
+  `publish-gwl-app`, needs no entry), and a sheet's update and break
+  pages do nothing.  A developer's image says `(setq gwl:*developing?*
+  t)`, or has `GENDL_DEVELOPING=true` in its environment, which gwl's
+  `initialize` reads at start.
+- A form posted to `/answer` sets the slots its page declares
+  `:settable`, named by its fields, and no plain input
+  (`gwl::form-settable-key`): what a page is configured with is not a
+  form's to set.  `set-slot!` from code takes any input, as since
+  2026-10-29.
 - The sluice's tree is ONE section: `tree` (tree-mixin sheet-section) at
   the root, `tree-node` (tree-mixin) below it.  Nodes used to be
   sections, and every one the page had made but was not showing (a

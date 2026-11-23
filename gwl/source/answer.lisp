@@ -396,11 +396,23 @@ made."
 
 
 
+(defparameter *make-door-types* nil
+  "List of symbols. The types the /make address makes a page of for anyone
+who asks.  In a developer's own image (gwl:*developing?* true) /make makes
+a page of any type its address names, as it always has; in any other
+image only of the types listed here, and it answers the rest as an
+address that does not exist.  An application's own address, made with
+publish-gwl-app, names its type itself and needs nothing here.")
+
 (defun make-object-internal (req ent)
-  (let ((query (request-query req)))
-    (let ((part (rest (or (assoc "object" query :test #'string-equal)
-                          (assoc "part" query :test #'string-equal)))))
-      (gwl-make-part req ent part))))
+  (let* ((query (request-query req))
+         (part (rest (or (assoc "object" query :test #'string-equal)
+                         (assoc "part" query :test #'string-equal))))
+         (type (and part (ignore-errors (read-request-data part)))))
+    (if (and type (symbolp type)
+             (or *developing?* (member type *make-door-types*)))
+        (gwl-make-part req ent part)
+        (net.aserve::failed-request req))))
 
 
 (defun gwl-make-part (&rest args) (apply #'gwl-make-object args))

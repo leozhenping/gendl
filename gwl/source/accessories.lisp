@@ -20,7 +20,9 @@
     (let ((root (the :root))
           (return-to-root-path (the :return-to :root-path)))
       
-      (the return-to (:update!))
+      ;; a developer's page (*developing?*): elsewhere its address shows
+      ;; the page and updates nothing
+      (when *developing?* (the return-to (:update!)))
       ;; FLAG -- handle condition where this part no longer exists
       ;; after update.
       ;;
@@ -39,7 +41,7 @@
     (let ((root (the :root))
           (return-to-root-path (the :return-to :root-path)))
       
-      (the-object root (:update!))
+      (when *developing?* (the-object root (:update!)))
       ;; FLAG -- handle condition where this part no longer exists
       ;; after update.
       ;;
@@ -55,7 +57,8 @@
   :functions
   ((write-html-sheet
     nil
-    (set-self (the break-on))
+    ;; a developer's page (*developing?*)
+    (when *developing?* (set-self (the break-on)))
     (the break-on write-html-sheet))))
 
 

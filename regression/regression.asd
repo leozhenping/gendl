@@ -40,6 +40,7 @@
   (:file "gwl/source/argument-paths")
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")
+  (:file "gwl/source/browser-audience")
   (:file "gwl/source/datastar-local")
   (:file "gwl/source/describe-mixins")
   (:file "gwl/source/form-element-tests")

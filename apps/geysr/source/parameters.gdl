@@ -27,6 +27,10 @@
         :url-encoded-root-path :use-local-box? :viewable-slots 
         :viewpoints :visible-children :vrml-center))
 
+(defparameter *developer-click-modes* (list :set-self :update-node :user-interface)
+  "List of keywords. The click modes only a geysr whose audience is
+:developer acts on.")
+
 (defparameter *suppress-%%-messages?* t "Boolean. Set to nil if you want to see messages starting and ending with %% in inspector. Defaults to t.")
 
 (defparameter *suppress-$$-messages?* t "Boolean. Set to nil if you want to see messages starting with $$ in inspector. Defaults to t.")

@@ -117,13 +117,18 @@ function addVisible(event, level)
   (
 
    (toggle-force-refresh! () (the (set-slot! :force-refresh (not (the force-refresh)))))
-   (set-click-mode! (mode) (funcall (the set-click-mode-func) mode))
+   (set-click-mode! (mode)
+                    (when (or (the geysr developer?)
+                              (not (member mode *developer-click-modes*)))
+                      (funcall (the set-click-mode-func) mode)))
    (reset-zoom! () (funcall (the reset-zoom-func)) (the toggle-force-refresh!))
    (clear! () (funcall (the clear-func)) (the toggle-force-refresh!))
    (set-image-format! (format) (funcall (the set-image-format-func) format))
    (set-view! (view) (funcall (the set-view-func) view))
-   (update-geysr! ()  (funcall (the update-root-func)))
-   (set-self! ()   (funcall (the set-self-func)) (the toggle-force-refresh!))
+   ;; Update! and Set Self! are the developer's (the geysr's audience)
+   (update-geysr! ()  (when (the geysr developer?) (funcall (the update-root-func))))
+   (set-self! ()   (when (the geysr developer?)
+                     (funcall (the set-self-func)) (the toggle-force-refresh!)))
    (set-expand-mode! (mode) (funcall (the set-expand-mode-func) mode))
    (up-root! () (funcall (the up-root-func)))
    (reset-root! () (funcall (the reset-root-func)))))
@@ -142,7 +147,8 @@ function addVisible(event, level)
    (tree :type 'tree-menu)
    (mode :type 'mode-menu)
    (view :type 'view-menu)
-   (develop :type (if (the menu-object development-mode?)
+   (develop :type (if (and (the menu-object development-mode?)
+                           (the menu-object geysr developer?))
 		      'develop-menu 'null-object))
    ))
 
@@ -154,7 +160,9 @@ function addVisible(event, level)
 						(if (the local-assets?) ""
 						    "https://genworks.com"))
 				   :alt "G")))))
-  :objects ((development :type 'development-menu)
+  ;; the public's geysr has no Development switch (its audience)
+  :objects ((development :type (if (the menu-object geysr developer?)
+                                   'development-menu 'null-object))
 	    (user-mode :type 'user-mode-menu)))
 
 
@@ -209,10 +217,11 @@ non-exported symbols) ")
   ((set-new-geysr-object!
     ()
     (let ((geysr (the menu-object geysr)))
-      (dolist (item (remove (the file-new-typein-control) (the restorable-items)))
-        (theo item restore-defaults!))
-      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
-      (theo geysr (set-new-geysr-object! (the file-new-typein-control value)))))))
+      (when (theo geysr developer?)
+        (dolist (item (remove (the file-new-typein-control) (the restorable-items)))
+          (theo item restore-defaults!))
+        (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+        (theo geysr (set-new-geysr-object! (the file-new-typein-control value))))))))
 
 
 
@@ -248,10 +257,11 @@ non-exported symbols) ")
   ((geysr-open-instance-from-expression!
     ()
     (let ((geysr (the menu-object geysr)))
-      (dolist (item (remove (the open-instance-from-expression-typein-control) (the restorable-items)))
-        (theo item restore-defaults!))
-      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
-      (theo geysr (open-instance-from-expression! (the open-instance-from-expression-typein-control value)))))))
+      (when (theo geysr developer?)
+        (dolist (item (remove (the open-instance-from-expression-typein-control) (the restorable-items)))
+          (theo item restore-defaults!))
+        (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+        (theo geysr (open-instance-from-expression! (the open-instance-from-expression-typein-control value))))))))
 
 
   
@@ -280,10 +290,11 @@ non-exported symbols) ")
   ((geysr-open-instance-from-snapshot!
     ()
     (let ((geysr (the menu-object geysr)))
-      (dolist (item (remove (the open-instance-from-snapshot-typein-control) (the restorable-items)))
-        (the-object item restore-defaults!))
-      (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
-      (theo geysr (open-instance-from-snapshot! (the open-instance-from-snapshot-typein-control value)))))))
+      (when (theo geysr developer?)
+        (dolist (item (remove (the open-instance-from-snapshot-typein-control) (the restorable-items)))
+          (the-object item restore-defaults!))
+        (theo geysr (restore-slot-defaults! (list :root-object :root-object-object)))
+        (theo geysr (open-instance-from-snapshot! (the open-instance-from-snapshot-typein-control value))))))))
 
 
 
@@ -344,7 +355,12 @@ non-exported symbols) ")
 
 (define-object mode-menu (menu-node)
   :input-slots ((label "Mode")
-		(title "Select action (Mode) to be applied to objects clicked in Tree or Inspector"))
+		(title "Select action (Mode) to be applied to objects clicked in Tree or Inspector")
+                ;; the public's geysr: no Set Self, no Update (its audience)
+                (included-children (if (the menu-object geysr developer?)
+                                       :all
+                                       (list :add-leaves-menu :inspect-menu
+                                             :other-viewport-menu))))
   :objects ((add-leaves-menu) (inspect-menu) (break-menu)
 	    (update-node-menu)
 	    (other-viewport-menu)))
@@ -357,7 +373,13 @@ non-exported symbols) ")
 
 (define-object other-viewport-menu (menu-node)
   :input-slots ((label "Other Viewport Ops")
-		(title "Other Viewport operations such as adding non-leaf nodes"))
+		(title "Other Viewport operations such as adding non-leaf nodes")
+                ;; the public's geysr: no User Interface mode (its audience)
+                (included-children (if (the menu-object geysr developer?)
+                                       :all
+                                       (list :add-leaves*-menu :draw-leaves-menu
+                                             :delete-leaves-menu :add-node-menu
+                                             :draw-node-menu))))
   :objects ((add-leaves*-menu) (draw-leaves-menu) (delete-leaves-menu)
 	    (add-node-menu)(draw-node-menu) (ui-menu)))
 

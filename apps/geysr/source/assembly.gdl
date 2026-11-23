@@ -28,6 +28,14 @@ ToDO:
   :input-slots
   ((viewport-dimensions (list :width 800 :length 550) :settable)
 
+   ("Keyword. Who this geysr serves: :developer, every menu and every call;
+or :public, for an address strangers can reach -- no File menu, no Set
+Self, Update, User Interface or Development switch, and what is behind
+them does nothing whatever a request names.  Defaults to :developer in an
+image whose gwl:*developing?* is true and to :public in any other, as the
+sluice's does."
+    audience (if gwl:*developing?* :developer :public))
+
    (design-mode? nil :settable)
 
    (user-mode?-default *user-mode?*)
@@ -44,11 +52,16 @@ ToDO:
 
    (menu-div-class nil)
    (menu-div-style nil)
-   (menu-included-children :all))
+   ;; the public's geysr has no File and no Develop menu (audience)
+   (menu-included-children (if (the developer?)
+                               :all
+                               (list :logo :edit :tree :mode :view))))
 
   
   :computed-slots
   (
+   (developer? (eq (the audience) :developer))
+
    (user-mode? (the menu user-mode?))
    
    (click-mode :add-leaves :settable)
@@ -314,18 +327,21 @@ tree.addEventListener('onresize', function(){gdlResize();});
    (
     (set-new-geysr-object!
      (object-type)
-     (let ((type (ignore-errors (read-safe-string object-type))))
+     (let ((type (when (the developer?)
+                   (ignore-errors (read-safe-string object-type)))))
        ;;
        ;; FLAG -- throw an error (which gets displayed) if an invalid
        ;; object type is entered.
        ;;
-       (when (and type (typep (find-class type) 'gdl-class))
+       (when (and type (typep (find-class type nil) 'gdl-class))
 	 (the viewport clear!)
 	 (the (set-slot! :root-object-type type)))))
 
     (open-instance-from-expression!
      (instance-expression)
-     (let ((value (ignore-errors (eval (read-safe-string instance-expression)))))
+     ;; for the developer only (audience): the expression is evaluated
+     (let ((value (when (the developer?)
+                    (ignore-errors (eval (read-safe-string instance-expression))))))
        ;;
        ;; FLAG -- throw an error (which gets displayed) if an invalid
        ;; object instance is entered.
@@ -338,7 +354,8 @@ tree.addEventListener('onresize', function(){gdlResize();});
     
     (open-instance-from-snapshot!
      (snapshot-file)
-     (let ((value (read-snapshot :filename snapshot-file)))
+     (let ((value (when (the developer?)
+                    (read-snapshot :filename snapshot-file))))
        ;;
        ;; FLAG -- throw an error (which gets displayed) if an invalid
        ;; object instance is entered.
@@ -374,8 +391,14 @@ tree.addEventListener('onresize', function(){gdlResize();});
      ;; (gwl::follow-request-path), and gdlAjax answers a refused one 403.
      ;; A node's root-path is absolute, so it is followed from the model's
      ;; root, also after Set Root has made a sub-node the root-object.
+     ;; Set Self, Update and User Interface are the developer's (audience):
+     ;; for anyone else a click in one of those modes does nothing.
      (let ((object (gwl::follow-request-path (the root-object root) root-path)))
-       (ecase (the click-mode)
+       (ecase (if (or (the developer?)
+                      (not (member (the click-mode) *developer-click-modes*)))
+                  (the click-mode)
+                  :none)
+	 (:none nil)
 	 (:inspect (the inspector (set-object! object)))
 	 (:set-root (the (set-root! object)))
 	 (:update-node (the-object object update!))

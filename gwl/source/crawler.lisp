@@ -46,8 +46,16 @@ the files are written into \"/tmp/sites/\".
 
 "
 
-  (let ((developing? *developing?*))
+  ;; the crawl's own /make request is for PART's type: it is let through
+  ;; the /make door for the crawl (*make-door-types*), *developing?*
+  ;; being off for it
+  (let ((developing? *developing?*)
+        (make-door-types *make-door-types*))
     (setq *developing?* nil)
+    (unless url-path
+      (let ((type (ignore-errors (read-safe-string part))))
+        (when (and type (symbolp type))
+          (setq *make-door-types* (cons type *make-door-types*)))))
   
     (let ((url (or url-path
 		   (format nil "/make?part=~a~{~a~}" 
@@ -57,6 +65,7 @@ the files are written into \"/tmp/sites/\".
 				   (plist-keys make-part-args) (plist-values make-part-args))))))
       (crawl-url url host port output-root visited-urls))
   
+    (setq *make-door-types* make-door-types)
     (setq *developing?* developing?)))
 
 
