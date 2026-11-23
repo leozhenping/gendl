@@ -476,6 +476,11 @@ decodes UTF-8.  Doors of your own: read bodies with
 
 ### Gendl Object Definition Patterns
 
+Write no `loop` in code written with Gendl.  The main guide's section
+"Iteration: no `loop`" (`get_docs` id `claude-gendl-md`,
+`/src/gendl/CLAUDE.md`) names the plain form for each use, and the rule
+that a replacement keeps time and space of the same order.
+
 ```lisp
 ;; Basic object with individual instances
 (define-object assembly (base-object)

@@ -83,6 +83,39 @@ for exactly this.)
   `make-object` inside a computed slot, so they are part of the tree
   and appear in the leaves that `render_png` draws.
 
+### Iteration: no `loop`
+
+- Write no `loop` in code written with Gendl: models, pages, tests,
+  tools.  Write iteration in Lisp's plain forms, which anyone reviewing
+  the code reads at a glance.  Gendl's own older source has `loop`
+  forms; they are not the example to follow.
+- Keep each form's cost what the loop's would be, time and space of the
+  same order (the user, 2026-11-23).  An early exit stays an early exit;
+  a count is a `dotimes`, not a map over a list made for the purpose in
+  a hot path; never walk a whole list to find one element.
+- For each thing a `loop` is reached for:
+
+  | wanted | write |
+  |---|---|
+  | each element, for its effect | `dolist` |
+  | a count or an index | `dotimes` |
+  | a numeric range with its own step | `(do ((x start (+ x step))) ((> x end)) ...)` |
+  | a new list, one value an element | `mapcar`; two lists stepped together: `(mapcar #'f xs ys)` |
+  | a new list by index | `(mapcar #'(lambda (n) ...) (list-of-numbers 0 (1- count)))`, whose list costs what the result does |
+  | keeping some elements | `remove-if`, `remove-if-not`; changing and keeping in one pass: `mapcan` with `(when test (list value))` |
+  | a running value | `reduce` (`#'+`, `#'max`, a lambda); neighbors: `(mapcar #'f (butlast xs) (rest xs))`; anything else: `do` with one variable for each value carried |
+  | the first match, or a test over a list | `find`, `find-if`, `position`, `member`, `assoc`, `some`, `every`, which stop at the match; or `do` with `(return value)` |
+  | collecting where none of these fits | `do`, its accumulator reversed once at the end |
+
+- Over the members of a sequence use Gendl's own forms, which make no
+  list of indices: `(list-elements (the parts) (the-element volume))`
+  (a third argument filters), `sum-elements`, `max-of-elements`,
+  `min-of-elements`, `append-elements`; `(mapsend objects :message)`
+  for one message of each object in a list; `maptree` over a tree of
+  objects; `plist-keys` and `plist-values` for a plist.
+- Repeated parts are a `:sequence`, never a list of objects made by
+  iteration (above).
+
 ### Inputs a person can change
 
 - The object browser (sluice) puts a control on every input-slot of
