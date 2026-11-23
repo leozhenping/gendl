@@ -95,9 +95,12 @@ for exactly this.)
 - For anything the `do` and map families do perfectly well, write
   those: anyone reviewing the code reads them at a glance.  Where they
   do not fit, write `loop` or iterate (`iter:iter`, which every Gendl
-  image carries), whichever says it better.  This is a lean for new
-  code (the user, 2026-11-23), not a ban: a `loop` already written is
-  left alone, and nothing is rewritten for the sake of it.
+  image carries), whichever says it better.  A `loop` keeps to the
+  familiar patterns if possible: one or two stepping clauses and one
+  clause that acts, collects, appends, finds or tests, not the rarer
+  corners of its grammar.  This is a lean for new code (the user,
+  2026-11-23), not a ban: a `loop` already written is left alone, and
+  nothing is rewritten for the sake of it.
 - Whichever form is chosen, keep its cost what the plainest loop's
   would be, time and space of the same order.  An early exit stays an
   early exit; a count is a `dotimes`, not a map over a list made for
