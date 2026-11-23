@@ -242,6 +242,10 @@ Defaults to :developer in an image whose gwl:*developing?* is true and to
 :public in any other; a page built on the sluice says which it is."
     audience (if gwl:*developing?* :developer :public))
 
+   ("Boolean. Nil: the sluice takes no forms (gwl's respond-to-forms?).  Its
+menus, tree, inspector and panes call by gdlAjax and its stream."
+    respond-to-forms? nil)
+
    ("List of plists. Sections a page built on the sluice puts into its
 layout: each (:object SECTION :place PLACE :tab LABEL :order N), PLACE one
 of :left, :aside-top, :aside-bottom, :under-panes (see *tile-places* and

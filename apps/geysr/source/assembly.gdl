@@ -36,6 +36,10 @@ image whose gwl:*developing?* is true and to :public in any other, as the
 sluice's does."
     audience (if gwl:*developing?* :developer :public))
 
+   ("Boolean. Nil: geysr takes no forms (gwl's respond-to-forms?).  Its
+menus, tree and inspector call by gdlAjax."
+    respond-to-forms? nil)
+
    (design-mode? nil :settable)
 
    (user-mode?-default *user-mode?*)

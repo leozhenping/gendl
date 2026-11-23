@@ -752,7 +752,9 @@ eval the three forms, not the file (pitfall 5 above).
   `:settable`, named by its fields, and no plain input
   (`gwl::form-settable-key`): what a page is configured with is not a
   form's to set.  `set-slot!` from code takes any input, as since
-  2026-10-29.
+  2026-10-29.  A page that posts no forms says `respond-to-forms? nil`
+  on its root sheet, as the sluice and geysr do, and `/answer` then
+  answers 404 to a form naming one of its sessions.
 - The sluice's tree is ONE section: `tree` (tree-mixin sheet-section) at
   the root, `tree-node` (tree-mixin) below it.  Nodes used to be
   sections, and every one the page had made but was not showing (a

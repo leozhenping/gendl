@@ -16,7 +16,8 @@
 ;; developer's, :public in any other.  For the public the File menu's
 ;; New and Open, Set Self, Update and User Interface do nothing, whatever
 ;; a request names; for the developer they act.  A page's audience is an
-;; input of the page and not a form's to set (form-settable.lisp).
+;; input of the page and not a form's to set (form-settable.lisp), and
+;; neither browser takes forms at all.
 ;;
 
 (defvar *browser-audience-ran* nil)
@@ -24,7 +25,12 @@
 (define-object browser-audience-public-sluice (sluice:assembly)
   :input-slots ((audience :public)))
 
+(define-object browser-audience-public-geysr (geysr:assembly)
+  :input-slots ((audience :public)))
+
 (defparameter *browser-audience-address* "/regression-browser-audience")
+
+(defparameter *browser-audience-geysr-address* "/regression-browser-audience-geysr")
 
 (defun browser-audience-default (type developing?)
   "The audience a new browser of TYPE has with gwl:*developing?* DEVELOPING?."
@@ -63,20 +69,23 @@ it made as its model."
                (the-object browser click-mode))
       (error () :signaled))))
 
-(defun browser-audience-form ()
-  "A public sluice minted at an address, then sent a form naming its
-audience and its open-from-expression?: what it has afterwards."
-  (gwl:publish-gwl-app *browser-audience-address* 'browser-audience-public-sluice)
-  (let ((page (form-settable-mint *browser-audience-address* 'browser-audience-public-sluice)))
+(defun browser-audience-form (address type)
+  "A browser of TYPE minted at ADDRESS, then sent a form naming its
+audience, its open-from-expression? where it has one, and the type of
+its model: the status, and what it has afterwards.  Neither browser
+takes forms (respond-to-forms? nil)."
+  (gwl:publish-gwl-app address type)
+  (let ((page (form-settable-mint address type)))
     (if (null page)
         (list :minted nil)
         (unwind-protect
              (let ((status (form-settable-post page '(:audience "developer"
-                                                      :open-from-expression? "t"))))
+                                                      :open-from-expression? "t"
+                                                      :root-object-type "geom-base:box"))))
                (list :minted t
-                     :answered (and (member status '(200 302)) t)
+                     :status status
                      :audience (the-object page audience)
-                     :open-from-expression? (the-object page open-from-expression?)))
+                     :root-object-type (the-object page root-object-type)))
           (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
 
 ;;
@@ -180,7 +189,10 @@ set its own audience: the status, and the audience it has afterwards."
                                           menu-included-children)
           :geysr-menus-developer (the-object (make-object 'geysr:assembly :audience :developer)
                                              menu-included-children)
-          :form-on-public-sluice (browser-audience-form)
+          :form-on-public-sluice (browser-audience-form *browser-audience-address*
+                                                        'browser-audience-public-sluice)
+          :form-on-public-geysr (browser-audience-form *browser-audience-geysr-address*
+                                                       'browser-audience-public-geysr)
           :ajax-on-public-sluice (browser-audience-ajax)
           ;; /make: not a developer's image; the type listed; a developer's image
           :make-door (list (browser-audience-make nil nil)
