@@ -27,7 +27,7 @@
 (defun request-text-read (text)
   "What gwl::read-request-data makes of TEXT, :refused when it signals
 an error, :no-reader on a Gendl from before it."
-  (let ((reader (find-symbol "READ-REQUEST-DATA" :gwl)))
+  (let ((reader (find-symbol (string '#:read-request-data) :gwl)))
     (if (and reader (fboundp reader))
         (handler-case (funcall reader text)
           (error () :refused))

@@ -43,7 +43,7 @@
 (defun request-paths-refusal-p (condition)
   ;; looked up when the test runs, so that the test also runs, and
   ;; fails, on a Gendl from before follow-request-path
-  (let ((class (find-class (find-symbol "REQUEST-PATH-REFUSED" :gwl) nil)))
+  (let ((class (find-class (find-symbol (string '#:request-path-refused) :gwl) nil)))
     (and class (typep condition class))))
 
 (defun request-paths-try (function)

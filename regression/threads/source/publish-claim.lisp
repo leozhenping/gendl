@@ -62,7 +62,7 @@
          (some #'(lambda (entry)
                    (and (consp entry) (eq (car entry) probe)
                         (consp (cdr entry))
-                        (string= (symbol-name (cadr entry)) "D")))
+                        (string-equal (symbol-name (cadr entry)) "D")))
                log)
          t)))
 

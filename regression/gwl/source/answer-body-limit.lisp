@@ -63,7 +63,15 @@ given, SIZE bytes of content."
 
 (defun answer-body-limit-await-line (stream seconds)
   "The first line STREAM has within SECONDS, or :no-answer.  By polling
-LISTEN: usocket's wait-for-input came back empty at once on CCL."
+LISTEN: usocket's wait-for-input came back empty at once on CCL.  On
+Allegro CL by a read under a deadline instead: on its non-SMP build the
+polling saw nothing for the ten seconds, a plain GET's answer included,
+where the read has the line at once (2026-11-23)."
+  #+allegro
+  (handler-case (glisp:with-deadline (seconds)
+                  (string-right-trim '(#\return) (read-line stream nil "")))
+    (bt2:timeout () :no-answer))
+  #-allegro
   (let ((deadline (+ (get-internal-real-time) (* seconds internal-time-units-per-second))))
     (loop
       (when (listen stream)
