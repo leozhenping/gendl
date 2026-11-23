@@ -29,8 +29,8 @@
         (view-object (let ((candidate (the-object requestor :view-object)))
                        (when (not (typep candidate 'null-part)) candidate)))
         (restore? (getf query-plist :restore-view))
-        (image.x (read-safe-string (getf query-plist :IMAGE.X)))
-        (image.y (read-safe-string (getf query-plist :IMAGE.Y))))
+        (image.x (read-request-data (getf query-plist :IMAGE.X)))
+        (image.y (read-request-data (getf query-plist :IMAGE.Y))))
     
     (the-object requestor toggle-view-toggle!)
     

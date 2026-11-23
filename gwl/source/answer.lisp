@@ -989,7 +989,7 @@ Elevated from krishna-iast (2026-07-31)."
                                              (handler-case
                                                  (ignore-errors 
                                                   (follow-request-path (the bashee root)
-                                                                       (base64-decode-list (string key))))
+                                                                       (base64-decode-request-list (string key))))
                                                (request-path-refused () nil))
                                              'base-form-control))
                                         query-plist-keys))
@@ -1029,11 +1029,11 @@ Elevated from krishna-iast (2026-07-31)."
                                       (let (#+nil
                                             (new (getf
                                                   (the bashee root (follow-root-path
-                                                                    (base64-decode-list (string key))) 
+                                                                    (base64-decode-request-list (string key))) 
                                                        (validate-type val)) :typed-value))
                                             #+nil
                                             (old (the bashee root (follow-root-path
-                                                                      (base64-decode-list (string key))) value)))
+                                                                      (base64-decode-request-list (string key))) value)))
                                         
                                         ;;(unless (equalp new old) (list key val))
                                         
@@ -1051,7 +1051,7 @@ Elevated from krishna-iast (2026-07-31)."
       (dolist (key (plist-keys (the form-elements-to-bash)))
         
         (let ((*out-of-bounds-sequence-reference-action* :silent))
-          (let ((element (follow-request-path (the bashee root) (base64-decode-list (string key)))))
+          (let ((element (follow-request-path (the bashee root) (base64-decode-request-list (string key)))))
             (when element
               (unless (eql (first (the-object element root-path)) :%delete-button%)
                 (when (or (= n 1) (the bashee preset-all?) (the-object element preset?))
@@ -1059,7 +1059,7 @@ Elevated from krishna-iast (2026-07-31)."
     
     (dolist (key (plist-keys (the form-elements-to-bash)))
       (let ((*out-of-bounds-sequence-reference-action* :silent))
-        (let ((element (follow-request-path (the bashee root) (base64-decode-list (string key)))))
+        (let ((element (follow-request-path (the bashee root) (base64-decode-request-list (string key)))))
           (when element
             (when *debug?* (print-variables (the-object element root-path)))
             (when (eql (first (the-object element root-path)) :%delete-button%)

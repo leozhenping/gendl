@@ -68,7 +68,7 @@ root path gwl::follow-request-path refused with 403."
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
          (object (request-model-object self
-                                       (read-safe-string 
+                                       (gwl::read-request-data 
                                         (base64-decode-safe (getf plist :|rootPath|))))))
     
     (the (perform-action! object))
@@ -92,7 +92,7 @@ root path gwl::follow-request-path refused with 403."
         
         (when *debug?* (print-variables self root-path))
         
-        (let ((object (gwl::follow-request-path self (read-safe-string root-path))))
+        (let ((object (gwl::follow-request-path self (gwl::read-request-data root-path))))
           (the-object object toggle-state!)
           (respond-with-new-html-sections req ent self))))))
 
@@ -134,7 +134,7 @@ root path gwl::follow-request-path refused with 403."
          (value (getf plist :|value|)))
     
 
-    (if (eql (read-safe-string value) 'gdl::restore-default)
+    (if (eql (gwl::read-request-data value) 'gdl::restore-default)
         (the click-mode (restore-slot-default! slot))
       (the click-mode (set-slot-if-needed! slot value)))
     
@@ -151,13 +151,13 @@ root path gwl::follow-request-path refused with 403."
          (self (first (gethash (make-keyword iid) gwl:*instance-hash-table*)))
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
-         (root-path (base64-decode-list (getf plist :|rootPath|)))
+         (root-path (gwl::base64-decode-request-list (getf plist :|rootPath|)))
          (object (request-model-object self root-path))
          (plist (remove-plist-key (remove-plist-key plist :|iid|) :|rootPath|)))
 
     
-    (let ((keys (read-safe-string (getf plist :|keys|)))
-          (values (base64-decode-list (getf plist :|values|))))
+    (let ((keys (gwl::read-request-data (getf plist :|keys|)))
+          (values (gwl::base64-decode-request-list (getf plist :|values|))))
       
       (mapc #'(lambda(key value)
                 (the-object object (set-slot-if-needed! key value :infer-types? nil))) keys values))
@@ -181,13 +181,13 @@ root path gwl::follow-request-path refused with 403."
          (self (first (gethash (make-keyword iid) gwl:*instance-hash-table*)))
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
-         (root-path (read-safe-string (getf plist :|rootPath|)))
+         (root-path (gwl::read-request-data (getf plist :|rootPath|)))
          (object (gwl::follow-request-path self root-path))
-         (slot (read-safe-string (getf plist :|control|)))
+         (slot (gwl::read-request-data (getf plist :|control|)))
          (value (getf plist :|value|)))
     
     
-    (if (eql (read-safe-string value) 'gdl::restore-default)
+    (if (eql (gwl::read-request-data value) 'gdl::restore-default)
         (the-object object (restore-slot-defaults! (ensure-list slot)))
       (the-object object (set-slot-if-needed! slot value)))
 
@@ -300,7 +300,7 @@ root path gwl::follow-request-path refused with 403."
          (self (first (gethash (make-keyword iid) gwl:*instance-hash-table*)))
          (self (reset-self self))
          (plist (gwl::assoc-list-to-plist query))
-         (self (gwl::follow-request-path self (read-safe-string (getf plist :|rootPath|)))))
+         (self (gwl::follow-request-path self (gwl::read-request-data (getf plist :|rootPath|)))))
     
     ;;
     ;; FLAG -- this is internal stuff, should be handled by a simple function on the self object.

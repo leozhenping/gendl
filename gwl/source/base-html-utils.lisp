@@ -22,12 +22,11 @@ by user application code.")
     (when value
       (setq value (glisp:replace-regexp  value "\\+" " "))
       (let (skip? 
-            ;; read-safe-string: the text is a request's, and the reader
-            ;; must not evaluate #. in it.  What it cannot read is
-            ;; signalled as a plain error: a reader's own conditions are
-            ;; stream errors, which the web server takes for trouble
-            ;; with its socket.
-            (components (handler-case (read-safe-string
+            ;; read-request-data: the text is a request's.  What it
+            ;; cannot read is signalled as a plain error: a reader's own
+            ;; conditions are stream errors, which the web server takes
+            ;; for trouble with its socket.
+            (components (handler-case (read-request-data
                                        (string-append "(" value ")"))
                           (error ()
                             (error "The root path ~s of a request could not be read." value))))
@@ -82,6 +81,128 @@ message."
           (net.aserve::uri-path (net.aserve::request-uri req)) condition)
   (with-http-response (req ent :response *response-forbidden*)
     (with-http-body (req ent))))
+
+(define-condition request-data-refused (error)
+  ((reason :initarg :reason :initform nil :reader request-data-refused-reason))
+  (:report (lambda (condition stream)
+             (format stream "Text sent with a request was not read~@[: ~a~]"
+                     (request-data-refused-reason condition))))
+  (:documentation "Signalled by read-request-data for text it does not take.
+An error, so that a form control's ignore-errors turns it into the
+field's own error; gdlAjax answers it with 400."))
+
+(defparameter *request-data-max-depth* 100
+  "Integer. How deep the lists in text sent with a request may nest
+(read-request-data).  What gwl's own pages send nests a handful deep.")
+
+(defvar *request-data-depth* 0)
+
+(defvar *standard-list-reader* (get-macro-character #\( (copy-readtable nil)))
+
+(defun request-data-list-reader (stream char)
+  (when (>= *request-data-depth* *request-data-max-depth*)
+    (error 'request-data-refused :reason "lists nested too deep"))
+  (let ((*request-data-depth* (1+ *request-data-depth*)))
+    (funcall *standard-list-reader* stream char)))
+
+(defun request-data-sharp-refuser (stream sub-char argument)
+  (declare (ignore stream argument))
+  (error 'request-data-refused
+         :reason (format nil "# syntax other than a vector (#~a)" sub-char)))
+
+(defun request-data-vector-reader (stream sub-char argument)
+  (declare (ignore sub-char))
+  ;; a vector of data, as a 3D point prints: the one piece of the reader's
+  ;; # syntax that is taken
+  (when argument
+    (error 'request-data-refused :reason "a vector with a length before it"))
+  (coerce (request-data-list-reader stream #\() 'simple-vector))
+
+(defvar *request-data-readtable* nil)
+
+(defun request-data-readtable ()
+  (or *request-data-readtable*
+      (setq *request-data-readtable*
+            (let ((table (copy-readtable nil)))
+              (set-macro-character #\( 'request-data-list-reader nil table)
+              ;; # keeps a dispatch table of its own, in which every
+              ;; character refuses but the one that opens a vector.  (A
+              ;; plain macro function on # is not portable: Clozure CL
+              ;; keeps # a dispatching character whatever is set on it.)
+              (make-dispatch-macro-character #\# t table)
+              (dotimes (code 128)
+                (let ((sub-char (code-char code)))
+                  (unless (digit-char-p sub-char)
+                    (set-dispatch-macro-character #\# sub-char 'request-data-sharp-refuser table))))
+              (set-dispatch-macro-character #\# #\( 'request-data-vector-reader table)
+              table))))
+
+(defun request-data-number-out-of-range? (text)
+  "True when TEXT holds, outside its strings, a token written as a float
+with an exponent of four digits or more.  No float has one, and a reader
+may take very long over it."
+  (let ((length (length text)) (i 0))
+    (flet ((delimiter? (c)
+             (member c '(#\Space #\Tab #\Newline #\Return #\Page #\( #\) #\' #\" #\; #\` #\, #\|)))
+           (skip-to (closer)
+             (incf i)
+             (loop while (and (< i length) (char/= (char text i) closer))
+                   do (incf i (if (char= (char text i) #\\) 2 1)))
+             (incf i)))
+      (loop while (< i length)
+            do (let ((c (char text i)))
+                 (cond ((char= c #\") (skip-to #\"))
+                       ((char= c #\|) (skip-to #\|))
+                       ((char= c #\;) (skip-to #\Newline))
+                       ((delimiter? c) (incf i))
+                       (t (let ((start i) (escaped? nil))
+                            (loop while (and (< i length) (not (delimiter? (char text i))))
+                                  do (if (char= (char text i) #\\)
+                                         (setq escaped? t i (+ i 2))
+                                         (incf i)))
+                            (when (and (not escaped?)
+                                       (find (char text start) "+-.0123456789")
+                                       (cl-ppcre:scan "^[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)[eEdDsSfFlL][+-]?[0-9]{4,}$"
+                                                      (subseq text start (min i length))))
+                              (return-from request-data-number-out-of-range? t)))))))
+      nil)))
+
+(defun read-request-data (text)
+  "Lisp object. What TEXT, a string that came with a request, reads as:
+lists, strings, numbers, symbols and vectors of those, as gwl's pages
+send them and a person types them into a field.  Lists may nest
+*request-data-max-depth* deep.  The reader's # syntax is not taken, but
+for a vector; nothing is evaluated.  Text that does not read this way
+signals request-data-refused, an error.  A TEXT that is no string is
+returned as it is, and an empty one reads as nil, as read-safe-string
+does; read-safe-string remains for text the program itself wrote."
+  (cond ((not (stringp text)) text)
+        ((zerop (length text)) nil)
+        ((request-data-number-out-of-range? text)
+         (error 'request-data-refused :reason "a number out of range"))
+        (t (handler-case
+               (let ((*readtable* (request-data-readtable))
+                     (*read-eval* nil)
+                     (*read-default-float-format* 'double-float)
+                     (*request-data-depth* 0))
+                 (values (read-from-string text)))
+             (request-data-refused (condition) (error condition))
+             (error (condition)
+               (error 'request-data-refused :reason (princ-to-string condition)))))))
+
+(defun read-request-plist (text)
+  "List. As read-request-data, for text that must read as a plist: a list
+of even length.  Anything else signals request-data-refused."
+  (let ((plist (read-request-data text)))
+    (unless (and (listp plist)
+                 (handler-case (evenp (list-length plist)) (error () nil)))
+      (error 'request-data-refused :reason "not a plist"))
+    plist))
+
+(defun base64-decode-request-list (string)
+  "List. As base64-decode-list, for a string that came with a request: what
+it decodes to is read with read-request-data."
+  (read-request-data (base64-decode-safe string)))
 
 (defun root-path-to-query-arg (root-path)
   (format nil "~{~(~a~)~^+~}"
@@ -221,7 +342,7 @@ reserve-new-instance-id, is given back."
   (let ((made? nil))
     (unwind-protect
          (multiple-value-prog1
-             (apply #'make-object (read-safe-string part) make-object-args)
+             (apply #'make-object (read-request-data part) make-object-args)
            (setq made? t))
       (unless made? (release-instance-id instance-id)))))
          

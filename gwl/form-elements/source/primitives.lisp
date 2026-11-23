@@ -440,11 +440,11 @@ and cleared when the error is gone." error nil :settable)
               
          (t (ecase domain
               
-              (:pass-thru (list :typed-value (read-safe-string raw-value) :error nil))
+              (:pass-thru (list :typed-value (read-request-data raw-value) :error nil))
               
               (:string (list :typed-value raw-value :error nil))
           
-              (:boolean (let ((item (read-safe-string raw-value)))
+              (:boolean (let ((item (read-request-data raw-value)))
                           (if item (list :typed-value t :error nil)
                             (list :typed-value nil :error nil))))
       
@@ -455,12 +455,12 @@ and cleared when the error is gone." error nil :settable)
         
               ((:list-of-strings :list-of-anything)
                (multiple-value-bind (typed-value error)
-                   (ignore-errors (ensure-list (read-safe-string raw-value)))
+                   (ignore-errors (ensure-list (read-request-data raw-value)))
                  (list :typed-value typed-value 
                        :error (when (typep error 'error) error))))
               
               (:number (multiple-value-bind (typed-value error)
-                           (ignore-errors (read-safe-string raw-value))
+                           (ignore-errors (read-request-data raw-value))
                          (cond ((typep error 'error)
                                 (list :typed-value nil 
                                       :error (when (typep error 'error) error)))
@@ -692,7 +692,7 @@ eql for keywords, string-equal for strings, and equalp otherwise."
     (if (the multiple?)
         (ecase domain
           (:keyword (multiple-value-bind (possible-list error)
-                        (ignore-errors (read-safe-string raw-value))
+                        (ignore-errors (read-request-data raw-value))
                       (cond ((typep error 'error) (error error))
                             ((listp possible-list)
                              (values (mapcar #'make-keyword possible-list)
@@ -700,7 +700,7 @@ eql for keywords, string-equal for strings, and equalp otherwise."
                             (t (values (make-keyword raw-value) :keyword)))))
           ((:string :pass-thru)
            (multiple-value-bind (possible-list error)
-               (ignore-errors (read-safe-string raw-value))
+               (ignore-errors (read-request-data raw-value))
              (cond ((typep error 'error) (error error))
                    ((listp possible-list)
                     (values possible-list :list-of-strings))
@@ -708,14 +708,14 @@ eql for keywords, string-equal for strings, and equalp otherwise."
           
           ((:number :list-of-anything)
            (multiple-value-bind (possible-list error)
-               (ignore-errors (read-safe-string raw-value))
+               (ignore-errors (read-request-data raw-value))
              (cond ((typep error 'error) (error error))
                    ((listp possible-list)
-                    (values (mapcar #'read-safe-string possible-list) :list-of-anything))
-                   (t (values (read-safe-string raw-value) :number))))))
+                    (values (mapcar #'read-request-data possible-list) :list-of-anything))
+                   (t (values (read-request-data raw-value) :number))))))
       (ecase domain
-        (:list-of-anything (values (read-safe-string raw-value) :list-of-anything))
-        (:symbol (values (read-safe-string raw-value) :symbol))
+        (:list-of-anything (values (read-request-data raw-value) :list-of-anything))
+        (:symbol (values (read-request-data raw-value) :symbol))
         (:keyword (values (make-keyword raw-value) :keyword))
         ((:string :pass-thru) (values raw-value :string))
         (:number (values raw-value :number)))))))

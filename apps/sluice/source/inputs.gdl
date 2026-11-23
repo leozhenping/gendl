@@ -157,7 +157,7 @@ exponent marker or a ratio's slash."
                     raw-value)))
       (flet ((read-entry ()
                ;; the reader's own complaints name streams, not mistakes
-               (multiple-value-bind (value error) (ignore-errors (read-safe-string text))
+               (multiple-value-bind (value error) (ignore-errors (gwl::read-request-data text))
                  (if (typep error 'error)
                      (error "This does not read as a Lisp value.")
                      value))))
@@ -171,7 +171,7 @@ exponent marker or a ratio's slash."
                          (nth index (the choices))
                          (error "That is not one of the choices."))))
           ((:number :integer)
-           (let ((number (ignore-errors (read-safe-string text)))
+           (let ((number (ignore-errors (gwl::read-request-data text)))
                  (prior (the default)))
              (unless (realp number) (error "A number is wanted here."))
              (when (and (eql (the kind) :integer) (not (integerp number)))

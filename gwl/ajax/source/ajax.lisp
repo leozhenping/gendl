@@ -211,24 +211,32 @@ and the answer is nil."
   (unless (request-body-admissible? req ent) (return-from gdlAjax nil))
   (let* ((query (request-query req))
          (query-plist (gwl::assoc-list-to-plist query))
+         ;; args and fields are plists the page wrote; text that does not
+         ;; read as one (read-request-plist) is answered 400
          (plist (progn (when *debug?* (print-variables query-plist))
-		       (read-safe-string 
-			(base64-decode-safe (coerce (getf query-plist :|args|) 'string)))))
+                       (handler-case
+                           (read-request-plist
+                            (base64-decode-safe (coerce (getf query-plist :|args|) 'string)))
+                         (error ()
+                           (return-from gdlAjax (respond-bad-request req ent "unreadable args"))))))
          (fields 
           (progn (when *debug?* (print-variables plist))
-                 (let ((encoded-fields
-                        (read-safe-string 
-                         (base64-decode-safe (coerce (getf query-plist :|fields|) 
-                                                     'string)))))
-                   (mapcan 
-                    #'(lambda(key value)
-                        (list key 
-                              (if (or (glisp:match-regexp "^radio-" (string-downcase (format nil "~a" key)))
-                                      (glisp:match-regexp "-checkedp$" (string-downcase (format nil "~a" key))))
-                                  value
-				  (base64-decode-safe value))))
-                    (plist-keys encoded-fields)
-                    (plist-values encoded-fields)))))
+                 (handler-case
+                     (let ((encoded-fields
+                             (read-request-plist
+                              (base64-decode-safe (coerce (getf query-plist :|fields|) 
+                                                          'string)))))
+                       (mapcan 
+                        #'(lambda(key value)
+                            (list key 
+                                  (if (or (glisp:match-regexp "^radio-" (string-downcase (format nil "~a" key)))
+                                          (glisp:match-regexp "-checkedp$" (string-downcase (format nil "~a" key))))
+                                      value
+                                      (base64-decode-safe value))))
+                        (plist-keys encoded-fields)
+                        (plist-values encoded-fields)))
+                   (error ()
+                     (return-from gdlAjax (respond-bad-request req ent "unreadable fields"))))))
          (raw-fields (getf query-plist :|raw-fields|))
          (iid (getf plist :|iid|))
 
@@ -265,7 +273,10 @@ and the answer is nil."
               (gdlajax-respond req ent self iid query query-plist plist fields raw-fields held))
             (gdlajax-respond req ent self iid query query-plist plist fields raw-fields nil))
       (request-path-refused (condition)
-        (answer-request-path-refused req ent condition)))))
+        (answer-request-path-refused req ent condition))
+      ;; a function name, js values or a field's value that did not read
+      (request-data-refused ()
+        (respond-bad-request req ent "unreadable request text")))))
 
 (defun gdlajax-respond (req ent self iid query query-plist plist fields raw-fields held)
   "The rest of gdlAjax, from finding the objects PLIST names in the tree
@@ -277,9 +288,9 @@ caller holds it already (with-fresh-page-root), else nil."
          (respondent (progn (when *debug?* (print-variables plist))
                             (or (getf plist :|respondent|) bashee)))
          (function (let ((func (getf plist :|function|)))
-		     (if (stringp func) (read-safe-string func) func)))
+		     (if (stringp func) (read-request-data func) func)))
 	 (js-vals (let ((jsvals (getf query-plist :|jsvals|)))
-		    (when jsvals (read-safe-string jsvals))))
+		    (when jsvals (read-request-data jsvals))))
          (arguments (getf plist :|arguments|)))
     (when *debug?* (print-variables query))
 
