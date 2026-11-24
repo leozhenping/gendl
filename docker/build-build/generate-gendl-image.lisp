@@ -99,6 +99,19 @@
    swank-io-package::swank-arglists
    swank-io-package::swank-repl))
 
+;;; Glime's Lisp half (emacs/glime.lisp), compiled: a slime whose
+;;; glime.el is of the same release then finds it here and sends
+;;; nothing over the connection.
+(let ((source (merge-pathnames "emacs/glime.lisp"
+                               (pathname (%build-getenv "GENDL_SOURCE" "/src/gendl/")))))
+  (format t "~&Compiling and loading ~a...~%" source)
+  (multiple-value-bind (fasl warnings? failure?)
+      (compile-file source :output-file (merge-pathnames "glime" *staging*))
+    (declare (ignore warnings?))
+    (when (or (null fasl) failure?)
+      (error "~a did not compile." source))
+    (load fasl)))
+
 ;;; A REPL created from a bare slime connection (not through the
 ;;; bundled emacs, which does this itself) shows the Gendl banner and
 ;;; starts the services.
