@@ -19,6 +19,7 @@
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
   (:file "gdl/source/follow-root-path-data")
+  (:file "gdl/source/iteration-arms")
   (:file "gdl/source/make-keyword")
   (:file "gdl/source/previous-value-structural")
   (:file "gdl/source/set-inside-computation")

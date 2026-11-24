@@ -710,6 +710,112 @@ CL (2026-11-20), and on those and the rest this is unwind-protect."
               ,@cleanup-forms))
   #-sbcl `(unwind-protect ,protected-form ,@cleanup-forms))
 
+;;;
+;;; One iteration written two ways, kept together.
+;;;
+;;; New code leans to the do and map families; where more is warranted it
+;;; writes loop or iterate, whichever says it better, and needs nothing
+;;; from here.  This is for the site whose writer chose to write BOTH,
+;;; side by side (optional: the user, 2026-11-23): the two forms live in
+;;; one glisp:iterating, and a switch says which one runs.  A site
+;;; written one way is not touched by the switch.
+;;;
+
+;; read by the macro while a file is being compiled, so it must exist then
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *iteration-arms* :both
+    "Keyword, read when a glisp:iterating form is COMPILED.  :both (the
+default) compiles both of its arms and leaves the choice to
+*iteration-style* when the code runs.  :loop or :iterate compiles that
+arm alone, and the other is not in the compiled code at all.  Bind it
+around the compilation of a file to choose for that file."))
+
+(defvar *iteration-style* :loop
+  "Keyword, :loop (the default) or :iterate.  Which arm of a
+glisp:iterating form runs, in code compiled with *iteration-arms* :both.
+Code compiled with one arm does not read it.  A cached slot keeps the
+value the style of its computation gave it: changing the style does not
+recompute it.")
+
+(defvar *iteration-sites-run* nil
+  "Inside both-iteration-styles on this thread: a cons whose car counts
+the glisp:iterating forms that have run.  NIL elsewhere.")
+
+(define-condition iteration-styles-differ (error)
+  ((form :initarg :form :reader iteration-styles-form)
+   (by-loop :initarg :by-loop :reader iteration-styles-by-loop)
+   (by-iterate :initarg :by-iterate :reader iteration-styles-by-iterate))
+  (:report (lambda (condition stream)
+             (format stream "The two arms differ for ~s: under :loop ~s, under :iterate ~s."
+                     (iteration-styles-form condition)
+                     (iteration-styles-by-loop condition)
+                     (iteration-styles-by-iterate condition))))
+  (:documentation "Signalled by both-iteration-styles when its form gave
+different values under the two styles."))
+
+(define-condition iteration-styles-untested (error)
+  ((form :initarg :form :reader iteration-styles-form)
+   (ran-by-loop :initarg :ran-by-loop :reader iteration-styles-ran-by-loop)
+   (ran-by-iterate :initarg :ran-by-iterate :reader iteration-styles-ran-by-iterate))
+  (:report (lambda (condition stream)
+             (format stream "~s was not tested under both styles: ~a glisp:iterating form~:p ran under :loop and ~a under :iterate.  A value kept from an earlier computation (a cached slot of an object made before) is handed back without running either arm: make what the form reads inside the form.  Code compiled with one arm runs none."
+                     (iteration-styles-form condition)
+                     (iteration-styles-ran-by-loop condition)
+                     (iteration-styles-ran-by-iterate condition))))
+  (:documentation "Signalled by both-iteration-styles when the two styles did
+not run the same glisp:iterating forms, or ran none: the comparison would
+have compared a value with itself."))
+
+(defmacro iterating (&key ((:loop loop-form) nil loop?) ((:iterate iterate-form) nil iterate?))
+  "One iteration written two ways: LOOP-FORM, a whole form written with
+loop, and ITERATE-FORM, the same written with iterate (iter:iter).  Which
+is compiled, and which runs, *iteration-arms* and *iteration-style* say.
+Both arms are always read.  For a site whose writer wrote both; a site
+written one way is written plainly, without this.  Test a site with
+both-iteration-styles.
+
+  (glisp:iterating
+    :loop    (loop for (key value) on plist by #'cddr
+                   collect (cons key value))
+    :iterate (iter:iter (iter:for (key value) on plist by #'cddr)
+                        (iter:collect (cons key value))))"
+  (unless (and loop? iterate?)
+    (error "glisp:iterating wants both a :loop and an :iterate form; a site written one way needs no glisp:iterating."))
+  (ecase *iteration-arms*
+    (:loop loop-form)
+    (:iterate iterate-form)
+    (:both `(progn
+              (when *iteration-sites-run* (incf (car *iteration-sites-run*)))
+              (if (eq *iteration-style* :iterate) ,iterate-form ,loop-form)))))
+
+(defun call-with-both-iteration-styles (thunk test form)
+  (flet ((run (style)
+           (let ((*iteration-style* style)
+                 (*iteration-sites-run* (list 0)))
+             (values (funcall thunk) (car *iteration-sites-run*)))))
+    (multiple-value-bind (by-loop ran-by-loop) (run :loop)
+      (multiple-value-bind (by-iterate ran-by-iterate) (run :iterate)
+        (cond ((or (zerop ran-by-loop) (/= ran-by-loop ran-by-iterate))
+               (error 'iteration-styles-untested
+                      :form form :ran-by-loop ran-by-loop :ran-by-iterate ran-by-iterate))
+              ((not (funcall test by-loop by-iterate))
+               (error 'iteration-styles-differ
+                      :form form :by-loop by-loop :by-iterate by-iterate))
+              (t (values by-loop ran-by-loop)))))))
+
+(defmacro both-iteration-styles (form &key (test '#'equalp))
+  "Values: FORM's value, and how many glisp:iterating forms ran for it.
+Evaluates FORM under each style and signals iteration-styles-differ when
+the two values differ by TEST (equalp by default).  FORM must make what
+it reads: a slot cached before, on an object made outside FORM, is handed
+back without running either arm, and then the two styles are not both
+tested.  That is noticed, and signalled as iteration-styles-untested,
+whenever the two styles did not run the same number of glisp:iterating
+forms, or ran none.  For code compiled with *iteration-arms* :both.
+
+  (glisp:both-iteration-styles (the-object (make-object 'my-part) outline))"
+  `(call-with-both-iteration-styles #'(lambda () ,form) ,test ',form))
+
 (defmacro cas-svref (vector index old new)
   "Atomic compare-and-swap on (svref VECTOR INDEX): if it is EQ to OLD,
 store NEW and return T, else return NIL.  Only where the Lisp has its own

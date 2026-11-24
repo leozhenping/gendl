@@ -414,6 +414,12 @@ If you are interested in this effort we would love to hear from you at open-sour
    #:with-uninterrupted-cleanup
    #:without-interrupts
    #:*interrupts-deferred?*
+   #:iterating
+   #:*iteration-arms*
+   #:*iteration-style*
+   #:both-iteration-styles
+   #:iteration-styles-differ
+   #:iteration-styles-untested
    #:cas-svref
    #:cas-car
    #:cas-cdr
