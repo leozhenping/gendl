@@ -193,6 +193,48 @@ for exactly this.)
 - A pile of parts at the origin, or parts sliding along their own long
   axis, means placement or orientation is wrong -- see the cube above.
 
+## A default image is a runtime: closed until opened (2026-11-23)
+
+A Gendl image as built serves applications: certain addresses, certain
+calls, and that is all.  One Lisp serves many visitors' sessions at
+once, and that is sound only while nothing lets a visitor run code in
+it.  The rules that keep it so, for anything added to gwl, to an app
+that ships in the image, or to an application built on them:
+
+- **Closed by default, opened on purpose.**  A new address, door or
+  callable page function does nothing for a visitor until something
+  says it should: an application's page by `publish-gwl-app`; a gdlAjax
+  function by being rendered by the page or listed in its
+  `ajax-callable-functions`; a stream action by `datastar-actions`; a
+  slot a form may set by `:settable`, and forms at all by the root
+  sheet's `respond-to-forms?`.  The default of every such switch is the
+  closed side.
+- **A developer's surface exists only in a developer's image.**  An
+  object browser, a documentation or test page, and any function that
+  evaluates, loads, compiles, updates, sets `self` or opens a file a
+  request names is a developer's.  It is offered when the image says
+  whose it is (`gwl:*developing?*`, or `GENDL_DEVELOPING=true` in the
+  environment) or when the deployment names what it wants
+  (`gwl:*developer-portals*`, `gwl:*make-door-types*`), and not
+  otherwise.  Publish such an address with `gwl:publish-developer-app`
+  (or wrap its function in `gwl:developer-portal-function`), AND have
+  the function behind it refuse for itself: a page can be reached by
+  more than one way.
+- **Request text is data.**  It never reaches the Lisp reader as such,
+  nor an evaluator: read it with gwl's own reader for request text
+  (`gwl::read-request-data`, `read-request-plist`), find what it names
+  among what already exists (`gwl::follow-request-path` for a path,
+  `gwl::form-settable-key` for a slot), and decode a body with
+  `gwl:request-body-text`.
+- **Each default has a test of the closed side.**  A switch of this
+  kind comes with a regression test in which the public side refuses
+  and the developer's side acts, over real requests where a request
+  is how it would be reached: `regression/gwl/source/browser-audience.lisp`,
+  `form-settable.lisp` and `ajax-allowlist.lisp` are the models.
+- **Swank is the same.**  A default image starts no Swank; the
+  container's start script starts one only when `START_SWANK` says so,
+  and a developer's launcher (`docker/run`) is what says so.
+
 ## cl-who LHTML Format
 
 When working with GDL web applications (GWL - Generative Web Language), use **cl-who native format** for HTML generation.
@@ -745,9 +787,15 @@ eval the three forms, not the file (pitfall 5 above).
   address names: elsewhere `/make` makes only the types on
   `gwl:*make-door-types*` (an application's own address, from
   `publish-gwl-app`, needs no entry), and a sheet's update and break
-  pages do nothing.  A developer's image says `(setq gwl:*developing?*
-  t)`, or has `GENDL_DEVELOPING=true` in its environment, which gwl's
-  `initialize` reads at start.
+  pages do nothing.  Gendl's own developer's addresses (`/sluice`,
+  `/sluice-demo`, `/geysr`, `/yayao`, `/test-view`, `/color-map`,
+  `/color-palette`, `/demos/robot`) are published with
+  `gwl:publish-developer-app`: outside a developer's image each answers
+  as an address that does not exist, unless the deployment lists it on
+  `gwl:*developer-portals*`.  An application's page built on the sluice
+  has its own address and is untouched.  A developer's image says
+  `(setq gwl:*developing?* t)`, or has `GENDL_DEVELOPING=true` in its
+  environment, which gwl's `initialize` reads at start.
 - A form posted to `/answer` sets the slots its page declares
   `:settable`, named by its fields, and no plain input
   (`gwl::form-settable-key`): what a page is configured with is not a
