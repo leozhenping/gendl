@@ -964,6 +964,10 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*max-node-depth*
      #:*developing?*
      #:*make-door-types*
+     #:*developer-portals*
+     #:developer-portal-open?
+     #:developer-portal-function
+     #:publish-developer-app
      #:*mime-file-types*
      #:*max-id-value*
      #:*ajax-callable-default*

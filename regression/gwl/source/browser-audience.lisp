@@ -168,6 +168,47 @@ set its own audience: the status, and the audience it has afterwards."
                (list status (the-object page audience)))
           (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
 
+;;
+;; The addresses gendl itself publishes for developers -- the two
+;; browsers, the documentation browser, the test and demonstration pages
+;; -- are offered only in a developer's image, or where a deployment
+;; lists them on gwl:*developer-portals*; anywhere else each answers as
+;; an address that does not exist.
+;;
+
+(defparameter *browser-audience-portals*
+  (list "/sluice" "/sluice-demo" "/geysr" "/yayao" "/test-view"
+        "/color-map" "/color-palette" "/demos/robot"))
+
+(defun browser-audience-session-keys ()
+  (let (keys)
+    (gwl:with-session-registries
+      (maphash #'(lambda (key entry) (declare (ignore entry)) (push key keys))
+               gwl:*instance-hash-table*))
+    keys))
+
+(defun browser-audience-portal-answers (developing? listed)
+  "For each of *browser-audience-portals*, :open or :closed (answered 404),
+with gwl:*developing?* DEVELOPING? and LISTED on gwl:*developer-portals*."
+  (let ((portals gwl:*developer-portals*)
+        (before (browser-audience-session-keys)))
+    (unwind-protect
+         (with-browser-audience-globals (developing? nil)
+           (setq gwl:*developer-portals* listed)
+           (mapcar #'(lambda (path)
+                       (let ((status (handler-case
+                                         (nth-value 1 (net.aserve.client:do-http-request
+                                                          (form-settable-url path) :redirect nil))
+                                       (error () :signaled))))
+                         (case status
+                           (404 :closed)
+                           ((200 302) :open)
+                           (t status))))
+                   *browser-audience-portals*))
+      (setq gwl:*developer-portals* portals)
+      (dolist (key (set-difference (browser-audience-session-keys) before))
+        (ignore-errors (gwl::clear-instance key))))))
+
 (defun browser-audience-cases ()
   (let ((gdl::*notify-cons* nil)
         (*error-output* (make-broadcast-stream))
@@ -200,7 +241,12 @@ set its own audience: the status, and the audience it has afterwards."
                            (browser-audience-make t nil))
           ;; a sheet's update page: not a developer's image; a developer's
           :update-page (list (browser-audience-update nil)
-                             (browser-audience-update t)))))
+                             (browser-audience-update t))
+          ;; gendl's own developer's addresses, in *browser-audience-portals*'
+          ;; order: by default; in a developer's image; two of them listed
+          :portals-default (browser-audience-portal-answers nil nil)
+          :portals-developer (browser-audience-portal-answers t nil)
+          :portals-listed (browser-audience-portal-answers nil (list "/sluice-demo" "/yayao")))))
 
 (define-object browser-audience (base-object)
   :computed-slots

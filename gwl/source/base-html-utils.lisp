@@ -397,6 +397,54 @@ reserve-new-instance-id, is given back."
 
 
 
+(defparameter *developer-portals* nil
+  "List of strings. The built-in developer's addresses this deployment
+offers although its image is not a developer's: \"/sluice\", \"/yayao\"
+and the like, each as it is published.  In a developer's own image
+(gwl:*developing?* true) all of them are offered and this list is not
+looked at.  In any other image an address published with
+publish-developer-app or developer-portal-function answers as one that
+does not exist unless it is listed here.")
+
+(defun developer-portal-open? (path)
+  "True when the developer's address PATH is offered by this image: it is
+a developer's image, or the deployment lists PATH on *developer-portals*.
+Asked at each request, so either can be changed while the server runs."
+  (or *developing?*
+      (and (member path *developer-portals* :test #'string=) t)))
+
+(defun developer-portal-function (path function)
+  "Function of a request and its entity, for publish: FUNCTION when the
+developer's address PATH is offered (developer-portal-open?), else the
+answer of an address that does not exist."
+  #'(lambda (req ent)
+      (if (developer-portal-open? path)
+          (funcall function req ent)
+          (net.aserve::failed-request req))))
+
+(defun publish-developer-app (path string-or-symbol &key host publish-args make-object-args (server *http-server*))
+  "Void. As publish-gwl-app, for an address meant for developers (an
+object browser, a documentation or test page): it is offered only in a
+developer's image or where the deployment lists PATH on
+*developer-portals* (developer-portal-open?), and answers as an address
+that does not exist anywhere else.  An application's own address is made
+with publish-gwl-app."
+  (apply #'publish
+         :path path
+         :server server
+         :function (developer-portal-function
+                    path
+                    #'(lambda (req ent)
+                        (gwl-make-object req ent
+                                         (if (stringp string-or-symbol)
+                                             string-or-symbol
+                                             ;; with its package, whatever
+                                             ;; package is current here
+                                             (let ((*package* (find-package :keyword)))
+                                               (format nil "~s" string-or-symbol)))
+                                         :make-object-args make-object-args)))
+         (append (when host (list :host host)) publish-args)))
+
 (defun publish-gwl-app (path string-or-symbol &key host publish-args make-object-args (server *http-server*))
   "Void. Publishes an application, optionally with some initial arguments to be passed in as input-slots.
 

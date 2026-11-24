@@ -33,14 +33,8 @@
 
 (defun publish-color-map (server)
 
-  (publish :path "/color-map"
-	   :server server
-	   :function #'(lambda(req ent)
-			 (gwl-make-part req ent 'color-map)))
-
-  (publish :path "/color-palette"
-	   :server server
-	   :function #'(lambda(req ent)
-			 (gwl-make-part req ent 'color-map))))
+  ;; developer's addresses (*developer-portals*)
+  (publish-developer-app "/color-map" 'color-map :server server)
+  (publish-developer-app "/color-palette" 'color-map :server server))
 
 (pushnew 'publish-color-map *publishers*)

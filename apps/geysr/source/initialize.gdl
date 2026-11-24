@@ -57,6 +57,7 @@
     (mapc #'(lambda(prefix file)
 	      (publish-directory :prefix prefix :server server :destination file))
           `("/geysr-static") `(,*static*)))
-  (publish-gwl-app "/geysr" 'assembly :server server))
+  ;; a developer's address (gwl:*developer-portals*)
+  (gwl:publish-developer-app "/geysr" 'assembly :server server))
 
 (pushnew 'publish-geysr *publishers*)

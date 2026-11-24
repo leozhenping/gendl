@@ -25,7 +25,10 @@
 ;;;
 
 (defun publish-yayao (server)
-  (publish-gwl-app "/yayao" 'browser :server server))
+  ;; a developer's address: offered in a developer's image, or where a
+  ;; deployment lists "/yayao" on gwl:*developer-portals*.  publish-browser!
+  ;; below publishes it on purpose, at any path, for anyone.
+  (gwl:publish-developer-app "/yayao" 'browser :server server))
 
 (pushnew 'publish-yayao *publishers*)
 

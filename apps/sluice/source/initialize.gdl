@@ -95,7 +95,10 @@ built image carries beside its gdl home."
   (unless *static* (initialize))
   (when (and *static* (probe-file *static*))
     (publish-directory :prefix "/sluice-static" :server server :destination *static*))
-  (publish-gwl-app "/sluice" 'assembly :server server)
-  (publish-gwl-app "/sluice-demo" 'demo :server server))
+  ;; developer's addresses: offered in a developer's image, or where a
+  ;; deployment lists them (gwl:*developer-portals*).  A page of an
+  ;; application built on the sluice has its own address and is untouched.
+  (gwl:publish-developer-app "/sluice" 'assembly :server server)
+  (gwl:publish-developer-app "/sluice-demo" 'demo :server server))
 
 (pushnew 'publish-sluice *publishers*)

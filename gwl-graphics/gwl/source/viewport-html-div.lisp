@@ -221,5 +221,6 @@ on the floor of the room the viewer is in."
 
 (with-all-servers
     (server)
-    (publish-gwl-app "/test-view" 'test-viewport-page
-		     :server server))
+    ;; a developer's address (*developer-portals*)
+    (publish-developer-app "/test-view" 'test-viewport-page
+                           :server server))

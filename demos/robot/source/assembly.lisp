@@ -349,10 +349,9 @@ to the src/ directory distributed with GDL.
 
 
 
-(publish :path "/demos/robot"
-         :function 
-         #'(lambda(req ent)
-             (gwl-make-object req ent "robot:assembly")))
+;; a built-in demonstration: offered in a developer's image, or where a
+;; deployment lists "/demos/robot" on gwl:*developer-portals*
+(gwl:publish-developer-app "/demos/robot" "robot:assembly")
 
 
 
