@@ -104,7 +104,7 @@
     (when start-https? (gwl:start-gwl :https? t))
     (when start-swank?
       (swank:create-server
-       :port (parse-integer (or (uiop:getenv "SWANK_PORT") 4200))
+       :port (parse-integer (or (uiop:getenv "SWANK_PORT") "4200"))
        :interface "0.0.0.0" :dont-close t))
     ;;
 

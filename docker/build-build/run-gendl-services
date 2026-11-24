@@ -30,7 +30,9 @@ export TELNET_HOST_PORT=${TELNET_HOST_PORT:-5023}
 
 export START_HTTP=${START_HTTP:-false}
 export START_HTTPS=${START_HTTPS:-false}
-export START_SWANK=${START_SWANK:-true}
+# No Swank unless the deployment asks for one: docker/run, the
+# developer's launcher, says START_SWANK=true itself.
+export START_SWANK=${START_SWANK:-false}
 export START_TELNET=${START_TELNET:-false}
 
 cd ${GENDL_DIR}
