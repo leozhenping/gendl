@@ -176,9 +176,13 @@ set its own audience: the status, and the audience it has afterwards."
 ;; an address that does not exist.
 ;;
 
+;; The six that gwl's publishers make each time a server starts.  Two more
+;; developer's addresses, /test-view and /demos/robot, are published when
+;; their source files are loaded: present in a Lisp that loaded Gendl from
+;; source, absent from a built image whose server was made later, and so
+;; not asked for here.
 (defparameter *browser-audience-portals*
-  (list "/sluice" "/sluice-demo" "/geysr" "/yayao" "/test-view"
-        "/color-map" "/color-palette" "/demos/robot"))
+  (list "/sluice" "/sluice-demo" "/geysr" "/yayao" "/color-map" "/color-palette"))
 
 (defun browser-audience-session-keys ()
   (let (keys)
