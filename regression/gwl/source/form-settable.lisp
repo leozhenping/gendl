@@ -30,6 +30,10 @@
 ;; field goes twice, in upper and in lower case: the answers are then the
 ;; same on an image of either case.
 ;;
+;; A page may name the slots its forms may set (form-settable-slots, a
+;; list): a slot it declares :settable for its own code and leaves off the
+;; list stays.
+;;
 ;; A page may also take no forms at all (the root sheet's
 ;; respond-to-forms? nil): /answer then sets nothing and answers 404, and
 ;; a form the page writes with with-form-string does not send itself.
@@ -50,6 +54,10 @@
 
 (define-object form-settable-closed (form-settable-page)
   :input-slots ((respond-to-forms? nil)))
+
+;; a page that names the one slot its forms may set
+(define-object form-settable-listed (form-settable-page)
+  :input-slots ((form-settable-slots (list :declared))))
 
 (defparameter *form-settable-address* "/regression-form-settable")
 
@@ -112,6 +120,20 @@ declares :settable: the status and the slot afterwards."
                    (and (search "onsubmit" (the-object page form-html)) t))
           (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
 
+(defparameter *form-settable-listed-address* "/regression-form-settable-listed")
+
+(defun form-settable-listed-case ()
+  "A page whose form-settable-slots names one of the two slots it
+declares :settable, sent a form naming both: the two slots afterwards."
+  (gwl:publish-gwl-app *form-settable-listed-address* 'form-settable-listed)
+  (let ((page (form-settable-mint *form-settable-listed-address* 'form-settable-listed)))
+    (if (null page)
+        (list :not-minted)
+        (unwind-protect
+             (progn (form-settable-post page '(:offered "after" :declared "after"))
+                    (list (the-object page offered) (the-object page declared)))
+          (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
+
 (defun form-settable-cases ()
   (let ((gdl::*notify-cons* nil)
         (*error-output* (make-broadcast-stream)))
@@ -136,7 +158,9 @@ declares :settable: the status and the slot afterwards."
                         ;; a page that takes forms writes one that sends itself
                         :form-stops-itself (and (search "onsubmit" (the-object page form-html)) t)))
              (ignore-errors (gwl::clear-instance (the-object page instance-id))))
-           (list :takes-no-forms (form-settable-closed-case)))))))
+           (list :takes-no-forms (form-settable-closed-case)
+                 ;; offered and declared, of which the page lists declared
+                 :lists-its-slots (form-settable-listed-case)))))))
 
 (define-object form-settable (base-object)
   :computed-slots

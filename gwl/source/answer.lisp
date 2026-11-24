@@ -204,16 +204,23 @@ a message OBJECT's type declares :settable, or requires as an input,
 going by the most specific type that defines it.  A plain input slot is
 not one, though set-slot! itself has taken any input since 2026-10-29: a
 form sets what a page offers to forms by declaring it settable, and the
-inputs a page is configured with are not a form's to set.  NAME is looked
-up as it is spelled and never made into a symbol; NIL for an object the
-classic kernel did not make."
+inputs a page is configured with are not a form's to set.  A page that
+gives a list as its form-settable-slots narrows this to the slots in it.
+NAME is looked up as it is spelled and never made into a symbol; NIL for
+an object the classic kernel did not make."
   (let ((key (and object (find-symbol (string name) :keyword))))
     (when key
       (flet ((names? (symbols)
                (find (symbol-name key) symbols :key #'symbol-name :test #'string=)))
         (dolist (class (glisp:class-precedence-list (class-of object)) nil)
           (when (and (typep class 'gdl::gdl-class) (names? (gdl::messages class)))
-            (return (and (names? (gdl::settable-slots class)) key))))))))
+            (return (and (names? (gdl::settable-slots class))
+                         ;; and, where the page names the slots its forms
+                         ;; may set, one of those (form-settable-slots)
+                         (let ((allowed (handler-case (the-object object form-settable-slots)
+                                          (error () :settable))))
+                           (or (not (listp allowed)) (member key allowed)))
+                         key))))))))
 
 (defun finish-answer (req ent &key query requestor iid hash-entry root-object)
   (let* ((skin (third hash-entry))

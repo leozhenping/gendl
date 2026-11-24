@@ -291,7 +291,14 @@ nothing."
 with two dollar signs) or is under one.  Such a page's address answers
 only in a developer's image (gwl:*developing?*), and as an address that
 does not exist in any other."
-    developer-page? (and (some #'developer-step? (the root-path)) t)))
+    developer-page? (and (some #'developer-step? (the root-path)) t))
+
+   ("Keyword :settable or list of keywords. Which of this page's slots a form
+posted to /answer may set, among those it declares :settable.  :settable,
+the default: all of them.  A list: only the slots named in it, so that a
+slot declared :settable for the page's own code to set is not a form's to
+set.  Read on the page the form is for."
+    form-settable-slots :settable))
 
   
   :computed-slots
