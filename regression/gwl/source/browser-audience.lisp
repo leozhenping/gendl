@@ -146,6 +146,36 @@ drawn its development links."
          (write-the-object (the-object page $$update) main-sheet))))
     (- (the-object page stamp) before)))
 
+(defun browser-audience-update-address (developing?)
+  "A page minted at its address, its update page's own address asked for
+over HTTP with gwl:*developing?* DEVELOPING?: the status, how many times
+the page's stamp was worked out again (1 when updated), and the status of
+a form whose requestor names the update page."
+  (gwl:publish-gwl-app *browser-audience-stamped-address* 'browser-audience-stamped)
+  (let ((page (form-settable-mint *browser-audience-stamped-address* 'browser-audience-stamped)))
+    (if (null page)
+        (list :not-minted)
+        (unwind-protect
+             (let ((address (the-object page $$update url))
+                   (before (the-object page stamp)))
+               (with-browser-audience-globals (developing? nil)
+                 (let ((status (handler-case
+                                   (nth-value 1 (net.aserve.client:do-http-request
+                                                    (form-settable-url address) :redirect nil))
+                                 (error () :signaled)))
+                       (by-path (handler-case
+                                    (nth-value 1 (net.aserve.client:do-http-request
+                                                     (form-settable-url
+                                                      (format nil "/answer?iid=~a&requestor=~a"
+                                                              (the-object page instance-id)
+                                                              (symbol-name :$$update)))
+                                                   :redirect nil))
+                                  (error () :signaled))))
+                   (list status (- (the-object page stamp) before) by-path))))
+          (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
+
+(defparameter *browser-audience-stamped-address* "/regression-browser-audience-stamped")
+
 (defun browser-audience-ajax ()
   "A public sluice minted at its address, then asked through gdlAjax to
 set its own audience: the status, and the audience it has afterwards."
@@ -246,6 +276,10 @@ with gwl:*developing?* DEVELOPING? and LISTED on gwl:*developer-portals*."
           ;; a sheet's update page: not a developer's image; a developer's
           :update-page (list (browser-audience-update nil)
                              (browser-audience-update t))
+          ;; its own address, and a form naming it: not a developer's
+          ;; image; a developer's
+          :update-address (list (browser-audience-update-address nil)
+                                (browser-audience-update-address t))
           ;; gendl's own developer's addresses, in *browser-audience-portals*'
           ;; order: by default; in a developer's image; two of them listed
           :portals-default (browser-audience-portal-answers nil nil)

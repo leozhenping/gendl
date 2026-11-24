@@ -802,8 +802,10 @@ eval the three forms, not the file (pitfall 5 above).
   The same variable opens `/make`, which makes a page of any type its
   address names: elsewhere `/make` makes only the types on
   `gwl:*make-door-types*` (an application's own address, from
-  `publish-gwl-app`, needs no entry), and a sheet's update and break
-  pages do nothing.  Gendl's own developer's addresses (`/sluice`,
+  `publish-gwl-app`, needs no entry), and a sheet's developer's
+  children (its update and break pages, any child whose name begins
+  with `$$`) answer as addresses that do not exist and are named by no
+  request's path (`developer-page?`, `gwl::developer-step?`).  Gendl's own developer's addresses (`/sluice`,
   `/sluice-demo`, `/geysr`, `/yayao`, `/test-view`, `/color-map`,
   `/color-palette`, `/demos/robot`) are published with
   `gwl:publish-developer-app`: outside a developer's image each answers

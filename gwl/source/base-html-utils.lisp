@@ -63,6 +63,17 @@ by user application code.")
 no ignore-errors on the way swallows it: the door that read the path
 answers it (with 403)."))
 
+(defun developer-step? (step)
+  "True when STEP, a step of a root path, names one of a sheet's
+developer's children: the update and break pages and the like, whose
+names begin with two dollar signs."
+  (let ((name (if (consp step) (first step) step)))
+    (and (or (symbolp name) (stringp name))
+         (let ((text (string name)))
+           (and (> (length text) 2)
+                (char= (char text 0) #\$)
+                (char= (char text 1) #\$))))))
+
 (defun follow-request-path (root path)
   "The object PATH, a root path that came with a request, names in the
 tree of ROOT.  Each step must name a child of the object reached so far:
@@ -78,7 +89,10 @@ message."
              ;; looked up, not made: a name the image has no keyword for
              ;; names no child
              (key (when (or (symbolp name) (stringp name)) (request-keyword name))))
+        ;; a sheet's developer's children are reached by a request only
+        ;; in a developer's image (*developing?*)
         (unless (and key
+                     (or *developing?* (not (developer-step? key)))
                      (or (member key (the-object object %object-keywords%))
                          (member key (the-object object %hidden-object-keywords%)))
                      (every #'atom indices)

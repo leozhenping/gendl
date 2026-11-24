@@ -284,7 +284,14 @@ from the root sheet.  T by default.  A page whose calls all go by gdlAjax
 or a stream, and that posts no form, says nil: /answer then answers a
 form that names its session as an address that does not exist, and sets
 nothing."
-    respond-to-forms? t))
+    respond-to-forms? t)
+
+   ("Boolean. True for a page that is one of a sheet's developer's children
+(its update and break pages and the like, the children whose names begin
+with two dollar signs) or is under one.  Such a page's address answers
+only in a developer's image (gwl:*developing?*), and as an address that
+does not exist in any other."
+    developer-page? (and (some #'developer-step? (the root-path)) t)))
 
   
   :computed-slots
@@ -841,6 +848,10 @@ the page now at PART's root path instead (current-part), found once the
 root has been brought up to date if it was marked for it and with the
 root's response lock held from then until the reply is written; a path
 that leads to no page any more is answered as not found."
+  ;; a developer's page (developer-page?) is not there outside a
+  ;; developer's image
+  (when (and (not *developing?*) (the-object part developer-page?))
+    (return-from respond-with-part (net.aserve::failed-request req)))
   (if (not *refresh-pages-on-redefinition?*)
       (progn
         (the-object part before-response!)
