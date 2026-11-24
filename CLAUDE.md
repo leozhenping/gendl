@@ -100,7 +100,12 @@ for exactly this.)
   clause that acts, collects, appends, finds or tests, not the rarer
   corners of its grammar.  This is a lean for new code (the user,
   2026-11-23), not a ban: a `loop` already written is left alone, and
-  nothing is rewritten for the sake of it.
+  nothing is rewritten for the sake of it.  A site may also be written
+  both ways, side by side, in one `glisp:iterating` form (optional;
+  `glisp:both-iteration-styles` is its test, and
+  `glisp:*iteration-arms*` and `glisp:*iteration-style*` say which arm
+  is compiled and which runs); a site written one way is written
+  plainly.
 - Whichever form is chosen, keep its cost what the plainest loop's
   would be, time and space of the same order.  An early exit stays an
   early exit; a count is a `dotimes`, not a map over a list made for
@@ -120,6 +125,11 @@ for exactly this.)
   | the first match, or a test over a list | `find`, `find-if`, `position`, `member`, `assoc`, `some`, `every`, which stop at the match; or `do` with `(return value)` |
   | collecting where none of these fits | `do`, its accumulator reversed once at the end; or `loop` / `iter:iter` with `collect` |
 
+- `nreverse` is destructive: it rearranges the list's own cells, and
+  any other holder of that list is left with a wrecked one.  Use it
+  only on a list the code has just built, as the accumulator above is;
+  on a list that came from elsewhere (a slot's value, an argument, a
+  quoted constant) use `reverse`.
 - Over the members of a sequence use Gendl's own forms, which make no
   list of indices: `(list-elements (the parts) (the-element volume))`
   (a third argument filters), `sum-elements`, `max-of-elements`,
