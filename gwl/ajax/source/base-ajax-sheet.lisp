@@ -769,7 +769,16 @@ in the applicable lens for html-format."
                                          ,(if local-anchor
                                                  `(if ,local-anchor (format nil "#~a" ,local-anchor) "")
                                                  "")))
-                :enctype ,enctype :target ,target :class ,class :on-submit ,on-submit
+                :enctype ,enctype :target ,target :class ,class
+                ;; On a page that takes no forms (the root sheet's
+                ;; respond-to-forms? nil) the form itself is never sent:
+                ;; its fields go by gdlAjax as they change, and Enter in
+                ;; one of them only ends the edit.
+                :onsubmit (or ,on-submit
+                              (unless (handler-case (the root respond-to-forms?)
+                                        ;; a root that is no sheet: forms as ever
+                                        (error () t))
+                                "if (document.activeElement) document.activeElement.blur(); return false;"))
                 (:input :type :hidden :name :|requestor|
 		 :value ,(if (null requestor) `(the url-encoded-root-path)
                              `(the-object ,requestor url-encoded-root-path)))

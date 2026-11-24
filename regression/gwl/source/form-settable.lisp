@@ -31,7 +31,8 @@
 ;; same on an image of either case.
 ;;
 ;; A page may also take no forms at all (the root sheet's
-;; respond-to-forms? nil): /answer then sets nothing and answers 404.
+;; respond-to-forms? nil): /answer then sets nothing and answers 404, and
+;; a form the page writes with with-form-string does not send itself.
 ;;
 
 (define-object form-settable-parent (base-html-page)
@@ -43,6 +44,8 @@
                 (narrowed "before"))
   :computed-slots ((declared "before" :settable)
                    (fixed "before")
+                   ;; a form as with-form-string writes one for this page
+                   (form-html (with-form-string () (:p "a form")))
                    (body (with-cl-who-string () (:p "form-settable")))))
 
 (define-object form-settable-closed (form-settable-page)
@@ -104,7 +107,9 @@ declares :settable: the status and the slot afterwards."
         (list :not-minted)
         (unwind-protect
              (list (form-settable-post page '(:offered "after"))
-                   (the-object page offered))
+                   (the-object page offered)
+                   ;; and the form such a page writes does not send itself
+                   (and (search "onsubmit" (the-object page form-html)) t))
           (ignore-errors (gwl::clear-instance (the-object page instance-id)))))))
 
 (defun form-settable-cases ()
@@ -127,7 +132,9 @@ declares :settable: the status and the slot afterwards."
                         :declared (the-object page declared)
                         :fixed (the-object page fixed)
                         :narrowed (the-object page narrowed)
-                        :ajax-callable-functions (the-object page ajax-callable-functions)))
+                        :ajax-callable-functions (the-object page ajax-callable-functions)
+                        ;; a page that takes forms writes one that sends itself
+                        :form-stops-itself (and (search "onsubmit" (the-object page form-html)) t)))
              (ignore-errors (gwl::clear-instance (the-object page instance-id))))
            (list :takes-no-forms (form-settable-closed-case)))))))
 
