@@ -27,6 +27,11 @@
 (defparameter *wire-readers-text*
   "#.(setq gwl-lift-tests::*wire-readers-probe* :evaluated)")
 
+;; The two steps of the ordinary root path below, as a page whose tree
+;; has those children has them: a step is looked up among the keywords the
+;; image has, and one it has not names no child.
+(defparameter *wire-readers-steps* (list :kids :hub))
+
 (defun wire-readers-try (function)
   "What became of the probe variable when FUNCTION was called: :untouched
 or :evaluated."

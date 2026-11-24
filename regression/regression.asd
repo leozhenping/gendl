@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261123" :depends-on
+ :serial t :version "20261124" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -51,6 +51,7 @@
   (:file "gwl/source/refresh-redefined-pages")
   (:file "gwl/source/refresh-stale-pages")
   (:file "gwl/source/remote-registries")
+  (:file "gwl/source/request-names")
   (:file "gwl/source/request-paths")
   (:file "gwl/source/request-text") (:file "gwl/source/session-ids")
   (:file "gwl/source/session-registries")

@@ -431,25 +431,39 @@ and cleared when the error is gone." error nil :settable)
    (validate-type
     (raw-value)
     (let ((domain (the domain)))
-      (multiple-value-bind (raw-value domain)
-          (the (tweak-raw-value-and-domain :raw-value raw-value :domain domain))
+      ;; text the request reader does not take -- a name the image has
+      ;; never seen, among other things -- is this field's error, not the
+      ;; request's
+      (multiple-value-bind (raw-value domain refused)
+          (handler-case (the (tweak-raw-value-and-domain :raw-value raw-value :domain domain))
+            (request-data-refused (condition) (values nil nil condition)))
         
         (cond 
+         (refused (list :typed-value nil :error refused))
+
          ((and (the allow-nil?) (the nullify-empty-string?) (equalp raw-value ""))
           (list :typed-value nil :error nil))
               
          (t (ecase domain
               
-              (:pass-thru (list :typed-value (read-request-data raw-value) :error nil))
+              (:pass-thru (multiple-value-bind (typed-value error)
+                              (ignore-errors (read-request-data raw-value))
+                            (list :typed-value typed-value
+                                  :error (when (typep error 'error) error))))
               
               (:string (list :typed-value raw-value :error nil))
           
-              (:boolean (let ((item (read-request-data raw-value)))
+              ;; anything but text that reads as nil is true, a name the
+              ;; image has not seen included
+              (:boolean (let ((item (let ((*request-unknown-names* :uninterned))
+                                      (read-request-data raw-value))))
                           (if item (list :typed-value t :error nil)
                             (list :typed-value nil :error nil))))
       
+              ;; a keyword the image has; one it has never seen is the
+              ;; field's error (request-value-keyword)
               (:keyword (multiple-value-bind (typed-value error)
-                            (ignore-errors (make-keyword raw-value))
+                            (ignore-errors (request-value-keyword raw-value))
                           (list :typed-value typed-value 
                                 :error (when (typep error 'error) error))))
         
@@ -470,9 +484,16 @@ and cleared when the error is gone." error nil :settable)
                                         :error :should-be-a-number)))))
               
               (:symbol (multiple-value-bind (typed-value error)
-                           (ignore-errors (if (keywordp raw-value) 
-                                              raw-value
-                                            (intern raw-value *package*)))
+                           (ignore-errors
+                            (if (symbolp raw-value) 
+                                raw-value
+                                ;; the symbol of exactly that name the
+                                ;; current package has; none is made
+                                (multiple-value-bind (symbol status)
+                                    (request-symbol raw-value *package*)
+                                  (if status
+                                      symbol
+                                      (%request-new-symbol raw-value *package*)))))
                          (list :typed-value typed-value 
                                :error (when (typep error 'error) error))))))))))))
 
@@ -692,15 +713,22 @@ eql for keywords, string-equal for strings, and equalp otherwise."
     (if (the multiple?)
         (ecase domain
           (:keyword (multiple-value-bind (possible-list error)
-                        (ignore-errors (read-request-data raw-value))
+                        ;; names typed here are keywords, with or without
+                        ;; their colon
+                        (ignore-errors (let ((*package* (find-package :keyword))
+                                             (*request-unknown-names* :uninterned))
+                                         (read-request-data raw-value)))
                       (cond ((typep error 'error) (error error))
                             ((listp possible-list)
-                             (values (mapcar #'make-keyword possible-list)
+                             (values (mapcar #'request-value-keyword possible-list)
                                      :list-of-anything))
-                            (t (values (make-keyword raw-value) :keyword)))))
+                            (t (values (request-value-keyword raw-value) :keyword)))))
+          ;; the text is read only to see whether it is a list: a name
+          ;; the image has not seen is no error here
           ((:string :pass-thru)
            (multiple-value-bind (possible-list error)
-               (ignore-errors (read-request-data raw-value))
+               (ignore-errors (let ((*request-unknown-names* :uninterned))
+                                (read-request-data raw-value)))
              (cond ((typep error 'error) (error error))
                    ((listp possible-list)
                     (values possible-list :list-of-strings))
@@ -708,7 +736,8 @@ eql for keywords, string-equal for strings, and equalp otherwise."
           
           ((:number :list-of-anything)
            (multiple-value-bind (possible-list error)
-               (ignore-errors (read-request-data raw-value))
+               (ignore-errors (let ((*request-unknown-names* :uninterned))
+                                (read-request-data raw-value)))
              (cond ((typep error 'error) (error error))
                    ((listp possible-list)
                     (values (mapcar #'read-request-data possible-list) :list-of-anything))
@@ -716,7 +745,7 @@ eql for keywords, string-equal for strings, and equalp otherwise."
       (ecase domain
         (:list-of-anything (values (read-request-data raw-value) :list-of-anything))
         (:symbol (values (read-request-data raw-value) :symbol))
-        (:keyword (values (make-keyword raw-value) :keyword))
+        (:keyword (values (request-value-keyword raw-value) :keyword))
         ((:string :pass-thru) (values raw-value :string))
         (:number (values raw-value :number)))))))
    

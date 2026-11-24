@@ -326,7 +326,8 @@ The `view-object` child should exist and be of type `web-drawing`."
           (dropped-height-width (destructuring-bind (&key width height &allow-other-keys) js-vals
                                   (list :width (/ width (the view-object view-scale))
                                         :height (/ height (the view-object view-scale)))))
-          (dropped-object (with-error-handling () (base64-decode-list (getf js-vals :name)))))
+          ;; text from the page: gwl's reader for request text
+          (dropped-object (with-error-handling () (base64-decode-request-list (getf js-vals :name)))))
 
       (the (set-slots! (list :dropped-x-y dropped-x-y
                              :dropped-height-width dropped-height-width

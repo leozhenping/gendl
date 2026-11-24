@@ -225,7 +225,13 @@ that ships in the image, or to an application built on them:
   (`gwl::read-request-data`, `read-request-plist`), find what it names
   among what already exists (`gwl::follow-request-path` for a path,
   `gwl::form-settable-key` for a slot), and decode a body with
-  `gwl:request-body-text`.
+  `gwl:request-body-text`.  A name in such text is looked up, never
+  made: `gwl::request-instance-key` for a session's id,
+  `gwl::request-key` for a query or field name, `gwl::request-keyword`
+  for a path's step, `gwl::request-value-keyword` for a keyword a
+  person typed (one the image has not seen is the field's error); a
+  deployment whose visitors must type names of their own sets
+  `gwl:*request-new-symbols-limit*`.
 - **Each default has a test of the closed side.**  A switch of this
   kind comes with a regression test in which the public side refuses
   and the developer's side acts, over real requests where a request

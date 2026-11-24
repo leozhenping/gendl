@@ -182,7 +182,10 @@ exponent marker or a ratio's slash."
                (error "No more than ~a." (printed-value (the maximum) *package*)))
              ;; a slot that held a float goes on holding one
              (if (and (floatp prior) (not (floatp number))) (float number prior) number)))
-          (:keyword (let ((symbol (read-entry)))
+          ;; a keyword is typed with or without its colon: read among
+          ;; the keywords the image has
+          (:keyword (let ((symbol (let ((*package* (find-package :keyword)))
+                                    (read-entry))))
                       (unless (symbolp symbol) (error "A keyword is wanted here."))
                       (when symbol (make-keyword symbol))))
           (:lisp (read-entry))))))

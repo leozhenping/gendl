@@ -24,16 +24,21 @@
                     (reverse root-path)))))
   
 (defun compute-root-path (root-path-components)
-  (let ((result-list nil))
-    (do ((component (pop root-path-components)
-                    (pop root-path-components)))
-        ((null component) (nreverse result-list))
-      (cond ((string-equal component "index.html"))
-            ((numberp (read-request-data component))
-             (let ((part (pop root-path-components)))
-               (push (list (make-keyword part)
-                           (read-request-data component)) result-list)))
-            (t (push (make-keyword component) result-list))))))
+  ;; a component's name is looked up among the keywords the image has,
+  ;; and one it has not stays a symbol of no package (request-keyword)
+  (let ((result-list nil)
+        (*package* (find-package :keyword))
+        (*request-unknown-names* :uninterned))
+    (flet ((step-key (name) (or (request-keyword name) (make-symbol name))))
+      (do ((component (pop root-path-components)
+                      (pop root-path-components)))
+          ((null component) (nreverse result-list))
+        (cond ((string-equal component "index.html"))
+              ((numberp (read-request-data component))
+               (let ((part (pop root-path-components)))
+                 (push (list (step-key part)
+                             (read-request-data component)) result-list)))
+              (t (push (step-key component) result-list)))))))
 
 
 

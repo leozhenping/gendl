@@ -965,6 +965,7 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:*developing?*
      #:*make-door-types*
      #:*developer-portals*
+     #:*request-new-symbols-limit*
      #:developer-portal-open?
      #:developer-portal-function
      #:publish-developer-app

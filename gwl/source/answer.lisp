@@ -141,10 +141,14 @@ disk, the connection is closed after the answer, and the answer is nil."
     
     (unwind-protect
          (let* ((requestor (query-arg-to-root-path query "requestor"))
-                (iid (instance-key
-                      (rest (assoc "iid" query :test #'string-equal))))
-                (hash-entry (gethash iid *instance-hash-table*))
-                (root-object (or (first hash-entry) (restore-from-snap iid))))
+                ;; the session's key is looked up, not made: an id that
+                ;; names no session leaves nothing behind
+                (iid-text (rest (assoc "iid" query :test #'string-equal)))
+                (iid (request-instance-key iid-text))
+                (hash-entry (and iid (gethash iid *instance-hash-table*)))
+                (root-object (or (first hash-entry)
+                                 (and iid-text (restore-from-snap iid-text))))
+                (iid (or iid (and root-object (request-instance-key iid-text)))))
       
            (handler-case
                (cond ((null root-object)
@@ -970,12 +974,12 @@ Elevated from krishna-iast (2026-07-31)."
             #'(lambda(key)
                 (when (and (glisp:match-regexp "^radio-" (string-downcase (format nil "~a" key)))
                            (string-equal (second (getf (the query-plist) key)) "true"))
-                  (list (make-keyword-sensitive (glisp:replace-regexp
-						 (glisp:replace-regexp 
-						  (glisp:replace-regexp
-						   (format nil "~a" key) "^RADIO-" "")
-						  "^radio-" "")
-						 "-.*" ""))
+                  (list (request-key (glisp:replace-regexp
+                                      (glisp:replace-regexp 
+                                       (glisp:replace-regexp
+                                        (format nil "~a" key) "^RADIO-" "")
+                                       "^radio-" "")
+                                      "-.*" ""))
                         (first (getf (the query-plist) key)))))
                    (plist-keys (the query-plist))))
    
@@ -994,9 +998,9 @@ Elevated from krishna-iast (2026-07-31)."
     (mapcan #'(lambda(key)
                 (when (glisp:match-regexp "-checkedp$" (string-downcase (format nil "~a" key )))
                   (list 
-                   (make-keyword-sensitive (glisp:replace-regexp
-					    (glisp:replace-regexp (format nil "~a" key ) "-checkedp$" "")
-					    "-CHECKEDP$" ""))
+                   (request-key (glisp:replace-regexp
+                                 (glisp:replace-regexp (format nil "~a" key ) "-checkedp$" "")
+                                 "-CHECKEDP$" ""))
                    (let ((checked (getf (the query-plist) key)))
                      (not (string-equal checked "false"))))))
             (plist-keys (the query-plist))))

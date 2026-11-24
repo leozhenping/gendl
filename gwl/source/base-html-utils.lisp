@@ -17,6 +17,10 @@
 and node-mixin, to decide whether to display developer links. Can also be used
 by user application code.")
 
+;; set out with the request reader, further down
+(defvar *request-unknown-names*)
+(defvar *request-unknown-symbols*)
+
 (defun query-arg-to-root-path (query arg &optional value)
   (let ((value (or value (rest (assoc arg query :test #'string-equal)))))
     (when value
@@ -26,8 +30,13 @@ by user application code.")
             ;; cannot read is signalled as a plain error: a reader's own
             ;; conditions are stream errors, which the web server takes
             ;; for trouble with its socket.
-            (components (handler-case (read-request-data
-                                       (string-append "(" value ")"))
+            ;; A step's name is looked up among the keywords the image
+            ;; has; one it has not stays a symbol of no package, which
+            ;; follow-request-path then does not find.
+            (components (handler-case (let ((*package* (find-package :keyword))
+                                            (*request-unknown-names* :uninterned))
+                                        (read-request-data
+                                         (string-append "(" value ")")))
                           (error ()
                             (error "The root path ~s of a request could not be read." value))))
             (result-list nil))
@@ -35,10 +44,13 @@ by user application code.")
           (cond (skip? (setq skip? nil))
                 ((consp (nth (1+ position) components))
                  (progn
-                   (push (list (make-keyword (nth position components))
+                   (push (list (let ((step (nth position components)))
+                                 (or (request-keyword step) step))
                                (first (nth (1+ position) components))) result-list)
                    (setq skip? t)))
-                (t (push (make-keyword (nth position components)) result-list))))))))
+                (t (push (let ((step (nth position components)))
+                           (or (request-keyword step) step))
+                         result-list))))))))
 
 (define-condition request-path-refused (serious-condition)
   ((path :initarg :path :reader request-path-refused-path)
@@ -63,7 +75,9 @@ message."
     (dolist (step (reverse path) object)
       (let* ((name (if (consp step) (first step) step))
              (indices (when (consp step) (rest step)))
-             (key (when (or (symbolp name) (stringp name)) (make-keyword name))))
+             ;; looked up, not made: a name the image has no keyword for
+             ;; names no child
+             (key (when (or (symbolp name) (stringp name)) (request-keyword name))))
         (unless (and key
                      (or (member key (the-object object %object-keywords%))
                          (member key (the-object object %hidden-object-keywords%)))
@@ -97,46 +111,6 @@ field's own error; gdlAjax answers it with 400."))
 
 (defvar *request-data-depth* 0)
 
-(defvar *standard-list-reader* (get-macro-character #\( (copy-readtable nil)))
-
-(defun request-data-list-reader (stream char)
-  (when (>= *request-data-depth* *request-data-max-depth*)
-    (error 'request-data-refused :reason "lists nested too deep"))
-  (let ((*request-data-depth* (1+ *request-data-depth*)))
-    (funcall *standard-list-reader* stream char)))
-
-(defun request-data-sharp-refuser (stream sub-char argument)
-  (declare (ignore stream argument))
-  (error 'request-data-refused
-         :reason (format nil "# syntax other than a vector (#~a)" sub-char)))
-
-(defun request-data-vector-reader (stream sub-char argument)
-  (declare (ignore sub-char))
-  ;; a vector of data, as a 3D point prints: the one piece of the reader's
-  ;; # syntax that is taken
-  (when argument
-    (error 'request-data-refused :reason "a vector with a length before it"))
-  (coerce (request-data-list-reader stream #\() 'simple-vector))
-
-(defvar *request-data-readtable* nil)
-
-(defun request-data-readtable ()
-  (or *request-data-readtable*
-      (setq *request-data-readtable*
-            (let ((table (copy-readtable nil)))
-              (set-macro-character #\( 'request-data-list-reader nil table)
-              ;; # keeps a dispatch table of its own, in which every
-              ;; character refuses but the one that opens a vector.  (A
-              ;; plain macro function on # is not portable: Clozure CL
-              ;; keeps # a dispatching character whatever is set on it.)
-              (make-dispatch-macro-character #\# t table)
-              (dotimes (code 128)
-                (let ((sub-char (code-char code)))
-                  (unless (digit-char-p sub-char)
-                    (set-dispatch-macro-character #\# sub-char 'request-data-sharp-refuser table))))
-              (set-dispatch-macro-character #\# #\( 'request-data-vector-reader table)
-              table))))
-
 (defun request-data-number-out-of-range? (text)
   "True when TEXT holds, outside its strings, a token written as a float
 with an exponent of four digits or more.  No float has one, and a reader
@@ -167,25 +141,296 @@ may take very long over it."
                               (return-from request-data-number-out-of-range? t)))))))
       nil)))
 
+;;
+;; Names in text sent with a request are LOOKED UP, never made: the text
+;; is read by parse-request-data below, not by the Lisp reader.  It reads
+;; what gwl's pages send and people type -- lists, strings, numbers,
+;; names, quoted forms, #( vectors -- and gives each name the symbol the
+;; image already has for it.  A name the image has never seen is refused
+;; where it stands for a value (request-data-refused), unless
+;; *request-new-symbols-limit* still leaves room for one; where it stands
+;; for a key or a step of a path (*request-unknown-names* :uninterned) it
+;; is a symbol of no package, which finds nothing.
+;;
+
+(defparameter *request-new-symbols-limit* 0
+  "Integer. How many names in all this image may make from text sent with
+requests, where such a name is in the place of a value.  0, the default:
+none; a name the image has not seen is refused, with the field's own
+error where a person typed it.  A deployment that needs visitors to type
+names of their own gives a number; each one made is counted in
+*request-new-symbols* and reported on *error-output*, and past the limit
+they are refused again.")
+
+(defvar *request-new-symbols* 0
+  "Integer. How many names this image has made from request text under
+*request-new-symbols-limit*.")
+
+(defvar *request-new-symbols-lock* (bt2:make-lock :name "request-new-symbols"))
+
+(defun request-symbol (name &optional (package *package*))
+  "Symbol and status, as find-symbol answers them: the symbol the image
+has for NAME, a string spelled exactly as the symbol's name, in PACKAGE.
+NIL and NIL when it has none.  Never makes a symbol."
+  (find-symbol name package))
+
+(defun request-key (name)
+  "A symbol for NAME, a string a request sent in the place of a KEY (a
+query or form field's name): the keyword of exactly those characters when
+the image has one; otherwise a symbol of that name that belongs to no
+package, so that nothing is kept once the request is over.  Such a symbol
+is eq to nothing a program wrote, and still prints and compares by name."
+  (multiple-value-bind (keyword status) (find-symbol name :keyword)
+    (if status keyword (make-symbol name))))
+
+(defun request-instance-key (id)
+  "Keyword or NIL.  The key the session or instance ID is kept under, for
+an ID that came with a request: looked up, where instance-key makes it.
+NIL when the image has no such keyword, and then no such session."
+  (cond ((keywordp id) id)
+        ((null id) nil)
+        (t (values (find-symbol (if (stringp id) id (princ-to-string id)) :keyword)))))
+
+(defvar *request-unknown-names* :refuse
+  "Keyword. What read-request-data does with a name the image does not
+have.  :refuse, the default, signals request-data-refused (or makes the
+name, while *request-new-symbols-limit* leaves room): right for a value.
+:uninterned gives it a symbol of that name that belongs to no package,
+the same one for the same name within one text: right where names stand
+for keys or for steps of a path, which are then simply not found.")
+
+(defvar *request-unknown-symbols* nil
+  "While one text is read with *request-unknown-names* :uninterned: an
+alist from name to the symbol given it.")
+
+(defun request-keyword (name)
+  "Keyword or NIL.  The keyword make-keyword would answer for NAME, a
+symbol or string that came with a request, when the image has it: NAME
+itself when a keyword, a symbol's own name, a string's with any leading
+colon dropped and folded to the image's case.  NIL when the image has no
+such keyword; none is made."
+  (cond ((keywordp name) name)
+        ((null name) nil)
+        ((symbolp name) (values (find-symbol (symbol-name name) :keyword)))
+        ((stringp name) (values (find-symbol (glisp:upcase (string-left-trim ":" name)) :keyword)))
+        (t nil)))
+
+(defun request-value-keyword (text)
+  "Keyword.  The keyword TEXT names, where a person typed TEXT as a value
+that is to be a keyword: spelled as request-keyword spells it.  A name
+the image does not have is refused (request-data-refused), or made while
+*request-new-symbols-limit* leaves room."
+  (cond ((keywordp text) text)
+        ((symbolp text) (request-value-keyword (symbol-name text)))
+        (t (let ((name (glisp:upcase (string-left-trim ":" (if (stringp text) text (format nil "~a" text))))))
+             (multiple-value-bind (keyword status) (find-symbol name :keyword)
+               (if status keyword (%request-new-symbol name (find-package :keyword))))))))
+
+(defun %request-new-symbol (name package)
+  "The symbol to give a name the image does not have.  Under
+*request-unknown-names* :uninterned, one that belongs to no package.
+Otherwise a new one while the limit leaves room, in the keyword package
+or the current one only; else request-data-refused."
+  (when (eq *request-unknown-names* :uninterned)
+    (return-from %request-new-symbol
+      (or (cdr (assoc name *request-unknown-symbols* :test #'string=))
+          (let ((symbol (make-symbol name)))
+            (push (cons name symbol) *request-unknown-symbols*)
+            symbol))))
+  (or (and (or (eq package (find-package :keyword)) (eq package *package*))
+           (bt2:with-lock-held (*request-new-symbols-lock*)
+             (when (< *request-new-symbols* *request-new-symbols-limit*)
+               (incf *request-new-symbols*)
+               (format *error-output* "~&A request's text made the name ~a (~a of ~a allowed).~%"
+                       name *request-new-symbols* *request-new-symbols-limit*)
+               (intern name package))))
+      (error 'request-data-refused :reason (format nil "no such name: ~a" name))))
+
+(defvar *request-number-readtable* (copy-readtable nil))
+
+(defun %request-token-number (token)
+  "The number TOKEN is the spelling of, or NIL when it is not a number's."
+  (when (cl-ppcre:scan "^[+-]?(?:[0-9]+\\.?|[0-9]+/[0-9]+|[0-9]*\\.[0-9]+(?:[eEsSfFdDlL][+-]?[0-9]+)?|[0-9]+(?:\\.[0-9]*)?[eEsSfFdDlL][+-]?[0-9]+)$"
+                       token)
+    (let ((value (let ((*readtable* *request-number-readtable*)
+                       (*read-eval* nil)
+                       (*read-base* 10)
+                       (*read-default-float-format* 'double-float))
+                   (read-from-string token))))
+      (if (numberp value)
+          value
+          (error 'request-data-refused :reason "a number that did not read")))))
+
+(defun %request-token-symbol (characters literal-flags)
+  "The symbol a token names: CHARACTERS as they came, LITERAL-FLAGS true
+for each one that was escaped.  A package's name and a symbol's are
+folded to the image's case where not escaped."
+  (let* ((length (length characters))
+         (colons (let (found)
+                   (dotimes (i length (nreverse found))
+                     (when (and (char= (aref characters i) #\:) (not (aref literal-flags i)))
+                       (push i found))))))
+    (flet ((name (start end)
+             (let ((name (make-string (- end start))))
+               (dotimes (i (- end start) name)
+                 (let ((character (aref characters (+ start i))))
+                   (setf (char name i)
+                         (if (aref literal-flags (+ start i))
+                             character
+                             (char (glisp:upcase (string character)) 0)))))))
+           (resolve (name package external-only?)
+             (when (zerop (length name))
+               (error 'request-data-refused :reason "a name with nothing in it"))
+             (multiple-value-bind (symbol status) (find-symbol name package)
+               (cond ((null status) (%request-new-symbol name package))
+                     ((and external-only? (not (eq status :external)))
+                      (error 'request-data-refused :reason (format nil "no such name: ~a" name)))
+                     (t symbol)))))
+      (cond ((null colons) (resolve (name 0 length) *package* nil))
+            ((equal colons '(0)) (resolve (name 1 length) (find-package :keyword) nil))
+            ((or (and (= (length colons) 1) (plusp (first colons)))
+                 (and (= (length colons) 2) (plusp (first colons))
+                      (= (second colons) (1+ (first colons)))))
+             (let ((package (find-package (name 0 (first colons)))))
+               (unless package
+                 (error 'request-data-refused :reason "a name in a package there is not"))
+               (resolve (name (1+ (first (last colons))) length) package
+                        (and (= (length colons) 1)
+                             (not (eq package (find-package :keyword)))))))
+            (t (error 'request-data-refused :reason "a name with too many colons"))))))
+
+(defun parse-request-data (text)
+  "Lisp object. The first form written in TEXT, read without the Lisp
+reader: lists (proper or dotted, to *request-data-max-depth*), strings,
+numbers, names, 'quoted forms and #( vectors of those.  Each name is
+given the symbol the image already has for it (%request-token-symbol).
+Anything else in TEXT, and text with no form in it, signals
+request-data-refused."
+  (let ((length (length text))
+        (i 0)
+        (dot (list :dot)))
+    (labels ((refuse (reason) (error 'request-data-refused :reason reason))
+             (whitespace? (c) (member c '(#\Space #\Tab #\Newline #\Return #\Page #\Linefeed)))
+             (delimiter? (c) (or (whitespace? c) (member c '(#\( #\) #\' #\" #\; #\` #\,))))
+             (skip ()
+               ;; past whitespace and ; comments
+               (do () ((>= i length))
+                 (let ((c (char text i)))
+                   (cond ((whitespace? c) (incf i))
+                         ((char= c #\;)
+                          (do () ((or (>= i length) (char= (char text i) #\Newline)))
+                            (incf i)))
+                         (t (return))))))
+             (read-string ()
+               ;; I is just past the opening quote
+               (let ((out (make-string-output-stream)))
+                 (do () (nil)
+                   (when (>= i length) (refuse "a string with no end"))
+                   (let ((c (char text i)))
+                     (incf i)
+                     (cond ((char= c #\") (return (get-output-stream-string out)))
+                           ((char= c #\\)
+                            (when (>= i length) (refuse "a string with no end"))
+                            (write-char (char text i) out)
+                            (incf i))
+                           (t (write-char c out)))))))
+             (read-list (depth)
+               ;; I is just past the opening parenthesis
+               (when (>= depth *request-data-max-depth*) (refuse "lists nested too deep"))
+               (let ((items nil))
+                 (do () (nil)
+                   (skip)
+                   (when (>= i length) (refuse "a list with no end"))
+                   (if (char= (char text i) #\))
+                       (progn (incf i) (return (nreverse items)))
+                       (let ((item (read-object (1+ depth))))
+                         (if (eq item dot)
+                             (let ((tail (progn (unless items (refuse "a dot with nothing before it"))
+                                                (read-object (1+ depth)))))
+                               (when (eq tail dot) (refuse "two dots"))
+                               (skip)
+                               (unless (and (< i length) (char= (char text i) #\)))
+                                 (refuse "more than one thing after a dot"))
+                               (incf i)
+                               (return (nconc (nreverse items) tail)))
+                             (push item items)))))))
+             (read-token ()
+               (let ((characters (make-array 16 :element-type 'character :adjustable t :fill-pointer 0))
+                     (literal-flags (make-array 16 :adjustable t :fill-pointer 0))
+                     (escaped? nil))
+                 (flet ((take (c literal?)
+                          (vector-push-extend c characters)
+                          (vector-push-extend literal? literal-flags)))
+                   (do () ((or (>= i length) (delimiter? (char text i))))
+                     (let ((c (char text i)))
+                       (incf i)
+                       (cond ((char= c #\\)
+                              (when (>= i length) (refuse "an escape with nothing after it"))
+                              (setq escaped? t)
+                              (take (char text i) t)
+                              (incf i))
+                             ((char= c #\|)
+                              (setq escaped? t)
+                              (do () (nil)
+                                (when (>= i length) (refuse "a |name| with no end"))
+                                (let ((inner (char text i)))
+                                  (incf i)
+                                  (cond ((char= inner #\|) (return))
+                                        ((char= inner #\\)
+                                         (when (>= i length) (refuse "a |name| with no end"))
+                                         (take (char text i) t)
+                                         (incf i))
+                                        (t (take inner t))))))
+                             (t (take c nil))))))
+                 (let ((token (coerce characters 'simple-string)))
+                   (cond ((and (not escaped?) (string= token ".")) dot)
+                         ((and (not escaped?) (zerop (length token))) (refuse "nothing where a form was wanted"))
+                         ((and (not escaped?) (%request-token-number token)))
+                         (t (%request-token-symbol token literal-flags))))))
+             (read-object (depth)
+               (skip)
+               (when (>= i length) (refuse "no form"))
+               (let ((c (char text i)))
+                 (case c
+                   (#\( (incf i) (read-list depth))
+                   (#\) (refuse "a closing parenthesis with nothing open"))
+                   (#\" (incf i) (read-string))
+                   (#\' (incf i)
+                    (let ((quoted (read-object depth)))
+                      (when (eq quoted dot) (refuse "a quoted dot"))
+                      (list 'quote quoted)))
+                   (#\# (if (and (< (1+ i) length) (char= (char text (1+ i)) #\())
+                            (progn (incf i 2)
+                                   (let ((items (read-list depth)))
+                                     (unless (listp (cdr (last items)))
+                                       (refuse "a dotted vector"))
+                                     (coerce items 'simple-vector)))
+                            (refuse (format nil "# syntax other than a vector (#~a)"
+                                            (if (< (1+ i) length) (char text (1+ i)) "")))))
+                   ((#\` #\,) (refuse "backquote syntax"))
+                   (t (read-token))))))
+      (let ((object (read-object 0)))
+        (when (eq object dot) (refuse "a dot alone"))
+        object))))
+
 (defun read-request-data (text)
   "Lisp object. What TEXT, a string that came with a request, reads as:
 lists, strings, numbers, symbols and vectors of those, as gwl's pages
 send them and a person types them into a field.  Lists may nest
-*request-data-max-depth* deep.  The reader's # syntax is not taken, but
-for a vector; nothing is evaluated.  Text that does not read this way
-signals request-data-refused, an error.  A TEXT that is no string is
-returned as it is, and an empty one reads as nil, as read-safe-string
-does; read-safe-string remains for text the program itself wrote."
+*request-data-max-depth* deep.  The Lisp reader is not used
+(parse-request-data): no # syntax is taken but a vector's, nothing is
+evaluated, and a name is given the symbol the image already has, a name
+it has never seen being refused (*request-new-symbols-limit*).  Text that
+does not read this way signals request-data-refused, an error.  A TEXT
+that is no string is returned as it is, and an empty one reads as nil, as
+read-safe-string does; read-safe-string remains for text the program
+itself wrote."
   (cond ((not (stringp text)) text)
         ((zerop (length text)) nil)
         ((request-data-number-out-of-range? text)
          (error 'request-data-refused :reason "a number out of range"))
-        (t (handler-case
-               (let ((*readtable* (request-data-readtable))
-                     (*read-eval* nil)
-                     (*read-default-float-format* 'double-float)
-                     (*request-data-depth* 0))
-                 (values (read-from-string text)))
+        (t (handler-case (let ((*request-unknown-symbols* nil))
+                           (parse-request-data text))
              (request-data-refused (condition) (error condition))
              (error (condition)
                (error 'request-data-refused :reason (princ-to-string condition)))))))
@@ -349,18 +594,30 @@ reserve-new-instance-id, is given back."
 
 
 (defun assoc-list-to-plist (assoc-list &key case-sensitive?)
-  (mapcan #'(lambda(cons)
-              (list (if case-sensitive? (make-keyword-sensitive (first cons))
-			(make-keyword-sensitive (first cons)))
-                    (rest cons)))
-          assoc-list))
+  "Plist.  ASSOC-LIST, a request's query (names and values, strings), with
+each name as a key: the keyword of exactly its characters where the image
+has one, otherwise a symbol of that name that belongs to no package, the
+same one for the same name throughout (request-key's rule).  No name a
+request sends is made into a keyword."
+  (declare (ignore case-sensitive?))
+  (let ((made nil))
+    (flet ((key (name)
+             (multiple-value-bind (keyword status) (find-symbol name :keyword)
+               (if status
+                   keyword
+                   (or (cdr (assoc name made :test #'string=))
+                       (let ((symbol (make-symbol name)))
+                         (push (cons name symbol) made)
+                         symbol))))))
+      (mapcan #'(lambda (cons) (list (key (first cons)) (rest cons)))
+              assoc-list))))
 
 (defun assoc-list-to-plist* (assoc-list &key case-sensitive?)
+  (declare (ignore case-sensitive?))
   (if (and (consp assoc-list) (consp (first assoc-list)))
-      (mapcan #'(lambda(cons)
-		  (list (if case-sensitive? (make-keyword-sensitive (first cons))
-			    (make-keyword-sensitive (first cons)))
-			(assoc-list-to-plist* (rest cons))))
+      (mapcan #'(lambda (cons)
+                  (list (request-key (first cons))
+                        (assoc-list-to-plist* (rest cons))))
               assoc-list)
       assoc-list))
 

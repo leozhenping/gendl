@@ -222,10 +222,13 @@ and the answer is nil."
          (fields 
           (progn (when *debug?* (print-variables plist))
                  (handler-case
+                     ;; a field's name is a key: one the image has no
+                     ;; keyword for stays a symbol of no package
                      (let ((encoded-fields
-                             (read-request-plist
-                              (base64-decode-safe (coerce (getf query-plist :|fields|) 
-                                                          'string)))))
+                             (let ((*request-unknown-names* :uninterned))
+                               (read-request-plist
+                                (base64-decode-safe (coerce (getf query-plist :|fields|) 
+                                                            'string))))))
                        (mapcan 
                         #'(lambda(key value)
                             (list key 
@@ -245,7 +248,9 @@ and the answer is nil."
          (%iid-ok% (unless (valid-instance-id? iid)
                      (return-from gdlAjax (respond-bad-request req ent "malformed session id"))))
 
-         (self (first (gethash (instance-key iid) gwl:*instance-hash-table*)))
+         ;; looked up, not made (request-instance-key)
+         (self (let ((key (request-instance-key iid)))
+                 (and key (first (gethash key gwl:*instance-hash-table*)))))
 
 	 (self (or self (restore-from-snap iid)))
 
