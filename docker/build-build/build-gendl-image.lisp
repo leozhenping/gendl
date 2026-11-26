@@ -49,10 +49,10 @@
 #+sbcl (require :sb-cltl2)
 #+sbcl (require :sb-rotate-byte)
 
-;;; Until usocket works correctly with IPv6 (the Genworks build
-;;; scripts have carried this since the CCL builds began).
-#+ccl (setq *features* (delete :ipv6 *features*))
-#+ccl (pushnew :ipv6-disabled *features*)
+;;; CCL keeps :ipv6 (2026-11-26): usocket 0.8.9 and zacl listen on the
+;;; IPv6 wildcard, which takes IPv4 connections too.  The build scripts
+;;; had removed it since the CCL builds began, which compiled usocket's
+;;; IPv4-only socket code into the image.
 
 (defun %build-quit (code)
   (finish-output *standard-output*)

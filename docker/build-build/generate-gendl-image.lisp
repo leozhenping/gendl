@@ -40,8 +40,7 @@
 #+sbcl (require :sb-cltl2)
 #+sbcl (require :sb-rotate-byte)
 
-#+ccl (setq *features* (delete :ipv6 *features*))
-#+ccl (pushnew :ipv6-disabled *features*)
+;; CCL keeps :ipv6, as in build-gendl-image.lisp.
 
 (defun %build-quit (code)
   (finish-output *standard-output*)
