@@ -162,6 +162,22 @@ than Allegro CL."
 
 
 
+(defun listen-host (host)
+  "The host start-gwl listens on when asked for HOST.  With no host asked
+for, on Allegro CL this is the IPv6 wildcard \"::\" if the machine can
+listen there: a listener on it takes IPv4 connections too, as zacl's
+does on the other Lisps when given no host.  Otherwise HOST itself, and
+NIL is aserve's IPv4 wildcard."
+  #+allegro
+  (or host
+      (let ((probe (ignore-errors
+                    (socket:make-socket :connect :passive
+                                        :local-host "::" :local-port 0))))
+        (when probe
+          (close probe)
+          "::")))
+  #-allegro host)
+
 (defun start-gwl (&key (https? *https?*)
                     (port (if https? *https-port* *http-port*))
                     (host (if https? *https-host* *http-host*))
@@ -176,6 +192,8 @@ than Allegro CL."
                     )
 
   (synchronize-shared-output-streams)
+
+  (setq host (listen-host host))
 
   (dolist (server-type (list :non-ssl :ssl))
     (let ((doit? (or (and (eql server-type :non-ssl) *start-http?* (not https?))
