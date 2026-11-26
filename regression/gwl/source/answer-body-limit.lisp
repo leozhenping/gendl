@@ -27,7 +27,9 @@
 ;; client that declares a body over it and waits for 100 Continue gets the
 ;; 413 straight away, never an invitation to send the body (Ruling 246,
 ;; 2026-11-16).  And a declared body followed by a CR whose LF has not come
-;; yet is still answered (Ruling 284, 2026-11-17).  A request that signals
+;; yet is still answered (Ruling 284, 2026-11-17).  Two requests sent back
+;; to back on one kept-alive connection are both answered (2026-11-26).
+;; A request that signals
 ;; is reported as such rather than raising.
 ;;
 
@@ -133,6 +135,53 @@ Allegro it is the shim's reader that answers."
            (error () :signaled))
       (net.aserve:publish :path path :server server :remove t))))
 
+(defun answer-body-limit-await-all (stream seconds)
+  "All STREAM sends until it ends or SECONDS pass, as a string."
+  (let ((deadline (+ (get-internal-real-time) (* seconds internal-time-units-per-second)))
+        (out (make-string-output-stream)))
+    (loop
+      (let ((c (read-char-no-hang stream nil :eof)))
+        (cond ((eq c :eof) (return))
+              (c (write-char c out))
+              ((> (get-internal-real-time) deadline) (return))
+              (t (sleep 0.05)))))
+    (get-output-stream-string out)))
+
+(defun answer-body-limit-pipelined ()
+  "How many of two requests sent back to back on one connection, the
+second straight after the first's 5-byte body, a door that reads the
+body answers 200 within ten seconds; or :signaled."
+  (let ((path "/regression-pipelined")
+        (server *http-server*))
+    (net.aserve:publish :path path :server server :content-type "text/plain"
+                        :function (lambda (req ent)
+                                    (let ((n (length (net.aserve:get-request-body req))))
+                                      (net.aserve:with-http-response (req ent)
+                                        (net.aserve:with-http-body (req ent)
+                                          (format net.html.generator:*html-stream* "~d" n))))))
+    (unwind-protect
+         (handler-case
+             (let* ((port (gwl::server-port :server server))
+                    #-allegro (socket (usocket:socket-connect "127.0.0.1" port))
+                    (stream #+allegro (socket:make-socket :remote-host "127.0.0.1" :remote-port port)
+                            #-allegro (usocket:socket-stream socket))
+                    (crlf (format nil "~c~c" #\return #\linefeed)))
+               (unwind-protect
+                    (progn
+                      (format stream "POST ~a HTTP/1.1~aHost: 127.0.0.1~aContent-Length: 5~a~aabcde"
+                              path crlf crlf crlf crlf)
+                      (format stream "POST ~a HTTP/1.1~aHost: 127.0.0.1~aContent-Length: 3~aConnection: close~a~axyz"
+                              path crlf crlf crlf crlf crlf)
+                      (finish-output stream)
+                      (let ((text (answer-body-limit-await-all stream 10)))
+                        (loop with start = 0
+                              for pos = (search "HTTP/1.1 200" text :start2 start)
+                              while pos count t do (setq start (1+ pos)))))
+                 #+allegro (ignore-errors (close stream :abort t))
+                 #-allegro (ignore-errors (usocket:socket-close socket))))
+           (error () :signaled))
+      (net.aserve:publish :path path :server server :remove t))))
+
 (defun answer-body-limit-file (filename)
   "Where gwl saved an upload named FILENAME: in a directory of its own
 under the temporary folder (since 2026-11-19); when it was not saved, a
@@ -182,6 +231,8 @@ each got and whether the over-limit file reached the disk."
    ;; under the image's own limit, so outside the probes' 4096
    (split-crlf (answer-body-limit-split-crlf))
 
+   (pipelined (answer-body-limit-pipelined))
+
    ;;
    ;; Keywords rather than T/NIL, so a failure names the aspect that broke.
    ;;
@@ -205,6 +256,12 @@ each got and whether the over-limit file reached the disk."
               (cond ((not (stringp line))           line)
                     ((search " 200" line)           :split-crlf-answered)
                     ((string= line "")              :split-crlf-unanswered)
-                    (t                              :split-crlf-other))))))))
+                    (t                              :split-crlf-other)))
+            ;; two requests back to back on one connection: both answered
+            (case (the pipelined)
+              (2 :pipelined-answered)
+              (1 :pipelined-first-only)
+              (0 :pipelined-unanswered)
+              (t (the pipelined))))))))
 
 (register-test-definition 'answer-body-limit)
