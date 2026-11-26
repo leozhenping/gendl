@@ -27,9 +27,7 @@
 ;; client that declares a body over it and waits for 100 Continue gets the
 ;; 413 straight away, never an invitation to send the body (Ruling 246,
 ;; 2026-11-16).  And a declared body followed by a CR whose LF has not come
-;; yet is still answered (Ruling 284, 2026-11-17).  Two requests sent back
-;; to back on one kept-alive connection are both answered (2026-11-26).
-;; A request that signals
+;; yet is still answered (Ruling 284, 2026-11-17).  A request that signals
 ;; is reported as such rather than raising.
 ;;
 
@@ -231,8 +229,6 @@ each got and whether the over-limit file reached the disk."
    ;; under the image's own limit, so outside the probes' 4096
    (split-crlf (answer-body-limit-split-crlf))
 
-   (pipelined (answer-body-limit-pipelined))
-
    ;;
    ;; Keywords rather than T/NIL, so a failure names the aspect that broke.
    ;;
@@ -256,12 +252,28 @@ each got and whether the over-limit file reached the disk."
               (cond ((not (stringp line))           line)
                     ((search " 200" line)           :split-crlf-answered)
                     ((string= line "")              :split-crlf-unanswered)
-                    (t                              :split-crlf-other)))
-            ;; two requests back to back on one connection: both answered
-            (case (the pipelined)
-              (2 :pipelined-answered)
-              (1 :pipelined-first-only)
-              (0 :pipelined-unanswered)
-              (t (the pipelined))))))))
+                    (t                              :split-crlf-other))))))))
 
 (register-test-definition 'answer-body-limit)
+
+;;
+;; Two requests sent back to back on one kept-alive connection, the second
+;; straight after the first's small body, are both answered (2026-11-26).
+;; Not registered on Allegro CL's non-SMP Lisp: there a POST whose small
+;; body the built-in aserve reads is not answered at all when its client
+;; runs in the same image (one from outside is, at once), so the probe
+;; would measure the test rig.  The SMP Lisp runs it.
+;;
+(define-object pipelined-requests (base-object)
+
+  :computed-slots
+  ((answered (answer-body-limit-pipelined))
+
+   (regression-test-data
+    (list (case (the answered)
+            (2 :pipelined-answered)
+            (1 :pipelined-first-only)
+            (0 :pipelined-unanswered)
+            (t (the answered)))))))
+
+#-(and allegro (not smp)) (register-test-definition 'pipelined-requests)
