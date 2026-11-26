@@ -23,7 +23,7 @@
  (;; --- Gendl's own forks, public ---
   (:project "zacl" :dir "zacl-20230618-git"
    :source "https://gitlab.common-lisp.net/dcooper/zacl.git"
-   :commit "c6a4fb423b4540f1b1a4da2f4a43d4c76b759180"
+   :commit "bc795a5074e92c5cfbaf13ba23d239ed3a76b1e9"
    :why "AllegroServe's Allegro compatibility layer; the dist's 20230618 release predates the ECL, EGCL and dotcl ports and the socket timeouts"
    :retire-when "Quicklisp's zacl source points at the live fork")
   (:project "zaserve" :dir "zaserve-20261015-git"
