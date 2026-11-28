@@ -79,6 +79,10 @@ a stream: gwlBefore runs a section's cleanup, gwlAfter its jsToEval.")
   "The aserve request of the /gdlAction call being served, for an action
 that needs it (the client's address, a header).")
 
+(defvar *datastar-reply* nil
+  "While a /gdlAction call is served, a cons whose car is the list of
+events for that request alone (sheet-reply!); nil otherwise.")
+
 
 ;;;
 ;;; SSE events
@@ -265,6 +269,16 @@ stream or action."
           (%add-pending! channel events))
       (bt2:condition-broadcast (sheet-channel-cv channel)))))
 
+(defun sheet-reply! (sheet &rest events)
+  "Send EVENTS to the request in hand alone: in the answer to the
+/gdlAction call being served on SHEET, never to the page's streams, so
+only the browser that made the call has them.  Outside an action nothing
+is sent.  True when the events were taken."
+  (declare (ignore sheet))
+  (when (consp *datastar-reply*)
+    (setf (car *datastar-reply*) (append (car *datastar-reply*) events))
+    t))
+
 (defun %add-pending! (channel events)
   "Call with the channel's lock held."
   (let ((pending (append (sheet-channel-pending channel) events)))
@@ -399,9 +413,10 @@ query parameter of a GET."
 (defun gdl-action (req ent)
   "POST /gdlAction?iid=<instance id>&fn=<function>: call FN of the sheet
 with the page's signals (a hash table), when FN is one of its
-datastar-actions.  With a stream open the answer is 204 and the stream
-carries what changed; without one the answer is itself an event stream
-of the stale sections and anything the action sent."
+datastar-actions.  With a stream open the stream carries what changed, and
+the answer is 204, or an event stream of what the action sent the request
+alone (sheet-reply!); without one the answer is itself an event stream of
+the stale sections, anything the action sent, and its replies."
   (unless (request-body-admissible? req ent) (return-from gdl-action nil))
   (let* ((sheet (%fresh-sheet-for-request req))
          (name (request-query-value "fn" req))
@@ -413,8 +428,10 @@ of the stale sections and anything the action sent."
            (with-http-response (req ent :response *response-forbidden*)
              (with-http-body (req ent))))
           (t
-           (let ((signals (%request-signals req)))
-             (let ((*datastar-request* req))
+           (let ((signals (%request-signals req))
+                 (reply (list nil)))
+             (let ((*datastar-request* req)
+                   (*datastar-reply* reply))
                (handler-case (the-object sheet ((evaluate key) signals))
                  (error (condition)
                    (sheet-send! sheet (datastar-script-event
@@ -423,10 +440,17 @@ of the stale sections and anything the action sent."
              (%touch-sheet sheet)
              (if (sheet-streaming-p sheet)
                  (progn (sheet-changed! sheet)
-                        (with-http-response (req ent :response *response-no-content*)
-                          (with-http-body (req ent))))
+                        (if (car reply)
+                            ;; what the action said to this request alone
+                            (with-http-response (req ent :content-type "text/event-stream")
+                              (with-http-body (req ent :headers '((:cache-control . "no-cache, no-transform")))
+                                (let ((stream (request-reply-stream req)))
+                                  (dolist (event (car reply)) (write-string event stream)))))
+                            (with-http-response (req ent :response *response-no-content*)
+                              (with-http-body (req ent)))))
                  (let ((events (append (%take-pending! (sheet-channel sheet))
-                                       (stale-section-patches sheet))))
+                                       (stale-section-patches sheet)
+                                       (car reply))))
                    (with-http-response (req ent :content-type "text/event-stream")
                      (with-http-body (req ent :headers '((:cache-control . "no-cache, no-transform")))
                        (let ((stream (request-reply-stream req)))
@@ -834,7 +858,7 @@ datastar-actions) with the page's signals, for a data-on attribute.
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(datastar-mixin datastar-actions datastar-head-content datastar-stream-attribute
-            datastar-action sheet-changed! sheet-send! sheet-streaming-p
+            datastar-action sheet-changed! sheet-send! sheet-reply! sheet-streaming-p
             datastar-patch-event datastar-signals-event datastar-script-event
             js-string-literal *datastar-request* *datastar-url* datastar-script-url
             *class-redefinition-hooks*

@@ -673,7 +673,12 @@ Datastar `datastar-patch-elements` events; `/gdlAction?iid=&fn=` calls
 only functions named in `datastar-actions`, with the page's signals as
 a hash table (`*datastar-request*` is the request).  `sheet-send!`
 pushes events outside the staleness engine (signals, scripts, a token
-as it streams).
+as it streams) to every open stream of the page; `sheet-reply!`
+(2026-11-28) gives events to the request in hand alone, in the answer
+to its /gdlAction call (an event stream, where it would otherwise be
+204), never to a stream -- for anything meant only for the browser that
+made the call.  Outside an action it sends nothing.  Test:
+`regression/gwl/source/datastar-reply.lisp`.
 
 - No tree lock: the mixin sets `lock-responses?` nil.  The response
   lock was the stopgap for trees that were not thread-safe (see
