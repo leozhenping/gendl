@@ -65,8 +65,24 @@ RUN apt-get -y update && \
 COPY gendl-src/docker/build-build/build-manifold.sh /tmp/build-manifold.sh
 RUN sh /tmp/build-manifold.sh /opt/manifold
 
+# The geometry kernel library of the smlib system, for exact solids:
+# SMLib 10 from NVIDIA's open-source usd-brep (Apache License 2.0), one
+# pinned commit fetched, checked and compiled here with the wrappers of
+# smlib/kernel.  The runtime image takes /opt/smlib/runtime.  Ahead of
+# the source tree too, and given only the kernel side of smlib/, so that
+# this layer is rebuilt only when that side or the script changes.
+COPY gendl-src/docker/build-build/build-smlib-kernel.sh /tmp/build-smlib-kernel.sh
+COPY gendl-src/smlib/kernel/ /tmp/smlib/kernel/
+COPY gendl-src/smlib/NOTICE /tmp/smlib/NOTICE
+RUN sh /tmp/build-smlib-kernel.sh /tmp/smlib /opt/smlib
+
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/ /src/gendl/
 COPY --chown=$CONT_USER:$CONT_USER quicklisp-src/ /src/quicklisp/
+
+# The library just built exports every foreign name the Lisp side binds,
+# bar the ones smlib/kernel/known-absent.txt lists.
+RUN bash /src/gendl/smlib/kernel/check-exports /opt/smlib/runtime/smlib64.so \
+         /src/gendl/smlib/source /src/gendl/smlib/kernel/known-absent.txt
 
 ENV GENDL_SOURCE=/src/gendl/ \
     QUICKLISP_SOURCE=/src/quicklisp/ \
@@ -160,6 +176,14 @@ COPY --from=gendl-build /opt/manifold/runtime/LICENSE /opt/manifold/runtime/VERS
                         /usr/local/share/doc/manifold/
 RUN ldconfig
 ENV GENDL_MESH_BOOLEANS=manifold
+
+# Exact solids: the smlib system's kernel library, built on NVIDIA's
+# open-source usd-brep, where smlib::library-path looks for it under the
+# Gendl home, and beside it Gendl's notice for it, the kernel's license
+# (Apache License 2.0) and the release it was built from.  The directory
+# is named for smlib::*release*.
+COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/smlib/runtime/ \
+                        /opt/gendl/gdl/geom-kernel/SMLib10.0.1/
 
 # What this image was built from, readable by a program running on it:
 # /opt/gendl/COMMIT is Gendl's commit, /opt/gendl/COMMITS a line "name

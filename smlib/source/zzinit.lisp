@@ -11,6 +11,13 @@
 (defparameter *these-features* (list :smlib))
 (glisp:set-features *these-features*)
 
+;; start-gendl! calls the initialize function of each loaded feature on
+;; this list: here, the making of the kernel when its library is found
+;; (initialize.lisp).  At the end of the list, after the systems below it.
+(unless (member :smlib gdl::*features-to-initialize*)
+  (setq gdl::*features-to-initialize*
+        (append gdl::*features-to-initialize* (list :smlib))))
+
 
 ;;
 ;; Serialize entry to the kernel (2026-09-23; *smlib-lock* in

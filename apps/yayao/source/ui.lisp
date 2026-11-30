@@ -21,11 +21,18 @@
 ;;; that has :yayao loaded.
 
 (defun smlib? ()
-  "True when this image has the SMLib geometry kernel, i.e. it is a
-Genworks GDL Enterprise image rather than a free Gendl one.  Without
-it, the surf package holds only a handful of curve classes and no
-surface or solid primitive can be instantiated or drawn."
-  (and (glisp:featurep :smlib) t))
+  "True when this process has the SMLib geometry kernel as its global
+one: the smlib system is loaded and found its library when Gendl
+started.  Without it the surf package's curves and surfaces run on the
+Batten kernel, where that is loaded, and no solid can be instantiated
+or drawn."
+  (let* ((surf (find-package :surf))
+         (smlib (find-package :smlib))
+         (kernel (and surf (find-symbol (symbol-name '#:*geometry-kernel*) surf)))
+         (class-name (and smlib (find-symbol (symbol-name '#:geometry-kernel) smlib)))
+         (class (and class-name (find-class class-name nil))))
+    (and kernel (boundp kernel) class
+         (typep (symbol-value kernel) class))))
 
 (defun geometric-symbol-p (sym)
   "True when SYM names a class descending from geom-base:base-object,
@@ -51,8 +58,8 @@ inputs we cannot invent)."
               (htm (:p :class "text-sm text-gray-600"
                        "Not available in this image: drawing a "
                        (:span :class "font-mono" (str (string-downcase (symbol-name sym))))
-                       " requires the SMLib geometry kernel, which ships with Genworks
-GDL Enterprise rather than with free Gendl."))
+                       " requires the SMLib geometry kernel, and this process did not
+find that kernel's library when it started."))
               (htm (:p :class "text-sm text-gray-600"
                        "No sample shown: this object has no "
                        (:span :class "font-mono" ":examples")
@@ -70,8 +77,8 @@ actual condition rather than a bare 'failed to render'."
           (:p :class "mt-1 text-gray-600"
               (str (if (and (eql (symbol-package sym) (find-package :surf))
                             (not (smlib?)))
-                       "This image has no SMLib geometry kernel; surface and solid
-primitives require Genworks GDL Enterprise.  Underlying error: "
+                       "This process has no SMLib geometry kernel (its library was not
+found at startup), which surface and solid primitives require.  Underlying error: "
                        "Underlying error: ")))
           (:pre :class "mt-1 overflow-x-auto whitespace-pre-wrap text-xs text-gray-700"
                 (esc (princ-to-string condition))))))
@@ -320,26 +327,21 @@ function yayaoFilter (q) {
          (when (the example-sample-class)
            (format nil "from :examples (~(~a~))" (the example-sample-class))))))
 
-   ;; Package-level banner.  This is the ONLY place the missing surf
-   ;; primitives can be explained: on a free Gendl image they are not
-   ;; absent samples, they are absent SYMBOLS -- list-symbols :surf
-   ;; returns 3 entries against 91 on an Enterprise image -- so no
-   ;; per-symbol note could ever fire for them.  Without this the
-   ;; reader just sees a near-empty package and draws their own
-   ;; conclusion.
+   ;; Package-level banner, for a process whose global geometry kernel
+   ;; is not the smlib system's: the surf package is all there, but its
+   ;; solids cannot be made, and the reader should hear why once here
+   ;; rather than symbol by symbol.
    (package-note-html
     (if (and (eql (the current-package) :surf) (not (smlib?)))
         (with-lhtml-string ()
           (:div :class "mx-auto mb-6 max-w-4xl rounded-lg border border-amber-200 bg-amber-50 p-4"
                 (:h2 :class "text-sm font-semibold text-amber-900"
-                     "Most of this package is not present in this image")
+                     "No solids kernel in this process")
                 (:p :class "mt-1 text-sm text-amber-800"
-                    (fmt "This is a free Gendl image, which has no SMLib geometry kernel, so ~
-only ~a surf symbol~:p ~:*~[are~;is~:;are~] loaded -- the curve classes which Gendl ~
-implements natively.  The surface and solid modeling primitives -- NURBS surfaces and ~
-solids, boolean operations, filleting and shelling, STEP and IGES exchange -- ship with ~
-Genworks GDL Enterprise, and this documentation browser will list them when run there."
-                         (length (the symbol-index))))
+                    "This Gendl did not find the SMLib geometry kernel's library when it
+started.  The curves and surfaces of this package run on the Batten kernel where that
+is loaded; its solids, boolean operations, fillets and shells need the SMLib kernel,
+which the Gendl images carry.  STEP and IGES exchange ships with Genworks GDL.")
                 (:p :class "mt-2"
                     (:a :href "https://genworks.com/products/index.html"
                         :class "text-sm font-semibold text-amber-900 underline hover:text-amber-700"

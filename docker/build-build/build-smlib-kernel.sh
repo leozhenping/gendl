@@ -1,0 +1,59 @@
+#!/bin/sh
+# build-smlib-kernel.sh SMLIB_DIR [PREFIX] -- build the geometry kernel
+# library of Gendl's smlib system into PREFIX (default /opt/smlib), for
+# the Gendl images.  SMLIB_DIR is this checkout's smlib/ directory.
+#
+# The kernel is SMLib 10 as NVIDIA published it in usd-brep
+# (https://github.com/NVIDIA-Omniverse/usd-brep, Apache License 2.0).
+# Its source is not kept in Gendl: the image's build stage fetches one
+# pinned commit, checks the archive against a recorded checksum, and
+# compiles the kernel with the wrappers of SMLIB_DIR/kernel into one
+# shared library (SMLIB_DIR/kernel/Makefile says how and why).  The
+# runtime image takes PREFIX/runtime: the library, Gendl's NOTICE for
+# it, the kernel's license and the release it was built from.  Only
+# SMLIB_DIR/kernel and SMLIB_DIR/NOTICE are read, so an image build can
+# run this before the rest of the checkout is copied in and repeat it
+# only when the kernel side changes; docker/Dockerfile then holds the
+# library to the names the Lisp side binds (kernel/check-exports).
+#
+# Needs a C++17 compiler, make, binutils, curl and sha256sum.  The
+# same script serves x86-64 and arm64: the Makefile turns floating-point
+# contraction off on arm64, as usd-brep's own build does, so that the
+# two give the same results.
+#
+# To move to another release: change TAG, COMMIT and SHA256 (sha256sum
+# of the commit's source archive), regenerate nlib-compat.cpp (`make
+# nlib-compat`, in SMLIB_DIR/kernel), set smlib::*release* and the
+# directory name in docker/Dockerfile to match, and run the solids
+# tests in the image.
+
+set -e
+
+TAG=v1.0.1
+COMMIT=3fd5b9548d19aa8c12c29bc9637a96d42a06f8a5
+SHA256=6b45c5345ef6681f4efe8b2df4db258533ae9c7ec4a3a96f6db79761de9be1e3
+SMLIB_DIR=${1:?usage: build-smlib-kernel.sh SMLIB_DIR [PREFIX]}
+PREFIX=${2:-/opt/smlib}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The archive of the commit, not of the tag: a tag can be moved.
+curl -fsSL -o "$work/usd-brep.tar.gz" \
+     "https://github.com/NVIDIA-Omniverse/usd-brep/archive/${COMMIT}.tar.gz"
+echo "${SHA256}  $work/usd-brep.tar.gz" | sha256sum -c -
+tar xzf "$work/usd-brep.tar.gz" -C "$work" \
+    "usd-brep-${COMMIT}/source/SMLib" "usd-brep-${COMMIT}/LICENSE"
+
+make -C "$SMLIB_DIR/kernel" \
+     SMLIB_SRC="$work/usd-brep-${COMMIT}/source/SMLib" OUT="$work/out" \
+     -j "$(nproc)" all
+
+mkdir -p "$PREFIX/runtime"
+cp "$work/out/smlib64.so" "$PREFIX/runtime/"
+cp "$SMLIB_DIR/NOTICE" "$PREFIX/runtime/NOTICE"
+cp "$work/usd-brep-${COMMIT}/LICENSE" "$PREFIX/runtime/LICENSE"
+echo "usd-brep ${TAG} ${COMMIT}" > "$PREFIX/runtime/VERSION"
+
+echo "The smlib kernel library, from usd-brep ${TAG}, built into ${PREFIX}/runtime:"
+ls -la "$PREFIX/runtime"

@@ -170,8 +170,8 @@ for exactly this.)
 
 ### Solids and booleans
 
-- Open-source Gendl (CCL, SBCL): wireframe and surface primitives --
-  `box`, `cylinder`, `cone`, `sphere`, `torus`, and
+- Any Gendl, with no geometry kernel library: wireframe and surface
+  primitives -- `box`, `cylinder`, `cone`, `sphere`, `torus`, and
   `global-polygon-projection` to extrude an outline (`:vertex-list`,
   `:projection-vector`, `:projection-depth`).  A hole is cut with the
   mesh booleans (2026-11-30): `subtracted-mesh`, `united-mesh` and
@@ -181,12 +181,16 @@ for exactly this.)
   faces: `(the plate volume)` of a drilled plate is the facets' volume,
   a little off the true one.  Keep the tool objects as hidden children
   and show only the result.  See "Mesh booleans" below.
-- Genworks GDL with SMLib: `box-solid`, `cylinder-solid`, `cone-solid`,
-  `torus-solid`, `extruded-solid` (`:profile` curve, `:axis-vector`,
-  `:distance`), and the booleans `subtracted-solid`, `united-solid`,
-  `intersected-solid`, `separated-solid` (`:brep`, and `:other-brep`
-  taking one brep or a list).  Keep the tool solids as hidden
-  children and show only the result.
+- With the SMLib kernel (the Gendl images since 2026-11-30, and
+  Genworks GDL): exact solids -- `box-solid`, `cylinder-solid`,
+  `cone-solid`, `torus-solid`, `extruded-solid` (`:profile` curve,
+  `:axis-vector`, `:distance`), and the booleans `subtracted-solid`,
+  `united-solid`, `intersected-solid`, `separated-solid` (`:brep`, and
+  `:other-brep` taking one brep or a list).  Keep the tool solids as
+  hidden children and show only the result.  `(type-of
+  surf:*geometry-kernel*)` says which kernel a process has:
+  `smlib::geometry-kernel` when the kernel's library was found at
+  startup.  See "Exact solids" below.
 
 ### Checking your work
 
@@ -2124,8 +2128,15 @@ kernel's native file format.  It has no IGES or STEP translator.
   Makefile says how) and the extern-C wrappers beside it; `make check`
   compares the names the Lisp side binds with the names the library
   exports.  `smlib/source/` is the Lisp side.
-- Nothing loads the system by default, and loading it opens no library.
-  `(smlib::initialize)`, at the start of a process, looks for the
+- The `gendl` system does not depend on it, and loading it opens no
+  library.  The images load it (`docker/build-build/build-gendl-image.lisp`)
+  and carry the library, built in the image's build stage from one
+  pinned usd-brep commit whose archive is checked against a recorded
+  sha256 (`docker/build-build/build-smlib-kernel.sh`), at
+  `/opt/gendl/gdl/geom-kernel/SMLib10.0.1/` with its notice and license
+  beside it.  `start-gendl!` calls `(smlib::initialize)`, the system
+  being on `gdl::*features-to-initialize*`; a process that never starts
+  Gendl's services calls it itself.  It looks for the
   library (`smlib::library-path`: `smlib::*library-path*`, the
   environment variable `GENDL_SMLIB_LIBRARY`, `geom-kernel/SMLib10.0.1/`
   under the Gendl home, `smlib/kernel/out/` in a source checkout) and,
