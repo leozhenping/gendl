@@ -69,6 +69,7 @@
   (:file "surf/source/batten-surfaces")
   (:file "surf/source/writers-kernel")
   (:file "surf/source/solids-switch")
+  (:file "surf/source/smlib-solids")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
   (:file "threads/source/class-cache-race")
