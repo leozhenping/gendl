@@ -2109,6 +2109,49 @@ reference) and `geom-base/mesh/source/scad-mesh.lisp`.
   Gendl's mesh have the same volume (1182.66 for radii 12, 3 and 2 at 96
   facets, 1184.35 exact).
 
+## Exact solids: the smlib system, built on NVIDIA's open-source usd-brep (2026-11-30)
+
+`smlib/`; `smlib/NOTICE` says what is whose.  The `smlib` system is
+surf's geometry-kernel protocol on SMLib 10, the kernel NVIDIA published
+in usd-brep under the Apache License 2.0: NURBS curves and surfaces,
+B-rep solids (`box-solid`, `cylinder-solid`, `extruded-solid` and the
+rest), the exact booleans (`subtracted-solid`, `united-solid`,
+`intersected-solid`, `separated-solid`), fillets, tessellation and the
+kernel's native file format.  It has no IGES or STEP translator.
+
+- Two halves.  `smlib/kernel/` builds one shared library, `smlib64.so`,
+  from the kernel's source (fetched, not kept here: the head of the
+  Makefile says how) and the extern-C wrappers beside it; `make check`
+  compares the names the Lisp side binds with the names the library
+  exports.  `smlib/source/` is the Lisp side.
+- Nothing loads the system by default, and loading it opens no library.
+  `(smlib::initialize)`, at the start of a process, looks for the
+  library (`smlib::library-path`: `smlib::*library-path*`, the
+  environment variable `GENDL_SMLIB_LIBRARY`, `geom-kernel/SMLib10.0.1/`
+  under the Gendl home, `smlib/kernel/out/` in a source checkout) and,
+  finding it, makes this kernel `surf:*geometry-kernel*`.  Not finding
+  it, it answers nil and leaves a kernel that needs no library in place:
+  Batten, when `batten-kernel` is loaded.
+- A kernel holds a native context of its own process.  A saved image
+  calls `initialize` when it starts; a kernel made before the save is of
+  no use after it.
+- A kernel per object: `:geometry-kernel surf:*batten-geometry-kernel*`
+  on a curve or a surface computes it on Batten whatever the global
+  kernel is.
+- The bindings are written against UFFI.  On SBCL and CCL the system
+  depends on `cffi-uffi-compat`, cffi's implementation of UFFI's
+  interface, with the `deref-array` method carried in
+  `docker/quicklisp-needs/patches/cffi.diff`; on Allegro CL it depends
+  on uffi itself.
+- The kernel is not thread-safe.  Every generic function with a method
+  on the kernel's class runs under one recursive lock
+  (`smlib::*smlib-lock*`, installed by `serialize-kernel-access`), and
+  native objects are freed under it.
+- Like every Gendl system these files are compiled with the float
+  reader default at double-float (`gendl-asdf:around-compile`).
+  Compiled another way, a literal such as `0.5` reaches the kernel as a
+  single-float and solids come out wrong with no error.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

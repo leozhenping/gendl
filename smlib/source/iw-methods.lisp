@@ -1,0 +1,2966 @@
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :smlib)
+
+(defparameter *booleans-to-delete* nil)
+(defparameter *breps-to-delete* nil)
+(defparameter *points3d-to-delete* nil)
+
+
+(defconstant iw-ok 1000)
+
+;; *smlib-lock*, the kernel lock, lives in parameters.lisp (2026-09-23).
+(defparameter *smlib-dlock* (bt:make-lock "smlib finalizer lock"))
+
+;;
+;; IwBrep_SewAndOrient is the one kernel entry gendl calls as a bare
+;; function rather than through a geometry-kernel method (step-reader,
+;; iges-reader, sewn-solid and brep-from-surface call it from a slot),
+;; so the :around lock that serialize-kernel-access installs never
+;; covered it.  The finalizer thread freeing the previous reader's C++
+;; objects under the lock while a request thread sewed the next brep
+;; outside it corrupted the malloc heap -- "double free or corruption
+;; (!prev)" in the STEP round trip under SMP, one run in three.  The
+;; raw entry is %iwbrep-sew-and-orient
+;; (iw-calls.lisp); this is the one callers get.
+;;
+(defun iwbrep-sew-and-orient (brep)
+  (with-smlib-lock (%iwbrep-sew-and-orient brep)))
+
+
+(defparameter *suppress-gc-hooks?* nil)
+
+(defmacro with-smlib-status (&body body)
+  (let ((status (gensym)))
+    `(let ((,status ,@body))
+       (unless (= ,status iw-ok)
+         (error "~s failed with code ~a~%" ',body ,status)))))
+
+;;
+;; FLAG make generic function for validate
+;;
+(defmethod validate-brep (native-brep)
+  (let ((validation-result (brep-assert-valid *smlib-geometry-kernel* native-brep)))
+    (unless validation-result
+      (error "Brep failed validation test."))))
+
+;;IwOrientationType UNKNOWN 0, SAME 1, OPPOSITE 2
+
+;;Note: all finalizations must be scheduled on foreign-pointers, not foreign addresses (Allegro)
+
+
+;;IwAObject
+(defun get-attributes (object)
+  (let ((attributes (make-tarrayattributep)))
+    (iwaobject-getattributes object attributes)
+    (let ((result (tag-pointer attributes 'tarrayattributep)))
+      (finalize result #'(lambda(result)
+                           (when *debug?* (format t "Deleting tarrayattributep ~a.~%" result))
+                           (delete-tarrayattributep result)))
+      result)))
+
+(defmethod get-color ((geometry-kernel geometry-kernel) object)
+  
+  (let* ((attribute (iwaobject-findattribute 
+                     (etypecase object 
+                       (brep  (the-object object %native-brep%))
+                       (trimmed-surface (the-object object %native-brep%))
+                       (surface (kernel-native-surface-iw geometry-kernel object))
+                       (edge (the-object object %native-edge%))
+                       (curve (kernel-native-curve-iw geometry-kernel object)))
+                     (attribute-type :iw-ai-color)))
+         (color-vector (when (not (null-pointer-p attribute)) (iwvector3dattribute-getvalue attribute))))
+    (when color-vector
+      (prog1 (let ((vector (iw-point3d-to-gdl color-vector)))
+               (map 'vector #'(lambda(value) (to-single-float value)) vector))
+        (delete-iwpoint3d color-vector)))))
+
+
+(defmethod set-long ((geometry-kernel geometry-kernel) object value)
+  (let ((native (etypecase object 
+                  (brep  (the-object object %native-brep%))
+                  (trimmed-surface (the-object object %native-brep%))
+                  (surface (kernel-native-surface-iw geometry-kernel object))
+                  (edge (the-object object %native-edge%))
+                  (curve (kernel-native-curve-iw geometry-kernel object)))))
+    (iwaobject-addlong native (iw-context geometry-kernel) value)))
+
+
+(defmethod get-long ((geometry-kernel geometry-kernel) object)
+  (let ((attribute (iwaobject-findattribute  
+                    (typecase object 
+                      (brep  (the-object object %native-brep%))
+                      (trimmed-surface (the-object object %native-brep%))
+                      (surface (kernel-native-surface-iw geometry-kernel object))
+                      (edge (the-object object %native-edge%))
+                      (curve (kernel-native-curve-iw geometry-kernel object))
+                      (otherwise (glisp::e-foreign-pointer object)))
+                     (attribute-type :iw-ai-user-1))))
+    (when (not (null-pointer-p attribute)) (iwlongattribute-getvalue attribute))))
+
+(defmethod set-color ((geometry-kernel geometry-kernel) object)
+  (let* ((native (etypecase object 
+                   (brep  (the-object object %native-brep%))
+                   (trimmed-surface (the-object object %native-brep%))
+                   (surface (kernel-native-surface-iw geometry-kernel object))
+                   (edge (the-object object %native-edge%))
+                   (curve (kernel-native-curve-iw geometry-kernel object))))
+         (attribute 
+          (iwaobject-findattribute native 
+                                   (attribute-type :iw-ai-color)))
+         (color-vector 
+          (when (not (null-pointer-p attribute)) 
+            (iwvector3dattribute-getvalue attribute)))
+         (color-vector 
+          (when color-vector 
+            (prog1 (iw-point3d-to-gdl color-vector)
+              (delete-iwpoint3d color-vector)))))
+    (let ((current-color 
+           (let ((color (lookup-color (the-object object color-decimal))))
+             (make-vector (get-x color) (get-y color) (get-z color))))
+          need-new?)
+      (when (and current-color color-vector (not (equalp color-vector current-color)))
+        (when *debug?* (format t "removing old color...~%"))
+        (iwaobject-removeattribute native attribute) (setq need-new? t))
+      (when (and current-color (or need-new? (not color-vector)))
+        (when *debug?* (format t "setting new color...~%"))
+        (iwaobject-addcolor native (iw-context geometry-kernel)
+                            (get-x current-color)
+                            (get-y current-color)
+                            (get-z current-color))))))
+
+;; Levels (layers) are attributes that file translators set on what they
+;; read and look for on what they write.  This system has no translator, so
+;; an object here carries no level and setting one does nothing; a layer
+;; that adds a translator replaces these two methods.
+(defmethod get-levels ((geometry-kernel geometry-kernel) object)
+  (declare (ignore object))
+  nil)
+
+
+(defmethod set-level ((geometry-kernel geometry-kernel) object)
+  (declare (ignore object))
+  nil)
+
+
+;;;IwContext
+(defun make-iw-context ()
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (let ((context (new-iwcontext)))
+      (when (null-pointer-p context)
+	(error "IwContext allocation failed"))
+      (let ((result (tag-pointer context 'iw-context)))
+	(finalize result #'(lambda(res)
+			     (when *debug?* (format t "Deleting context ~a.~%" res))
+			     (delete-iwcontext res)))
+	result))))
+
+(defmethod make-geometry-kernel
+    ((type (eql :smlib))
+     &key (lib-path (library-path)) (in-memory t) (host nil) (login nil) (password nil))
+  "Load the kernel's library from LIB-PATH (default: where library-path finds
+it) and make a kernel on it the global geometry kernel.  The kernel holds a
+native context that lives only as long as the process does: an image saved
+with a kernel in it makes a new one at startup (initialize does)."
+  (declare (ignore in-memory host login password))
+  (unless (and lib-path (probe-file lib-path))
+    (error "The geometry kernel's library (~a) was not found~@[ at ~a~].~%~
+            Build it with smlib/kernel/Makefile, then name the file with :lib-path, ~
+            smlib::*library-path* or the environment variable GENDL_SMLIB_LIBRARY, ~
+            or put it in geom-kernel/SMLib~a/ under the Gendl home directory."
+           (glisp:smlib-name) lib-path *release*))
+  (unless (glisp:unload-if-loaded (glisp:smlib-name) lib-path)
+    (uffi:load-foreign-library lib-path :force-load t))
+  (setq *geometry-kernel*
+        (setq *smlib-geometry-kernel*
+              (make-instance 'geometry-kernel :iw-context (make-iw-context)))))
+
+
+
+
+;;IwExtent1d
+(defun iw-make-extent1d (min max)
+  (let ((extent (new-iwextent1d min max)))
+    (when (null-pointer-p extent)
+      (error "IwExtent1d allocation failed"))
+    (let ((result (tag-pointer extent 'iw-extent1d)))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting extent1d ~a.~%" res))
+                           (delete-iwextent1d res)))
+      result)))
+
+
+;;IwPoint2d
+(defun iw-make-point2d (x y)
+  (let ((point (new-iwpoint2d x y)))
+    (when (null-pointer-p point)
+      (error "IwPoint2d allocation failed"))
+    (let ((result (tag-pointer point 'iw-point2d)))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting point2d ~a.~%" res))
+                           (delete-iwpoint2d res)))
+      result)))
+    
+
+(defun iw-point2d-x (p)
+  (iwpoint2d-index p 0))
+
+(defun iw-point2d-y (p)
+  (iwpoint2d-index p 1))
+
+(defun iw-point2d-to-gdl (p)
+  (make-vector (iw-point2d-x p) (iw-point2d-y p)))
+
+;;IwPoint3d
+(defun iw-make-point3d (x y z)
+  (let ((point (new-iwpoint3d x y z)))
+    (when (null-pointer-p point)
+      (error "IwPoint3d allocation failed"))
+    (let ((result (tag-pointer point 'iw-point3d)))
+
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting point3d ~a.~%" res))
+                           (delete-iwpoint3d res)))
+       result)))
+
+(defun iw-point3d-x (p)
+  (iwpoint3d-index p 0))
+
+(defun iw-point3d-y (p)
+  (iwpoint3d-index p 1))
+
+(defun iw-point3d-z (p)
+  (iwpoint3d-index p 2))
+
+
+(defun iw-point3d-to-gdl (p)
+  (make-vector (iw-point3d-x p) (iw-point3d-y p) (iw-point3d-z p)))
+
+
+;;IwExtent2d
+(defun iw-make-extent2d (min max)
+  (let ((extent (new-iwextent2d min max)))
+    (when (null-pointer-p extent)
+      (error "IwExtent2d allocation failed"))
+    (let ((result (tag-pointer extent 'iw-extent2d)))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting extent2d ~a.~%" res))
+                           (delete-iwextent2d result)))
+      result)))
+
+;;IwExtent3d
+(defun iw-make-extent3d (min max)
+  (let ((extent (new-iwextent3d min max)))
+    (when (null-pointer-p extent)
+      (error "IwExtent3d allocation failed"))
+    (let ((result (tag-pointer extent 'iw-extent3d)))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting extent3d ~a.~%" res))
+                           (delete-iwextent3d result)))
+      result)))
+
+
+(defun iw-extent3d-get-min (extent)
+  (iw-extent3d_getMin extent))
+
+(defun iw-extent3d-get-max (extent)
+  (iw-extent3d_getMax extent))
+
+
+
+(defmethod make-degenerate-curve ((geometry-kernel geometry-kernel) &key degree point)
+  
+  (let ((point (iw-make-point3d (get-x point) (get-y point) (get-z point)))
+        (bspline (uffi:allocate-foreign-object '(* iw-bsplinecurve))))
+    
+    (setf (uffi:deref-pointer bspline '(* iw-bsplinecurve))
+      (uffi:make-null-pointer 'iw-bsplinecurve))
+    
+    
+    (let ((status (iwbsplinecurve-createdegeneratecurve (iw-context geometry-kernel)
+							degree point bspline)))
+      
+      (when (not (= status iw-ok))
+        (error "iwbsplinecurve-createdegeneratecurve: Status Not OK~%"))
+      
+      ;;(delete-iwpoint3d point)
+      
+      (let ((bspline (tag-pointer (uffi:deref-pointer bspline '(* iw-bsplinecurve))
+                                  'iw-bsplinecurve)))
+        
+        (finalize bspline #'(lambda(obj) (delete-iwbsplinecurve obj)))
+        
+        bspline))))
+
+
+;;
+;; 0 - uniform
+;; 1 - chordlength
+;; 2 - centripetal
+;;
+(defmethod make-cardinal-spline ((geometry-kernel geometry-kernel)
+                                     &key control-points tension-params periodic? (parameterization :uniform))
+      (let ((points (make-tarraypoint3d (mapcar #'(lambda(point)
+                                                    (iw-make-point3d (get-x point)
+                                                                     (get-y point)
+                                                                     (get-z point)))
+						control-points)))
+            (periodic? (if periodic? 1 0))
+            (tension-params (or tension-params (make-list (length control-points) :initial-element 0.0)))
+            (bspline (uffi:allocate-foreign-object '(* iw-bsplinecurve))))
+    
+	(unless (and (every #'numberp tension-params) (= (length tension-params) (length control-points)))
+	  (error "Tension-params must be all numbers and same length as control-points.~%"))
+    
+	(setf (uffi:deref-pointer bspline '(* iw-bsplinecurve)) (uffi:make-null-pointer 'iw-bsplinecurve))
+	(setq tension-params (tag-pointer (make-tarraydouble (mapcar #'to-double-float tension-params)) 'tarraydouble))
+	(let ((status (iwbsplinecurve-createcardinalspline
+		       (iw-context geometry-kernel)
+		       points tension-params periodic? bspline
+		       (ecase parameterization (:uniform 0) ((:chord-length :chordal) 1) (:centripetal 2)))))
+      
+	  (when (not (= status iw-ok)) (error "iwbsplinecurve-createcardinalspline: Status Not OK~%"))
+	  (delete-tarraypoint3d points) (delete-tarraylong tension-params)
+	  (let ((bspline (tag-pointer (uffi:deref-pointer bspline '(* iw-bsplinecurve)) 'iw-bsplinecurve)))
+            (finalize bspline #'(lambda(obj) (delete-iwbsplinecurve obj))) bspline))))
+
+
+
+(defmethod make-b-spline-curve* ((geometry-kernel geometry-kernel) curve &key (schedule-finalization? t))
+  (let ((bspline (uffi:with-cast-pointer (curv curve 'nurbs-curve)
+                   (new-iwbsplinecurve (iw-context geometry-kernel) 
+                                       3
+                                       curv))))
+    (when (null-pointer-p bspline)
+      (error "IwBSplineCurve allocation failed"))
+    (let ((result (tag-pointer bspline 'iw-bsplinecurve)))
+      (when schedule-finalization?
+        (finalize result #'(lambda(res) 
+                             (when *debug?* (format t "deleting curve ~a.~%" res))
+                             (delete-iwbsplinecurve res))))
+      result)))
+    
+(defmethod make-b-spline-curve*-2d ((geometry-kernel geometry-kernel) curve) ;;XXX Hack
+  (let ((status (iwbsplinecurve-convertto2d curve)))
+    (when (/= status iw-ok)
+      (error "iw-curve-b-spline-curve*-2d: IwStatus not OK"))
+    curve))
+
+(defun iw-bsplinecurve-getcontrolpolygon (curve)
+  (let ((result-points (make-tarraypoint3d nil))
+        (result-weights (make-tarraydouble nil)))
+    (let ((status (iwbsplinecurve-getcontrolpolygon curve result-points result-weights)))
+      (when (/= status iw-ok)
+        (error "iw-bsplinecurve-getcontrolpolygon: IwStatus not OK"))
+      (let ((weights (extract-tarraydouble result-weights))
+            (points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d result-points))))
+        (delete-tarraypoint3d result-points)
+        (delete-tarraydouble result-weights)
+        (let ((weights (or weights (make-list (length points) :initial-element 1.0))))
+          (let ((points (mapcar #'(lambda (pt wt) (make-vector (* (aref pt 0) wt) 
+							       (* (aref pt 1) wt) (* (aref pt 2) wt))) points weights)))
+            (values points weights)))))))
+
+      
+(defun iw-bsplinecurve-getknots (curve)
+  (let ((result-knots (make-tarraydouble nil))
+        (result-multiplicities (make-tarrayulong nil)))
+    (let ((status (iwbsplinecurve-getknots curve result-knots result-multiplicities)))
+      (when (/= status iw-ok)
+        (error "iw-bsplinecurve-getcontrolpolygon: IwStatus not OK"))
+      (let ((knots (extract-tarraydouble result-knots))
+            (multiplicities (extract-tarrayulong result-multiplicities)))
+        (delete-tarraydouble result-knots)
+        (delete-tarrayulong result-multiplicities)
+        (values knots multiplicities)))))
+
+(defun iw-bsplinecurve-getdegree (curve)
+  (iwbsplinecurve-getdegree curve))
+
+(defmethod get-b-spline-curve*-data ((geometry-kernel geometry-kernel) curve)
+  (multiple-value-bind (points weights)
+      (iw-bsplinecurve-getcontrolpolygon curve)
+    (multiple-value-bind (knots multiplicities)
+        (iw-bsplinecurve-getknots curve)
+      (let ((degree (iw-bsplinecurve-getdegree curve)))
+        (let ((knot-result (mapcan #'(lambda (knot mult) (make-list mult :initial-element knot)) knots multiplicities)))
+          (values points weights knot-result degree))))))
+
+(defun iw-curve-length (curve min max accuracy)
+  (let ((extent (iw-make-extent1d min max)))
+    (uffi:with-foreign-object (ret :double)
+      (let ((status (iwcurve-length curve extent accuracy ret)))
+        (when (/= status iw-ok)
+          (error "iw-curve-length: IwStatus not OK"))
+        (uffi:deref-pointer ret :double)))))
+
+
+(defmethod get-nurbs-from-curve ((geometry-kernel geometry-kernel) iw-curve)
+  (handler-case
+      (progn
+	(assert (not (null-pointer-p iw-curve)))
+	(iw-curve-get-nurbs-pointer iw-curve))
+    (error (e)
+      (declare (ignore e))
+      (warn "null pointer passed to smlib::get-nurbs-from-curve.~%")
+      nil)))
+
+;;
+;; iwsolutionarray
+;;
+
+(defun iw-make-solutions-array (context size)
+  
+  (let ((solutions (tag-pointer (new-iwsolutionarray context size) 'iw-solution-array)))
+    (finalize solutions #'(lambda(obj)
+                            (when *iw-debug?*
+                              (format t "~%~% deleting iw-solution-array ~%~%"))
+                            (iwsolutionarray-finalize obj)
+			    ))
+    solutions))
+
+;;
+;; iwcurve
+;;
+
+;;
+;; FLAG -- recently changed this to with-foreign-object
+;;
+(defmethod iw-copy-curve ((geometry-kernel geometry-kernel) iw-curve &key finalize?)
+  (uffi:with-foreign-object (new-curve '(* iw-curve))
+    (let ((status (iwcurve-copy iw-curve (iw-context geometry-kernel)  new-curve)))
+      (when (/= status iw-ok)
+        (error "iw-curve-copy: IwStatus not OK"))
+      (let ((new-curve (tag-pointer (uffi:deref-pointer new-curve '(* iw-curve))
+                                    'iw-curve)))
+        
+        (when finalize?
+          (finalize new-curve #'(lambda(obj) 
+                                  (when *iw-debug?*
+                                    (format t "~%~% deleting curve copy ~%~%"))
+                                  (delete-iwcurve obj))))
+        
+        new-curve))))
+
+
+(defmethod iw-copy-surface (iw-surface)
+  (let ((new-surface (uffi:allocate-foreign-object '(* iw-surface))))
+    (let ((status (iwsurface-copy iw-surface (iw-context *smlib-geometry-kernel*)  new-surface)))
+      (when (/= status iw-ok)
+        (error "iw-surface-copy: IwStatus not OK"))
+      (let ((new-surface (tag-pointer (uffi:deref-pointer new-surface '(* iw-surface))
+                                      'iw-surface)))
+        
+        ;;(finalize new-surface #'(lambda(obj) (delete-iwsurface obj)))
+        
+        new-surface))))
+
+(defmethod iw-trim-curve ((geometry-kernel geometry-kernel) iw-curve u1 u2)
+  (let ((extent1d (iw-make-extent1d (to-double-float u1) (to-double-float u2))))
+    (let ((status (iwcurve-trim iw-curve extent1d)))
+      (when (/= status iw-ok)
+        (error "iwcurve-trim: IwStatus not OK"))
+      ;;(delete-iwextent1d extent1d)
+      iw-curve)))
+
+
+
+
+
+(defmethod curve-on-plane? ((geometry-kernel geometry-kernel) curve plane-point plane-normal &key distance-tolerance)
+  (uffi:with-foreign-objects ((result 'c-boolean) (max-distance-from-plane :double))
+    (let ((plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
+          (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal))))
+      (let ((status (iwcurve-on-plane? (kernel-native-curve-iw geometry-kernel curve) plane-point plane-normal 
+				       (to-double-float distance-tolerance) result max-distance-from-plane)))
+        (when (/= status iw-ok) (error "iwcurve-on-plane?: IwStatus not OK"))
+        (let ((result (uffi:deref-pointer result 'c-boolean)) (max-distance-from-plane 
+							       (uffi:deref-pointer max-distance-from-plane :double)))
+          (values (not (null-pointer-p result)) max-distance-from-plane))))))
+
+(defmethod get-curve-dropped-point ((geometry-kernel geometry-kernel) curve point &key distance-tolerance)
+  (uffi:with-foreign-objects ((dropped-parameter :double) (success 'c-boolean) (distance-to-curve :double))
+    (let ((point3d (iw-make-point3d (get-x point) (get-y point) (get-z point))))
+      (let ((status (iwcurve-get-dropped-point (kernel-native-curve-iw geometry-kernel curve) point3d 
+					       (to-double-float distance-tolerance)
+                                               dropped-parameter success distance-to-curve)))
+        (when (/= status iw-ok) (error "get-curve-dropped-point: IwStatus not OK")))
+      (let ((success (uffi:deref-pointer success 'c-boolean))
+            (dropped-parameter (uffi:deref-pointer dropped-parameter :double))
+            (distance-to-curve (uffi:deref-pointer distance-to-curve :double)))
+        (when (not (zerop success)) (values dropped-parameter distance-to-curve))))))
+
+
+(defmethod global-curve-solve ((geometry-kernel geometry-kernel) 
+                               curve &key other-curve operation-type 
+                                          (distance-tolerance *3d-tolerance-default*))
+  (let ((curve (kernel-native-curve-iw geometry-kernel curve))
+        (other-curve (kernel-native-curve-iw geometry-kernel other-curve))
+        (operation-type (symbol-value (glisp:intern (make-keyword 
+                                               (string-append "iw-solver-operation-type#iw-so-" 
+                                                              (string operation-type))) :smlib)))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    
+    (let ((status (iwcurve-global-curve-solve curve other-curve operation-type distance-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwcurve-global-curve-solve: IwStatus not OK"))
+      (extract-iw-solution-value-array solutions :number-of-objects 2))))
+
+
+
+(defmethod global-curve-point-solve ((geometry-kernel geometry-kernel) curve 
+                                     &key point operation-type 
+                                          (distance-tolerance 10000.0))
+  (let ((curve (kernel-native-curve-iw geometry-kernel curve))
+        (point (iw-make-point3d (get-x point) (get-y point) (get-z point)))
+        (operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
+										 (string operation-type))) :smlib)))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    (let ((status (iwcurve-global-curve-point-solve curve point operation-type 
+                                                    (to-double-float distance-tolerance)
+                                                    solutions)))
+      (when (/= status iw-ok) (error "iwcurve-global-curve-solve: IwStatus not OK"))
+      (extract-iw-solution-value-array solutions :number-of-objects 1))))
+
+
+
+
+(defmethod get-offset-point-along ((geometry-kernel geometry-kernel) curve parameter distance)
+  (let ((gdl-curve curve)
+        (curve (kernel-native-curve-iw geometry-kernel curve))
+        (parameter (to-double-float parameter))
+        (distance (to-double-float distance)))
+    (uffi:with-foreign-object (end-parameter :double)
+      (let ((status (iwcurve-find-end-parameter-by-length curve parameter distance end-parameter)))
+        (when (/= status iw-ok) (error "iwcurve-find-end-parameter-by-length: IwStatus not OK")))
+      (let ((result (uffi:deref-pointer end-parameter :double))
+            (u-max (the-object gdl-curve u-max)))
+        ;;
+        ;; The kernel silently pins the result to u-max when distance
+        ;; exceeds the remaining length; warn about that, as curve's
+        ;; point function does for an out-of-range parameter. The 1%
+        ;; slack matches total-length's default relative tolerance, so
+        ;; passing (the total-length) as the distance does not warn.
+        ;;
+        (when (>= result u-max)
+          (let ((remaining (get-curve-total-length geometry-kernel gdl-curve parameter u-max
+                                                   *3d-tolerance-default* :absolute)))
+            (when (> (- distance remaining) (max *3d-tolerance-default* (* 0.01 remaining)))
+              (warn "~&Asked for point at distance ~a from parameter ~a, but the curve length from there
+to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining))))
+        result))))
+
+(defmethod get-curve-curve-intersection-point ((geometry-kernel geometry-kernel) curve other-curve 
+                                               &key (distance-tolerance *3d-tolerance-default*))
+  (let* ((solutions (iw-make-solutions-array (iw-context geometry-kernel) 10))
+         
+         (status (iwcurve-global-curve-intersect  (kernel-native-curve-iw geometry-kernel curve) 
+                                                  (kernel-native-curve-iw geometry-kernel other-curve) distance-tolerance solutions)))
+    (when (/= status iw-ok) (error "iw-curve-global-property-analysis: IwStatus not OK"))
+    (extract-iw-solution-value-array solutions :include-ends? t :number-of-objects 2)))
+
+      
+
+(defmethod get-curve-minimum-radius ((geometry-kernel geometry-kernel) curve)
+  (iw-curve-global-property-analysis geometry-kernel curve
+                                     :property iw-curve-property-type#iw-cp-minimize-radius-of-curvature))
+
+
+
+(defmethod get-curve-plane-intersection-point ((geometry-kernel geometry-kernel) curve plane-point plane-normal)
+  (let ((plane-d-value (- (dot-vectors plane-point plane-normal))))
+    (iw-curve-global-property-analysis geometry-kernel curve 
+                                       :property iw-curve-property-type#iw-cp-plane-intersection
+                                       :property-vectors (list plane-normal)
+                                       :property-value plane-d-value)))
+
+
+
+(defmethod iw-curve-global-property-analysis ((geometry-kernel geometry-kernel) curve 
+                                              &key (extent (iw-make-extent1d (the-object curve u1)
+                                                                             (the-object curve u2)))
+                                                   property
+                                                   (property-value 0.0)
+                                                   (property-vectors (list (make-vector 1 0 0)))
+                                                   ;; FLAG -- make parameter for this tolerance
+                                                   (distance-tolerance *3d-tolerance-default*))
+  ;;
+  ;; FLAG -- why is this necessary?
+  ;;
+  ;;
+  ;; FLAG -- finalize everything
+  ;;
+  ;;(the-object curve total-length)
+  
+  (uffi:with-foreign-object (property-valuep :double)
+    (setf (uffi:deref-pointer property-valuep :double) (to-double-float property-value))
+    (let ((vector-1 (iw-make-point3d (get-x (first property-vectors))
+                                     (get-y (first property-vectors))
+                                     (get-z (first property-vectors))))
+          (native-curve-iw (kernel-native-curve-iw geometry-kernel curve))
+          (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+      (let ((status (iwcurve-global-property-analysis native-curve-iw extent property property-valuep 
+						      vector-1 distance-tolerance solutions)))
+        (when (/= status iw-ok)
+          (error "iw-curve-global-property-analysis: IwStatus not OK"))
+        (extract-iw-solution-value-array solutions)))))
+
+
+
+;;
+;; FLAG -- take care of deletion of the arrays and pointers made here
+;;
+;;
+;; FLAG -- can probably be uffi:with-foreign-object
+;;
+#+nil
+(defmethod build-composites-from-curves ((geometry-kernel geometry-kernel) 
+                                         curves &key (same-point-tolerance 0.01)
+                                                     (distance-to-create-line 0.1))
+  (let ((curve-array (make-tarraybsplinecurvep 
+                      (mapcar #'(lambda(iw-curve)
+                                  (iw-copy-curve geometry-kernel iw-curve))
+                              (mapsend curves :native-curve-iw))))
+        (composite-array (make-tarraycompositecurvep)))
+    
+    (call-build-composites-from-curves 
+     (iw-context geometry-kernel) curve-array
+     (to-double-float same-point-tolerance)
+     (to-double-float distance-to-create-line) composite-array)
+    
+    (dolist (composite (extract-tarraycompositecurvep composite-array))
+      (delete-iwcompositecurve composite))
+            
+    (delete-tarraycompositecurvep composite-array)
+    
+    #+nil
+    (dolist (curve (extract-tarraybsplinecurvep curve-array))
+      (delete-iwbsplinecurve curve))
+
+
+    (delete-tarraybsplinecurvep curve-array)
+      
+    nil))
+
+(defmethod build-composites-from-curves ((geometry-kernel geometry-kernel) 
+                                         curves &key (same-point-tolerance 0.01)
+                                                     (distance-to-create-line 0.1))
+  (let ((curve-array (make-tarraybsplinecurvep 
+                      (mapcar #'(lambda(iw-curve)
+                                  (iw-copy-curve geometry-kernel iw-curve))
+                              (mapsend curves :native-curve-iw))))
+        (composite-array (make-tarraycompositecurvep)))
+    
+
+    (call-build-composites-from-curves (iw-context geometry-kernel) curve-array
+                                       (to-double-float same-point-tolerance)
+                                       (to-double-float distance-to-create-line) composite-array)
+    
+    (let ((result
+           (let ((composites (extract-tarraycompositecurvep composite-array)))
+             (mapcar #'(lambda(composite)
+                         (uffi:with-foreign-object (nurb 'iw-bsplinecurve)
+                           (make-composite-nurb composite (iw-context geometry-kernel) nurb)
+                           (let ((curve 
+                                  (tag-pointer (uffi:deref-pointer nurb 'iw-bsplinecurve)
+                                               'iw-bsplinecurvep)))
+                             (finalize curve #'(lambda(curve)
+                                                 (delete-iwbsplinecurve curve)))
+                             curve)))
+                     composites))))
+      
+      (dolist (composite (extract-tarraycompositecurvep composite-array))
+        (delete-iwcompositecurve composite))
+      
+      (delete-tarraycompositecurvep composite-array)
+      
+      (delete-tarraybsplinecurvep curve-array)
+      
+      result)))
+
+
+
+(defmethod build-composite-curve ((geometry-kernel geometry-kernel) curves)
+  (let ((curve-array (make-tarraycompositecurvep (mapsend curves :native-curve-iw))))
+    
+    (new-iwcompositecurve (iw-context geometry-kernel) curve-array)
+    
+    #+nil
+    (uffi:with-foreign-object (nurb '(* iw-bsplinecurve))
+      (make-composite-nurb (new-iwcompositecurve (iw-context geometry-kernel) curve-array)
+                           (iw-context geometry-kernel) nurb)
+      (uffi:deref-pointer nurb 'iw-bsplinecurve))))
+    
+
+(defmethod curve-subdivide-at-discontinuities ((geometry-kernel geometry-kernel)
+                                               &key curve
+                                                    continuity-type
+                                                    continuity-angle)
+  
+  ;;
+  ;; FLAG -- add self and do finalization of the curve array
+  ;;
+  (let ((curve-array (make-tarraybsplinecurvep)))
+    (let ((result 
+           (iwbsplinecurve-subdivideatdiscontinuity (kernel-native-curve-iw geometry-kernel curve)
+                                                    (iw-context geometry-kernel)
+                                                    continuity-type
+                                                    curve-array
+                                                    (to-double-float continuity-angle))))
+      (unless (= result iw-ok)
+        (error "iwbsplinecurve-subdivideatdiscontinuity failed"))
+      (extract-tarraybsplinecurvep curve-array))))
+
+;;
+;; IwOffsetCurve
+;;
+
+(defmethod make-offset-curve ((geometry-kernel geometry-kernel)
+                              &key curve plane-normal offset-distance tolerance)
+  (let ((context (iw-context geometry-kernel))
+        (dimension 3) (interval (iw-make-extent1d (the-object curve u1) (the-object curve u2)))
+        (plane-normal (new-iwpoint3d (get-x plane-normal)(get-y plane-normal)(get-z plane-normal)))
+        (offset-distance (to-double-float offset-distance))
+        (tolerance (to-double-float tolerance)))
+
+    (let ((result 
+           (iwoffsetcurve-iwoffsetcurve context dimension (kernel-native-curve-iw geometry-kernel curve)
+                                        interval plane-normal offset-distance tolerance)))
+      (when (null-pointer-p result) (error "iwoffsetcurve failed."))
+      (setq result (tag-pointer result 'iw-curve))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting offset curve ~a.~%" res))
+                           (delete-iwcurve res)))
+      result)))
+
+
+(defmethod make-approximated-curve ((geometry-kernel geometry-kernel)
+                                    &key curve tolerance pinned-parameters
+                                         create-analytics? match-parameterization?)
+
+  (let ((break-parameters (make-tarraydouble pinned-parameters)))
+    
+    (uffi:with-foreign-objects ((achieved-tolerance :double))
+      
+      (let ((new-b-spline-curve
+             (iwcurve_approximatecurve (iw-context geometry-kernel)
+                                       curve
+                                       break-parameters
+                                       (to-double-float tolerance)
+                                       achieved-tolerance
+                                       (if create-analytics? 0 1)
+                                       (if match-parameterization? 0 1))))
+
+        
+        (when (null-pointer-p new-b-spline-curve)
+          (error "~%iwcurve_approximatecurve failed.~%~%"))
+        
+        (let ((result (tag-pointer new-b-spline-curve 'iw-bsplinecurve)))
+
+          (finalize result #'(lambda(res)
+			       (when *debug?* (format t "Deleting approximated curve ~a.~%" res))
+			       (delete-iwbsplinecurve res)))
+	
+          (list result (uffi:deref-pointer achieved-tolerance :double)))))))
+
+
+(defmethod make-degree-elevated-curve ((geometry-kernel geometry-kernel) &key curve target-degree)
+  (let* ((elevated (theo curve (copy-new :finalize? nil))) ;; otherwise finalizes automatically by default
+	 (iw-status (iwbsplinecurve-createdegreeelevatedcurve (iw-context geometry-kernel)
+							      (theo elevated native-curve-iw)
+							      target-degree)))
+
+    (when (/= iw-status iw-ok)
+      (error "IwBSplineCurve_CreateElevatedDegreeCurve failed"))
+    
+    (setq elevated (theo elevated native-curve-iw))
+    
+    (let ((result elevated))
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting elevated degree curve ~a.~%" res))
+                           (delete-iwcurve res)))
+      result)))
+
+
+;;IwBSplineSurface
+(defmethod make-b-spline-surface* ((geometry-kernel geometry-kernel) surface &key (schedule-finalization? t))
+  (let ((bspline ;;(new-iwbsplinesurface *iwcontext* surface 1)
+         (uffi:with-cast-pointer (surf surface 'nurbs-surface)
+         (new-iwbsplinesurface (iw-context geometry-kernel) surf))
+         ))
+    (when (null-pointer-p bspline)
+      (error "IwBSplineSurface allocation failed"))
+    (let ((result (tag-pointer bspline 'iw-bsplinesurface)))
+      (when schedule-finalization?
+        (finalize result #'(lambda(res)
+                             (when *debug?* (format t "Deleting b-spline-surface ~a.~%" res))
+                             (delete-iwbsplinesurface* res))))
+      result)))
+    
+
+
+
+(defmethod loft-surface* ((geometry-kernel geometry-kernel) curves 
+                          &key synchronized?
+                               rail-1 rail-2 
+                               (v-degree 3)
+                               (tolerance 0.0)
+                               rail-1-params
+                               rail-1-is-spine?)
+  
+  (declare (ignore rail-2 rail-1-is-spine?))
+  
+  (when *debug?* 
+    (print-variables v-degree tolerance))
+  
+  (setq tolerance (to-double-float tolerance))
+  
+  (let ((context (iw-context geometry-kernel))
+        (curve-array (make-tarraybsplinecurvep 
+                      (mapcar #'(lambda(curve)
+                                  (kernel-native-curve-iw geometry-kernel curve)) 
+                              curves))))
+    
+    (let ((result 
+           (let ((rail-1-params (if rail-1-params (make-tarraydouble rail-1-params)
+                                    (tagged-pointer-address (uffi:make-null-pointer 'void)))))
+
+	     (declare (ignore rail-1-params))
+
+	     (iwsplinesurface_createskinnedsurface context 
+						   curve-array 
+						   (if synchronized? 1 0)
+                                                    
+                                                    (if rail-1 (kernel-native-curve-iw geometry-kernel rail-1)
+                                                        (tagged-pointer-address (uffi:make-null-pointer 'void)))
+                                                          
+                                                    v-degree
+                                                    tolerance 
+                                                    )
+	     
+
+	     #+nil
+             (iwsplinesurface_createskinnedsurface3 context 
+                                                    curve-array 
+                                                    (if synchronized? 1 0)
+                                                    
+                                                    (if rail-1 (kernel-native-curve-iw geometry-kernel rail-1)
+                                                        (tagged-pointer-address (uffi:make-null-pointer 'void)))
+
+						    (tagged-pointer-address (uffi:make-null-pointer 'void))
+						    #+nil
+                                                    (if rail-2 (kernel-native-curve-iw geometry-kernel rail-2)
+                                                        (tagged-pointer-address (uffi:make-null-pointer 'void)))
+                                                          
+                                                    v-degree
+                                                    tolerance
+
+						    (tagged-pointer-address (uffi:make-null-pointer 'void))
+                                                    ;;rail-1-params
+
+						    
+                                                    0 ;;(if rail-1-is-spine? 1 0)
+						    
+                                                    ))))
+      
+      (when (null-pointer-p result) (error "iwsplinesurface_createskinnedsurface failed"))
+
+      
+      (when *finalize-lofted-surfaces?*
+        (finalize result #'(lambda(res)
+                             (when *debug?* (format t "Deleting b-spline-surface ~a.~%" res))
+                             (delete-iwbsplinesurface* res))))
+      result)))
+
+    
+
+
+
+
+      
+
+;;IwBrep
+
+(defmethod merge-breps ((geometry-kernel geometry-kernel) &key breps operation)
+  (let ((brep-dummy (make-brep geometry-kernel))
+        (operation-num (symbol-value
+                        (glisp:intern (concatenate 'string
+                                             (symbol-name 'boolean-operation)
+                                             "#"
+                                             (symbol-name operation)) :smlib))))
+
+    (let ((native-breps 
+           ;;(mapcar #'(lambda(brep) (the-object brep %native-brep%)) breps)
+           (mapcar #'(lambda(brep) (brep-copy geometry-kernel brep))
+                   breps)))
+    
+      (let ((native-breps-array (make-tarraybrepp native-breps)))
+        (let ((brep (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
+                                 'iw-brep)))
+          
+          (when (null-pointer-p brep)
+            (error "iwbrep-merge-breps failed for ~s~%" (mapsend breps :root-path)))
+          
+          (finalize brep #'(lambda(obj) (delete-iwbrep* obj)))
+          
+          (delete-tarraybrepp native-breps-array)
+            
+          brep)))))
+
+
+
+
+(defmethod merge-brep ((geometry-kernel geometry-kernel)
+                       &key brep ;; native
+                            brep-to-merge  ;; native
+                            copy-brep-map)
+  ;;
+  ;; FLAG -- this side-effects input brep.
+  ;;
+  (let ((brep (iwbrep-merge-brep brep 
+                                 brep-to-merge
+                                 (if copy-brep-map (error "We don't handle that")
+                                   (uffi:make-null-pointer 'iw-copy-brep-map)))))
+    (when (null-pointer-p brep) (error "iwbrep-merge-brep failed."))
+    
+    (tag-pointer brep 'iw-brep)))
+
+
+(defmethod sew-brep ((geometry-kernel geometry-kernel) &key brep tolerances)
+  (dolist (tolerance tolerances (tag-pointer brep 'iw-brep))
+      (let ((sew-status (iwbrep-sew-and-orient-with-tolerance brep tolerance)))
+        (unless (= sew-status iw-ok) 
+          (error "sewing failed at tolerance ~a.~%" tolerance)))))
+
+
+(defmethod brep-assert-valid ((geometry-kernel geometry-kernel) native-brep &key warn?)
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (let ((valid? (= (iwbrep-assert-valid native-brep) 1)))
+      (if valid? t 
+	  (if warn? (warn "Brep failed validation test, please check tolerances and upstream geometry.~%")
+	      (error "Brep failed validation test, please check tolerances and upstream geometry.
+You may be able to specify :error-on-invalid? nil into the failing operation, to force
+this to be a warning instead of an error.~%"))))))
+
+(defmethod brep-validate-and-update-tolerances ((geometry-kernel geometry-kernel) native-brep)
+  (uffi:with-foreign-objects ((rbTolerancesViolatedOrUpdated 'c-boolean)
+                              (rdMaxEdgeUVTrimCurveGap :double)
+                              (rdMaxVertexEdgeGap :double)
+                              (rdMaxVertexFaceGap :double))
+    (let ((new-brep (iwbrep-copy (iw-context geometry-kernel) native-brep)))
+      (iwbrep-validate-and-update-tolerances new-brep 0 rbTolerancesViolatedOrUpdated
+                                             rdMaxEdgeUVTrimCurveGap rdMaxVertexEdgeGap
+                                             rdMaxVertexFaceGap)
+      (finalize new-brep #'(lambda(brep) (delete-iwbrep* brep)))
+      (values (tag-pointer new-brep 'iw-brep)
+              (uffi:deref-pointer rbTolerancesViolatedOrUpdated  'c-boolean)
+              (uffi:deref-pointer rdMaxEdgeUVTrimCurveGap :double)
+              (uffi:deref-pointer rdMaxVertexEdgeGap :double)
+              (uffi:deref-pointer rdMaxVertexFaceGap :double)))))
+              
+
+
+(defmethod brep-planar-section-curves ((geometry-kernel geometry-kernel)
+                                       native-brep
+                                       plane-point
+                                       plane-normal
+                                       &key
+                                       (tolerance *3d-approximation-tolerance-default*)
+                                       (angle-tolerance-radians *angle-tolerance-radians-default*))
+  (let ((3d-curves (make-tarraycurvep))
+        (uv-curves (make-tarraycurvep))
+        (faces (make-tarrayfacep))
+        (plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
+        (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal))))
+    (let ((status (iwbrep-createplanarsectioncurves native-brep
+                                                    (iw-context geometry-kernel)
+                                                    plane-point
+                                                    plane-normal
+                                                    tolerance
+                                                    angle-tolerance-radians
+                                                    3d-curves
+                                                    uv-curves
+                                                    faces
+                                                    1)))
+      (when (/= status iw-ok)
+        (error "brep-planar-section-curves failed.~%"))
+
+      
+      (finalize 3d-curves #'(lambda(obj) (delete-tarraycurvep obj)))
+      (finalize uv-curves #'(lambda(obj) (delete-tarraycurvep obj)))
+      (finalize faces #'(lambda(obj) (delete-tarrayfacep obj)))
+
+      ;; The curves are ours to delete (the faces belong to the brep):
+      ;; each rides its own wrapper, finalized as project-curve does
+      ;; its results.  Until 2026-09-23 only the arrays were freed and
+      ;; every section leaked its curves (~100 KB per five-curve
+      ;; section of a cylinder).
+      (flet ((owned (curves)
+               (mapcar #'(lambda (curve)
+                           (let ((curve (tag-pointer curve 'iw-curve)))
+                             (finalize curve #'(lambda (obj) (delete-iwcurve obj)))
+                             curve))
+                       (extract-tarraycurvep curves))))
+        (values (owned 3d-curves)
+                (owned uv-curves)
+                (extract-tarrayfacep faces))))))
+                                                    
+                                                    
+        
+
+(defmethod brep-intersect ((geometry-kernel geometry-kernel) 
+                           brep other-brep
+                           &key (tolerance *3d-approximation-tolerance-default*)
+                           (angle-tolerance 
+                            (radians-to-degrees *angle-tolerance-radians-default*)))
+  (let ((curves (tag-pointer (make-tarraycurvep) 'tarraycurvep))
+        (points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
+    
+    (let ((status (iwbrep-brep-intersect brep (iw-context geometry-kernel) other-brep 
+                                         (to-double-float tolerance)
+                                         (to-double-float angle-tolerance)
+                                         curves points)))
+      (when (/= status iw-ok)
+        (error "iwbrep-brep-intersect failed.~%"))
+      
+      
+      (finalize curves #'(lambda(obj)
+                           (when *iw-debug?*
+                             (format t "Deleting 3d-curves from brep-intersect~%"))
+                           (delete-tarraycurvep obj)))
+      
+      (finalize points #'(lambda(obj)
+                           (when *iw-debug?*
+                             (format t "Deleting points from brep-intersect~%"))
+                           (delete-tarraypoint3d obj)))
+                             
+      
+      (values (extract-tarraycurvep curves)
+              (extract-tarraypoint3d points)))))
+
+
+(defmethod brep-intersect? ((geometry-kernel geometry-kernel) 
+                            brep other-brep
+                            &key (tolerance *3d-approximation-tolerance-default*)
+                                 (angle-tolerance 
+                                  (radians-to-degrees *angle-tolerance-radians-default*)))
+  ;;
+  ;;FLAG -- update C function to stack-allocate the curves and points so we don't have to do it here,
+  ;;        since we don't need them back anyway.
+  ;;
+  (let ((curves (tag-pointer (make-tarraycurvep) 'tarraycurvep))
+        (points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
+    
+    (let ((result (iwbrep-brep-intersect?  brep (iw-context geometry-kernel) other-brep 
+                                           (to-double-float tolerance)
+                                           (to-double-float angle-tolerance)
+                                           curves points)))
+
+      
+      (finalize curves #'(lambda(obj)
+                           (when *iw-debug?*
+                             (format t "Deleting 3d-curves from brep-intersect~%"))
+                           (delete-tarraycurvep obj)))
+      
+      (finalize points #'(lambda(obj)
+                           (when *iw-debug?*
+                             (format t "Deleting points from brep-intersect~%"))
+                           (delete-tarraypoint3d obj)))
+                             
+      (ecase result (0 nil) (1 t)))))
+
+
+
+
+(defmethod brep-copy ((geometry-kernel geometry-kernel) brep)
+  (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%)))
+
+
+(defmethod copy-face-to-new-brep ((geometry-kernel geometry-kernel) brep face)
+  (let ((new-brep (make-brep geometry-kernel))
+        (face-array (make-tarrayfacep (list face)))
+        (new-face-array (make-tarrayfacep)))
+    (iwbrep-copyfaces brep new-brep face-array new-face-array)
+    
+    (finalize new-face-array #'(lambda(res)
+                                 (delete-tarrayfacep (tagged-pointer-address res))))
+    new-brep))
+
+
+(defmethod make-brep ((geometry-kernel geometry-kernel) &key tolerance)
+  (let ((brep (new-iwbrep* (iw-context geometry-kernel) (or tolerance 0.0))))
+    ;;XXX probably need to set brep tolerance
+    (when (null-pointer-p brep)
+      (error "IwBrep allocation failed"))
+    (let ((result (tag-pointer brep 'iw-brep)))
+      (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+        (iwaobject-addlong result (iw-context geometry-kernel) brep-id))
+      
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting made b-rep ~a.~%" res))
+			   (unless *suppress-gc-hooks?*
+			     (delete-iwbrep* res))))
+      result)))
+
+(defmethod tag-edges ((geometry-kernel geometry-kernel) brep brep-id)
+  (dolist (edge (get-edges-from-brep geometry-kernel brep))
+    (let ((attribute (iwaobject-findattribute edge (attribute-type :iw-ai-user-1))))
+      (when (null-pointer-p attribute)
+        (iwaobject-addlong edge (iw-context geometry-kernel) brep-id)))))
+
+(defun iw-brep-getinfiniteregion (brep)
+  (let ((region (iwbrep-getinfiniteregion brep)))
+    (when (null-pointer-p region)
+      (error "getinfiniteregion failed"))
+    (tag-pointer region 'iw-region)))
+
+(defmethod get-non-infinite-regions ((geometry-kernel geometry-kernel) brep)
+  (iw-brep-getnoninfiniteregions (the-object brep %native-brep%)))
+
+(defun iw-brep-getnoninfiniteregions (brep)
+ (remove (tagged-pointer-address (iw-brep-getinfiniteregion brep))
+          (get-regions-from-brep *smlib-geometry-kernel* brep) :test #'same-native-pointer?))
+
+(defmethod get-filled-regions ((geometry-kernel geometry-kernel) brep)
+  (remove nil (mapcar #'(lambda (r)
+                          (when (equal 0 (iw-region-is-void r))
+                            r))
+                      (get-non-infinite-regions geometry-kernel brep))))
+
+(defmethod make-brep-from-regions ((geometry-kernel geometry-kernel) brep-in regions)
+
+  (when (not (typep brep-in 'surf:brep))
+    (error "~s is Wrong type" brep-in))
+
+  (let ((new-native-brep (brep-copy geometry-kernel brep-in)))
+    (let ((all-regions (iw-brep-getnoninfiniteregions new-native-brep))
+          (in-regions (get-non-infinite-regions geometry-kernel brep-in))
+          (to-keep (new-tarrayregionp (iw-context geometry-kernel))))
+
+      (dolist (region regions)
+        (when (not (member region in-regions :test #'same-native-pointer?))
+          (error "Region ~a is not a valid region" region))
+        (tarrayregionp-add to-keep (nth (position region in-regions :test #'same-native-pointer?) all-regions)))
+      
+      (let ((status (iwbrep-make-manifold new-native-brep to-keep 1)))
+        (unless (= status iw-ok)
+	  (warn "Bummer! the make-manifold operation failed with code ~a~%" status))
+        
+        (delete-tarrayregionp to-keep)
+        
+        (let ((new-native-brep (tag-pointer new-native-brep 'iw-brep)))
+          (finalize new-native-brep #'(lambda(obj) (delete-iwbrep* obj)))
+        
+          new-native-brep)))))
+
+(defmethod make-offset-brep ((geometry-kernel geometry-kernel) brep 
+                             &key distance extended-offset-p self-intersect-p)
+  
+  (let ((context (iw-context geometry-kernel))
+        (distance (to-double-float distance))
+        (brep (iwbrep-copy (iw-context geometry-kernel) brep)))
+
+    (let ((new-brep (iwbrep-makeoffsetbrep context brep distance extended-offset-p self-intersect-p)))
+      
+      (if (null-pointer-p new-brep)
+          (error "Bummer! The offset-brep did not succeed.~%")
+          new-brep
+          
+          ))))
+
+
+
+(defmethod make-shelled-brep ((geometry-kernel geometry-kernel) brep
+                              &key distance tolerance)
+  
+  (let ((context (iw-context geometry-kernel))
+        
+        (distance (to-double-float distance))
+        
+        (brep (iwbrep-copy (iw-context geometry-kernel) brep))
+        
+        )
+
+    (let ((new-brep (tag-pointer  (progn ;; bt:with-lock-held (*smlib-lock*)
+				    (iwbrep-makeshelledbrep context brep distance tolerance))
+                                 'iw-brep)))
+      
+      (if (not (null-pointer-p new-brep))
+        
+          (progn
+            
+            (finalize new-brep #'(lambda(item) 
+                                   (when *debug?* (format t "Deleting swept solid ~a~%" item))
+                                   (delete-iwbrep* item)))
+            
+            new-brep)
+        
+          (error "Bummer! The shelled-brep did not succeed.~%")))))
+
+
+;;
+;; IwPolyBrep
+;;
+
+;;
+;; FLAG -- take care of finalization
+;;
+(defmethod make-poly-brep ((geometry-kernel geometry-kernel) brep
+                           &key (dCHTol 0.0) (dCrvTessAngle 0.0) (dSrfTessAngle 0.0) (dMax3DEdge 0.0)
+                                (dMaxAspect 0.0)  (bSmoothResults 1))
+  
+  (uffi:with-foreign-objects ((rbFailedFaces 'c-boolean) (rlNumLamina :unsigned-long))
+    
+    (let ((result (brep-to-poly-brep-conversion 
+                   ;;(iw-context geometry-kernel)
+                   brep 
+                   (to-double-float dCHTol)
+                   (to-double-float dCrvTessAngle )
+                   (to-double-float dSrfTessAngle )
+                   (to-double-float dMax3DEdge)
+                   (to-double-float dMaxAspect )
+                   bSmoothResults
+                   rbFailedFaces
+                   rlNumLamina)))
+      
+      (when (null-pointer-p result) (error "IwPolyBrep creation failed~%"))
+      (let ;;((result (tag-pointer result 'iw-poly-brep)))
+          ((result result))
+        
+        
+        (finalize result #'(lambda(res)
+                             (format t "Need to Delete the PolyBrep ~a.~%" res)))
+        
+        result))))
+
+
+
+(defmethod poly-brep-write-to-stl-file ((geometry-kernel geometry-kernel) 
+                                        poly-brep file-name format)
+  (let ((format (ecase format 
+                  (:ascii iw-file-type#iw-ascii)
+                  (:binary iw-file-type#iw-binary))))
+    (uffi:with-cstring (cfile-name file-name)
+      (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
+  
+(defmethod poly-brep-get-brep-mesh ((geometry-kernel geometry-kernel) native-poly-brep)
+  (let ((vertex-counts (make-tarrayulong))
+        (vertex-indices (make-tarrayulong))
+        (normal-indices (make-tarrayulong))
+        (3d-points (make-tarraypoint3d))
+        (surface-normals (make-tarraypoint3d))
+        (brep-faces (make-tarrayfacep)))
+    
+    (when *debug?* 
+      (print-variables vertex-counts vertex-indices normal-indices 3d-points surface-normals brep-faces))
+    
+    (let ((status (iwpolybrep-get-brep-mesh native-poly-brep 
+                                            vertex-counts 
+                                            vertex-indices 
+                                            normal-indices 
+                                            3d-points 
+                                            surface-normals 
+                                            brep-faces
+                                            )))
+      
+      (when *debug?* (print-variables status))
+      
+      (let ((lvertex-counts (extract-tarrayulong vertex-counts))
+            (lvertex-indices (extract-tarrayulong vertex-indices))
+            (lnormal-indices (extract-tarrayulong normal-indices))
+            (l3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points)))
+            (lsurface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals)))
+            (lbrep-faces (extract-tarrayfacep brep-faces)))
+        
+        (delete-tarrayulong vertex-counts)
+        (delete-tarrayulong vertex-indices)
+        (delete-tarrayulong normal-indices)
+        (delete-tarraypoint3d 3d-points)
+        (delete-tarraypoint3d surface-normals)
+        (delete-tarrayfacep brep-faces)
+                
+        (list :vertex-counts lvertex-counts
+              :vertex-indices lvertex-indices
+              :normal-indices lnormal-indices
+              :3d-points l3d-points
+              :surface-normals lsurface-normals
+              :brep-faces lbrep-faces)))))
+
+(defmethod make-faces-from-surface ((geometry-kernel geometry-kernel) brep surface 
+                                    &key (continuity-type :c0) end-caps?)
+  (if end-caps?
+      (let ((iw-status (iwbrep-createendcapsfromsurface 
+                        brep 
+                        (iw-copy-surface (kernel-native-surface-iw geometry-kernel surface)))))
+        (when (/= iw-status iw-ok)
+          (error "iwbrep-createendcapsfromsurface: IwStatus not OK")))
+  
+    (let ((surface (iw-copy-surface (kernel-native-surface-iw geometry-kernel surface)))
+          ;;(surface (the-object surface native-surface-iw))
+          (new-faces (make-tarrayfacep)))
+      (let ((iw-status 
+             (iwbrep-createfacesfromsurface 
+              brep surface 
+              (symbol-value 
+               (glisp:intern (make-keyword 
+                        (string-append "iw-continuity-type#iw-ct-" (string continuity-type))) :smlib))
+              new-faces)))
+        (when (/= iw-status iw-ok)
+          (error "iwbrep-createfacesfromsurface: IwStatus not OK"))
+        
+        (let ((result (mapcar #'(lambda(face) (tag-pointer face 'iw-face))
+                              (extract-tarrayfacep new-faces))))
+          (delete-tarrayfacep new-faces)
+          
+          result)
+        ))))
+  
+(defmethod make-edge-from-curve ((geometry-kernel geometry-kernel) brep curve)
+  (let ((iw-status (iwbrep/create-wire-edge-from-curve brep (kernel-native-curve-iw geometry-kernel curve))))
+    (when (/= iw-status iw-ok)
+      (error "iwbrep/create-wire-edge-from-curve: IwStatus not OK"))))
+
+
+
+(defmethod create-planar-face ((geometry-kernel geometry-kernel) brep curves-3d tolerance)
+  (let ((region (iw-brep-getinfiniteregion brep)))
+      (let ((3d-curves-tarry (make-tarraybsplinecurvep curves-3d))
+            (new-face (uffi:allocate-foreign-object '(* iw-face))))
+
+        (let ((status (iwbrep-createplanarfacewith3dcurves
+                       brep region 3d-curves-tarry (to-double-float tolerance) new-face)))
+          (when (/= status iw-ok)
+            (error "iw-brep-makefacewithcurves: IwStatus not OK"))
+          (let ((result (uffi:deref-pointer new-face '(* iw-face))))
+            (tag-pointer result 'iw-face))))))
+
+
+#+nil
+(defmethod make-trimmed-face ((geometry-kernel geometry-kernel) brep loops-3d loops-uv orientations-list loop-points-list basis* basis-orientation)
+  (declare (ignore loop-points-list))
+  (let ((region (iw-brep-getinfiniteregion brep))
+        (opt-3d-curves-list (apply #'append loops-3d))
+        (opt-uv-curves-list (apply #'append loops-uv)))
+    (let ((curve-loops-list (mapcar #'length (if opt-3d-curves-list loops-3d loops-uv)))
+          ;;(uv-domain (iw-make-extent2d (iw-make-point2d 0.0 0.0) (iw-make-point2d 1.0 1.0))) ;;XXX hack: probably uv extents may vary
+          (uv-domain (iw-surface-get-natural-uv-domain basis*))
+          )
+          
+      (let ((curve-loops (make-tarrayulong curve-loops-list))
+            (3d-curves (if opt-3d-curves-list (make-tarraybsplinecurvep opt-3d-curves-list) (uffi:make-null-pointer 'void)))
+            (uv-curves (if opt-uv-curves-list (make-tarraybsplinecurvep opt-uv-curves-list) (uffi:make-null-pointer 'void)))
+            (curve-orientations (make-tarrayorientationtype orientations-list))
+            (loop-points (make-tarraypoint3d nil))
+            ;; FLAG -- check why these don't have to be
+            ;; pointer-to-pointer and then dereferenced
+            ;;
+            (new-region (uffi:allocate-foreign-object '(* iw-region)))
+            (new-shell (uffi:allocate-foreign-object '(* iw-shell)))
+            (new-face (uffi:allocate-foreign-object '(* iw-face))))
+        (let ((status (iwbrep-makefacewithcurves brep region curve-loops 3d-curves uv-curves curve-orientations loop-points
+                                                 basis* uv-domain basis-orientation new-region new-shell new-face)))
+          (when (/= status iw-ok)
+            (error "iw-brep-makefacewithcurves: IwStatus not OK"))
+          ;;XXX delete tarrays? be careful with arrays of values passed in, the object might be using them
+          (let ((result (uffi:deref-pointer new-face '(* iw-face))))
+            (tag-pointer result 'iw-face)))))))
+
+;;
+;; FLAG -- suspect finalizations
+;;
+(defmethod make-trimmed-face ((geometry-kernel geometry-kernel) brep loops-3d loops-uv 
+			      orientations-list loop-points-list basis* basis-orientation)
+  (declare (ignore loop-points-list))
+  (let ((region (iw-brep-getinfiniteregion brep))
+        (opt-3d-curves-list (apply #'append (remove nil loops-3d)))
+        (opt-uv-curves-list (apply #'append (remove nil loops-uv))))
+    (let ((curve-loops-list (mapcar #'length (if opt-3d-curves-list loops-3d loops-uv)))
+          (uv-domain (iw-surface-get-natural-uv-domain basis*)))
+          
+      (let ((curve-loops (make-tarrayulong curve-loops-list))
+            (3d-curves (if opt-3d-curves-list (make-tarraybsplinecurvep opt-3d-curves-list) 
+			   (uffi:make-null-pointer 'void)))
+            (uv-curves (if opt-uv-curves-list (make-tarraybsplinecurvep opt-uv-curves-list) 
+			   (uffi:make-null-pointer 'void)))
+            (curve-orientations (make-tarrayorientationtype orientations-list))
+            (loop-points (make-tarraypoint3d nil))
+            ;; FLAG -- check why these don't have to be
+            ;; pointer-to-pointer and then dereferenced
+            ;;
+            
+            ;;(new-region (uffi:allocate-foreign-object '(* iw-region)))
+            ;;(new-shell (uffi:allocate-foreign-object '(* iw-shell)))
+            ;;(new-face (uffi:allocate-foreign-object '(* iw-face)))
+            
+            
+            )
+        
+        (uffi:with-foreign-objects ((new-region '(* iw-region))
+                                    (new-shell '(* iw-shell))
+                                    (new-face '(* iw-face)))
+          (let ((status (iwbrep-makefacewithcurves brep region curve-loops 3d-curves uv-curves curve-orientations 
+						   loop-points
+                                                   basis* uv-domain basis-orientation new-region new-shell new-face)))
+            (when (/= status iw-ok)
+              (error "iw-brep-makefacewithcurves: IwStatus is ~a -- not OK" status))
+            ;;XXX delete tarrays? be careful with arrays of values passed in, the object might be using them
+            
+            
+            (delete-tarrayulong curve-loops)
+            (when opt-3d-curves-list (delete-tarraybsplinecurvep 3d-curves))
+            (when opt-uv-curves-list (delete-tarraybsplinecurvep uv-curves))
+            (delete-tarrayorientationtype curve-orientations)
+            (delete-tarraypoint3d loop-points)
+          
+          
+          #+nil
+          (let ((result (uffi:deref-pointer new-face '(* iw-face))))
+            
+            
+            (tag-pointer result 'iw-face))))))))
+
+
+;;
+;;FLAG in a while, revisit whether these checks need to stay.
+;;FLAG and maybe conditionalize them. 
+;;
+(defmethod get-faces-from-brep ((geometry-kernel geometry-kernel) brep)
+  (assert (not (null-pointer-p brep)))
+  (let ((faces (make-tarrayfacep)))
+    (iw-brep-get-faces brep faces)
+    (let ((candidates (extract-tarrayfacep faces)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-edges-from-brep ((geometry-kernel geometry-kernel) brep)
+  (assert (not (null-pointer-p brep)))
+  (let ((edges (make-tarrayedgep))) 
+    (iw-brep-get-edges brep edges)
+    (let ((candidates (extract-tarrayedgep edges)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-vertices-from-brep ((geometry-kernel geometry-kernel) brep)
+  (assert (not (null-pointer-p brep)))
+  (let ((vertices (make-tarrayvertexp))) 
+    (iw-brep-get-vertices brep vertices)
+    (let ((candidates (extract-tarrayvertexp vertices)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-regions-from-brep ((geometry-kernel geometry-kernel) brep)
+  (assert (not (null-pointer-p brep)))
+  (let ((regions (make-tarrayregionp))) 
+    (iw-brep-get-regions brep regions)
+    (let ((candidates (extract-tarrayregionp regions)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-shells-from-brep ((geometry-kernel geometry-kernel) brep)
+  (assert (not (null-pointer-p brep)))
+  (let ((shells (make-tarrayshellp))) 
+    (iw-brep-get-shells brep shells)
+    (let ((candidates (extract-tarrayshellp shells)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-shells-from-region ((geometry-kernel geometry-kernel) region)
+  (assert (not (null-pointer-p region)))
+  (let ((shells (make-tarrayshellp))) 
+    (iw-region-get-shells region shells)
+    (let ((candidates (extract-tarrayshellp shells)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))
+
+(defmethod get-bspline-curve-from-edge ((geometry-kernel geometry-kernel) edge)
+  (assert (not (null-pointer-p edge)))
+  (iw-edge-create-bspline-curve (iw-context geometry-kernel) edge))
+
+
+(defmethod get-uv-curve-from-edge ((geometry-kernel geometry-kernel) edge surface)
+  (assert (not (or (null-pointer-p edge) (null-pointer-p surface))))
+  ;;
+  ;; NULL when surface is not the surface of a face adjacent to edge; return
+  ;; nil rather than a null pointer (the caller signals the error).
+  ;;
+  (let ((uv-curve (iw-edge-create-uv-curve edge surface)))
+    (unless (null-pointer-p uv-curve) uv-curve)))
+
+(defmethod get-faces-from-edge ((geometry-kernel geometry-kernel) edge)
+  (assert (not (null-pointer-p edge)))
+  (let ((face-array (make-tarrayfacep)))
+    (iw-edge-get-faces edge face-array)
+    (let ((candidates (extract-tarrayfacep face-array)))
+      (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
+	    candidates) candidates)))      
+
+
+(defmethod get-3d-point-from-vertex ((geometry-kernel geometry-kernel) vertex)
+  (assert (not (null-pointer-p vertex)))
+  (uffi:with-foreign-objects ((x :double)(y :double) (z :double))
+    (iw-vertex-get-point vertex x y z)
+    (make-vector (uffi:deref-pointer x :double) (uffi:deref-pointer y :double) (uffi:deref-pointer z :double))))
+
+
+(defmethod add-box-primitive ((geometry-kernel geometry-kernel) 
+                              brep length width height x y z xx xy xz yx yy yz)
+
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (iw-brep-add-box-primitive brep (to-double-float length) 
+			       (to-double-float width) (to-double-float height) 
+			       (to-double-float x) (to-double-float y) (to-double-float z)
+			       (to-double-float xx) (to-double-float xy) (to-double-float xz)
+			       (to-double-float yx) (to-double-float yy) (to-double-float yz))))
+
+
+(defmethod add-torus-primitive ((geometry-kernel geometry-kernel) 
+				brep major-radius minor-radius start-angle end-angle
+				x y z xx xy xz yx yy yz)
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (iw-brep-add-torus-primitive brep
+				 (to-double-float major-radius) (to-double-float minor-radius)
+				 (to-double-float start-angle) (to-double-float end-angle)
+				 (to-double-float x) (to-double-float y) (to-double-float z)
+				 (to-double-float xx) (to-double-float xy) (to-double-float xz)
+				 (to-double-float yx) (to-double-float yy) (to-double-float yz))))
+
+(defmethod add-cone-primitive ((geometry-kernel geometry-kernel) brep height base-radius top-radius 
+			       start-angle end-angle x y z
+                               xx xy xz yx yy yz)
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (let ((start-angle (radians-to-degrees start-angle))
+	  (end-angle (radians-to-degrees end-angle)))
+
+
+      
+      (iw-brep-add-cone-primitive brep (iw-context geometry-kernel) (to-double-float height) 
+				  (to-double-float base-radius) (to-double-float top-radius) 
+				  (to-double-float start-angle) (to-double-float end-angle) 
+				  (to-double-float x) (to-double-float y) (to-double-float z)
+				  (to-double-float xx) (to-double-float xy) (to-double-float xz) 
+				  (to-double-float yx) (to-double-float yy) (to-double-float yz)))))
+
+
+(defmethod add-linear-sweep-primitive ((geometry-kernel geometry-kernel) brep curve-list axis-vector distance)
+  (let ((curves (make-tarraycurvep (mapsend curve-list :native-curve-iw)))
+        (x (get-x axis-vector)) (y (get-y axis-vector)) (z (get-z axis-vector))
+        (distance (to-double-float distance)))
+    (progn ;;bt:with-lock-held (*smlib-lock*)
+      (iw-brep-add-linear-sweep-primitive brep curves x y z distance))))
+
+
+
+(defmethod get-triangles 
+    ((geometry-kernel geometry-kernel) 
+     brep 
+     &key (min-number-of-segments 0)
+          (min-3d-edge  0)
+          (min-parametric-ratio 0)
+          (min-edge-ratio-uv 0)
+          (max-3d-edge 0)
+          (max-chord-height 0)
+          (max-angle-degrees 0)
+          (max-aspect-ratio 0)
+          (in-memory? t)
+     ;; the vanilla kernel's method names its keywords differently; EGCL
+     ;; holds every method to the first method's names (CLHS 7.6.4)
+     &allow-other-keys)
+
+  (if in-memory?
+      
+      (let ((vertex-counts (make-tarrayulong))
+            (vertex-indices (make-tarrayulong))
+            (3d-points (make-tarraypoint3d))
+            (uv-points (make-tarraypoint2d))
+            (surface-normals (make-tarraypoint3d))
+            (vertex-count-counts (make-tarrayulong))
+            (vertex-index-counts (make-tarrayulong))
+            (face-vertex-counts (make-tarrayulong)))
+        
+
+        (write-triangles-in-mem brep 
+                                (iw-context geometry-kernel) 
+                                (truncate min-number-of-segments) 
+                                (to-double-float min-3d-edge)
+                                (to-double-float min-parametric-ratio)
+                                (to-double-float min-edge-ratio-uv)
+                                (to-double-float max-3d-edge)
+                                (to-double-float max-chord-height)
+                                (to-double-float max-angle-degrees)
+                                (to-double-float max-aspect-ratio)
+                                vertex-counts 
+                                vertex-indices
+                                3d-points
+                                uv-points
+                                surface-normals
+                                vertex-count-counts 
+                                vertex-index-counts
+                                face-vertex-counts)
+
+        (let ((result
+               (list :vertex-counts (extract-tarrayulong vertex-counts)
+                     :vertex-indices (extract-tarrayulong vertex-indices)
+                     :3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points))
+                     :uv-points (mapcar #'iw-point2d-to-gdl (extract-tarraypoint2d uv-points))
+                     :surface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals))
+                     :vertex-count-counts (extract-tarrayulong vertex-count-counts)
+                     :vertex-index-counts (extract-tarrayulong vertex-index-counts)
+                     :face-vertex-counts (extract-tarrayulong face-vertex-counts))))
+          
+          (when (null (getf result :vertex-indices))
+            (setf (getf result :vertex-indices) (list-of-numbers 0 (length (getf result :3d-points)))))
+          
+          (delete-tarrayulong vertex-counts)
+          (delete-tarrayulong vertex-indices)
+          (delete-tarraypoint3d 3d-points)
+          (delete-tarraypoint2d uv-points)
+          (delete-tarraypoint3d surface-normals)
+          (delete-tarrayulong vertex-count-counts)
+          (delete-tarrayulong vertex-index-counts)
+          (delete-tarrayulong face-vertex-counts)
+
+          result))
+    
+    (let ((temp-dir (glisp:temporary-folder)))
+      (let ((file-name (format nil "~amesh-~a-~a.txt" temp-dir (glisp:get-pid) (gensym)))
+            result)
+        
+        (uffi:with-cstring (cfile-name file-name)
+          (write-triangles cfile-name 
+                           brep (iw-context geometry-kernel) 
+                           (truncate min-number-of-segments) 
+                           (to-double-float max-3d-edge)
+                           (to-double-float min-parametric-ratio)
+                           (to-double-float max-chord-height)
+                           (to-double-float max-angle-degrees)
+                           (to-double-float  max-3d-edge)
+                           (to-double-float min-3d-edge)
+                           (to-double-float min-edge-ratio-uv)
+                           (to-double-float max-aspect-ratio)))
+
+        (with-open-file (in file-name)
+          (let (faces)
+            (setq result
+              (do* ((vertex-counts (read in nil) (read in nil))
+                    (vertex-indices (read in nil) (read in nil))
+                    (3d-points (read in nil) (read in nil))
+                    (surface-normals (read in nil) (read in nil)))
+                  ((null vertex-counts) (nreverse faces))
+                (push (list vertex-counts vertex-indices 3d-points surface-normals) 
+                      faces)))))
+      
+        (delete-file file-name) 
+    
+        result))))
+
+
+(defmethod brep-compute-precise-properties 
+    ((geometry-kernel geometry-kernel) brep tolerance)
+  (uffi:with-foreign-objects ((area :double) (volume :double) (mass  :double))
+    
+    (let ((moments (make-tarraypoint3d 
+                    (make-list 8 :initial-element (iw-make-point3d 0.0 0.0 0.0)))))
+      (let ((status 
+	     (progn ;; bt:with-lock-held (*smlib-lock*)
+	       (iwbrep-compute-precise-properties 
+		(the-object brep %native-brep%) (to-double-float tolerance)
+		area volume mass moments))))
+        (when (/= status iw-ok)
+          (error "iwbrep-compute-precise-properties: IwStatus not OK")))
+      (let ((values (list (uffi:deref-pointer area :double)
+                          (uffi:deref-pointer volume :double)
+                          (uffi:deref-pointer mass :double)
+                          (mapcan #'(lambda(key value)
+                                      (list key value))
+                                  (list :area-static-moments :area-moments-of-inertia 
+                                        :area-products-of-inertia 
+                                        :area-second-moment-about-coordinate-axii
+                                        :volume-static-moments 
+                                        :volume-moments-of-inertia 
+                                        :volume-products-of-inertia 
+                                        :volume-second-moment-about-coordinate-axii)
+                                  (mapcar #'iw-point3d-to-gdl  
+                                          (extract-tarraypoint3d moments))))))
+        (delete-tarraypoint3d moments)
+        (apply #'values values)))))
+
+
+(defmethod brep-compute-properties ((geometry-kernel geometry-kernel) brep 
+                                    &key (edge-tess-tolerance (the-object brep adaptive-tolerance))
+                                    (face-tess-tolerance (the-object brep adaptive-tolerance)))
+  (uffi:with-foreign-objects ((area :double) (volume :double))
+    
+    (let ((origin (iw-make-point3d 0.0 0.0 0.0))
+          (barycenter (iw-make-point3d 0.0 0.0 0.0)))
+      (let ((status (iwbrep-compute-properties 
+                     (the-object brep %native-brep%) 
+                     (to-double-float edge-tess-tolerance)
+                     (to-double-float face-tess-tolerance)
+                     origin
+                     area
+                     volume
+                     barycenter)))
+        (when (/= status iw-ok)
+          (error "iwbrep-compute-properties: IwStatus not OK")))
+      ;;
+      ;; The C wrapper computes these on the brep's infinite region, whose
+      ;; boundary faces the solid from outside, so its signed volume is the
+      ;; negative of the enclosed volume. Negate to match precise-properties.
+      ;;
+      (list :area (uffi:deref-pointer area :double)
+            :volume (- (uffi:deref-pointer volume :double))
+            :barycenter (iw-point3d-to-gdl barycenter)))))
+
+
+(defmethod brep-calculate-tight-bounding-box ((geometry-kernel geometry-kernel) brep)
+  (let ((extent (iw-make-extent3d (iw-make-point3d 0.0 0.0 0.0)
+                                  (iw-make-point3d 0.0 0.0 0.0))))
+    (let ((status (iwbrep-calculate-tight-bounding-box brep extent)))
+      (when (/= status iw-ok) (error "iwbrep/calculate-tight-bounding-box: IwStatus not OK"))
+      
+      (let ((min (iw-extent3d-get-min extent))
+            (max (iw-extent3d-get-max extent)))
+        (prog1 
+            (list (iw-point3d-to-gdl min)
+                  (iw-point3d-to-gdl max))
+          (delete-iwpoint3d min)
+          (delete-iwpoint3d max))))))
+
+
+
+
+
+;;IwFace
+(defmethod make-trimmed-iso-curves ((geometry-kernel geometry-kernel) face tolerance curves-3d curves-uv)
+  (declare (ignore curves-uv tolerance))
+  (let ((3d-curves (make-tarraycurvep curves-3d))
+        
+        (uv-curves (uffi:make-null-pointer 'void))
+                
+        (tolerance (uffi:make-null-pointer :double)) ;;NULL pointer for now
+        (result-3d-curves (make-tarraycurvep nil))
+        
+        (result-uv-curves (uffi:make-null-pointer 'void))
+                
+        )
+    (let ((status 
+           (iwface-createcurvesbytrimming face 
+                                          (iw-context geometry-kernel) 
+                                          tolerance 3d-curves uv-curves 
+                                          result-3d-curves result-uv-curves 0)))
+      (when (/= status iw-ok)
+        (warn "iw-face-createcurvesbytrimming: IwStatus not OK"))
+      
+      (let ((result (mapcar #'(lambda(curve)
+                                (tag-pointer curve 'iw-curve))
+                            (extract-tarraycurvep result-3d-curves))))
+        
+        (mapc #'(lambda(curve)
+                  (finalize curve #'(lambda(cur)
+                                      (when  *debug?* (format t "Deleting iso trim iwcurve ~a.~%" cur))
+                                      (delete-iwcurve cur)))) result)
+        
+        
+        (delete-tarraybsplinecurvep 3d-curves) (delete-tarraybsplinecurvep result-3d-curves)
+        
+        ;;
+        ;; FLAG -- consider OPTIONALLY computing & returning the uv curves and make 
+        ;;    them available in the GDL face object as well.
+        ;;
+        
+        result))))
+
+(defmethod extract-face-island-curves ((geometry-kernel geometry-kernel) face)
+  (let ((result-loops (make-tarrayulong nil))
+        (result-3d-curves (make-tarraybsplinecurvep nil)))
+    (let ((status (iwface-createorientedtrimboundary face (iw-context geometry-kernel) 0 0 
+						     result-loops result-3d-curves)))
+      (when (/= status iw-ok)
+        (error "iw-face-createcurvesbytrimming: IwStatus not OK"))
+      (let ((indices (extract-tarrayulong result-loops)))
+        (let ((result (mapcar #'(lambda(curve)
+                                (tag-pointer curve 'iw-curve))
+                              (extract-tarraybsplinecurvep result-3d-curves 0 (first indices)))))
+          (mapc #'(lambda(curve)
+                  (finalize curve #'(lambda(cur)
+                                      (when  *debug?* (format t "Deleting face island iwcurve ~a.~%" cur))
+                                      (delete-iwcurve cur)))) result)
+          (delete-tarraybsplinecurvep result-3d-curves) (delete-tarrayulong result-loops)
+          result)))))
+
+(defmethod extract-face-hole-curves ((geometry-kernel geometry-kernel) face)
+  (let ((result-loops (make-tarrayulong nil))
+        (result-3d-curves (make-tarraybsplinecurvep nil)))
+    (let ((status (iwface-createorientedtrimboundary face (iw-context geometry-kernel) 0 0 
+						     result-loops result-3d-curves)))
+      (when (/= status iw-ok)
+        (error "iw-face-createcurvesbytrimming: IwStatus not OK"))
+      (let ((indices (extract-tarrayulong result-loops)) result)
+        (let ((base-index (first indices)) (hole-indices (rest indices)))
+          (dolist (hole-index hole-indices)
+            (push 
+             (let ((result (mapcar #'(lambda(curve)
+                                       (tag-pointer curve 'iw-curve))
+                                   (extract-tarraybsplinecurvep result-3d-curves base-index 
+								(+ base-index hole-index)))))
+               (mapc #'(lambda(curve)
+                         (finalize curve #'(lambda(cur)
+                                             (when  *debug?* (format t "Deleting face hole iwcurve ~a.~%" cur))
+                                             (delete-iwcurve cur)))) result)
+               result) result)
+            (incf base-index hole-index)))
+        (delete-tarraybsplinecurvep result-3d-curves) (delete-tarrayulong result-loops)
+        (nreverse result)))))
+
+
+(defmethod make-face-boundary-curves ((geometry-kernel geometry-kernel) face)
+  (let ((result-loops (make-tarrayulong nil))
+        (result-3d-curves (make-tarraybsplinecurvep nil)))
+    (let ((status (iwface-createorientedtrimboundary face (iw-context geometry-kernel) 0 0 
+						     result-loops result-3d-curves)))
+      (when (/= status iw-ok)
+        (error "iwface-createorientedtrimboundary: IwStatus not OK"))
+      (let ((result (mapcar #'(lambda(curve)
+                                (tag-pointer curve 'iw-curve)
+                                (finalize curve #'(lambda(cur)
+                                                    (when  *debug?* (format t "Deleting face hole iwcurve ~a.~%" cur))
+                                                    (delete-iwcurve cur)))) 
+			    (extract-tarraybsplinecurvep result-3d-curves))))
+        (delete-tarraybsplinecurvep result-3d-curves)
+        result))))
+
+
+(defun face-estimated-area (geometry-kernel face)
+  "Number. The estimate SmBrep::ComputePreciseProperties hands each face,
+(largest bounding-box side)^2 / 100, from the box of FACE's surface.  The
+face integration scales its error control by it; on SMLib 10 an estimate
+of 0 leaves that control purely relative, which fails on faces with a
+moment near zero."
+  (destructuring-bind (min max)
+      (bounding-box geometry-kernel
+                    (get-nurbs-from-surface geometry-kernel (get-surface-from-face geometry-kernel face)))
+    (let ((side (max (- (get-x max) (get-x min)) (- (get-y max) (get-y min)) (- (get-z max) (get-z min)))))
+      (/ (* side side) 100d0))))
+
+
+(defmethod face-compute-precise-properties ((geometry-kernel geometry-kernel) 
+                                            face 
+                                            desired-accuracy 
+                                            origin 
+                                            estimated-area 
+                                            face-thickness)
+  (let ((orientation 1)
+        (desired-accuracy (coerce desired-accuracy 'double-float))
+        (origin (iw-make-point3d (get-x origin) (get-y origin) (get-z origin)))
+        (estimated-area (coerce (if (plusp estimated-area)
+                                    estimated-area
+                                    (face-estimated-area geometry-kernel face))
+                                'double-float))
+        (face-thickness (coerce face-thickness 'double-float)))
+
+    (uffi:with-foreign-objects ((delta-area :double)(delta-volume :double))
+      (let ((delta-moments (make-tarraypoint3d (make-list 8 :initial-element (iw-make-point3d 0.0 0.0 0.0)))))
+        (let ((status (iwface-compute-precise-properties face orientation desired-accuracy origin estimated-area
+                                                         face-thickness delta-area delta-volume delta-moments)))
+          (when (/= status iw-ok)
+            (error "compute-precise-properties: IwStatus not OK"))
+          (let ((values 
+                 (list (uffi:deref-pointer delta-area :double) (uffi:deref-pointer delta-volume :double) 
+                       (mapcan #'(lambda(key value)
+                                   (list key value))
+                               (list :area-static-moments :area-moments-of-inertia :area-products-of-inertia 
+				     :area-second-moment-about-coordinate-axii
+                                     :volume-static-moments :volume-moments-of-inertia :volume-products-of-inertia 
+				     :volume-second-moment-about-coordinate-axii)
+                               (mapcar #'iw-point3d-to-gdl  (extract-tarraypoint3d delta-moments))))))
+            (delete-tarraypoint3d delta-moments)
+            (apply #'values values)))))))
+
+
+(defmethod get-surface-from-face ((geometry-kernel geometry-kernel) face)
+  (let ((surface-iw (tag-pointer (iw-face-get-surface face) 'iw-bsplinesurface)))
+    (when (null-pointer-p surface-iw)
+      (error "Unable to extract IwBSplineSurface from face ~s, please contact Genworks with these inputs...~%"
+             face))
+    
+    ;;
+    ;; Causes seg viol.
+    ;;
+    #+nil
+    (finalize surface-iw #'(lambda(object)
+                             (delete-iwbsplinesurface object)))
+    
+    surface-iw))
+
+
+(defmethod get-edges-from-face ((geometry-kernel geometry-kernel) face)
+  (let ((edges (make-tarrayedgep))) 
+    (iw-face-get-edges face edges) 
+    
+    (let ((result (extract-tarrayedgep edges)))
+      (delete-tarrayedgep edges)
+      result)))
+
+(defmethod make-linear-swept-brep ((geometry-kernel geometry-kernel) facial-brep vector distance)
+  (let ((vector (scalar*vector distance (unitize-vector vector))))
+    (let ((brep (tag-pointer 
+                 (iw-linear-sweep (iw-context geometry-kernel) facial-brep 
+                                  (get-x vector) (get-y vector) (get-z vector)) 'iw-brep)))
+      (if brep
+          (progn 
+            (finalize brep #'(lambda(res) 
+                                 (when  *debug?* (format t "Deleting swept b-rep ~a.~%" res))
+                                 (delete-iwbrep* res)))
+            brep)
+        (error "iw-linear-sweep failed to produce a result.")))))
+      
+
+(defmethod make-transformed-brep ((geometry-kernel geometry-kernel) old-brep 
+                                  &key translation x-vector y-vector scale-vector
+                                       sew-and-orient? shrink?)
+  (let ((x (get-x translation))
+        (y (get-y translation))
+        (z (get-z translation))
+        (xx (get-x x-vector))
+        (xy (get-y x-vector))
+        (xz (get-z x-vector))
+        (yx (get-x y-vector))
+        (yy (get-y y-vector))
+        (yz (get-z y-vector))
+        (sx (when scale-vector (get-x scale-vector)))
+        (sy (when scale-vector (get-y scale-vector)))
+        (sz (when scale-vector (get-z scale-vector))))
+
+    (let ((brep 
+           (if scale-vector
+               (iw-brep-make-scaled-transformed-copy 
+                (iw-context geometry-kernel) (the-object old-brep %native-brep%) x y z xx xy xz yx yy yz sx sy sz)
+             (iw-brep-make-transformed-copy (iw-context geometry-kernel) (the-object old-brep %native-brep%) 
+                                            x y z xx xy xz yx yy yz))))
+      
+      
+      (if (not (null-pointer-p brep))
+          (progn
+            (when sew-and-orient?
+              (let ((sew-orient-status (iwbrep-sew-and-orient brep)))
+                (when *debug?* (print-variables sew-orient-status))))
+
+            (when shrink?
+              (let ((shrink-status (iwbrep-shrink-geometry brep)))
+                (when *debug?* (print-variables shrink-status))))
+            
+            
+            (finalize brep #'(lambda(res) 
+                               (when  *debug?* (format t "Deleting transformed b-rep ~a.~%" res))
+                               (delete-iwbrep* res)))
+            
+            brep)
+        (error "iw-brep-make-transformed-copy failed to produce a result.")))))
+
+
+(defmethod make-stitched-solid-brep ((geometry-kernel geometry-kernel) 
+				       &key surfaces proper-faces (tolerance *3d-tolerance-default*)
+					 (shrink? nil))
+    (declare (ignore proper-faces)) ;; flag -- use copy-faces to get the faces into the new brep.
+    (let ((brep (make-brep geometry-kernel :tolerance tolerance)))
+      (dolist (surface surfaces) (create-face-from-surface brep surface))
+      ;;(iwbrep-sew-and-orient brep)
+      (iwbrep-sew-and-orient-with-tolerance brep tolerance)
+      (when shrink? (iwbrep-shrink-geometry brep))
+      brep))
+
+
+
+(defmethod make-blended-brep ((geometry-kernel geometry-kernel) brep &key default-radius specs)
+  
+  (let ((result 
+         (tag-pointer 
+          (iw-brep-fillet 
+           (iw-context geometry-kernel) 
+           (the-object brep %native-brep%) (to-double-float default-radius)
+           (let ((edge-indices (or (mapcar #'(lambda(edge) (the-object edge index))
+                                           (getf specs :edges))
+                                   (list-of-numbers 0 (1- (the-object brep edges number-of-elements))))))
+                                               
+                                               
+             (make-tarrayulong edge-indices)))
+          'iw-brep)))
+    
+    (when (null-pointer-p (tagged-pointer-address result))
+      (error "Bummer! Failed to make blended solid for ~s~%" brep))
+    
+    (let ((attribute (iwaobject-findattribute result (attribute-type :iw-ai-user-1))))
+      (if (null-pointer-p attribute) (warn "NULL attribute on blend result ~s" result)
+        (iwaobject-removeattribute result attribute)))
+
+    (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+      (iwaobject-addlong result (iw-context geometry-kernel) brep-id))
+    
+    (finalize result #'(lambda(res) 
+                         (when  *debug?* (format t "Deleting blended b-rep ~a.~%" res))
+                         (delete-iwbrep* res)))
+    
+    result))
+
+
+
+(defun create-face-from-surface (brep surface)
+  
+  (let ((surface (iw-copy-surface (kernel-native-surface-iw *smlib-geometry-kernel* surface))))
+    (let ((status (iw-brep-create-face-from-surface brep surface)))
+      (when (/= status iw-ok) 
+        (print-variables status) (error "create-face-from-surface: IwStatus not OK")))))
+  
+  
+
+
+
+(defmethod drop-curve ((geometry-kernel geometry-kernel) curve-in surface)
+  (let ((iw-surface (kernel-native-surface-iw geometry-kernel surface))
+        (iw-curve-in (kernel-native-curve-iw geometry-kernel curve-in))
+        (iw-extent2d (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+        ;; FLAG -- create iw-curve-get-natural-u-domain instead of creating fresh one here.
+        (iw-extent1d (iw-make-extent1d (the-object curve-in u1) (the-object curve-in u2)))
+        (curves-out (make-tarraybsplinecurvep nil)))
+    (uffi:with-foreign-object (max-distance-to-surface :double)
+      (uffi:with-foreign-object (theoretical-deviation :double)
+        (let ((status (iw-surface-drop-curve iw-surface 
+                                             (iw-context geometry-kernel) 
+                                             iw-extent2d
+                                             iw-curve-in
+                                             iw-extent1d
+                                             0.001 
+                                             max-distance-to-surface 
+                                             theoretical-deviation
+                                             curves-out)))
+          (when (/= status iw-ok)
+            (error "drop-curve: IwStatus not OK"))
+          (extract-tarraybsplinecurvep curves-out))))))
+
+
+
+(defmethod surface-drop-point ((geometry-kernel geometry-kernel) surface point &key 3d-tolerance)
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+        (point (iw-make-point3d (get-x point) (get-y point) (get-z point)))
+        (3d-tolerance (to-double-float 3d-tolerance))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    (let ((status (iwsurface-global-point-solve surface point iw-solver-operation-type#iw-so-normalize 
+						3d-tolerance solutions)))
+      (when (/= status iw-ok) (error "surface-drop-point: IwStatus not OK")))
+    (extract-iw-solution-value-array solutions :number-of-objects 2)))
+
+
+
+
+(defmethod global-surface-curve-solve ((geometry-kernel geometry-kernel) surface &key curve operation-type 
+				       (distance-tolerance *3d-tolerance-default*))
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+        (curve (kernel-native-curve-iw geometry-kernel curve))
+        (operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
+										 (string operation-type))) :smlib)))
+        (solutions (iw-make-solutions-array  (iw-context geometry-kernel) 10)))
+    (let ((status (iwsurface-global-curve-solve surface curve operation-type distance-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwsurface-global-curve-solve: IwStatus not OK"))
+      (extract-iw-solution-value-array solutions :number-of-objects 3))))
+
+
+
+(defmethod in? ((geometry-kernel geometry-kernel) brep point)
+  (let ((result (iw-brep-point-classify (the-object brep %native-brep%) (iw-make-point3d (get-x point)
+                                                                                         (get-y point)
+                                                                                         (get-z point)))))
+    (plusp result)))
+
+(defmethod global-surface-surface-solve ((geometry-kernel geometry-kernel) surface &key other-surface operation-type 
+					 (distance-tolerance *3d-tolerance-default*))
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+        (other-surface (kernel-native-surface-iw geometry-kernel other-surface))
+        (operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
+										 (string operation-type))) :smlib)))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    (let ((status (iwsurface-global-surface-solve surface other-surface operation-type distance-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwsurface-global-surface-solve: IwStatus not OK"))
+      (extract-iw-solution-value-array solutions :number-of-objects 4))))
+
+
+
+
+(defmethod global-brep-brep-solve ((geometry-kernel geometry-kernel) brep 
+                                   &key other-brep operation-type (distance-tolerance *3d-tolerance-default*))
+  (let (;;(brep (the-object brep %native-brep%))
+        ;;(other-brep (the-object other-brep %native-brep%))
+	
+	(brep (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%)))
+        (other-brep (iwbrep-copy (iw-context geometry-kernel) (the-object other-brep %native-brep%)))
+	
+
+        (operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
+                                                                           (string operation-type))) :smlib)))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    
+    (let ((status (iwbrep-global-brep-solve brep other-brep operation-type 
+                                            distance-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwbrep-global-brep-solve: IwStatus not OK"))
+      
+      
+      (let ((try (extract-iw-solution-array solutions)))
+        
+        (let ((solution (first try)))
+
+	  
+          ;;(uffi:with-foreign-objects 
+	   #+nil ((result-point 'iw-point3d)
+		  (result-param 'iw-point3d))
+	   
+	   (let ((result-point (iw-make-point3d 0.0 0.0 0.0))
+		 (result-param (iw-make-point3d 0.0 0.0 0.0)))
+                                     
+            (let ((status (iwsolution-getpoint solution result-point result-param)))
+              (unless (= status iw-ok)
+                (error "Brep-brep solve failed.~%"))
+              
+              (let ((point (iw-point3d-to-gdl result-point))
+                    (params (iw-point3d-to-gdl result-param)))
+
+		;;(mapcar #'delete-iwpoint3d (list result-point result-param))
+                
+                ;;
+                ;; FLAG -- shouldn't be needed because the whole array gets finalized. 
+                ;;
+                #+nil
+                (dolist (solution try)
+                  (iwsolution-finalize solution))
+                
+                (values point params)))))))))
+
+
+
+
+(defmethod surface-evaluate-geometric ((geometry-kernel geometry-kernel) surface u v)
+  (let ((u (to-double-float u))
+        (v (to-double-float v)))
+    (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+          (point2d (iw-make-point2d u v))
+          (u-from-left 1) (v-from-left 1)
+          (first-fund-form (iw-make-point3d 0.0 0.0 0.0))
+          (second-fund-form (iw-make-point3d 0.0 0.0 0.0))
+          (principle-curvature-vector-1 (iw-make-point3d 0.0 0.0 0.0))
+          (principle-curvature-vector-2 (iw-make-point3d 0.0 0.0 0.0)))
+      (uffi:with-foreign-objects ((gaussian-curvature :double) 
+                                  (normal-curvature :double)
+                                  (principle-curvature-1 :double)
+                                  (principle-curvature-2 :double))
+      
+        (let ((status (iwsurface-evaluate-geometric surface point2d u-from-left v-from-left 
+                                                    gaussian-curvature normal-curvature principle-curvature-1 
+						    principle-curvature-2
+                                                    first-fund-form second-fund-form principle-curvature-vector-1 
+						    principle-curvature-vector-2)))
+          (when (/= status iw-ok) (error "iwsurface-evaluate-geometric: IwStatus not OK"))
+          (values (uffi:deref-pointer gaussian-curvature :double) (uffi:deref-pointer normal-curvature :double)
+                  (uffi:deref-pointer principle-curvature-1 :double) 
+		  (uffi:deref-pointer principle-curvature-2 :double)))))))
+
+(defmethod surface-global-line-intersect ((geometry-kernel geometry-kernel) surface point vector 
+					  &key (distance-tolerance *3d-tolerance-default*))
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+        (point (iw-make-point3d (get-x point) (get-y point) (get-z point)))
+        (vector (iw-make-point3d (get-x vector) (get-y vector) (get-z vector)))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    (let ((status (iwsurface-global-line-intersect surface point vector distance-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwsurface-global-line-intersect: IwStatus not OK"))
+      (mapcar #'rest (extract-iw-solution-value-array solutions :number-of-objects 3)))))
+
+
+(defmethod surface-get-domain-components ((geometry-kernel geometry-kernel) surface)
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface)))
+    (uffi:with-foreign-objects ((umin :double) (vmin :double) (umax :double) (vmax :double))
+      (iwsurface-get-domain-components surface umin vmin umax vmax)
+      (let ((umin (uffi:deref-pointer umin :double))
+            (vmin (uffi:deref-pointer vmin :double))
+            (umax (uffi:deref-pointer umax :double))
+            (vmax (uffi:deref-pointer vmax :double)))
+        (list :min (make-point umin vmin) :max (make-point umax vmax))))))
+
+(defmethod project-curve ((geometry-kernel geometry-kernel) curve-in surface projection-vector
+                          approximation-tolerance angle-tolerance-radians)
+  (let ((iw-surface (kernel-native-surface-iw geometry-kernel surface))
+        (cr-uv-domain (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+        (cr-curve-to-project (kernel-native-curve-iw geometry-kernel curve-in))
+        (cr-projection-vector (iw-make-point3d (get-x projection-vector)
+                                               (get-y projection-vector)
+                                               (get-z projection-vector)))
+        (cp-d-opt-projection-distance (uffi:make-null-pointer :double))
+        (p-opt-3d-projected-curves (make-tarraycurvep nil))
+        (p-opt-UV-projected-curves (make-tarraycurvep nil)))
+    
+    (uffi:with-foreign-objects ((cp-d-opt-3d-approximation-tol :double)
+                                (cp-d-opt-angle-tol-radians :double))
+      ;; A tolerance not given goes to the kernel as a null pointer.  The
+      ;; variables with-foreign-objects binds are not assigned to: CCL
+      ;; binds them to stack blocks and does not allow it.
+      (when approximation-tolerance
+        (setf (uffi:deref-pointer cp-d-opt-3d-approximation-tol :double)
+              (to-double-float approximation-tolerance)))
+      (when angle-tolerance-radians
+        (setf (uffi:deref-pointer cp-d-opt-angle-tol-radians :double)
+              (to-double-float angle-tolerance-radians)))
+    
+      (let ((status (iw-surface-create-parallel-projection-curves iw-surface
+                                                                  (iw-context geometry-kernel)
+                                                                  cr-uv-domain
+                                                                  cr-curve-to-project
+                                                                  cr-projection-vector
+                                                                  cp-d-opt-projection-distance
+                                                                  (if approximation-tolerance
+                                                                      cp-d-opt-3d-approximation-tol
+                                                                      (uffi:make-null-pointer :double))
+                                                                  (if angle-tolerance-radians
+                                                                      cp-d-opt-angle-tol-radians
+                                                                      (uffi:make-null-pointer :double))
+                                                                  p-opt-3d-projected-curves
+                                                                  p-opt-UV-projected-curves)))
+        (when (/= status iw-ok) (error "project-curve: IwStatus not OK"))
+        
+        
+        
+        (let* ((uv-curve-list 
+                (mapcar #'(lambda(curve)
+                            (let ((curve (tag-pointer curve 'iw-curve)))
+                              (finalize curve #'(lambda(obj)
+                                                  (delete-iwcurve obj)))
+                              curve))
+                        (extract-tarraycurvep p-opt-UV-projected-curves)))
+               (3d-curve-list 
+                (mapcar #'(lambda(curve)
+                            (let ((curve (tag-pointer curve 'iw-curve)))
+                              (finalize curve #'(lambda(obj)
+                                                  (delete-iwcurve obj)))
+                              curve))
+                        (extract-tarraycurvep p-opt-3d-projected-curves)))
+               
+               (result
+                (values uv-curve-list 3d-curve-list)))
+          
+          (delete-tarraycurvep p-opt-UV-projected-curves)
+          (delete-tarraycurvep p-opt-3d-projected-curves)
+          
+          result
+          
+          )))))
+
+
+
+(defmethod surface-area ((geometry-kernel geometry-kernel) native-surface-iw desired-accuracy)
+  (let ((uv-domain (iw-surface-get-natural-uv-domain native-surface-iw))
+        (desired-accuracy (coerce desired-accuracy 'double-float)))
+    (uffi:with-foreign-object (area :double)
+      (let ((status (iw-surface-area native-surface-iw uv-domain  desired-accuracy area)))
+        (when (/= status iw-ok) (print-variables status) (error "surface area: IwStatus not OK"))
+        (uffi:deref-pointer area :double)))))
+
+
+(defmethod get-surface-curve-intersection-points ((geometry-kernel geometry-kernel) surface curve &key 3d-tolerance)
+  (let ((surface (kernel-native-surface-iw geometry-kernel surface))
+        (curve (kernel-native-curve-iw geometry-kernel curve))
+        (3d-tolerance (to-double-float 3d-tolerance))
+        (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
+    (let ((status (iwsurface-global-curve-intersect surface curve 3d-tolerance solutions)))
+      (when (/= status iw-ok) (error "iwsurface-global-curve-intersect: IwStatus not OK")))
+    (extract-iw-solution-value-array solutions :number-of-objects 3 :include-ends? t)))
+
+
+(defmethod get-nurbs-from-surface ((geometry-kernel geometry-kernel) iw-surface)
+  (handler-case
+      (progn
+	(assert (not (null-pointer-p iw-surface)))
+	(iw-surface-get-nurbs-pointer iw-surface))
+    (error (e)
+      (declare (ignore e))
+      (warn "null pointer passed to smlib::get-nurbs-from-surface.~%")
+      nil)))
+
+
+(defmethod intersect-surface-with-plane ((geometry-kernel geometry-kernel) surface plane-normal plane-point
+                                         &key (3d-approximation-tolerance *3d-approximation-tolerance-default*)
+                                              (angle-tolerance-radians *angle-tolerance-radians-default*)
+                                              finalize-on)
+  (uffi:with-foreign-objects ((3d-approximation-tolerancep :double) (angle-tolerance-radiansp :double))
+    (let ((context (iw-context geometry-kernel))
+          (extent (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+          (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal)))
+          (plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
+          (3d-curve-array (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep) )
+          (uv-curve-array (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep)))
+      (setf (uffi:deref-pointer 3d-approximation-tolerancep :double) 3d-approximation-tolerance)
+      (setf (uffi:deref-pointer angle-tolerance-radiansp :double) angle-tolerance-radians)
+      (let ((status (iw-surface-create-planar-section-curves (kernel-native-surface-iw geometry-kernel surface)
+                                                             context extent plane-point plane-normal
+                                                             3d-approximation-tolerancep angle-tolerance-radiansp
+                                                             3d-curve-array uv-curve-array)))
+        (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
+      (let ((3d-curves (extract-tarraycurvep 3d-curve-array))
+            (uv-curves (extract-tarraycurvep uv-curve-array))
+            (3d-approximation-tolerance (uffi:deref-pointer 3d-approximation-tolerancep :double))
+            (angle-tolerance-radians (uffi:deref-pointer angle-tolerance-radiansp :double)))
+
+        
+        ;;
+        ;; FLAG -- suspect finalizations
+        ;;
+        (when  finalize-on
+          
+          (finalize 3d-curve-array 
+                    #'(lambda(obj)
+                        (when *iw-debug?* 
+                          (format t "Deleting 3d-curves from planar-section-curves~%"))
+                        (delete-tarraycurvep obj)))
+          (finalize uv-curve-array 
+                    #'(lambda(obj) 
+                        (when *iw-debug?*
+                          (format t "Deleting uv-curves from planar-section-curves~%"))
+                        (delete-tarraycurvep obj))))
+        
+        (values 3d-curves uv-curves 3d-approximation-tolerance angle-tolerance-radians)))))
+
+
+
+(defmethod surface-create-silhouette-curves ((geometry-kernel geometry-kernel)
+                                             &key surface eye-point-or-vector 
+                                                  perspective? tolerance angle-tolerance)
+  
+  (let ((curves (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep))
+        (uv-curves (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep))
+        (iw-extent2d (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+        (context (iw-context geometry-kernel)))
+    
+    (uffi:with-foreign-objects ((tolerance-p :double) (angle-tolerance-p :double))
+      (setf (uffi:deref-pointer tolerance-p :double) (to-double-float tolerance))
+      (setf (uffi:deref-pointer angle-tolerance-p :double) (to-double-float angle-tolerance))
+
+      
+      (let ((status (iw-surface-create-silhouette-curves (kernel-native-surface-iw geometry-kernel surface)
+                                                         context
+                                                         iw-extent2d
+                                                         (iw-make-point3d (get-x eye-point-or-vector)
+                                                                          (get-y eye-point-or-vector)
+                                                                          (get-z eye-point-or-vector))
+                                                         (if perspective? 1 0)
+                                                         tolerance-p
+                                                         angle-tolerance-p
+                                                         curves
+                                                         uv-curves)))
+        (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
+      
+      
+      (finalize curves
+                #'(lambda(obj)
+                    (when *iw-debug?* 
+                      (format t "Deleting 3d-curves from silhouette-curves~%"))
+                    (delete-tarraycurvep obj)))
+      (finalize uv-curves
+                #'(lambda(obj) 
+                    (when *iw-debug?*
+                      (format t "Deleting uv-curves from silhouette-curves~%"))
+                    (delete-tarraycurvep obj)))
+      
+      
+      (values (extract-tarraycurvep curves)
+              (extract-tarraycurvep uv-curves)
+              (uffi:deref-pointer tolerance-p :double)
+              (uffi:deref-pointer angle-tolerance-p :double)
+              ))))
+
+
+;;
+;; Hidden-line curves of a whole brep for one viewing direction, via
+;; IwHCR (IwBrep_HiddenLineCurves in c++-wrappers.cpp).  A skeleton,
+;; live only with :smlib-hcr on *features* -- see iw-calls.lisp.
+;; VIEW-VECTOR is the direction
+;; of looking; surf:hidden-line-curves reverses Gendl's model-to-eye
+;; projection-vector before calling.  Returns the visible curve
+;; intervals as native IwCurve pointers, the same shape as the first
+;; value of surface-create-silhouette-curves.
+;;
+#+smlib-hcr
+(defmethod brep-hidden-line-curves ((geometry-kernel geometry-kernel)
+                                    &key brep view-vector
+                                         (tolerance 0.0)
+                                         (angle-tolerance *angle-tolerance-radians-default*)
+                                         (display-seams? t)
+                                         (display-smooth-edges? nil))
+  (let ((curves (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep))
+        (context (iw-context geometry-kernel)))
+    (let ((status (iwbrep-hidden-line-curves (the-object brep %native-brep%)
+                                             context
+                                             (iw-make-point3d (get-x view-vector)
+                                                              (get-y view-vector)
+                                                              (get-z view-vector))
+                                             (to-double-float tolerance)
+                                             (to-double-float angle-tolerance)
+                                             (if display-seams? 1 0)
+                                             (if display-smooth-edges? 1 0)
+                                             curves)))
+      (when (/= status iw-ok) (error "iwbrep-hidden-line-curves: iwstatus ~a not OK" status)))
+    (finalize curves
+              #'(lambda(obj)
+                  (when *iw-debug?*
+                    (format t "Deleting curves from hidden-line-curves~%"))
+                  (delete-tarraycurvep obj)))
+    (extract-tarraycurvep curves)))
+
+
+;;IwMerge
+
+
+(defmethod closed-boolean-separate-operation ((geometry-kernel geometry-kernel) 
+                                              &key first-brep
+                                                   other-brep
+                                                   approximation-tolerance
+                                                   angle-tolerance
+                                                   sew-and-orient?
+                                                   manifold?
+                                                   &allow-other-keys)
+  
+  (declare (ignore manifold?))
+  
+  (let ((first-brep (iwbrep-copy (iw-context geometry-kernel) (the-object first-brep %native-brep%)))
+                
+        (other-brep (iwbrep-copy (iw-context geometry-kernel) (the-object other-brep %native-brep%)))
+        
+        (result-array (make-tarraybrepp)))
+    
+    
+    
+    (setq result-array (closed-boolean-separate (iw-context geometry-kernel)
+                                                first-brep
+                                                other-brep
+                                                approximation-tolerance
+                                                angle-tolerance))
+    
+    
+    ;;(setq *result* result-array) (break)
+    
+    (if (null-pointer-p result-array)
+        (error "Bummer! The extract-separate operation failed.~%")
+      (let ((breps (mapcar #'(lambda(address)
+                               (tag-pointer address 'iw-brep))
+                           (extract-tarraybrepp (tag-pointer  result-array 'iw-tarraybrepp)))))
+        
+        (dolist (brep breps)  
+          
+          (when sew-and-orient?
+            (iwbrep-sew-and-orient brep)
+            (iwbrep-shrink-geometry brep))
+          (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+            (iwaobject-addlong brep (iw-context geometry-kernel) brep-id))
+          
+
+          (finalize brep #'(lambda(res)
+                             (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
+                             (delete-iwbrep* (tagged-pointer-address res)))))
+        
+        ;;(delete-tarraybrepp result-array)
+        
+        
+        
+        breps))))
+
+                
+
+
+(defmethod closed-boolean-operation ((geometry-kernel geometry-kernel) 
+                                     &key first-brep
+                                          rest-breps
+                                          operation
+                                          approximation-tolerance
+                                          angle-tolerance
+                                          sew-and-orient?
+                                          manifold?
+                                          ;;object
+                                          )
+  
+  (declare (ignore sew-and-orient? manifold?))
+
+  
+
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+  
+    (let ((operation (symbol-value (glisp:intern (make-keyword (string-append "iw-boolean-operation-type#" 
+									      (string operation))) :smlib)))
+	  (first-brep (iwbrep-copy (iw-context geometry-kernel) (the-object first-brep %native-brep%)))
+                
+	  (rest-breps (mapcar #'(lambda(brep) (iwbrep-copy (iw-context geometry-kernel) brep))
+			      (mapsend rest-breps :%native-brep%)))
+	  result-brep)
+    
+      (dolist (other-brep rest-breps)
+
+	(setq result-brep (closed-boolean (iw-context geometry-kernel)
+					  operation
+					  first-brep
+					  other-brep
+					  approximation-tolerance
+					  angle-tolerance))
+      
+	(when (null-pointer-p result-brep)
+	  (error "Bummer, the boolean operation failed.~%"))
+      
+	(setq first-brep result-brep))
+
+    
+      (setq result-brep (tag-pointer result-brep 'iw-brep))
+      
+      (finalize result-brep #'(lambda(res)
+				(when *debug?* (format t "Deleting boolean result ~a.~%" res))
+				(delete-iwbrep*  res)))
+      
+      #+nil
+      (finalize result-brep #'(lambda(res)
+				(when *debug?* (format t "Deleting boolean result ~a.~%" res))
+				(delete-iwbrep (tagged-pointer-address res))))
+    
+      result-brep)))
+
+
+
+;;#+nil
+(defmethod make-merge-container ((geometry-kernel geometry-kernel) 
+                                 brep
+                                 other-brep approximation-tolerance angle-tolerance)
+  
+  
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+    (let ((merge (new-iwmerge (iw-context geometry-kernel)
+			      (iwbrep-copy (iw-context geometry-kernel) brep)
+			      ;;brep
+			      other-brep (to-double-float approximation-tolerance)
+			      (to-double-float angle-tolerance))))
+      (when (null-pointer-p merge)
+	(error "IwMerge allocation failed"))
+    
+    
+      (let ((result (tag-pointer merge 'iw-merge)))
+      
+
+	(finalize result #'(lambda(res) (when *debug?* (format t "Deleting merge ~a.~%" res)) 
+				  (delete-iwmerge res)))
+      
+      
+	result))))
+
+
+;;#+nil
+(defmethod do-boolean-merge-operation ((geometry-kernel geometry-kernel) merge-container 
+                                       operation manifold? &key make-manifold?
+                                                                sew-and-orient?)
+  
+  (let ((operation (symbol-value (glisp:intern (make-keyword (string-append "iw-boolean-operation-type#" 
+                                                                      (string operation))) :smlib))))
+    
+    
+    (let* ((pointer (progn  ;;bt:with-lock-held (*smlib-lock*)
+		      (merge-manifold-boolean2 merge-container operation  (if manifold? 1 0))))
+           (brep (if (null-pointer-p pointer)
+                     (error "Bummer! The boolean operation failed. 
+Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream breps.")
+                   (tag-pointer  pointer 'iw-brep))))
+      
+      
+      
+      (when make-manifold?
+        (let ((new-brep (iwbrep-copy (iw-context geometry-kernel) brep)))
+          (let ((status (iwbrep-make-manifold  new-brep 
+                                               (uffi:make-null-pointer 'iw-tarrayregionp) 1)))
+            (if (= status iw-ok)
+                (progn (format t "Manifold Success!~%")
+                       (setq brep new-brep))
+                (warn "Bummer! the make-manifold operation failed with code ~a~%" status)))))
+      
+      
+      (when *debug?* (print-variables operation make-manifold? sew-and-orient?))
+      
+      (unless (and (eql operation smlib::iw-boolean-operation-type#merge)
+                   (not make-manifold?)
+                   (not sew-and-orient?))
+        (let ((sew-orient-result (iwbrep-sew-and-orient brep)))
+          (when *debug?* (print-variables sew-orient-result)))
+        
+        
+        (let ((shrink-geom-result (iwbrep-shrink-geometry brep)))
+          (when *debug?* (print-variables shrink-geom-result))))
+      
+      (let ((attribute (iwaobject-findattribute brep (attribute-type :iw-ai-user-1))))
+        (if (null-pointer-p attribute) (warn "NULL attribute on boolean result ~s" brep)
+          (iwaobject-removeattribute brep attribute)))
+      
+      
+      (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+        (iwaobject-addlong brep (iw-context geometry-kernel) brep-id))
+      
+      (finalize brep #'(lambda(res)
+                         (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
+                         (delete-iwbrep* (tagged-pointer-address res))))
+      
+
+      
+      brep)))
+
+
+(defmethod brep-get-tolerance ((geometry-kernel geometry-kernel) brep)
+  (iwbrep-gettolerance brep))
+
+(defmethod brep-reset-tolerance ((geometry-kernel geometry-kernel) brep)
+  (iwbrep-resettolerance brep))
+
+(defmethod make-brep-manifold ((geometry-kernel geometry-kernel)
+                               brep
+                               &key finalize-on regions-to-keep keep-internal-faces?)
+
+  (declare (ignore regions-to-keep))
+  
+  (let ((new-brep (iwbrep-copy (iw-context geometry-kernel) brep)))
+    (let ((status (iwbrep-make-manifold new-brep
+                                        (uffi:make-null-pointer 'iw-tarrayregionp)
+                                        (if keep-internal-faces? 1 0))))
+      (if (= status iw-ok)
+          (progn (format t "Manifold Success!~%")
+                 (when finalize-on 
+                   (finalize finalize-on
+                             #'(lambda(obj)
+                                 (when *debug?* (format t "Deleting manifold b-rep for ~a.~%" obj))
+                                 (delete-iwbrep*  new-brep
+                                  ;;(tagged-pointer-address (the-object obj %native-brep%))
+                                  ))))
+                 new-brep)
+          (progn (warn "Bummer! the make-manifold operation failed with code ~a~%" status)
+                 brep)))))
+
+
+(defmethod do-boolean-separate-operation ((geometry-kernel geometry-kernel)
+                                          merge-container manifold? sew-and-orient?)
+  (let ((result (merge-manifold-separate merge-container (if manifold? 1 0))))
+    
+    (if (null-pointer-p result)
+        (error "Bummer! The extract-separate operation failed.~%")
+      (let ((breps (extract-tarraybrepp (tag-pointer  result 'iw-tarraybrepp))))
+        (dolist (brep breps)  
+          (when sew-and-orient?
+            (iwbrep-sew-and-orient brep)
+            (iwbrep-shrink-geometry brep))
+          (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+            (iwaobject-addlong brep (iw-context geometry-kernel) brep-id))
+          (finalize brep #'(lambda(res)
+                             (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
+                             (delete-iwbrep* (tagged-pointer-address res))))) breps))))
+
+
+
+;;tarray utilities
+(defun make-tarrayulong (&optional list)
+  (let ((array (new-tarrayulong (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayulong-add array e)) array))
+(defun extract-tarrayulong (tarray)
+  (let ((size (tarrayulong-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarrayulong-getat tarray i) result))))
+
+
+
+(defun make-tarraylong (&optional list)
+  (let ((array (new-tarraylong (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraylong-add array e)) array))
+(defun extract-tarraylong (tarray)
+  (let ((size (tarraylong-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraylong-getat tarray i) result))))
+
+
+
+
+(defun make-tarraydouble (&optional list)
+  (let ((array (new-tarraydouble (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraydouble-add array e)) array))
+(defun extract-tarraydouble (tarray)
+  (let ((size (tarraydouble-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraydouble-getat tarray i) result))))
+
+(defun make-tarraybsplinecurvep (&optional list)
+  (let ((array (new-tarraybsplinecurvep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraybsplinecurvep-add array e)) array))
+;;
+;; FLAG --maybe look at making more efficient for start and end
+;;
+;; FLAG -- look at propogating to other array extractors without needing too much code.
+;;
+(defun extract-tarraybsplinecurvep (tarray &optional (start 0) (end (tarraybsplinecurvep-getsize tarray)))
+  (let ((size (tarraybsplinecurvep-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarraybsplinecurvep-getat tarray i) result))))
+      (subseq all start end))))
+
+
+(defun make-tarrayedgep (&optional list)
+  (let ((array (new-tarrayedgep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayedgep-add array e)) array))
+(defun extract-tarrayedgep (tarray &optional (start 0) (end (tarrayedgep-getsize tarray)))
+  (let ((size (tarrayedgep-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarrayedgep-getat tarray i) result))))
+      (subseq all start end))))
+
+(defun make-tarrayvertexp (&optional list)
+  (let ((array (new-tarrayvertexp (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayvertexp-add array e)) array))
+(defun extract-tarrayvertexp (tarray &optional (start 0) (end (tarrayvertexp-getsize tarray)))
+  (let ((size (tarrayvertexp-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarrayvertexp-getat tarray i) result))))
+      (subseq all start end))))
+
+
+(defun make-tarrayregionp (&optional list)
+  (let ((array (new-tarrayregionp (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayregionp-add array e)) array))
+(defun extract-tarrayregionp (tarray &optional (start 0) (end (tarrayregionp-getsize tarray)))
+  (let ((size (tarrayregionp-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarrayregionp-getat tarray i) result))))
+      (subseq all start end))))
+
+(defun make-tarrayshellp (&optional list)
+  (let ((array (new-tarrayshellp (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayshellp-add array e)) array))
+(defun extract-tarrayshellp (tarray &optional (start 0) (end (tarrayshellp-getsize tarray)))
+  (let ((size (tarrayshellp-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarrayshellp-getat tarray i) result))))
+      (subseq all start end))))
+
+
+
+
+(defun make-tarraycompositecurvep (&optional list)
+  (let ((array (new-tarraycompositecurvep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraycompositecurvep-add array e)) array))
+
+(defun extract-tarraycompositecurvep (tarray &optional (start 0) (end (tarraycompositecurvep-getsize tarray)))
+  (let ((size (tarraycompositecurvep-getsize tarray)) result)
+    (let ((all (dotimes (i size (nreverse result)) (push (tarraycompositecurvep-getat tarray i) result))))
+      (subseq all start end))))
+
+
+(defun make-tarraypoint3d (&optional list)
+  (let ((array (new-tarraypoint3d (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraypoint3d-add array e)) array))
+(defun extract-tarraypoint3d (tarray)
+  (let ((size (tarraypoint3d-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraypoint3d-getat tarray i) result))))
+
+
+(defun make-tarraypoint2d (&optional list)
+  (let ((array (new-tarraypoint2d (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraypoint2d-add array e)) array))
+(defun extract-tarraypoint2d (tarray)
+  (let ((size (tarraypoint2d-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraypoint2d-getat tarray i) result))))
+
+
+(defun make-tarraycurvep (&optional list)
+  (let ((array (new-tarraycurvep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraycurvep-add array e)) array))
+(defun extract-tarraycurvep (tarray)
+  (let ((size (tarraycurvep-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraycurvep-getat tarray i) result))))
+
+(defun make-tarraysurfacep (&optional list)
+  (let ((array (new-tarraysurfacep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraysurfacep-add array e)) array))
+(defun extract-tarraysurfacep (tarray)
+  (let ((size (tarraysurfacep-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraysurfacep-getat tarray i) result))))
+
+(defun make-tarraybrepp (&optional list)
+  (let ((array (new-tarraybrepp (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarraybrepp-add array e)) array))
+(defun extract-tarraybrepp (tarray)
+  (let ((size (tarraybrepp-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarraybrepp-getat tarray i) result))))
+
+(defun make-tarrayassemblyinstancep (&optional list)
+  (let ((array (new-tarrayassemblyinstancep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayassemblyinstancep-add array e)) array))
+(defun extract-tarrayassemblyinstancep (tarray)
+  (let ((size (tarrayassemblyinstancep-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarrayassemblyinstancep-getat tarray i) result))))
+
+(defun make-tarrayfacep (&optional list)
+  (let ((array (new-tarrayfacep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayfacep-add array e)) array))
+(defun extract-tarrayfacep (tarray)
+  (let ((size (tarrayfacep-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarrayfacep-getat tarray i) result))))
+
+
+(defun make-tarrayattributep (&optional list)
+  (let ((array (new-tarrayattributep (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayattributep-add array e)) array))
+(defun extract-tarrayattributep (tarray)
+  (let ((size (tarrayattributep-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (tarrayattributep-getat tarray i) result))))
+
+
+
+
+(defun make-tarrayorientationtype (&optional list)
+  (let ((array (new-tarrayorientationtype (iw-context *smlib-geometry-kernel*))))
+    (dolist (e list) (tarrayorientationtype-add array e)) array))
+
+
+
+(defun extract-iw-solution-array (tarray)
+  (let ((size (iwsolution-array-getsize tarray)) result)
+    (dotimes (i size (nreverse result)) (push (iwsolution-array-getat tarray i) result))))
+
+(defun extract-iw-solution-value-array (tarray &key include-ends? (number-of-objects 1))
+  (let ((size (iwsolution-array-getsize tarray)) start-result end-result)
+    (if (= number-of-objects 1)
+        (let ((first-result (dotimes (i size (nreverse start-result)) 
+                              (push (iwsolution-array-get-vstart-at tarray i 0) start-result))))
+          (if include-ends?
+              (values first-result
+                      (dotimes (i size (nreverse end-result)) 
+                        (push (iwsolution-array-get-vend-at tarray i 0) end-result)))
+            first-result))
+      (let ((first-result (dotimes (i size (nreverse start-result))
+                            (let (inner-result)
+                              (dotimes (j number-of-objects)
+                                (push (iwsolution-array-get-vstart-at tarray i j) inner-result))
+                              (push (nreverse inner-result) start-result)))))
+        (if include-ends?
+            (values first-result
+                    (dotimes (i size (nreverse end-result))
+                      (let (inner-result)
+                        (dotimes (j number-of-objects)
+                          (push (iwsolution-array-get-vend-at tarray i j) inner-result))
+                        (push (nreverse inner-result) end-result)))) first-result)))))
+
+      
+
+
+(defun delete-iwbrep* (brep)
+
+  (progn ;;mp:with-process-lock (*smlib-lock* :timeout 2 :norecursive nil)
+    (delete-iwbrep brep))
+  
+  ;;(bt:with-lock-held (*smlib-lock*) (delete-iwbrep brep))
+
+  )
+
+(defun delete-iwbsplinesurface* (surface)
+  (progn ;;bt:with-lock-held (*smlib-lock*)
+   (delete-iwbsplinesurface surface)))
+
+
+(defun new-iwbrep* (context tolerance)
+  (progn ;;mp:with-process-lock (*smlib-lock* :timeout 2 :norecursive t)
+    (new-iwbrep context tolerance)))
+
+  
+#|
+
+(defmethod brep-get-wires ((geometry-kernel geometry-kernel) brep)
+  (let ((brep (the-object brep %native-brep%))
+        (edges (make-tarrayedgep)))
+    (iwbrep-getwireedges brep edges)
+    (extract-tarrayedgep edges)))
+
+(defmethod brep-get-edges ((geometry-kernel geometry-kernel) brep)
+  (let ((brep (the-object brep %native-brep%))
+        (edges (make-tarrayedgep)))
+    (iwbrep-getedges brep edges)
+    (extract-tarrayedgep edges)))
+
+(defmethod brep-get-curves ((geometry-kernel geometry-kernel) brep)
+  (let ((edges (brep-get-edges geometry-kernel brep)))
+    (mapcar #'(lambda(edge) (iwedge-get-curve edge)) edges)))
+
+(defmethod brep-get-my-curves ((geometry-kernel geometry-kernel) brep)
+  (let ((curves (make-tarraycurvep)))
+    (brep_get-curves (the-object brep %native-brep%) curves)
+    (extract-tarraycurvep curves)))
+|#
+
+
+
+
+
+
+#+nil
+(defmethod loft-surface* ((geometry-kernel geometry-kernel) curves &key synchronized?
+                                                                        rail-1 rail-2 
+                                                                        (v-degree 3)
+                                                                        (tolerance 0.0)
+                                                                        rail-1-params)
+  
+  
+  (setq tolerance (to-double-float tolerance))
+  
+  (let ((context (iw-context geometry-kernel))
+        (curve-array (make-tarraybsplinecurvep (mapcar #'(lambda(curve)
+                                                           (kernel-native-curve-iw geometry-kernel curve)) 
+                                                       curves))))
+    
+    
+    (let ((result 
+           (cond ((and rail-1 rail-2)
+                  (progn
+                 
+                    (when (null rail-1-params) (error "rail-1-params must be given.~%"))
+                 
+                    (let ((rail-1-params (make-tarraydouble rail-1-params)))
+                      (iwsplinesurface_createskinnedsurface3 context 
+                                                             curve-array 
+                                                             (if synchronized? 1 0)
+                                                          
+                                                             (tagged-pointer-address (uffi:make-null-pointer 'void))
+                                                             (tagged-pointer-address (uffi:make-null-pointer 'void))
+                                                          
+                                                             #+nil
+                                                             (if rail-1 (kernel-native-curve-iw geometry-kernel rail-1)
+                                                               (tagged-pointer-address (uffi:make-null-pointer 'void)))
+                                                          
+                                                             #+nil
+                                                             (if rail-2 (kernel-native-curve-iw geometry-kernel rail-2)
+                                                               (tagged-pointer-address (uffi:make-null-pointer 'void)))
+                                                          
+                                                             v-degree
+                                                             tolerance 
+                                                             rail-1-params
+                                                             ))))
+                 
+                 (rail-1
+                  
+                  (iwsplinesurface_createskinnedsurface context curve-array 
+                                                   (if synchronized? 1 0)
+                                                   (tagged-pointer-address (kernel-native-curve-iw geometry-kernel rail-1))
+                                                   v-degree
+                                                   tolerance))
+
+                                 
+                 (t 
+                  
+                  (iwsplinesurface_createskinnedsurface context curve-array 
+                                                   (if synchronized? 1 0)
+                                                   (tagged-pointer-address (uffi:make-null-pointer 'void))
+                                                   v-degree
+                                                   tolerance)))))
+      
+      
+      (when (null-pointer-p result) (error "iwsplinesurface_createskinnedsurface failed"))
+      
+      (setq result (tag-pointer result 'iw-bsplinesurface))
+      
+      (finalize result #'(lambda(res)
+                           (when *debug?* (format t "Deleting b-spline-surface ~a.~%" res))
+                           (delete-iwbsplinesurface res)))
+      result)))
+

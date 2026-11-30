@@ -29,6 +29,23 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/functi
    "A function that produces a form suitable for calling structures by value.")
  
  (defun foreign-funcall-form (thing options args pointerp)
+diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi-compat.lisp b/uffi-compat/uffi-compat.lisp
+--- a/uffi-compat/uffi-compat.lisp
++++ b/uffi-compat/uffi-compat.lisp
+@@ -153,6 +153,13 @@
+ (defmethod cffi::aggregatep ((type uffi-array-type))
+   t)
+ 
++;;; LOCAL PATCH (Genworks; see LOCAL-PATCHES.md): a DEF-ARRAY-POINTER name
++;;; is a DEFCTYPE around a UFFI-ARRAY, and DEREF-ARRAY given that name (the
++;;; common UFFI idiom, (deref-array a 'double-array i)) parses it to a
++;;; typedef.  Look through typedefs for the element type.
++(defmethod element-type ((type cffi::foreign-typedef))
++  (element-type (cffi::actual-type type)))
++
+ ;; UFFI's :(unsigned-)char
+ #+#:ignore
+ (cffi:define-foreign-type uffi-char ()
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi-hold.asd b/uffi-compat/uffi-hold.asd
 --- a/uffi-compat/uffi-hold.asd
 +++ b/uffi-compat/uffi-hold.asd

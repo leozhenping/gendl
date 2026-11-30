@@ -76,8 +76,8 @@
    :archive "https://beta.quicklisp.org/archive/cffi/2026-01-01/cffi-20260101-git.tgz"
    :md5 "46e6e20269f4bba0a0cc793af9273a5b" :patch "cffi.diff"
    :except (:dotcl :egcl)
-   :why "the load-cffi-libffi restart named asdf symbols, which fail a bare-image load; uffi-compat's uffi.asd renamed so it does not shadow the real uffi"
-   :retire-when "a Quicklisp release names no asdf symbol in its compiled code")
+   :why "the load-cffi-libffi restart named asdf symbols, which fail a bare-image load; uffi-compat's uffi.asd renamed so it does not shadow the real uffi; uffi-compat's deref-array given the name of a def-array-pointer type, which the smlib system needs"
+   :retire-when "a Quicklisp release names no asdf symbol in its compiled code and expands deref-array on a def-array-pointer name")
   (:project "named-readtables" :dir "named-readtables-20260101-git" :base "named-readtables-20260101-git"
    :archive "https://beta.quicklisp.org/archive/named-readtables/2026-01-01/named-readtables-20260101-git.tgz"
    :md5 "c1173e9ce043db7c72e847b814d2109d" :patch "named-readtables.diff"

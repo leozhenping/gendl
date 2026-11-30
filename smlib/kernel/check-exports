@@ -1,0 +1,44 @@
+#!/bin/bash
+# Copyright 2026 Genworks International
+#
+# This file is part of the General-purpose Declarative Language
+# project (Gendl), free software under the GNU Affero General Public
+# License, version 3 or (at your option) any later version.
+# Distributed WITHOUT ANY WARRANTY; see
+# <https://www.gnu.org/licenses/agpl-3.0.html>.
+#
+# check-exports LIB LISP-SOURCE-DIR KNOWN-ABSENT
+#
+# Every foreign name the Lisp side binds with uffi:def-function must be
+# exported by LIB, unless KNOWN-ABSENT lists it.  Fails on a missing name
+# that is not listed, and reports listed names that LIB now exports, so the
+# list only ever shrinks.
+set -euo pipefail
+lib=$1 src=$2 known=$3
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+nm -D --defined-only "$lib" | awk '$2 == "T" {print $3}' | sort -u > "$tmp/exported"
+# Only the files the codebase loads: cl-lite skips those in ignore-list.sexp.
+ignored=" $({ grep -oE '"[^"]+"' "$src/ignore-list.sexp" 2>/dev/null || true; } | tr -d '"' | tr '\n' ' ') "
+for f in "$src"/*.lisp; do
+  case "$ignored" in *" $(basename "$f" .lisp) "*) continue ;; esac
+  grep -ohE 'def-function \("[A-Za-z0-9_]+"' "$f" || true
+done | sed -E 's/.*"(.*)"/\1/' | sort -u > "$tmp/bound"
+grep -vE '^\s*(#|$)' "$known" | sort -u > "$tmp/known"
+
+comm -23 "$tmp/bound" "$tmp/exported" > "$tmp/missing"
+comm -23 "$tmp/missing" "$tmp/known" > "$tmp/unexpected"
+comm -12 "$tmp/known" "$tmp/exported" > "$tmp/now-present"
+
+echo "bound $(wc -l < "$tmp/bound"), exported $(wc -l < "$tmp/exported"), missing $(wc -l < "$tmp/missing") (known $(wc -l < "$tmp/known"))"
+if [ -s "$tmp/now-present" ]; then
+  echo "listed as absent but now exported -- drop from $known:"
+  sed 's/^/  /' "$tmp/now-present"
+fi
+if [ -s "$tmp/unexpected" ]; then
+  echo "MISSING, not listed:"
+  sed 's/^/  /' "$tmp/unexpected"
+  exit 1
+fi
+echo "exports ok"

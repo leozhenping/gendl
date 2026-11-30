@@ -19,6 +19,11 @@
 #
 #   make SMLIB_SRC=<usd-brep>/source/SMLib
 #   make SMLIB_SRC=<usd-brep>/source/SMLib OUT=/tmp/smlib -j8
+#   make SMLIB_SRC=<usd-brep>/source/SMLib check
+#
+# The library is left at $(OUT)/smlib64.so; with the default OUT, Gendl's
+# smlib system finds it there in a source checkout (smlib::library-path
+# lists the other places it looks).
 #
 # The kernel is built here, rather than linked from the library usd-brep's
 # own build makes, so that the result is one self-contained file: the C++
@@ -92,6 +97,11 @@ $(foreach s,$(EXTRA_SRCS),$(eval $(call extra_rule,$(s))))
 $(OUT)/smlib64.so: $(OUT)/smlib64-unstripped.so
 	$(STRIP) --strip-unneeded -o $@ $<
 
+# Every foreign name the Lisp side binds must be exported by the library, or
+# be listed in known-absent.txt (check-exports says more).
+check: $(OUT)/smlib64.so
+	./check-exports $< ../source known-absent.txt
+
 # nlib-compat.cpp is generated from the kernel source: the NLib routines the
 # kernel keeps inside conditionals on NLIB_UNUSED, does not compile, and the
 # Lisp side still calls.  Regenerate it when SMLIB_SRC moves to another
@@ -108,4 +118,4 @@ nlib-compat:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean nlib-compat
+.PHONY: all check clean nlib-compat

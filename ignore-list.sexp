@@ -1,2 +1,2 @@
-(".git" "attic" "gendl-asdf" "gendl-mop" "batten-kernel" "manifold-mesh" "apps" "base" "cl-lite" "demos" "documentation" "emacs" "geom-base" "glisp" "gwl"
+(".git" "attic" "gendl-asdf" "gendl-mop" "batten-kernel" "manifold-mesh" "smlib" "apps" "base" "cl-lite" "demos" "documentation" "emacs" "geom-base" "glisp" "gwl"
  "gwl-graphics" "licenses" "patches" "program" "regression" "release-notes" "surf" "setup-cffi")
