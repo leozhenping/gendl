@@ -677,6 +677,14 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:vrml
 	   #:x3d
 	   #:scad
+	   #:write-mesh-stl
+	   #:stl-octets
+	   #:read-stl
+	   #:stl-check
+	   #:stl-report-text
+	   #:*stl-sections*
+	   #:*stl-build-volume*
+	   #:*stl-min-wall*
 	   #:vector-graphics
              
            
