@@ -64,4 +64,5 @@
   (:file "lenses/source/a-frame") (:file "lenses/source/scad")
   (:file "lenses/source/stl-mesh") (:file "lenses/source/x3d")
   (:file "math/source/polynomial") (:file "mesh/source/mesh-solid")
-  (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))
+  (:file "mesh/source/scad-mesh") (:file "zzinit/source/initialize")
+  (:file "zzinit/source/zzinit")))

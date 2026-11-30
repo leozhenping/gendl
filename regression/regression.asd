@@ -33,6 +33,7 @@
   (:file "geom-base/source/hidden-line")
   (:file "geom-base/source/mesh-booleans")
   (:file "geom-base/source/off-axis-vectors")
+  (:file "geom-base/source/scad-writer")
   (:file "geom-base/source/shared-face-table")
   (:file "geom-base/source/stl-mesh") (:file "gwl/source/package")
   (:file "gwl/source/ajax-allowlist") (:file "gwl/source/ajax-json")

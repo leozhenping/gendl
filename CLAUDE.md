@@ -2064,6 +2064,51 @@ one of any object Gendl can mesh, `stl-file-mesh` of a binary STL file.
   Lisp; chains grow (40 holes in a 96-facet sphere leave about 127,000
   triangles), which the hidden-line remover then has to draw.
 
+## OpenSCAD output: primitives, placements and booleans as OpenSCAD's own (2026-11-30)
+
+`(with-format (scad "/tmp/part.scad") (write-the-object part cad-output))`;
+`geom-base/lenses/source/scad.lisp` (its opening comment is the
+reference) and `geom-base/mesh/source/scad-mesh.lisp`.
+
+- A leaf is written as OpenSCAD's own primitive under a `multmatrix`
+  made from the object's center and orientation, for a full turn: a box
+  as `cube`, a cylinder or cone as `cylinder` (a hollow one as
+  `rotate_extrude` of its wall's section), a sphere as `sphere` (a
+  hollow one as the difference of two), a torus as `rotate_extrude` of a
+  circle (a hollow one, of a ring), and a `global-polygon-projection`
+  whose outline is flat and square to its projection as
+  `linear_extrude` of the polygon.
+- The mesh booleans are written as `union()`, `difference()` and
+  `intersection()` over their operands, each written the same way, so
+  the file is OpenSCAD's own program for the part and OpenSCAD does the
+  cutting.  Writing asks no engine.
+- Anything else that meshes (a partial cylinder, sphere or torus, a
+  mesh-solid, a surface that tessellates) is a `polyhedron` of its mesh
+  at `*stl-sections*`, its faces turned the way OpenSCAD wants them
+  (clockwise from outside, the opposite of STL).  One `$fn` at the top
+  of the file gives the primitives the same facets.
+- Not expressible, and said so in the file: an open shell (an uncapped
+  cylinder, a surface) is written as a polyhedron under a comment that
+  it is not a solid; an object with no faces (a curve, a point) is a
+  comment only.  The dimensions are numbers: the rules that made them
+  are Lisp and are not in the file.
+- A child's color is written only when it has one; the tree is nested
+  groups, each under a comment with the object's place in the tree.
+- `scad-to-png` runs OpenSCAD (it finds `/usr/bin/openscad` on Linux
+  now); it starts a program, so it is a developer's function, not for a
+  request.  Nothing in Gendl reads SCAD.
+- Checked when the lens was written (not in the suite, which has no
+  OpenSCAD): fourteen cases written, rendered by OpenSCAD 2021.01 to
+  STL and read back with `stl-file-mesh`; each has the volume of
+  Gendl's own mesh, and its intersection with that mesh is the whole of
+  it, turned and offset placements included.  The suite's test
+  (`regression/geom-base/source/scad-writer.lisp`) reads the text for
+  the operators each case should hold.
+- A hollow torus is written as the ring between two circles on one
+  center, which is what the object is: OpenSCAD's solid of it and
+  Gendl's mesh have the same volume (1182.66 for radii 12, 3 and 2 at 96
+  facets, 1184.35 exact).
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
