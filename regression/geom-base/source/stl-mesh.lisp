@@ -54,6 +54,9 @@
        :hollow-sphere (stl-test-case (make-object 'sphere :radius 10 :inner-radius 8)
                                      (* 4/3 *stl-test-pi* (- 1000 512)) :shells 2)
        :torus (stl-test-case (make-object 'torus :major-radius 20 :minor-radius 4) (* 2 *stl-test-pi* *stl-test-pi* 20 16))
+       ;; a hollow torus: the tube's hollow concentric with it, two closed shells
+       :hollow-torus (stl-test-case (make-object 'torus :major-radius 20 :minor-radius 4 :inner-minor-radius 2)
+                                    (* 2 *stl-test-pi* *stl-test-pi* 20 (- 16 4)) :shells 2)
        :polygon-projection
        (stl-test-case (make-object 'global-polygon-projection
                                    :vertex-list (list (make-point 0 0 0) (make-point 10 0 0)

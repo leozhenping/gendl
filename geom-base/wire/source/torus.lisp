@@ -153,9 +153,11 @@ Partial \"bent\" cylinders are not currently supported."
                             :number-of-transverse-sections
                             :number-of-longitudinal-sections)
                 :minor-radius (the :inner-minor-radius)
-                :major-radius (- (the :major-radius)
-                                 (- (the :inner-minor-radius)
-                                    (the :minor-radius))))
+                ;; the hollow is the bent cylinder's own: the same centerline
+                ;; (until 2026-11-30 its major radius was moved out by
+                ;; minor-radius less inner-minor-radius, so the inner tube
+                ;; touched the outer one along its outer equator)
+                :major-radius (the :major-radius))
 
    (transverse-circles :type 'circle
 		       :radius (the minor-radius)

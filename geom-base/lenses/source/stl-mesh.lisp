@@ -282,6 +282,8 @@ of the part and its wall in mm) :min-wall :overlapping :left-out."
            (volume 0d0)
            (lo nil) (hi nil)
            (shell-lo (make-array shell-count :initial-element nil))
+           ;; each shell's own signed volume: a cavity's is negative
+           (shell-volume (make-array shell-count :initial-element 0d0))
            (shell-hi (make-array shell-count :initial-element nil))
            (scale units-scale))
       (maphash #'(lambda (edge uses)
@@ -296,6 +298,7 @@ of the part and its wall in mm) :min-wall :overlapping :left-out."
           (incf i)
           (incf volume (stl-signed-volume vertices tri))
           (let ((s (aref shells i)))
+            (incf (aref shell-volume s) (stl-signed-volume vertices tri))
             (dolist (v (rest tri))
               (let ((p (aref vertices v)))
                 (setq lo (if lo (map 'vector #'min lo p) (copy-seq p))
@@ -310,7 +313,9 @@ of the part and its wall in mm) :min-wall :overlapping :left-out."
                             (when (<= shell-count 400)
                               (dotimes (a shell-count)
                                 (loop for b from (1+ a) below shell-count
-                                      when (and (every #'<= (aref shell-lo a) (aref shell-hi b))
+                                      ;; a cavity lies inside its part by design
+                                      when (and (plusp (aref shell-volume a)) (plusp (aref shell-volume b))
+                                                (every #'<= (aref shell-lo a) (aref shell-hi b))
                                                 (every #'<= (aref shell-lo b) (aref shell-hi a)))
                                         do (incf n))))
                             n))
