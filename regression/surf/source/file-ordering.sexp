@@ -1,1 +1,1 @@
-("batten-curves" "batten-surfaces" "writers-kernel")
+("batten-curves" "batten-surfaces" "writers-kernel" "solids-switch")

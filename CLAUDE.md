@@ -2162,9 +2162,17 @@ kernel's native file format.  It has no IGES or STEP translator.
   make it.
 - An operation asked of a kernel that lacks it (a solid on Batten)
   stops with an error that says what to do (`surf::*kernel-remedy*`).
-- The images set `GENDL_SOLIDS=smlib`, and
+- `GENDL_SOLIDS` in the environment says which kernel with solids a
+  process is to have.  The images set `smlib`, and
   `regression/surf/source/writers-kernel.lisp` then fails if the kernel
-  is missing; elsewhere its kernel cases answer :ok unasked.
+  is missing; elsewhere its kernel cases answer :ok unasked.  An
+  operator who wants a container kept on Batten though the library is
+  there sets `GENDL_SOLIDS=none` (or `false`, `0`, `nil`):
+  `smlib::initialize`, which is what `start-gendl!` calls, then looks for
+  no library, opens none and answers nil.  The switch governs that
+  function only: `(make-geometry-kernel :smlib)` still makes the kernel
+  in such a process, on request.
+  `regression/surf/source/solids-switch.lisp` tests it.
 - The bindings are written against UFFI.  On SBCL and CCL the system
   depends on `cffi-uffi-compat`, cffi's implementation of UFFI's
   interface, with the `deref-array` method carried in
