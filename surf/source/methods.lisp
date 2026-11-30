@@ -8,10 +8,19 @@
 
 (in-package :surf)
 
+(defparameter *kernel-remedy*
+  "That geometry kernel does not have the operation.  Solids, and the other
+operations beyond NURBS curves and surfaces, need the SMLib kernel, as the
+object's :geometry-kernel or as the global surf:*geometry-kernel*.  The smlib
+system provides it: (smlib::initialize) makes it the global kernel when it
+finds that kernel's library."
+  "What to do about an operation a geometry kernel does not have: the last
+part of the error for one.")
+
 (defmacro define-vanilla-wrapper (name (&rest args))
   `(defmethod ,name ((geometry-kernel vanilla-geometry-kernel) ,@args)
      (declare (ignore ,@(remove '&key args)))
-     (error "Don't know how to do ~a using ~s.~%" ',name geometry-kernel)))
+     (error "Don't know how to do ~a using ~s.~%~a~%" ',name geometry-kernel *kernel-remedy*)))
 
 (defun make-uniform-knot-vector (cpoint-length degree)
   (let* ((knot-vector-length (+ cpoint-length degree 1))
@@ -290,7 +299,7 @@
 
 (defmethod make-brep ((geometry-kernel vanilla-geometry-kernel) &key tolerance)
   (declare (ignore tolerance))
-  (error "Don't know how to make brep using ~s.~%" geometry-kernel))
+  (error "Don't know how to make brep using ~s.~%~a~%" geometry-kernel *kernel-remedy*))
            
 (defmethod make-b-spline-curve*-2d ((geometry-kernel vanilla-geometry-kernel) b-spline-curve*)
   (declare (ignore b-spline-curve*))
@@ -502,16 +511,16 @@
                                        merge-container operation manifold? 
                                        &key make-manifold?)
   (declare (ignore merge-container operation manifold? make-manifold?))
-  (error "Don't know how to do boolean merge operation with ~s.~%" geometry-kernel))
+  (error "Don't know how to do boolean merge operation with ~s.~%~a~%" geometry-kernel *kernel-remedy*))
 
 (defmethod do-boolean-separate-operation ((geometry-kernel vanilla-geometry-kernel) merge-container manifold? sew-and-orient?)
   (declare (ignore merge-container manifold? sew-and-orient?))
-  (error "Don't know how to do boolean separate operation with ~s.~%" geometry-kernel))
+  (error "Don't know how to do boolean separate operation with ~s.~%~a~%" geometry-kernel *kernel-remedy*))
 
 
 (defmethod make-linear-swept-brep ((geometry-kernel vanilla-geometry-kernel) facial-brep vector distance)
   (declare (ignore facial-brep vector distance))
-  (error "Don't know how to do linear swept brep with ~s.~%" geometry-kernel))
+  (error "Don't know how to do linear swept brep with ~s.~%~a~%" geometry-kernel *kernel-remedy*))
 
 (defmethod in? ((geometry-kernel vanilla-geometry-kernel) brep point)
   (declare (ignore brep point))

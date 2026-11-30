@@ -142,7 +142,8 @@ for merged-solid where we default this to nil."  sew-and-orient? t)
 		      (1- (the first-brep regions number-of-elements))))))
       
        (let ((count -1) (length (length (the rest-breps)))
-	     merge-container current-breps (current-brep (the first-brep %native-brep%)))
+	     merge-container current-breps
+	     (current-brep (kernel-native-brep (the geometry-kernel) (the first-brep))))
         
 	 (dolist (other-brep (the rest-breps))
 	   (incf count)
@@ -155,7 +156,7 @@ for merged-solid where we default this to nil."  sew-and-orient? t)
           
 	   (setq merge-container (make-merge-container (the geometry-kernel) 
 						       current-brep 
-						       (the-object other-brep %native-brep%)
+						       (kernel-native-brep (the geometry-kernel) other-brep)
                                                       
 						       (the approximation-tolerance) 
 						       (the angle-tolerance)))
@@ -215,8 +216,10 @@ This occured in:
         (let ((result
                (closed-boolean-operation (the geometry-kernel)
                                          ;;:object self
-                                         :first-brep (the first-brep)
-                                         :rest-breps (the rest-breps)
+                                         :first-brep (same-kernel-brep (the geometry-kernel) (the first-brep))
+                                         :rest-breps (mapcar #'(lambda (brep)
+                                                                 (same-kernel-brep (the geometry-kernel) brep))
+                                                             (the rest-breps))
                                          :operation (the operation)
                                          :approximation-tolerance (the approximation-tolerance)
                                          :angle-tolerance (the angle-tolerance)

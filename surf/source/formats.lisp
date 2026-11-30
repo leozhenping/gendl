@@ -17,7 +17,23 @@
 
 (define-format nurbs (base-format)
   :slots ((assembly? nil)
-	  (%assembly% nil)))
+	  (%assembly% nil)
+	  ;; the kernel writing an assembly file; see ASSEMBLY-WRITING-KERNEL
+	  (%kernel% nil)))
+
+(defun plist-objects (entity-plist)
+  "The objects of ENTITY-PLIST, a writer's plist of lists of objects by kind."
+  (loop for (nil objects) on entity-plist by #'cddr append objects))
+
+(defun assembly-writing-kernel (&optional root)
+  "The geometry kernel writing the assembly file under way.  It is chosen
+once, by writing-kernel from the leaves of ROOT, the object the output
+starts at, and kept in the format; later calls answer the kept one.  With
+no ROOT and none kept, the global kernel."
+  (or (format-slot %kernel%)
+      (let ((kernel (writing-kernel (and root (the-object root leaves)))))
+        (set-format-slot %kernel% kernel)
+        kernel)))
 
 
 (define-format stl (nurbs)
@@ -101,7 +117,7 @@
 
           
           (let ((buffer-file (namestring (glisp:temporary-file))))
-            (apply #'write-iges-file* *geometry-kernel* buffer-file 
+            (apply #'write-iges-file* (writing-kernel (plist-objects entity-plist)) buffer-file 
                    :quiet? t :units units :units-scale units-scale :tolerance tolerance 
                    :write-analytic-curves? analytic-curves? entity-plist)
             (let ((buffer (make-string 4096)))
@@ -196,13 +212,13 @@ a step format is writing parts as products."
   (let* ((color (lookup-color (getf (the-object object display-controls) :color)))
          (own-product? (and (typep *%format%* 'step) (format-slot parts-as-products?)))
          (target (if own-product?
-                     (make-tx-assembly-instance *geometry-kernel* :name (step-product-name object))
+                     (make-tx-assembly-instance (assembly-writing-kernel) :name (step-product-name object))
                      assembly-instance)))
-    (tx-assembly-add-brep *geometry-kernel* target native-brep
+    (tx-assembly-add-brep (assembly-writing-kernel) target native-brep
                           :name (the-object object strings-for-display)
                           :red (get-x color) :green (get-y color) :blue (get-z color))
     (when own-product?
-      (tx-assembly-add-subassembly *geometry-kernel* assembly-instance target))))
+      (tx-assembly-add-subassembly (assembly-writing-kernel) assembly-instance target))))
 
 
 (defun step-object-message (object message)
@@ -964,7 +980,7 @@ are not declared as ~(~a~); they stand as the kernel declared them." units))
     (let ((buffer-file (namestring (glisp:temporary-file))))
 
       (with-format-slots (%assembly% step-ap)
-	(smlib::write-hw-file-assembly *geometry-kernel* buffer-file %assembly% :step-ap step-ap))
+	(smlib::write-hw-file-assembly (assembly-writing-kernel) buffer-file %assembly% :step-ap step-ap))
 
       ;; the kernel writes ASCII, so the file's length is its length in characters
       (let ((text (with-open-file (in buffer-file)
@@ -1030,7 +1046,7 @@ are not declared as ~(~a~); they stand as the kernel declared them." units))
                   :solids (nreverse (getf entity-plist :solids))))
 
           (let ((buffer-file (namestring (glisp:temporary-file))))
-            (apply #'write-step-file* *geometry-kernel* buffer-file
+            (apply #'write-step-file* (writing-kernel (plist-objects entity-plist)) buffer-file
 		   :step-ap step-ap
                    :quiet? t :units units 
                    :units-scale units-scale :tolerance tolerance 
@@ -1089,7 +1105,8 @@ are not declared as ~(~a~); they stand as the kernel declared them." units))
                                               :breps (nreverse (getf entity-plist :breps))))
 
                      (let ((buffer-file (namestring (glisp:temporary-file))))
-                       (apply #'write-native-file *geometry-kernel* buffer-file :quiet? t :file-type file-type entity-plist)
+                       (apply #'write-native-file (writing-kernel (plist-objects entity-plist)) buffer-file
+                              :quiet? t :file-type file-type entity-plist)
                        (if (and (glisp:featurep :excl)
                                 (typep *stream* (read-from-string "excl:string-output-simple-stream")))
                            (with-open-file (in buffer-file)

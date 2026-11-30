@@ -184,6 +184,9 @@ ENV GENDL_MESH_BOOLEANS=manifold
 # is named for smlib::*release*.
 COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/smlib/runtime/ \
                         /opt/gendl/gdl/geom-kernel/SMLib10.0.1/
+# GENDL_SOLIDS says the image is meant to have that kernel, which the
+# regression suite holds it to.
+ENV GENDL_SOLIDS=smlib
 
 # What this image was built from, readable by a program running on it:
 # /opt/gendl/COMMIT is Gendl's commit, /opt/gendl/COMMITS a line "name

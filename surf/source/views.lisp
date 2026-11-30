@@ -18,7 +18,7 @@
 
 
    (cad-output-assembly-tree (&optional (assembly-instance (let ((assembly (make-tx-assembly-instance
-									    *geometry-kernel*
+									    (assembly-writing-kernel self)
 									    :name (step-product-name self))))
 							     (set-format-slot %assembly% assembly)
 							     assembly)))
@@ -32,11 +32,11 @@
 				   ;; FLAG -- add object also in case there is actual geometry here. 
 				   ;;
 				   (let ((child-assembly-instance (make-tx-assembly-instance
-								   *geometry-kernel*
+								   (assembly-writing-kernel)
 								   :name (step-product-name child))))
 				     (write-the-object child (cad-output-assembly-tree child-assembly-instance))
 				     
-				     (tx-assembly-add-subassembly *geometry-kernel*
+				     (tx-assembly-add-subassembly (assembly-writing-kernel)
 								  assembly-instance child-assembly-instance))
 
 
@@ -75,8 +75,8 @@
   :output-functions
   ((cad-output-assembly (assembly-instance)
 			(let ((color (lookup-color (getf (the display-controls) :color))))
-			  (tx-assembly-add-curve *geometry-kernel* assembly-instance
-						 (the native-curve-iw)
+			  (tx-assembly-add-curve (assembly-writing-kernel) assembly-instance
+						 (kernel-native-curve-iw (assembly-writing-kernel) self)
 						 :name (the strings-for-display)
 						 :red (get-x color)
 						 :green (get-y color)
@@ -88,7 +88,7 @@
   :output-functions
   ((cad-output-assembly (assembly-instance)
 			(let ((color (lookup-color (getf (the display-controls) :color))))
-			(tx-assembly-add-point *geometry-kernel* assembly-instance
+			(tx-assembly-add-point (assembly-writing-kernel) assembly-instance
 					       (the center)
 					       :name (the strings-for-display)
 					       :red (get-x color)

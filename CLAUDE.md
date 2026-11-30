@@ -2149,6 +2149,22 @@ kernel's native file format.  It has no IGES or STEP translator.
 - A kernel per object: `:geometry-kernel surf:*batten-geometry-kernel*`
   on a curve or a surface computes it on Batten whatever the global
   kernel is.
+- One file is written by one kernel, and not by whichever is global:
+  the IGES, STEP and native writers ask `surf:writing-kernel`, which
+  answers the kernel of the objects being written when that kernel
+  writes files (`surf:kernel-writes-files-p`, a list of kernel classes
+  and not a method on the kernel, so that asking takes no kernel lock;
+  this one does, Batten does not) and the global one otherwise.  Curves and surfaces of
+  another kernel in the same file are taken across through their
+  B-spline data.  Breps are not: a brep of a kernel of another class is
+  refused by name, in a file and as an operand of a boolean
+  (`surf:kernel-native-brep`), never handed to a kernel that did not
+  make it.
+- An operation asked of a kernel that lacks it (a solid on Batten)
+  stops with an error that says what to do (`surf::*kernel-remedy*`).
+- The images set `GENDL_SOLIDS=smlib`, and
+  `regression/surf/source/writers-kernel.lisp` then fails if the kernel
+  is missing; elsewhere its kernel cases answer :ok unasked.
 - The bindings are written against UFFI.  On SBCL and CCL the system
   depends on `cffi-uffi-compat`, cffi's implementation of UFFI's
   interface, with the `deref-array` method carried in

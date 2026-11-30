@@ -161,6 +161,11 @@
 			     (delete-iwcontext res)))
 	result))))
 
+;; This kernel writes files: its own format here, and IGES and STEP where a
+;; translator layer is loaded on top.  surf's writers choose the kernel
+;; that writes a file by this (surf/source/kernel-natives.lisp).
+(pushnew 'geometry-kernel *file-writing-kernel-classes*)
+
 (defmethod make-geometry-kernel
     ((type (eql :smlib))
      &key (lib-path (library-path)) (in-memory t) (host nil) (login nil) (password nil))

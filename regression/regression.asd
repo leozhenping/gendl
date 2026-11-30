@@ -67,6 +67,7 @@
   (:file "gwl/source/wire-readers") (:file "issues/source/issue-68")
   (:file "surf/source/batten-curves")
   (:file "surf/source/batten-surfaces")
+  (:file "surf/source/writers-kernel")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
   (:file "threads/source/class-cache-race")
