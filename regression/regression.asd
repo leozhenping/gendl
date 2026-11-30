@@ -31,6 +31,7 @@
   (:file "geom-base/source/drawing")
   (:file "geom-base/source/general-note")
   (:file "geom-base/source/hidden-line")
+  (:file "geom-base/source/mesh-booleans")
   (:file "geom-base/source/off-axis-vectors")
   (:file "geom-base/source/shared-face-table")
   (:file "geom-base/source/stl-mesh") (:file "gwl/source/package")

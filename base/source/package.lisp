@@ -685,6 +685,18 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:*stl-sections*
 	   #:*stl-build-volume*
 	   #:*stl-min-wall*
+	   #:mesh-solid
+	   #:meshed-object
+	   #:stl-file-mesh
+	   #:boolean-mesh
+	   #:united-mesh
+	   #:subtracted-mesh
+	   #:intersected-mesh
+	   #:mesh-boolean
+	   #:mesh-boolean-available?
+	   #:mesh-boolean-error
+	   #:*mesh-boolean-engine*
+	   #:*mesh-boolean-max-triangles*
 	   #:vector-graphics
              
            

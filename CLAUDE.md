@@ -173,9 +173,14 @@ for exactly this.)
 - Open-source Gendl (CCL, SBCL): wireframe and surface primitives --
   `box`, `cylinder`, `cone`, `sphere`, `torus`, and
   `global-polygon-projection` to extrude an outline (`:vertex-list`,
-  `:projection-vector`, `:projection-depth`).  There are no boolean
-  operations: a hole can be drawn but not cut.  Say so rather than
-  presenting a drawn cylinder as a hole.
+  `:projection-vector`, `:projection-depth`).  A hole is cut with the
+  mesh booleans (2026-11-30): `subtracted-mesh`, `united-mesh` and
+  `intersected-mesh`, each taking `:mesh` (an object) and `:other-mesh`
+  (an object or a list), any of the primitives above or another
+  boolean's result.  The answer is a closed mesh of facets, not exact
+  faces: `(the plate volume)` of a drilled plate is the facets' volume,
+  a little off the true one.  Keep the tool objects as hidden children
+  and show only the result.  See "Mesh booleans" below.
 - Genworks GDL with SMLib: `box-solid`, `cylinder-solid`, `cone-solid`,
   `torus-solid`, `extruded-solid` (`:profile` curve, `:axis-vector`,
   `:distance`), and the booleans `subtracted-solid`, `united-solid`,
@@ -1997,6 +2002,67 @@ from 1.14 on (1.13 and earlier pair keys with other keys' values under
 concurrent stores); on Allegro CL 11.0 SMP plain tables took 80 builds
 of concurrent stores with nothing lost, and no option was found to ask
 for more.
+
+## Mesh booleans: closed meshes as objects, joined and cut by Manifold (2026-11-30)
+
+`geom-base/mesh/source/mesh-solid.lisp`; its opening comment is the
+reference.  A `mesh-solid` is a solid given by its surface: `vertices`
+and `triangles` (index triples, counterclockwise from outside).  It
+answers `polygons-for-ifs`, so every lens draws it and `write-mesh-stl`
+writes it, and it answers `volume`, `surface-area`, `closed?`,
+`shell-count` and `check` (stl-check's report).  `meshed-object` makes
+one of any object Gendl can mesh, `stl-file-mesh` of a binary STL file.
+
+```lisp
+(define-object drilled-plate (base-object)
+  :input-slots ((hole-radius 3))
+  :objects
+  ((plate :type 'subtracted-mesh
+          :mesh (the blank)
+          :other-mesh (list-elements (the holes))))
+  :hidden-objects
+  ((blank :type 'box :width 80 :length 6 :height 50)
+   (holes :type 'cylinder :sequence (:size 4) :radius (the hole-radius) :length 8
+          :center (translate (the center) :right (+ -30 (* 20 (the-child index)))))))
+```
+
+- `united-mesh`, `subtracted-mesh`, `intersected-mesh`: `:mesh` an
+  object, `:other-mesh` an object or a list, `:sections` the facets a
+  turn for operands that are not meshes already (`*stl-sections*`, 96).
+  An operand is anything that meshes as a closed solid, or a
+  mesh-solid; a result is a mesh-solid, so results nest with no further
+  meshing.  Ordinary cached slots: set `hole-radius` and the plate is
+  cut again when asked.
+- Facets, not exact surfaces: flat-faced results are exact (two boxes'
+  union to 1e-9), curved ones as near as their facets (a 96-facet
+  sphere is 0.18 percent short).  No faces or edges to ask for, no
+  fillets, no STEP: those are a B-rep kernel's.
+- Refused, with `geom-base:mesh-boolean-error`: an operand that is not
+  closed (an uncapped cylinder, a surface, a single face), with what
+  the check found; operands of more than
+  `*mesh-boolean-max-triangles*` (400,000) triangles between them; and
+  any boolean where no engine is loaded.
+- The engine is the `manifold-mesh` system, which the `gendl` system
+  loads: CFFI calls into Manifold's C binding (Apache-2.0; release
+  3.5.5, built by `docker/build-build/build-manifold.sh` into the
+  images, `libmanifoldc.so.3` in `/usr/local/lib`).  Loading the system
+  opens no library; the first boolean does, and where the library is
+  absent (Gendl loaded as a library on a machine without it) only the
+  booleans fail, saying so.  One boolean is one call: meshes copied
+  out, the result copied back, every foreign object freed before it
+  returns, floating-point traps off around it (the library divides by
+  zero on its way to right answers, which SBCL and CCL would otherwise
+  signal).  Nothing foreign is kept in an object or a saved image.
+- A wireframe draws a mesh by its creases (edges turning more than
+  `crease-angle`, thirty degrees) and by every edge when it has none;
+  hidden lines and X3D come from the triangles.
+- The images say `GENDL_MESH_BOOLEANS=manifold`, and
+  `regression/geom-base/source/mesh-booleans.lisp` then fails if the
+  engine is missing; elsewhere its engine cases answer :ok unasked, so
+  one seed serves a Lisp with the library and one without.
+- A boolean runs on the calling thread and cannot be cut short from
+  Lisp; chains grow (40 holes in a 96-facet sphere leave about 127,000
+  triangles), which the hidden-line remover then has to draw.
 
 ## The lisply_search corpus rides in the image
 

@@ -50,11 +50,20 @@ ARG CONT_USER=gendl-user
 
 RUN apt-get -y update && \
     apt-get -y install --no-install-recommends \
-        openssl libssl-dev zlib1g-dev libc6-dev rsync ca-certificates && \
+        openssl libssl-dev zlib1g-dev libc6-dev rsync ca-certificates \
+        g++ cmake make curl && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd -g 1000 $CONT_USER && \
     useradd -rm -s /bin/bash -u 1000 -g $CONT_USER $CONT_USER && \
     mkdir -p /src/staging /opt/gendl && chown -R $CONT_USER:$CONT_USER /src /opt/gendl
+
+# The Manifold library, for mesh booleans (the manifold-mesh system):
+# one pinned release compiled here; the runtime image takes its two
+# shared libraries and its license from /opt/manifold/runtime.  Ahead of
+# the source tree, so that this layer is rebuilt only when the script
+# changes.
+COPY gendl-src/docker/build-build/build-manifold.sh /tmp/build-manifold.sh
+RUN sh /tmp/build-manifold.sh /opt/manifold
 
 COPY --chown=$CONT_USER:$CONT_USER gendl-src/ /src/gendl/
 COPY --chown=$CONT_USER:$CONT_USER quicklisp-src/ /src/quicklisp/
@@ -140,6 +149,17 @@ RUN apt-get -y update && apt-get -y upgrade && apt-get -y autoremove && \
     chmod +x /usr/local/bin/docker
 
 COPY --from=gendl-build --chown=$CONT_USER:$CONT_USER /opt/gendl/ /opt/gendl/
+
+# Mesh booleans: the Manifold library (Apache License 2.0) and its C
+# binding, where the system's loader finds them, with the license.
+# GENDL_MESH_BOOLEANS says the image is meant to have them, which the
+# regression suite holds it to.
+COPY --from=gendl-build /opt/manifold/runtime/libmanifold.so.3 \
+                        /opt/manifold/runtime/libmanifoldc.so.3 /usr/local/lib/
+COPY --from=gendl-build /opt/manifold/runtime/LICENSE /opt/manifold/runtime/VERSION \
+                        /usr/local/share/doc/manifold/
+RUN ldconfig
+ENV GENDL_MESH_BOOLEANS=manifold
 
 # What this image was built from, readable by a program running on it:
 # /opt/gendl/COMMIT is Gendl's commit, /opt/gendl/COMMITS a line "name
