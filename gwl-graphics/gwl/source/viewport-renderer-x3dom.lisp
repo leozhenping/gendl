@@ -11,13 +11,20 @@
 
 (define-object viewport-renderer-x3dom (viewport-renderer-mixin)
   :computed-slots
-  ((x3dom-position nil :settable)
-   (x3dom-orientation nil :settable)
-   (x3dom-field-of-view nil :settable)
-   (x3dom-center-of-rotation nil :settable)
+  (;; The remembered eye is the viewport's (x3d-pose, in the model's
+   ;; z-up frame, which is x3dom's own here), so a switch to X_ITE and
+   ;; back keeps it; these read it in the shapes the page posts.
+   (x3dom-position (let ((p (getf (the containing-viewport x3d-pose) :position)))
+                     (when p (destructuring-bind (x y z) p (list :x x :y y :z z)))))
+   (x3dom-orientation (let ((o (getf (the containing-viewport x3d-pose) :orientation)))
+                        (when o (destructuring-bind (x y z angle) o
+                                  (list :axis (list :x x :y y :z z) :angle angle)))))
+   (x3dom-field-of-view (getf (the containing-viewport x3d-pose) :field-of-view))
+   (x3dom-center-of-rotation (let ((c (getf (the containing-viewport x3d-pose) :center-of-rotation)))
+                               (when c (destructuring-bind (x y z) c (list :x x :y y :z z)))))
    ;; the projection the pose was captured under (stamped by the sync
    ;; function): a View > Top afterwards shows Top, not the old pose
-   (x3dom-view-key nil :settable)
+   (x3dom-view-key (getf (the containing-viewport x3d-pose) :view-key))
    (x3dom-persisted? (and (or (the x3dom-position) (the x3dom-orientation))
                           (eql (the x3dom-view-key) (the containing-viewport projection-key))
                           t))
@@ -27,26 +34,22 @@
   :functions
   ((sync-x3dom-viewpoint-quietly!
     (&key position orientation field-of-view center-of-rotation)
-    "Remember the viewpoint the page posts, stamped with the projection now
-showing; a nil component is forgotten."
-
-    (if position
-	(the (set-slot! :x3dom-position  position))
-	(the (restore-slot-default! :x3dom-position)))
-
-    (if orientation
-	(the (set-slot! :x3dom-orientation orientation))
-	(the (restore-slot-default! :x3dom-orientation)))
-
-    (if field-of-view
-	(the (set-slot! :x3dom-field-of-view field-of-view))
-	(the (restore-slot-default! :x3dom-field-of-view)))
-
-    (if center-of-rotation
-	(the (set-slot! :x3dom-center-of-rotation center-of-rotation))
-	(the (restore-slot-default! :x3dom-center-of-rotation)))
-
-    (the (set-slot! :x3dom-view-key (the containing-viewport projection-key)))
+    "Remember the viewpoint the page posts, on the viewport (x3d-pose), stamped
+with the projection now showing; a nil component is forgotten."
+    (flet ((xyz (plist) (when plist (destructuring-bind (&key x y z &allow-other-keys) plist
+                                      (when (and (numberp x) (numberp y) (numberp z)) (list x y z))))))
+      (let ((kept (the containing-viewport x3d-pose)))
+        (the containing-viewport
+             (set-slot! :x3d-pose
+                        (list :position (xyz position)
+                              :orientation (when orientation
+                                             (destructuring-bind (&key axis angle &allow-other-keys) orientation
+                                               (let ((axis (xyz axis))) (when (and axis (numberp angle)) (append axis (list angle))))))
+                              ;; the page does not capture these yet: what another
+                              ;; renderer (X_ITE) remembered of them is kept
+                              :center-of-rotation (or (xyz center-of-rotation) (getf kept :center-of-rotation))
+                              :field-of-view (if (numberp field-of-view) field-of-view (getf kept :field-of-view))
+                              :view-key (the containing-viewport projection-key))))))
 
     ;;
     ;; FLAG - the page captures position and orientation only; FoV and
@@ -55,11 +58,7 @@ showing; a nil component is forgotten."
     "synced.")
 
    (reset-x3dom-viewpoint! ()
-    (the (set-slot! :x3dom-position nil))
-    (the (set-slot! :x3dom-orientation nil))
-    (the (set-slot! :x3dom-field-of-view nil))
-    (the (set-slot! :x3dom-center-of-rotation nil))
-    (the (set-slot! :x3dom-view-key nil))
+    (the containing-viewport (set-slot! :x3d-pose nil))
     "reset"))
 
   :computed-slots

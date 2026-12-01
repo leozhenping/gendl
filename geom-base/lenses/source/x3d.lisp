@@ -41,6 +41,55 @@ same turn *z-up->y-up-rotation-string* gives a wrapper Transform, so a
 Viewpoint authored with this function stands correctly OUTSIDE that wrapper."
   (make-vector (get-x v) (get-z v) (- (get-y v))))
 
+(defun y-up->z-up (v)
+  "3D point or vector. V turned back from the y-up document frame to the
+z-up model frame: (x y z) -> (x -z y), the inverse of z-up->y-up."
+  (make-vector (get-x v) (- (get-z v)) (get-y v)))
+
+(defun axis-angle-quaternion (axis-angle)
+  "The unit quaternion (x y z w) of AXIS-ANGLE, a list (x y z angle) as an
+X3D orientation reads; the identity for a zero axis."
+  (destructuring-bind (x y z angle) (mapcar #'(lambda (n) (coerce n 'double-float)) axis-angle)
+    (let ((length (sqrt (+ (* x x) (* y y) (* z z)))))
+      (if (zerop length)
+          (list 0d0 0d0 0d0 1d0)
+          (let ((s (/ (sin (/ angle 2)) length)))
+            (list (* x s) (* y s) (* z s) (cos (/ angle 2))))))))
+
+(defun quaternion-axis-angle (quaternion)
+  "The X3D orientation (x y z angle) of the unit QUATERNION (x y z w); the
+axis (0 0 1) for no turn."
+  (destructuring-bind (x y z w) quaternion
+    (let* ((w (max -1d0 (min 1d0 w)))
+           (s (sqrt (max 0d0 (- 1 (* w w))))))
+      (if (< s 1d-12)
+          (list 0d0 0d0 1d0 0d0)
+          (list (/ x s) (/ y s) (/ z s) (* 2 (acos w)))))))
+
+(defun quaternion-product (p q)
+  "The quaternion of turning by Q, then by P."
+  (destructuring-bind (px py pz pw) p
+    (destructuring-bind (qx qy qz qw) q
+      (list (+ (* pw qx) (* px qw) (* py qz) (- (* pz qy)))
+            (+ (* pw qy) (- (* px qz)) (* py qw) (* pz qx))
+            (+ (* pw qz) (* px qy) (- (* py qx)) (* pz qw))
+            (- (* pw qw) (* px qx) (* py qy) (* pz qz))))))
+
+(defun z-up->y-up-orientation (axis-angle)
+  "An eye's orientation AXIS-ANGLE (x y z angle) in the z-up model frame, as
+it stands in the y-up document frame: the eye's turn, then the quarter turn
+about +x that z-up->y-up makes."
+  (quaternion-axis-angle
+   (quaternion-product (axis-angle-quaternion (list 1 0 0 (- (/ pi 2))))
+                       (axis-angle-quaternion axis-angle))))
+
+(defun y-up->z-up-orientation (axis-angle)
+  "The inverse of z-up->y-up-orientation: an eye's orientation in the y-up
+document frame, as it stands in the z-up model frame."
+  (quaternion-axis-angle
+   (quaternion-product (axis-angle-quaternion (list 1 0 0 (/ pi 2)))
+                       (axis-angle-quaternion axis-angle))))
+
 (defun look-at-rotation (gaze up)
   "4D vector, an X3D axis-angle rotation for a camera looking along GAZE with its
 screen-up as near UP as the gaze allows.  Built through alignment and

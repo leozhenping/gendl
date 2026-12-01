@@ -36,6 +36,16 @@ their left then.  Defaults to t."
     (lookup-color (getf *colors-default* :foreground) :format :decimal))
    (image-format (the image-format-default) :settable)
 
+   ("Plist or nil. The eye the user has navigated to in a 3D renderer, kept
+here and not on the renderer child, whose type follows image-format: a
+switch between x3dom and X_ITE makes a new child and keeps this.  In the
+z-up model frame: :position (x y z), :orientation (x y z angle),
+:center-of-rotation (x y z), :field-of-view (radians), each nil when not
+known, and :view-key, the projection it was taken under (it is not shown
+under another).  Each 3D renderer reads it in its own frame and posts to it
+from its page.  Nil: no remembered eye."
+    x3d-pose nil :settable)
+
    ("Keyword, :draw, :remove or :dashed. Hidden-line treatment for the vector
 renderers (svg): :draw is the plain wireframe, :remove shows only the visible
 edges, :dashed adds the hidden ones dashed.  Handed to the view-object; see

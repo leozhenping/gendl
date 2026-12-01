@@ -119,13 +119,21 @@ is in. Defaults to the containing viewport's xr-session-mode."
 
    ;; THE REMEMBERED VIEW: plists (:x :y :z) and (:x :y :z :angle) as
    ;; the page posts them, y-up document frame; nil until the user
-   ;; navigates.  user-view-key is the projection they were captured
-   ;; under, stamped by the sync function.
-   (user-position nil :settable)
-   (user-orientation nil :settable)
-   (user-center-of-rotation nil :settable)
-   (user-field-of-view nil :settable)
-   (user-view-key nil :settable)
+   ;; navigates.  The eye itself is the viewport's (x3d-pose, z-up model
+   ;; frame), so a switch to x3dom and back keeps it; these are it turned
+   ;; into this document's frame.  user-view-key is the projection it
+   ;; was captured under, stamped by the sync function.
+   (user-position (let ((p (getf (the containing-viewport x3d-pose) :position)))
+                    (when p (let ((v (geom-base::z-up->y-up (make-vector (first p) (second p) (third p)))))
+                              (list :x (get-x v) :y (get-y v) :z (get-z v))))))
+   (user-orientation (let ((o (getf (the containing-viewport x3d-pose) :orientation)))
+                       (when o (destructuring-bind (x y z angle) (geom-base::z-up->y-up-orientation o)
+                                 (list :x x :y y :z z :angle angle)))))
+   (user-center-of-rotation (let ((c (getf (the containing-viewport x3d-pose) :center-of-rotation)))
+                              (when c (let ((v (geom-base::z-up->y-up (make-vector (first c) (second c) (third c)))))
+                                        (list :x (get-x v) :y (get-y v) :z (get-z v))))))
+   (user-field-of-view (getf (the containing-viewport x3d-pose) :field-of-view))
+   (user-view-key (getf (the containing-viewport x3d-pose) :view-key))
    (user-view-def (string-append (the dom-id) "-view-user"))
    (user-view? (and (the user-position) (the user-orientation)
                     (eql (the user-view-key) (the containing-viewport projection-key))
@@ -408,23 +416,31 @@ is in. Defaults to the containing viewport's xr-session-mode."
     "Remember the navigated pose the page posts (y-up document frame),
 stamped with the projection now showing; forget it when POSITION or
 ORIENTATION is missing."
-    (if (and position orientation)
-        (progn
-          (the (set-slot! :user-position position))
-          (the (set-slot! :user-orientation orientation))
-          (the (set-slot! :user-center-of-rotation center-of-rotation))
-          (the (set-slot! :user-field-of-view field-of-view))
-          (the (set-slot! :user-view-key (the containing-viewport projection-key))))
-        (the reset-x-ite-viewpoint!))
+    (flet ((xyz (plist) (when plist (destructuring-bind (&key x y z &allow-other-keys) plist
+                                      (when (and (numberp x) (numberp y) (numberp z))
+                                        (let ((v (geom-base::y-up->z-up (make-vector x y z))))
+                                          (list (get-x v) (get-y v) (get-z v))))))))
+      (let ((position (xyz position))
+            (orientation (when orientation
+                           (destructuring-bind (&key x y z angle &allow-other-keys) orientation
+                             (when (every #'numberp (list x y z angle))
+                               (geom-base::y-up->z-up-orientation (list x y z angle)))))))
+        (if (and position orientation)
+            ;; kept on the viewport, in the model's z-up frame
+            (the containing-viewport
+                 (set-slot! :x3d-pose
+                            (list :position position :orientation orientation
+                                  :center-of-rotation (xyz center-of-rotation)
+                                  :field-of-view (and (numberp field-of-view) field-of-view)
+                                  :view-key (the containing-viewport projection-key))))
+            (the reset-x-ite-viewpoint!))))
     "synced.")
 
    (reset-x-ite-viewpoint!
     ()
     "Forget the remembered view; the next render binds the projection's
 eye and fits the scene again."
-    (dolist (slot '(:user-position :user-orientation :user-center-of-rotation
-                    :user-field-of-view :user-view-key))
-      (the (restore-slot-default! slot)))
+    (the containing-viewport (set-slot! :x3d-pose nil))
     "reset")
 
    (xyz-string

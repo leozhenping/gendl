@@ -80,11 +80,16 @@ viewpoint event, and the user offsets live on the internal node behind
 in any of the three posts FORGETS that component (the svg reset posts
 nils).  The x3dom and X_ITE poses are stamped with the viewport's
 `projection-key` at sync time and are ignored under any other
-projection, so View > Top after a remembered pose shows Top.  Known
-limit, all three renderers: the pose lives on the renderer child,
-whose `:type` follows `image-format`, so switching format and back
-re-instantiates the child and forgets it; a store on
-`viewport-html-div` keyed by format would fix that.
+projection, so View > Top after a remembered pose shows Top.  Since
+2026-11-30 the 3D eye lives on the viewport, not the renderer child
+(whose `:type` follows `image-format`, so a switch made a new child and
+forgot it): `viewport-html-div`'s `x3d-pose`, in the z-up model frame.
+x3dom reads and posts it as it stands; X_ITE, whose document is y-up,
+through `geom-base::z-up->y-up` and `z-up->y-up-orientation` and their
+inverses.  So x3dom and X_ITE switch either way and keep the eye; what
+the x3dom page does not capture (center of rotation, field of view) is
+kept from X_ITE's.  The svg pane's pan and zoom are 2D and still the
+svg child's own.
 
 The reset, per renderer (2026-09-29): the pane's ↺ button restores
 the container size and then calls the renderer's `reset-callback`,
