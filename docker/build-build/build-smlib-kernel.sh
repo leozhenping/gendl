@@ -22,10 +22,15 @@
 # two give the same results.
 #
 # To move to another release: change TAG, COMMIT and SHA256 (sha256sum
-# of the commit's source archive), regenerate nlib-compat.cpp (`make
-# nlib-compat`, in SMLIB_DIR/kernel), set smlib::*release* and the
-# directory name in docker/Dockerfile to match, and run the solids
-# tests in the image.
+# of the commit's source archive), name the release in SMLIB_ORIGIN of
+# SMLIB_DIR/kernel/Makefile and in SMLIB_DIR/NOTICE, regenerate
+# nlib-compat.cpp (`make nlib-compat`, in SMLIB_DIR/kernel), and run the
+# solids tests in the image.  The directory the library is installed in
+# (docker/Dockerfile) and smlib::*release*, which names it, stay as they
+# are: they do not follow usd-brep's releases, and a renamed directory
+# would leave a host that keeps its library at the old path on its
+# fallback kernel without a word.  PREFIX/runtime/VERSION, written
+# below, says which release a library was built from.
 
 set -e
 
