@@ -606,6 +606,29 @@ enough decimals for a meter-scale scene (millimeters)."
                                                               (mapcar #'(lambda(point) (the (global-to-local* point)))
 								      (the vertex-list))))))))))))
 
+(defun convex-polygon-p (points)
+  "Whether the planar polygon POINTS turns the same way at every corner, so
+that a viewer may fan it into triangles from any vertex (X3D's convex,
+true by default).  A triangle always does; points repeated in a row are
+passed over, and a corner within a billionth of straight counts as turning
+either way."
+  (let* ((points (clean-polygon points))
+         (n (length points)))
+    (or (<= n 3)
+        (let ((normal (polygon-normal points))
+              (v (coerce points 'simple-vector)))
+          (and (plusp (length-vector normal))
+               (dotimes (i n t)
+                 (let* ((a (svref v i))
+                        (b (svref v (mod (1+ i) n)))
+                        (c (svref v (mod (+ i 2) n)))
+                        (in (subtract-vectors b a))
+                        (out (subtract-vectors c b))
+                        (scale (* (length-vector in) (length-vector out) (length-vector normal))))
+                   (when (and (plusp scale)
+                              (< (/ (dot-vectors (cross-vectors in out) normal) scale) -1d-9))
+                     (return nil)))))))))
+
 (define-lens (x3d ifs-output-mixin)()
   :output-functions
   ((shape
@@ -613,7 +636,12 @@ enough decimals for a meter-scale scene (millimeters)."
     (cl-who:with-html-output (*stream* nil :indent t)
       (:|Shape|
         (:|Appearance| (write-the material-properties))
+        ;; a face that is not convex (a gear's end face, any outline with
+        ;; a notch) is said to be so: X3D takes every polygon as convex
+        ;; unless told, and a viewer that believes it (X_ITE) fans the
+        ;; face into slivers from one vertex
         ((:|IndexedFaceSet| :|solid| "FALSE"
+           :|convex| (unless (every #'convex-polygon-p (the polygons-for-ifs)) "FALSE")
            :|creaseAngle| (format nil "~a" (the crease-angle))
            :|coordIndex| (format nil "~{~{~a~^ ~}~^ -1 ~}" (the ifs-indices)))
          ((:|Coordinate| :|point| (format nil "~{~{~a~^ ~}~^ ~}"
