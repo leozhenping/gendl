@@ -38,6 +38,10 @@ PREFIX=${2:-/opt/smlib}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Say so in the build's log when upstream has a release newer than TAG.
+# It reports only, and never stops a build (kernel/check-upstream).
+bash "$SMLIB_DIR/kernel/check-upstream" || true
+
 # The archive of the commit, not of the tag: a tag can be moved.
 curl -fsSL -o "$work/usd-brep.tar.gz" \
      "https://github.com/NVIDIA-Omniverse/usd-brep/archive/${COMMIT}.tar.gz"

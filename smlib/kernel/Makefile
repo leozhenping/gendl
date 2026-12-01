@@ -100,7 +100,15 @@ $(OUT)/smlib64.so: $(OUT)/smlib64-unstripped.so
 # Every foreign name the Lisp side binds must be exported by the library, or
 # be listed in known-absent.txt (check-exports says more).
 check: $(OUT)/smlib64.so
+	@./check-upstream
 	./check-exports $< ../source known-absent.txt
+
+# Whether upstream has tagged a release newer than the one named in
+# SMLIB_ORIGIN (check-upstream says more).  It reports and never fails:
+# run it before a new batch of kernel tests and before reporting anything
+# upstream, and test on the newest release first.
+upstream:
+	@./check-upstream
 
 # nlib-compat.cpp is generated from the kernel source: the NLib routines the
 # kernel keeps inside conditionals on NLIB_UNUSED, does not compile, and the
@@ -118,4 +126,4 @@ nlib-compat:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all check clean nlib-compat
+.PHONY: all check clean nlib-compat upstream
