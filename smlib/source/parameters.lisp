@@ -9,9 +9,11 @@
 (in-package :smlib)
 
 
-;; The release of the kernel this system is written against: SMLib 10 as
-;; published in NVIDIA's open-source usd-brep, release 1.0.1.  It names the
-;; directory the library is looked for in (library-path, below).
+;; The kernel this system is written against: SMLib 10 as published in
+;; NVIDIA's open-source usd-brep (release 1.0.2 as this is written; the
+;; VERSION file beside a built library says which it was built from).
+;; *release* names the directory the library is looked for in
+;; (library-path, below); it has not moved with usd-brep's releases.
 (defparameter *release* "10.0.1")
 
 (defparameter *library-path* nil

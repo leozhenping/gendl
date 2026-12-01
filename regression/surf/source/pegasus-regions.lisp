@@ -18,14 +18,16 @@
 ;;
 ;; WHY THE SAVED-AGAIN COPY AND NOT THE OLDER FILE IT WAS MADE FROM.  A
 ;; native file written before the kernel had a healer is healed when it is
-;; read, and in usd-brep v1.0.1 the healer's merging of coincident
-;; vertices comes out differently according to where the allocator puts a
-;; block of memory: the older file reads as 425 edges in one process and
-;; 431 in another, and everything after follows.  A file saved by this
-;; kernel carries its healer version and is read as it stands.  So this
-;; test reads the copy, and what it asserts is exact.  When the healer is
-;; fixed the older file can be read here too, and should then give these
-;; same answers; until then a test on it could only be loose or flaky.
+;; read, and the healer changes this one.  In usd-brep v1.0.1 its merging
+;; of coincident vertices came out differently according to where the
+;; allocator put a block of memory: the older file read as 425 edges in one
+;; process and 431 in another, and everything after followed.  v1.0.2
+;; mended that, and reads the older file the same way every time, but as a
+;; model that has lost its regions: one filled region, where the file's own
+;; tables record a void and two filled ones.  A file saved by this kernel
+;; carries its healer version and is read as it stands, by v1.0.1 and by
+;; v1.0.2 alike.  So this test reads the copy, which v1.0.1 saved from a
+;; reading that kept the regions, and what it asserts is exact.
 ;;
 ;; The test judges for itself and answers :ok or what it got.  There is no
 ;; formula for this part's volume, so what is held is topology, which is
@@ -34,8 +36,10 @@
 ;;
 ;;   - one solid, of 192 faces and 425 edges;
 ;;   - two filled regions, of 132 and 61 faces, 319 and 140 edges;
-;;   - 132 + 61 is 192 + 1: one face lies between the two regions and
-;;     belongs to both;
+;;   - 132 + 61 is 192 + 1 (the case :one-face-between, named before the
+;;     faces were counted one by one): two faces lie between the two
+;;     regions and belong to both, and one face lies in the void inside the
+;;     part and belongs to neither, so 132 + 61 - 2 + 1 is 192;
 ;;   - the two regions' volumes add up to the solid's volume, to within
 ;;     *pr-volumes*, 1e-5 of it: each of the three is integrated to the
 ;;     kernel's own tolerance, and the sum comes out 1.1e-6 from the whole.
