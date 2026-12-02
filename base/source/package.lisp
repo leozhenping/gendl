@@ -677,6 +677,16 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:vrml
 	   #:x3d
 	   #:scad
+	   #:usd
+	   #:write-usd
+	   #:usd-string
+	   #:usdz-octets
+	   #:write-usdz
+	   #:pack-usdz
+	   #:verify-usdz-octets
+	   #:*usd-default-color*
+	   #:*usd-default-meters-per-unit*
+	   #:*usd-default-representation*
 	   #:write-mesh-stl
 	   #:stl-octets
 	   #:read-stl
