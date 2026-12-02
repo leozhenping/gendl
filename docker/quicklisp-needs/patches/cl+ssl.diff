@@ -1,6 +1,6 @@
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/ffi.lisp b/src/ffi.lisp
---- a/src/ffi.lisp
-+++ b/src/ffi.lisp
+--- a/src/ffi.lisp	2026-10-08 06:41:20.000000000 +0000
++++ b/src/ffi.lisp	2026-12-02 03:26:45.597933937 +0000
 @@ -147,34 +147,34 @@
  
  (defconstant +RSA_F4+ #x10001)

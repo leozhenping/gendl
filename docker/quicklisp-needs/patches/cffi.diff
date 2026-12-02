@@ -1,6 +1,6 @@
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/functions.lisp b/src/functions.lisp
---- a/src/functions.lisp
-+++ b/src/functions.lisp
+--- a/src/functions.lisp	2026-11-22 16:25:20.000000000 -0500
++++ b/src/functions.lisp	2026-12-01 22:28:45.915633794 -0500
 @@ -100,13 +100,26 @@
    (or (some 'structure-by-value-p argument-types)
        (structure-by-value-p return-type)))
@@ -30,8 +30,8 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/functi
  
  (defun foreign-funcall-form (thing options args pointerp)
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi-compat.lisp b/uffi-compat/uffi-compat.lisp
---- a/uffi-compat/uffi-compat.lisp
-+++ b/uffi-compat/uffi-compat.lisp
+--- a/uffi-compat/uffi-compat.lisp	2026-11-22 16:25:20.000000000 -0500
++++ b/uffi-compat/uffi-compat.lisp	2026-12-01 22:28:45.917317787 -0500
 @@ -153,6 +153,13 @@
  (defmethod cffi::aggregatep ((type uffi-array-type))
    t)
@@ -47,15 +47,15 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compa
  #+#:ignore
  (cffi:define-foreign-type uffi-char ()
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi-hold.asd b/uffi-compat/uffi-hold.asd
---- a/uffi-compat/uffi-hold.asd
-+++ b/uffi-compat/uffi-hold.asd
+--- a/uffi-compat/uffi-hold.asd	1969-12-31 19:00:00.000000000 -0500
++++ b/uffi-compat/uffi-hold.asd	2026-12-01 22:28:45.917363482 -0500
 @@ -0,0 +1,3 @@
 +;;;; uffi.asd -*- Mode: Lisp -*-
 +
 +(defsystem uffi :depends-on (cffi-uffi-compat))
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/uffi-compat/uffi.asd b/uffi-compat/uffi.asd
---- a/uffi-compat/uffi.asd
-+++ b/uffi-compat/uffi.asd
+--- a/uffi-compat/uffi.asd	2026-11-22 16:25:20.000000000 -0500
++++ b/uffi-compat/uffi.asd	1969-12-31 19:00:00.000000000 -0500
 @@ -1,3 +0,0 @@
 -;;;; uffi.asd -*- Mode: Lisp -*-
 -

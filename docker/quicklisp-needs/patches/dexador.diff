@@ -1,6 +1,6 @@
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/backend/usocket.lisp b/src/backend/usocket.lisp
---- a/src/backend/usocket.lisp
-+++ b/src/backend/usocket.lisp
+--- a/src/backend/usocket.lisp	2026-10-08 22:28:02.000000000 +0000
++++ b/src/backend/usocket.lisp	2026-12-02 03:26:45.653947893 +0000
 @@ -105,7 +105,7 @@
               ((= next-byte (char-code #\Return))
                (fast-write-byte next-byte buf)
@@ -37,7 +37,7 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/backen
         (setq body-data (make-output-buffer))
         (loop for buf of-type octets = (read-until-crlf*2 stream)
               do (funcall parser buf)
-@@ -430,7 +430,7 @@
+@@ -460,7 +460,7 @@
                   (let* ((con-uri (quri:uri (or proxy uri)))
                          (connection (usocket:socket-connect (uri-host con-uri)
                                                              (uri-port con-uri)
@@ -47,8 +47,8 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/backen
                          (stream
                            (usocket:socket-stream connection))
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/body.lisp b/src/body.lisp
---- a/src/body.lisp
-+++ b/src/body.lisp
+--- a/src/body.lisp	2026-10-08 22:28:02.000000000 +0000
++++ b/src/body.lisp	2026-12-02 03:26:45.654204567 +0000
 @@ -71,13 +71,16 @@
                #\Return #\Newline))))
  
@@ -70,8 +70,8 @@ diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/body.l
           (setf (alexandria:assoc-value ,var elt) val))
         val))))
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/src/util.lisp b/src/util.lisp
---- a/src/util.lisp
-+++ b/src/util.lisp
+--- a/src/util.lisp	2026-10-08 22:28:02.000000000 +0000
++++ b/src/util.lisp	2026-12-02 03:26:45.653024154 +0000
 @@ -96,7 +96,12 @@
  (defparameter *header-buffer* nil)
  

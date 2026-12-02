@@ -1,65 +1,6 @@
-diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/backend/allegro.lisp b/backend/allegro.lisp
---- a/backend/allegro.lisp
-+++ b/backend/allegro.lisp
-@@ -59,7 +59,6 @@
-                        timeout deadline
-                        (nodelay t) ;; nodelay == t is the ACL default
-                        local-host local-port)
--  (when timeout (unsupported 'timeout 'socket-connect))
-   (when deadline (unsupported 'deadline 'socket-connect))
-   (when (eq nodelay :if-supported)
-     (setf nodelay t))
-@@ -79,7 +78,7 @@
- 					      :nodelay nodelay)))
-                  #+allegro
- 		 (if timeout
--		     (mp:with-timeout (timeout nil)
-+		     (mp:with-timeout (timeout (error 'timeout-error))
- 		       (make-socket))
- 		     (make-socket))
-                  #+cormanlisp (make-socket)))
-diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/option.lisp b/option.lisp
---- a/option.lisp
-+++ b/option.lisp
-@@ -46,7 +46,7 @@
-     #+abcl
-     () ; TODO
-     #+allegro
--    () ; TODO
-+    (excl::stream-read-timeout socket)
-     #+clisp
-     (socket:socket-options socket :so-rcvtimeo)
-     #+clozure
-@@ -75,7 +75,7 @@
-     #+abcl
-     () ; TODO
-     #+allegro
--    () ; TODO
-+    (socket:socket-control socket :read-timeout timeout)
-     #+clisp
-     (socket:socket-options socket :so-rcvtimeo timeout)
-     #+clozure
-@@ -108,7 +108,7 @@
-     #+abcl
-     () ; TODO
-     #+allegro
--    () ; TODO
-+    (excl::stream-write-timeout socket)
-     #+clisp
-     (socket:socket-options socket :so-sndtimeo)
-     #+clozure
-@@ -137,7 +137,7 @@
-     #+abcl
-     () ; TODO
-     #+allegro
--    () ; TODO
-+    (socket:socket-control socket :write-timeout timeout)
-     #+clisp
-     (socket:socket-options socket :so-sndtimeo timeout)
-     #+clozure
 diff -ruN '--exclude=system-index.txt' '--exclude=LOCAL-PATCHES.md' a/usocket.lisp b/usocket.lisp
---- a/usocket.lisp
-+++ b/usocket.lisp
+--- a/usocket.lisp	2026-11-25 07:26:42.000000000 +0000
++++ b/usocket.lisp	2026-12-02 03:26:45.811926041 +0000
 @@ -15,8 +15,19 @@
    "Port number to pass when an auto-assigned port number is wanted.")
  
