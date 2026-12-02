@@ -1,0 +1,6 @@
+
+((:box-volume :ok :box-area :ok :box-faces :ok :box-edges :ok :box-edge-lengths :ok
+  :cylinder-volume :ok :cylinder-area :ok
+  :difference :ok :union :ok :intersection :ok :difference-and-intersection :ok :difference-faces :ok
+  :notched-volume :ok :notched-area :ok :notched-faces :ok :notched-edges :ok :notched-edge-lengths :ok
+  :file-round-trip :ok))

@@ -2173,6 +2173,14 @@ kernel's native file format.  It has no IGES or STEP translator.
   function only: `(make-geometry-kernel :smlib)` still makes the kernel
   in such a process, on request.
   `regression/surf/source/solids-switch.lisp` tests it.
+- `regression/surf/source/smlib-solids.lisp` tests the solids
+  themselves against answers known in closed form: volumes and areas, the
+  faces, edges and edge lengths of plane-faced solids, the booleans of a
+  box and a cylinder, a solid written to a native file and read back.
+  Each tolerance is stated there with its reason (1e-9 for plane faces,
+  1e-6 where a curved face is integrated).  The suite holds no seed of
+  numbers the kernel computed: such a seed pins one release's integrator
+  and its way of handing out a curve, on one processor.
 - The bindings are written against UFFI.  On SBCL and CCL the system
   depends on `cffi-uffi-compat`, cffi's implementation of UFFI's
   interface, with the `deref-array` method carried in
