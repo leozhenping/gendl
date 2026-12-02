@@ -2178,9 +2178,17 @@ kernel's native file format.  It has no IGES or STEP translator.
   faces, edges and edge lengths of plane-faced solids, the booleans of a
   box and a cylinder, a solid written to a native file and read back.
   Each tolerance is stated there with its reason (1e-9 for plane faces,
-  1e-6 where a curved face is integrated).  The suite holds no seed of
+  1e-5 where a curved face is integrated).  The suite holds no seed of
   numbers the kernel computed: such a seed pins one release's integrator
   and its way of handing out a curve, on one processor.
+- The suite is also run by programs built on an earlier SMLib, with a
+  kernel of the same class name.  A test here must pass there or stand
+  aside there: the curved tolerance above covers that kernel too (it
+  comes within 1.8e-6 where this one comes within 2.2e-7), and
+  `pegasus-regions.lisp`, whose input file an earlier kernel cannot
+  read, compares the format version the kernel writes with the file's
+  (`pr-database-version`) and answers :ok unasked where the kernel's is
+  the older.
 - The bindings are written against UFFI.  On SBCL and CCL the system
   depends on `cffi-uffi-compat`, cffi's implementation of UFFI's
   interface, with the `deref-array` method carried in

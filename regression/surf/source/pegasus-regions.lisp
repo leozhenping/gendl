@@ -48,8 +48,31 @@
 ;; every case answers :ok unasked, and :kernel-missing where GENDL_SOLIDS
 ;; says one is expected.
 ;;
+;; A KERNEL OLDER THAN THE FILE is not asked either.  A native file says
+;; in its first lines which version of the format it is written in
+;; (pr-database-version), and a kernel cannot read a version newer than
+;; the one it writes.  The test has the kernel write a small file of its
+;; own and compares the two versions: where the kernel's is the older,
+;; every case answers :ok unasked, as where there is no kernel.  That is
+;; the case for a program built on an earlier SMLib (which writes version
+;; 40) running this suite; this file is version 42.
+;;
 
 (defparameter *pr-volumes* 1d-5)
+
+(defun pr-database-version (file)
+  "The version of the native file format FILE is written in, or nil if its
+summary does not say: the millions of the first count there, as in
+'//   (1) 42000000 Curves'."
+  (with-open-file (in file :if-does-not-exist nil)
+    (when in
+      (loop repeat 6
+            for line = (read-line in nil)
+            while line
+            do (let ((at (search "(1)" line)))
+                 (when at
+                   (let ((count (parse-integer line :start (+ at 3) :junk-allowed t)))
+                     (return (and count (floor count 1000000))))))))))
 
 (defparameter *pr-cases*
   '(:one-solid :faces :edges :filled-regions :region-faces :region-edges
@@ -62,12 +85,31 @@
   ((kernel (or (wk-kernel) *geometry-kernel*))
 
    (regression-test-data
-    (cond ((wk-kernel)
-           (if (equal (plist-keys (the checks)) *pr-cases*)
-               (the checks)
-               (list :cases-out-of-step (plist-keys (the checks)))))
-          (t (let ((answer (if (wk-kernel-expected?) :kernel-missing :ok)))
-               (loop for key in *pr-cases* append (list key answer))))))
+    (cond ((not (wk-kernel))
+           (let ((answer (if (wk-kernel-expected?) :kernel-missing :ok)))
+             (loop for key in *pr-cases* append (list key answer))))
+          ;; a kernel older than the file: not asked
+          ((not (the kernel-reads-file?))
+           (loop for key in *pr-cases* append (list key :ok)))
+          ((equal (plist-keys (the checks)) *pr-cases*) (the checks))
+          (t (list :cases-out-of-step (plist-keys (the checks))))))
+
+   (file-name (merge-pathnames "pegasus-subtracted-resaved.iwp"
+                               (gethash (the type) gdl-lift-utils:*input-directories-hash*)))
+
+   ;; the version of the format the kernel itself writes
+   (kernel-database-version
+    (let ((file (namestring (glisp:temporary-file :extension "iwp"))))
+      (unwind-protect
+           (progn (with-format (native file) (write-the probe cad-output))
+                  (pr-database-version file))
+        (when (probe-file file) (delete-file file)))))
+
+   ;; nil only when both versions are known and the kernel's is the older
+   (kernel-reads-file?
+    (let ((kernel (the kernel-database-version))
+          (file (pr-database-version (the file-name))))
+      (not (and kernel file (< kernel file)))))
 
    (solid (the file (breps 0)))
    (regions (list-elements (the regioned breps)))
@@ -91,8 +133,10 @@
   :hidden-objects
   ((file :type 'native-reader
          :geometry-kernel (the kernel)
-         :file-name (merge-pathnames "pegasus-subtracted-resaved.iwp"
-                                     (gethash (the type) gdl-lift-utils:*input-directories-hash*)))
+         :file-name (the file-name))
+   (probe :type 'box-solid
+          :geometry-kernel (the kernel)
+          :width 1 :length 1 :height 1)
    (regioned :type 'regioned-solid
              :geometry-kernel (the kernel)
              :brep (the solid))))

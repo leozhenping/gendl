@@ -30,16 +30,24 @@
 ;;   *ss-planar*  1e-9   a solid of plane faces.  Its volume and area are
 ;;                       sums of polygons; nothing is approximated, and
 ;;                       what is left is rounding.
-;;   *ss-curved*  1e-6   a solid with a cylinder or a cone in it.  The
+;;   *ss-curved*  1e-5   a solid with a cylinder or a cone in it.  The
 ;;                       kernel integrates over curved faces to a
-;;                       tolerance of its own; a box less a cylinder
-;;                       comes out 3e-10 from the formula, and 1e-6 leaves
-;;                       room for another release or another processor
-;;                       while still catching a wrong solid, since the
+;;                       tolerance of its own, and how near it comes
+;;                       depends on the release.  Measured on the cases
+;;                       below: the kernel this repository builds comes
+;;                       within 2.2e-7 of every formula (a box less a
+;;                       cylinder, 3e-10); an earlier SMLib, 8.11.0, which
+;;                       other programs run this suite on, within 1.8e-6
+;;                       (the intersection is its furthest).  1e-5 passes
+;;                       both and still catches a wrong solid, since the
 ;;                       nearest wrong answer here (a hole not cut, a
 ;;                       cylinder twice) is off by seven percent or more.
-;;   *ss-same*    1e-12  one number against the same number computed
-;;                       again: a solid read back from its own file.
+;;   *ss-same*    1e-8   one number against the same number computed
+;;                       again: a solid read back from its own file.  The
+;;                       kernel this repository builds gives the volume
+;;                       back to 1e-12; the earlier SMLib computes the
+;;                       volume of the solid it read afresh and comes
+;;                       7e-10 from the one it wrote.
 ;;
 ;; Like writers-kernel-test, whose helpers are used here: the cases need a
 ;; kernel that writes files (which is the kernel with solids); a process
@@ -49,8 +57,8 @@
 ;;
 
 (defparameter *ss-planar* 1d-9)
-(defparameter *ss-curved* 1d-6)
-(defparameter *ss-same* 1d-12)
+(defparameter *ss-curved* 1d-5)
+(defparameter *ss-same* 1d-8)
 
 (defparameter *ss-pi* (float pi 1d0)
   "Pi as a double: ECL's own pi is a long float.")
