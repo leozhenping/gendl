@@ -2194,6 +2194,19 @@ kernel's native file format.  It has no IGES or STEP translator.
   reader default at double-float (`gendl-asdf:around-compile`).
   Compiled another way, a literal such as `0.5` reaches the kernel as a
   single-float and solids come out wrong with no error.
+- Before a new batch of kernel tests, and before reporting anything
+  upstream, check upstream's releases: `make -C smlib/kernel upstream`
+  (`smlib/kernel/check-upstream`) compares the release named in the
+  Makefile's `SMLIB_ORIGIN` with the newest tag upstream has, read-only
+  over https.  When upstream is ahead, read that release's CHANGELOG and
+  test on it first: a fault found on an older release may be fixed
+  already (one was reported against 1.0.1 on 2026-11-30, eleven days
+  after 1.0.2 had fixed it).  The check reports and never fails a build:
+  a newer release upstream is not a fault in this tree.  `make check`
+  and the image's kernel build run it, and the pipeline's
+  `usd-brep-upstream` job, which is allowed to fail, shows a warning for
+  as long as upstream is ahead.  `docker/build-build/build-smlib-kernel.sh`
+  says how to move to another release.
 
 ## The lisply_search corpus rides in the image
 

@@ -14,7 +14,7 @@
 # one library.  Get the source at the release named in SMLIB_ORIGIN below
 # (its large test files are not needed):
 #
-#   GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v1.0.1 \
+#   GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v1.0.2 \
 #       https://github.com/NVIDIA-Omniverse/usd-brep.git
 #
 #   make SMLIB_SRC=<usd-brep>/source/SMLib
@@ -100,7 +100,15 @@ $(OUT)/smlib64.so: $(OUT)/smlib64-unstripped.so
 # Every foreign name the Lisp side binds must be exported by the library, or
 # be listed in known-absent.txt (check-exports says more).
 check: $(OUT)/smlib64.so
+	@./check-upstream
 	./check-exports $< ../source known-absent.txt
+
+# Whether upstream has tagged a release newer than the one named in
+# SMLIB_ORIGIN (check-upstream says more).  It reports and never fails:
+# run it before a new batch of kernel tests and before reporting anything
+# upstream, and test on the newest release first.
+upstream:
+	@./check-upstream
 
 # nlib-compat.cpp is generated from the kernel source: the NLib routines the
 # kernel keeps inside conditionals on NLIB_UNUSED, does not compile, and the
@@ -109,7 +117,7 @@ check: $(OUT)/smlib64.so
 #
 #   make nlib-compat SMLIB_SRC=<usd-brep>/source/SMLib SMLIB_ORIGIN="..."
 LISP ?= sbcl --non-interactive
-SMLIB_ORIGIN ?= NVIDIA usd-brep v1.0.1 (commit 3fd5b9548d19aa8c12c29bc9637a96d42a06f8a5)
+SMLIB_ORIGIN ?= NVIDIA usd-brep v1.0.2 (commit 9701dd0cf4b8f4fe379290b3032e9407deb220df)
 
 nlib-compat:
 	$(LISP) --load tools/nlib-compat.lisp \
@@ -118,4 +126,4 @@ nlib-compat:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all check clean nlib-compat
+.PHONY: all check clean nlib-compat upstream

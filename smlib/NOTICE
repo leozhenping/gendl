@@ -9,7 +9,7 @@ open-source USD BRep:
   Licensed under the Apache License, Version 2.0.
 
 kernel/Makefile builds the kernel's library from that source (source/SMLib
-at release 1.0.1, commit 3fd5b9548d19aa8c12c29bc9637a96d42a06f8a5).  The
+at release 1.0.2, commit 9701dd0cf4b8f4fe379290b3032e9407deb220df).  The
 kernel's own files are compiled as NVIDIA published them, unmodified.
 
 Two files of this directory hold modified parts of that work:

@@ -1,0 +1,84 @@
+#!/bin/bash
+# Copyright 2026 Genworks International
+#
+# This file is part of the General-purpose Declarative Language
+# project (Gendl), free software under the GNU Affero General Public
+# License, version 3 or (at your option) any later version.
+# Distributed WITHOUT ANY WARRANTY; see
+# <https://www.gnu.org/licenses/agpl-3.0.html>.
+#
+# check-upstream [--strict]
+#
+# Says whether the release of usd-brep this checkout builds is the newest
+# release upstream has tagged.  The release built is the one named in
+# SMLIB_ORIGIN of the Makefile beside this script.  Upstream is asked for
+# its tags, read-only, over https: with git ls-remote where there is a git,
+# otherwise through the GitHub API with curl.
+#
+# Why: a fault found on an older release may already be fixed upstream.
+# Run this before a new batch of kernel tests and before reporting
+# anything upstream, read the changelog of any newer release, and test on
+# the newest release first.
+#
+# Without --strict the exit status is always 0: a newer release upstream
+# is not a fault in this checkout, and a build must not fail on the day
+# upstream tags one or when the network is away.  With --strict the
+# status is 1 when upstream has a newer release and 2 when upstream could
+# not be asked, for a pipeline job that is allowed to fail and so shows a
+# warning without stopping anything.
+set -u
+strict=no
+[ "${1:-}" = "--strict" ] && strict=yes
+
+repo=NVIDIA-Omniverse/usd-brep
+here=$(cd "$(dirname "$0")" && pwd)
+pinned=$(sed -n 's/^SMLIB_ORIGIN[^v]*usd-brep \(v[0-9][0-9.]*\).*/\1/p' "$here/Makefile" | head -n 1)
+if [ -z "$pinned" ]; then
+  echo "check-upstream: no release found in SMLIB_ORIGIN of $here/Makefile" >&2
+  [ "$strict" = yes ] && exit 2
+  exit 0
+fi
+
+tags=
+if command -v git >/dev/null 2>&1; then
+  tags=$(GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --tags --refs \
+           "https://github.com/$repo.git" 'v*' 2>/dev/null | sed 's|.*refs/tags/||')
+fi
+if [ -z "$tags" ] && command -v curl >/dev/null 2>&1; then
+  tags=$(curl -fsSL --max-time 30 "https://api.github.com/repos/$repo/tags?per_page=100" 2>/dev/null \
+           | sed -n 's/.*"name": *"\(v[0-9][0-9.]*\)".*/\1/p')
+fi
+newest=$(printf '%s\n' "$tags" | grep -E '^v[0-9]+(\.[0-9]+)*$' | sort -V | tail -n 1)
+
+if [ -z "$newest" ]; then
+  echo "check-upstream: could not ask github.com/$repo for its releases; this checkout builds $pinned."
+  [ "$strict" = yes ] && exit 2
+  exit 0
+fi
+
+if [ "$newest" = "$pinned" ]; then
+  echo "check-upstream: this checkout builds usd-brep $pinned, the newest release upstream."
+  exit 0
+fi
+
+# sort -V put the newest last; if that is not the pinned one, upstream is ahead
+# (or this checkout builds something upstream has not tagged).
+if [ "$(printf '%s\n%s\n' "$pinned" "$newest" | sort -V | tail -n 1)" = "$pinned" ]; then
+  echo "check-upstream: this checkout builds usd-brep $pinned; the newest release tag upstream is $newest."
+  exit 0
+fi
+
+cat <<EOF
+************************************************************************
+check-upstream: upstream has released usd-brep $newest.
+                This checkout builds $pinned.
+
+  Before a new batch of kernel tests, and before reporting anything
+  upstream: read the changelog of $newest
+  (https://github.com/$repo/blob/$newest/CHANGELOG.md) and test on
+  $newest first.  docker/build-build/build-smlib-kernel.sh says how to
+  move to another release.
+************************************************************************
+EOF
+[ "$strict" = yes ] && exit 1
+exit 0

@@ -22,21 +22,30 @@
 # two give the same results.
 #
 # To move to another release: change TAG, COMMIT and SHA256 (sha256sum
-# of the commit's source archive), regenerate nlib-compat.cpp (`make
-# nlib-compat`, in SMLIB_DIR/kernel), set smlib::*release* and the
-# directory name in docker/Dockerfile to match, and run the solids
-# tests in the image.
+# of the commit's source archive), name the release in SMLIB_ORIGIN of
+# SMLIB_DIR/kernel/Makefile and in SMLIB_DIR/NOTICE, regenerate
+# nlib-compat.cpp (`make nlib-compat`, in SMLIB_DIR/kernel), and run the
+# solids tests in the image.  The directory the library is installed in
+# (docker/Dockerfile) and smlib::*release*, which names it, stay as they
+# are: they do not follow usd-brep's releases, and a renamed directory
+# would leave a host that keeps its library at the old path on its
+# fallback kernel without a word.  PREFIX/runtime/VERSION, written
+# below, says which release a library was built from.
 
 set -e
 
-TAG=v1.0.1
-COMMIT=3fd5b9548d19aa8c12c29bc9637a96d42a06f8a5
-SHA256=6b45c5345ef6681f4efe8b2df4db258533ae9c7ec4a3a96f6db79761de9be1e3
+TAG=v1.0.2
+COMMIT=9701dd0cf4b8f4fe379290b3032e9407deb220df
+SHA256=84853b63fa611c78a927e2dcfd4277669ff08028aa5c38474ea140238ce93889
 SMLIB_DIR=${1:?usage: build-smlib-kernel.sh SMLIB_DIR [PREFIX]}
 PREFIX=${2:-/opt/smlib}
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# Say so in the build's log when upstream has a release newer than TAG.
+# It reports only, and never stops a build (kernel/check-upstream).
+bash "$SMLIB_DIR/kernel/check-upstream" || true
 
 # The archive of the commit, not of the tag: a tag can be moved.
 curl -fsSL -o "$work/usd-brep.tar.gz" \

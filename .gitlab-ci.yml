@@ -164,6 +164,22 @@ quicklisp-needs:
   after_script:
     - rm -rf "/tmp/gendl-quicklisp-$CI_JOB_ID"
 
+# The release of usd-brep the smlib kernel library is built from, against
+# the newest release upstream has tagged (smlib/kernel/check-upstream).
+# The job fails when upstream is ahead, or could not be asked, and is
+# allowed to fail: a warning on the pipeline, nothing held back.  A newer
+# release upstream is not a fault here, but kernel tests and reports
+# upstream belong on the newest release, so the pipeline should say when
+# there is one.
+usd-brep-upstream:
+  stage: testing
+  needs: []
+  allow_failure: true
+  tags:
+    - genworks-builder
+  script:
+    - bash ./smlib/kernel/check-upstream --strict
+
 # The multi-arch tags: docker/stitch-manifests merges
 # <branch>-<impl>-amd64 and <branch>-<impl>-arm64 into <branch>-<impl>
 # (and latest on devo), in genworks/gendl and the gornskew/gendl
