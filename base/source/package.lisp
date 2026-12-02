@@ -687,6 +687,8 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:*usd-default-color*
 	   #:*usd-default-meters-per-unit*
 	   #:*usd-default-representation*
+	   #:usd-jacobi-eigensolve-3x3
+	   #:usd-rotation-matrix-to-quat
 	   #:write-mesh-stl
 	   #:stl-octets
 	   #:read-stl
@@ -944,7 +946,9 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*tess-max-angle-degrees*
            #:*tess-min-3d-edge*
            #:*tess-min-edge-ratio-uv*
-           #:*tess-max-aspect-ratio*))
+           #:*tess-max-aspect-ratio*
+           #:usd-brep-export-available?
+           #:brep-extract-usd-data))
 
 (defmacro gdl:define-package (name &rest body)
   `(defpackage ,name 

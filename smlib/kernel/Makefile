@@ -61,7 +61,7 @@ LINK_FLAGS = -shared -Wl,--no-undefined -static-libstdc++ -static-libgcc
 
 KERNEL_SRCS := $(wildcard $(SMLIB_SRC)/src/*.cpp)
 KERNEL_OBJS := $(patsubst $(SMLIB_SRC)/src/%.cpp,$(OUT)/kernel/%.o,$(KERNEL_SRCS))
-WRAP_OBJS := $(addprefix $(OUT)/wrap/,c++-wrappers.o tesselation.o lisp-wrappers.o nlib-compat.o)
+WRAP_OBJS := $(addprefix $(OUT)/wrap/,c++-wrappers.o tesselation.o lisp-wrappers.o nlib-compat.o usd-brep-export.o)
 EXTRA_OBJS := $(foreach s,$(EXTRA_SRCS),$(OUT)/extra/$(basename $(notdir $(s))).o)
 
 all: $(OUT)/smlib64.so
