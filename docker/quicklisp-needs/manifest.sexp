@@ -27,6 +27,11 @@
   ;; file for file, and batten-20261129-git is batten f289931 plus a CI
   ;; file.  A fork commit Gendl needs before the next dist comes back
   ;; here as an entry.
+  (:project "zaserve" :dir "zaserve-20261202-git"
+   :source "https://gitlab.common-lisp.net/dcooper/zaserve.git"
+   :commit "3446da8de1d83ac467d62dc4c209061f5ab49bdb"
+   :why "the client sends one Host header when the caller gives one (3446da8), past the dist's aserve at 339feeb"
+   :retire-when "a Quicklisp aserve release is at 3446da8 or later")
   (:project "trivial-mimes" :dir "trivial-mimes-20261025-git"
    :source "https://github.com/genworks/trivial-mimes.git"
    :commit "a4386aaeb7c2e82f371dcc31b193111633f3798c"
@@ -107,5 +112,6 @@
    :retire-when "a Quicklisp release has the line")
   ;; aserve left with the 2026-11-29 dist, whose aserve-20261129-git is
   ;; zaserve.  Its in-place Host-header patch lived only in the
-  ;; aserve-20230618-git copy, which zaserve always shadowed.
+  ;; aserve-20230618-git copy, which zaserve always shadowed; the fix
+  ;; is now zaserve 3446da8, the entry above.
   ))
