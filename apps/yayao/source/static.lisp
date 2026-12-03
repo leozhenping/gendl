@@ -442,7 +442,12 @@ geometry, generated from the yayao documentation data layer.~%~%~
 (defun export-lisply-corpus (output-path &key packages
                                               (name "gendl-reference")
                                               (distribution :public)
-                                              (repo-root "/projects/gw/gendl/")
+                                              ;; where this Gendl's source is: asked of the
+                                              ;; system when ASDF is here to ask, else the
+                                              ;; images' own place for it
+                                              (repo-root (namestring
+                                                          (or (ignore-errors (glisp:system-home :gendl nil))
+                                                              "/src/gendl/")))
                                               (max-chars 1600))
   "Plist.  Export documented exported symbols across PACKAGES (default
 `*default-doc-packages*') to OUTPUT-PATH as a Format v4 `CORPUS.md'-compliant

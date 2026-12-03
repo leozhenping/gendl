@@ -151,15 +151,25 @@ percent character by convention."
          (map 'vector #'%sanitize-readable form))
         (t (prin1-to-string form))))
 
+#+sbcl
+(defun %sbcl-lambda-list (function)
+  "The lambda list of FUNCTION by sb-introspect, a contrib a plain SBCL
+has not loaded: it is required on first use and looked up when called,
+never named where the reader would need its package.  An error when it
+cannot be had, which the caller takes for 'not known'."
+  (unless (find-package :sb-introspect)
+    (require :sb-introspect))
+  (funcall (find-symbol "FUNCTION-LAMBDA-LIST" :sb-introspect) function))
+
 (defun %symbol-lambda-list (symbol)
   (handler-case
       (let ((raw (cond ((macro-function symbol)
-                        #+sbcl (sb-introspect:function-lambda-list (macro-function symbol))
+                        #+sbcl (%sbcl-lambda-list (macro-function symbol))
                         #+ccl (ccl:arglist symbol)
                         #+allegro (excl:arglist symbol)
                         #-(or sbcl ccl allegro) nil)
                        ((fboundp symbol)
-                        #+sbcl (sb-introspect:function-lambda-list symbol)
+                        #+sbcl (%sbcl-lambda-list symbol)
                         #+ccl (ccl:arglist symbol)
                         #+allegro (excl:arglist symbol)
                         #-(or sbcl ccl allegro) nil)
@@ -187,18 +197,28 @@ percent character by convention."
           (class :class)
           (t nil))))
 
+(defun %slot-initargs (slot-definition)
+  "The initargs of SLOT-DEFINITION, by the implementation's own MOP: no
+system here depends on closer-mop."
+  #+(or allegro abcl) (mop:slot-definition-initargs slot-definition)
+  #+lispworks (clos:slot-definition-initargs slot-definition)
+  #+sbcl (sb-mop:slot-definition-initargs slot-definition)
+  #+ccl (ccl:slot-definition-initargs slot-definition)
+  #+(or ecl clasp clisp) (clos:slot-definition-initargs slot-definition)
+  #-(or allegro abcl lispworks sbcl ccl ecl clasp clisp)
+  (progn slot-definition nil))
+
 (defun %collect-format-slots (class &key include-internal?)
-  (unless (closer-mop:class-finalized-p class)
-    (ignore-errors (closer-mop:finalize-inheritance class)))
+  ;; glisp:class-precedence-list finalizes CLASS when it is not yet;
+  ;; a class that cannot be finalized has no slots to list.
   (let ((results nil)
-        (slots (if (closer-mop:class-finalized-p class)
-                   (closer-mop:class-slots class)
-                   (closer-mop:class-direct-slots class))))
+        (slots (ignore-errors (glisp:class-precedence-list class)
+                              (glisp:class-slots class))))
     (dolist (sd slots)
       (let* ((sname (glisp:slot-definition-name sd))
              (key (intern (symbol-name sname) :keyword)))
         (when (or include-internal? (not (%internal-message? key)))
-          (let ((initarg (first (closer-mop:slot-definition-initargs sd)))
+          (let ((initarg (first (%slot-initargs sd)))
                 (doc (documentation sd t)))
             (push (list :name key
                         :initarg initarg

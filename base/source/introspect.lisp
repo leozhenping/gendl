@@ -228,11 +228,16 @@ HIDDEN? may be NIL (visible `:objects'), T (`:hidden-objects'), or `:all'."
                      ((symbolp class-designator) (find-class class-designator nil))
                      (t nil))))
     (when class
+      ;; sb-introspect is a contrib that a plain SBCL has not loaded, so
+      ;; it is looked up when called, never named where the reader would
+      ;; need its package.
       #+sbcl
       (ignore-errors
-        (let* ((ds (sb-introspect:find-definition-source class))
-               (p (and ds (sb-introspect:definition-source-pathname ds))))
-          (when p (namestring p))))
+        (let ((package (find-package :sb-introspect)))
+          (when package
+            (let* ((ds (funcall (find-symbol "FIND-DEFINITION-SOURCE" package) class))
+                   (p (and ds (funcall (find-symbol "DEFINITION-SOURCE-PATHNAME" package) ds))))
+              (when p (namestring p))))))
       #-sbcl
       nil)))
 
