@@ -12,7 +12,7 @@ kernel/Makefile builds the kernel's library from that source (source/SMLib
 at release 1.0.2, commit 9701dd0cf4b8f4fe379290b3032e9407deb220df).  The
 kernel's own files are compiled as NVIDIA published them, unmodified.
 
-Three files of this directory hold modified parts of that work:
+Four files of this directory hold modified parts of that work:
 
   kernel/nlib-compat.cpp
       NLib routines taken out of the kernel's source files, where they
@@ -35,6 +35,16 @@ Three files of this directory hold modified parts of that work:
       NURBS/analytic array packing) are adapted from
       source/BREP_SM_USD/src/SmuConvert.cpp to emit flat OpenUSD
       omniSolid BrepArray arrays directly without OpenUSD headers.
+
+  kernel/usd-brep-import.cpp
+      Portions of the BrepArray-to-SmBrepData reconstruction logic
+      (multi-brep span accumulation, STEP-to-NURBS analytic face domain
+      conversion, cone negative semi-angle normalization, radial edgeuse
+      encoding, NURBS clamping/reparameterization, and world-transform
+      application) are adapted from source/BREP_SM_USD/src/SmuConvert.cpp,
+      source/BREP_USD_DATA/src/UsdBrepArrayData.cpp, and
+      source/SM_API_USD/src/SmApiUsd.cpp to construct live SmBrep objects
+      from flat OpenUSD omniSolid BrepArray arrays without OpenUSD headers.
 
 Everything else in this directory is Genworks International's own work,
 under the GNU Affero General Public License, version 3 or later, as the

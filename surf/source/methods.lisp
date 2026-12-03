@@ -824,3 +824,11 @@ as lists of indexes into it -- here the mesh of the brep made from SURFACE."
                                   &key (export-uv-curves? t) world-to-local)
   (declare (ignore brep export-uv-curves? world-to-local))
   nil)
+
+(defmethod usd-brep-import-available? ((geometry-kernel vanilla-geometry-kernel))
+  nil)
+
+(defmethod brep-import-usd-data ((geometry-kernel vanilla-geometry-kernel) brep-array-data
+                                 &key (heal? nil) world-xform)
+  (declare (ignore brep-array-data heal? world-xform))
+  nil)

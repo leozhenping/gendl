@@ -72,4 +72,5 @@
   (:file "source/trimmed-surface") (:file "source/utilities")
   (:file "source/validated-solid") (:file "source/vertex")
   (:file "source/views") (:file "lenses/source/x3d")
-  (:file "lenses/source/usd") (:file "zzinit/source/zzinit")))
+  (:file "lenses/source/usd") (:file "lenses/source/usd-read")
+  (:file "zzinit/source/zzinit")))
