@@ -52,34 +52,114 @@ a native free must not run while another thread is inside SMLib."
          (free-smlib-queue)
          (sleep *smlib-finalizer-sleep-time*)))))
 
+;;
+;; Native frees on the CFFI Lisps (SBCL, CCL, EGCL)
+;;
+;; A finalizer there must not hold the object it is for.  One that does
+;; keeps the object reachable, so the object is never collected, the
+;; finalizer never runs, and the native memory behind every curve,
+;; surface and solid stays for the life of the process.  That is what
+;; the closures here did until 2026-12-03: 60 MB of resident memory for
+;; each thousand box-solids on SBCL, the Lisp heap flat.  The finalizer
+;; keeps the pointer's address instead and FUNC gets a new pointer to it.
+;;
+;; Nor does the finalizer free anything itself.  It runs on whatever
+;; thread the Lisp runs finalizers on, which may hold locks of the
+;; Lisp's own (CCL calls termination functions holding its termination
+;; lock, which a thread inside the kernel needs in order to register the
+;; next finalizer), and a native free needs the kernel lock.  So it only
+;; notes the free, under a small lock of its own, and the notes are
+;; worked off under the kernel lock by free-pending-natives: at every
+;; outermost entry to the kernel (install-kernel-lock, zzinit.lisp),
+;; where no kernel call of any thread is under way, and whenever a
+;; program calls it.  No thread is started for it.  Allegro CL does the
+;; same with *smlib-free-queue* and its finalizer thread.
+;;
+(defvar *pending-frees* nil
+  "Native frees noted by finalizers and not yet done: a list of (FUNC . ADDRESS),
+ADDRESS nil for an object that was not a foreign pointer.  Changed only under
+*pending-frees-lock*.")
+
+(defvar *pending-frees-lock* (bt:make-lock "smlib pending frees"))
+
+(defvar *natives-freed* 0
+  "How many noted native frees free-pending-natives has done in this process.")
+
+(defvar *in-kernel?* nil
+  "True on a thread while it is inside a kernel call (install-kernel-lock).")
+
+(defun note-pending-free (fobject func)
+  "Register with the garbage collector that FUNC is to be called for FOBJECT
+once FOBJECT is garbage.  The finalizer holds FOBJECT's address, never FOBJECT."
+  #-(or allegro cmu lispworks)
+  (let ((address (and (cffi:pointerp fobject) (cffi:pointer-address fobject))))
+    (tg:finalize fobject #'(lambda ()
+                             (bt:with-lock-held (*pending-frees-lock*)
+                               (push (cons func address) *pending-frees*)))))
+  #+(or allegro cmu lispworks) (declare (ignore fobject func))
+  nil)
+
+(defun free-pending-natives ()
+  "Do the native frees that finalizers have noted, each under the kernel lock,
+and answer how many were done.  Called at every outermost entry to the kernel;
+a program that has dropped many solids and will not call the kernel again
+soon may call it after a garbage collection.  On Allegro CL this works off
+*smlib-free-queue*, as its finalizer thread does."
+  #+allegro (progn (free-smlib-queue) 0)
+  #-allegro
+  (let ((count 0))
+    (when *pending-frees*
+      (let ((jobs (bt:with-lock-held (*pending-frees-lock*)
+                    (shiftf *pending-frees* nil))))
+        (with-smlib-lock
+          (dolist (job jobs)
+            (funcall (car job)
+                     #-(or cmu lispworks) (and (cdr job) (cffi:make-pointer (cdr job)))
+                     #+(or cmu lispworks) (cdr job))
+            (incf count))
+          (incf *natives-freed* count))))
+    count))
+
 ;; for foreign pointers with destructor functions
 (defun finalize (fobject func)
-  "Arrange for FUNC to be called on FOBJECT (a tagged foreign pointer with a
-destructor) once it is garbage.  On Allegro the finalizations go through
-*smlib-free-queue* and the finalizer thread; elsewhere trivial-garbage runs
-them under the kernel lock, since a native free must not run while another
-thread is inside SMLib."
+  "Arrange for FUNC to be called on a pointer to what FOBJECT (a tagged foreign
+pointer with a destructor) points to, once FOBJECT is garbage.  On Allegro
+the finalizations go through *smlib-free-queue* and the finalizer thread; on
+the CFFI Lisps through *pending-frees* (above).  Either way the free runs
+under the kernel lock, since a native free must not run while another
+thread is inside SMLib.
+
+FOBJECT is the pointer object the caller goes on to keep: the free is done
+when that object is collected, so a second pointer object to the same
+address must not be what is kept instead."
   #+allegro (excl:schedule-finalization fobject func :queue *smlib-free-queue*)
   #+cmu
   (let ((addr (alien:alien-sap fobject)))
     (ext:finalize fobject #'(lambda () (funcall func addr))))
-  #-(or allegro cmu)
+  #+lispworks
   (let ((object fobject))
     (tg:finalize fobject #'(lambda ()
                              (with-smlib-lock
-                               (funcall func object))))))
+                               (funcall func object)))))
+  #-(or allegro cmu lispworks)
+  (note-pending-free fobject func))
 
 
 ;;for other things
 (defun finalize* (fobject func)
-  "As FINALIZE, for objects that are not tagged pointers."
+  "As FINALIZE, for objects that need not be tagged pointers.  On the CFFI
+Lisps FUNC is called with a pointer to the same address when FOBJECT was a
+foreign pointer, and with nil when it was anything else: the object itself
+is gone by then."
   #+allegro (excl:schedule-finalization fobject func :queue *smlib-free-queue*)
   #+cmu (ext:finalize fobject func)
-  #-(or allegro cmu)
+  #+lispworks
   (let ((object fobject))
     (tg:finalize fobject #'(lambda ()
                              (with-smlib-lock
-                               (funcall func object))))))
+                               (funcall func object)))))
+  #-(or allegro cmu lispworks)
+  (note-pending-free fobject func))
 
 
 (defun null-pointer-p (ptr)

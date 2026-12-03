@@ -39,7 +39,8 @@
 
 (defun install-kernel-lock (gf position)
   "Add to GF an :around method, specialized on geometry-kernel at POSITION and
-congruent with GF's lambda list, that runs the next method under *smlib-lock*."
+congruent with GF's lambda list, that runs the next method under *smlib-lock*,
+after the pending native frees when the call is an outermost one."
   (let* ((lambda-list (generic-function-lambda-list gf))
          (required (loop for item in lambda-list
                          until (member item lambda-list-keywords) collect item))
@@ -58,7 +59,14 @@ congruent with GF's lambda list, that runs the next method under *smlib-lock*."
                       ,@(when optionals `(&optional ,@optionals))
                       ,@(when rest? '(&rest rest)))
                    (declare (ignorable ,@args ,@optionals ,@(when rest? '(rest))))
-                   (with-smlib-lock (call-next-method))))))))
+                   ;; At the outermost entry, with the lock held and no
+                   ;; kernel call of any thread under way, do the native
+                   ;; frees that finalizers have noted (acl-compat.lisp).
+                   (with-smlib-lock
+                     (if *in-kernel?*
+                         (call-next-method)
+                         (progn (free-pending-natives)
+                                (let ((*in-kernel?* t)) (call-next-method)))))))))))
 
 (defun serialize-kernel-access ()
   "Give every generic function with a method specialized on geometry-kernel an

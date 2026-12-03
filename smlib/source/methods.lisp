@@ -1323,7 +1323,10 @@ clean-stacks, which looked it up there, then leaked the pool."
       (unless (member address current :key #'tagged-pointer-address)
         (setf (gethash object *stacks-hash*) (if current (cons stacks current) stacks))
         (incf (gethash address *stacks-owners* 0))
-        #+(or allegro lispworks)
+        ;; On every Lisp but CMUCL (whose finalizers take no argument).
+        ;; Until 2026-12-03 SBCL, CCL and EGCL registered nothing here
+        ;; and never released a stacks.
+        #-cmu
         (finalize* object #'(lambda (finalized) (declare (ignore finalized)) (release-stacks stacks)))
         #+cmu
         (finalize* object #'(lambda () (release-stacks stacks)))))))
