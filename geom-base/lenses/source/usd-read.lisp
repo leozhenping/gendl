@@ -8,8 +8,8 @@
 ;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 ;;
 ;; Pure Common Lisp OpenUSD (.usda) lexer, recursive-descent parser,
-;; transform composer, mesh-solid importer, and minimal SysML v2 textual
-;; subset parser (zero OpenUSD C++ dependencies).
+;; transform composer and mesh-solid importer (zero OpenUSD C++
+;; dependencies).  The SysML v2 subset reader is in sysml-v2.lisp.
 
 (in-package :geom-base)
 
@@ -46,20 +46,22 @@
     (setf (%ul-pos lex) pos)))
 
 (defun %ul-read-quoted-string (lex)
+  "Read the string at point, quoted with \" or ' (USD takes either), once
+or three times over."
   (let* ((src (%ul-src lex))
          (pos (%ul-pos lex))
-         (len (%ul-len lex)))
-    ;; Check triple-quoted string """..."""
+         (len (%ul-len lex))
+         (quote-char (char src pos)))
+    ;; Check triple-quoted string """...""" or '''...'''
     (if (and (<= (+ pos 3) len)
-             (char= (char src pos) #\")
-             (char= (char src (+ pos 1)) #\")
-             (char= (char src (+ pos 2)) #\"))
+             (char= (char src (+ pos 1)) quote-char)
+             (char= (char src (+ pos 2)) quote-char))
         (let ((start (+ pos 3))
               (end nil))
           (loop for i from start below (- len 2)
-                when (and (char= (char src i) #\")
-                          (char= (char src (+ i 1)) #\")
-                          (char= (char src (+ i 2)) #\"))
+                when (and (char= (char src i) quote-char)
+                          (char= (char src (+ i 1)) quote-char)
+                          (char= (char src (+ i 2)) quote-char))
                 do (setq end i) (return))
           (unless end (error "parse-usd: unterminated triple-quoted string."))
           (setf (%ul-pos lex) (+ end 3))
@@ -69,7 +71,7 @@
           (loop while (< pos len)
                 do (let ((ch (char src pos)))
                      (cond
-                       ((char= ch #\")
+                       ((char= ch quote-char)
                         (incf pos)
                         (setf (%ul-pos lex) pos)
                         (return-from %ul-read-quoted-string
@@ -102,22 +104,49 @@
     (setf (%ul-pos lex) (1+ pos))
     (cons kind (subseq src start pos))))
 
-(defun %ul-parse-number-string (str)
+(defun %ul-number-syntax (str)
+  "When STR is a decimal number as .usda writes one -- an optional sign,
+digits with at most one decimal point and at least one digit, then an
+optional exponent of e or E, an optional sign and at least one digit --
+answer :integer or :float, and NIL for anything else."
   (let ((len (length str))
-        (is-float nil))
-    (dotimes (i len)
-      (let ((c (char str i)))
-        (when (or (char= c #\.) (char= c #\e) (char= c #\E))
-          (setq is-float t)
-          (return))))
-    (if (not is-float)
-        (parse-integer str)
-        (let* ((epos (or (position #\e str) (position #\E str)))
-               (fixed (if epos
-                          (concatenate 'string (subseq str 0 epos) "d" (subseq str (1+ epos)))
-                          (concatenate 'string str "d0"))))
-          (let ((*read-default-float-format* 'double-float))
-            (coerce (read-from-string fixed) 'double-float))))))
+        (pos 0)
+        (mantissa-digits 0)
+        (point? nil))
+    (when (and (< pos len) (find (char str pos) "+-"))
+      (incf pos))
+    (do () ((or (>= pos len) (not (or (digit-char-p (char str pos))
+                                      (and (char= (char str pos) #\.) (not point?))))))
+      (if (char= (char str pos) #\.)
+          (setq point? t)
+          (incf mantissa-digits))
+      (incf pos))
+    (cond ((zerop mantissa-digits) nil)
+          ((= pos len) (if point? :float :integer))
+          ((not (char-equal (char str pos) #\e)) nil)
+          (t (incf pos)
+             (when (and (< pos len) (find (char str pos) "+-"))
+               (incf pos))
+             (and (< pos len)
+                  (every #'digit-char-p (subseq str pos))
+                  :float)))))
+
+(defun %ul-parse-number-string (str)
+  "The integer or double-float that STR, a number as .usda writes one,
+stands for.  Signals an error for anything else.  The text is checked
+first, so the Lisp reader only ever sees a number: nothing is evaluated or
+interned, whatever a file holds."
+  (ecase (or (%ul-number-syntax str)
+             (error "parse-usd: ~s is not a number." str))
+    (:integer (parse-integer str))
+    (:float
+     (let* ((epos (position #\e str :test #'char-equal))
+            (text (if epos
+                      (concatenate 'string (subseq str 0 epos) "d" (subseq str (1+ epos)))
+                      (concatenate 'string str "d0"))))
+       (with-standard-io-syntax
+         (let ((*read-eval* nil))
+           (coerce (read-from-string text) 'double-float)))))))
 
 (defun %ul-read-number (lex)
   (let* ((src (%ul-src lex))
@@ -166,7 +195,7 @@
         ((char= ch #\=) (setf (%ul-pos lex) (1+ pos)) (cons :equals "="))
         ((char= ch #\,) (setf (%ul-pos lex) (1+ pos)) (cons :comma ","))
         ((char= ch #\;) (setf (%ul-pos lex) (1+ pos)) (cons :semi ";"))
-        ((char= ch #\") (%ul-read-quoted-string lex))
+        ((or (char= ch #\") (char= ch #\')) (%ul-read-quoted-string lex))
         ((char= ch #\@) (%ul-read-delimited lex #\@ :asset))
         ((char= ch #\<) (%ul-read-delimited lex #\> :path))
         ((or (digit-char-p ch)
@@ -550,44 +579,64 @@ USD matrix4d) attached to PRIM and recursively to all descendants and variantSet
 ;;; Public .usda / .usdz Stage Parsers & Mesh Reconstructor
 ;;; ---------------------------------------------------------------------------
 
-(defun parse-usd-string (text)
+(defun %usd-y-up-to-z-up ()
+  "The row-vector matrix taking a Y-up stage's coordinates to Gendl's Z-up
+ones: +90 degrees about X, so stage Y becomes Z and stage Z becomes -Y.
+The inverse of the turn the usd lens writes for :up-axis :y."
+  (make-array 16 :element-type 'double-float
+                 :initial-contents '(1d0  0d0 0d0 0d0
+                                     0d0  0d0 1d0 0d0
+                                     0d0 -1d0 0d0 0d0
+                                     0d0  0d0 0d0 1d0)))
+
+(defun parse-usd-string (text &key (z-up? t))
   "Parse an OpenUSD ASCII (.usda) stage string in pure Common Lisp.
-Returns a plist with :metadata, :up-axis, :meters-per-unit, :default-prim,
-:prims (list of prim plists with composed :world-xform), and :custom-attributes."
+Returns a plist with :metadata, :up-axis (as the stage says, \"Y\" when
+it says nothing), :meters-per-unit, :default-prim, :z-up? and :prims (list of
+prim plists with composed :world-xform).
+
+Gendl is Z-up.  With Z-UP? true (the default) a stage whose upAxis is Y
+has every :world-xform composed with the turn that brings it to Z-up, so
+what is read lands where a Gendl model would put it; the answer's :z-up?
+says whether that was done.  With Z-UP? nil the transforms are the stage's
+own."
   (let* ((lex (make-%usd-lexer :src text :pos 0 :len (length text)))
-         (stage-meta nil)
+         (stage-meta (when (eq (car (%ul-peek-token lex)) :lparen)
+                       (%usd-parse-metadata lex)))
+         (up-axis (or (cdr (assoc "upAxis" stage-meta :test #'string=)) "Y"))
+         (turn? (and z-up? (string-equal up-axis "Y")))
+         (root-xform (if turn? (%usd-y-up-to-z-up) (%usd-mat4-identity)))
          (prims nil))
-    (when (eq (car (%ul-peek-token lex)) :lparen)
-      (setq stage-meta (%usd-parse-metadata lex)))
     (loop until (eq (car (%ul-peek-token lex)) :eof)
           do (let ((tok (%ul-peek-token lex)))
                (if (and (eq (car tok) :ident)
                         (member (cdr tok) '("def" "over" "class") :test #'string=))
-                   (push (usd-compose-xforms (%usd-parse-prim lex "")) prims)
+                   (push (usd-compose-xforms (%usd-parse-prim lex "") root-xform) prims)
                    (%ul-next-token lex))))
-    (let ((up-axis (or (cdr (assoc "upAxis" stage-meta :test #'string=)) "Y"))
-          (mpu (or (cdr (assoc "metersPerUnit" stage-meta :test #'string=)) 0.01d0))
+    (let ((mpu (or (cdr (assoc "metersPerUnit" stage-meta :test #'string=)) 0.01d0))
           (default-prim (cdr (assoc "defaultPrim" stage-meta :test #'string=))))
       (list :metadata stage-meta
             :up-axis up-axis
             :meters-per-unit mpu
             :default-prim default-prim
+            :z-up? (or turn? (string-equal up-axis "Z"))
             :prims (nreverse prims)))))
 
-(defun parse-usd-file (pathname)
-  "Parse an OpenUSD ASCII (.usda) file at PATHNAME in pure Common Lisp."
+(defun parse-usd-file (pathname &key (z-up? t))
+  "Parse an OpenUSD ASCII (.usda) file at PATHNAME in pure Common Lisp, as
+parse-usd-string does."
   (with-open-file (in pathname :direction :input :external-format :utf-8)
     (let* ((len (file-length in))
            (buf (make-string len))
            (n (read-sequence buf in)))
-      (parse-usd-string (if (= n len) buf (subseq buf 0 n))))))
+      (parse-usd-string (if (= n len) buf (subseq buf 0 n)) :z-up? z-up?))))
 
-(defun usd-parse-usdz (source &key (verify-crc? t))
+(defun usd-parse-usdz (source &key (verify-crc? t) (z-up? t))
   "Unpack a USDZ archive SOURCE (pathname or byte vector) and parse its root
-.usda layer in pure Common Lisp."
+.usda layer in pure Common Lisp, as parse-usd-string does."
   (multiple-value-bind (usda-text entry-name entries)
       (read-usdz-root-layer source :verify-crc? verify-crc?)
-    (let ((stage (parse-usd-string usda-text)))
+    (let ((stage (parse-usd-string usda-text :z-up? z-up?)))
       (list* :usdz-entry entry-name
              :usdz-entry-count (length entries)
              stage))))
@@ -686,152 +735,3 @@ or \"physics:\")."
       (make-object 'mesh-solid
                    :vertices verts
                    :triangles (coerce (nreverse tris) 'vector)))))
-
-;;; ---------------------------------------------------------------------------
-;;; Minimal Pure-CL SysML v2 Textual Subset Parser & Requirement Evaluator
-;;; ---------------------------------------------------------------------------
-
-(defun %sysml-strip-line-comment (line)
-  (let ((p (search "//" line)))
-    (if p (subseq line 0 p) line)))
-
-(defun %sysml-split-tokens (line)
-  (let ((len (length line))
-        (pos 0)
-        (toks nil))
-    (loop while (< pos len)
-          do (let ((c (char line pos)))
-               (cond
-                 ((%ul-whitespace-p c) (incf pos))
-                 ((find c "{};:=()")
-                  (push (string c) toks)
-                  (incf pos))
-                 ((and (or (char= c #\<) (char= c #\>) (char= c #\!))
-                       (< (1+ pos) len) (char= (char line (1+ pos)) #\=))
-                  (push (subseq line pos (+ pos 2)) toks)
-                  (incf pos 2))
-                 ((find c "<>")
-                  (push (string c) toks)
-                  (incf pos))
-                 ((char= c #\")
-                  (let ((start (1+ pos)))
-                    (incf pos)
-                    (loop while (and (< pos len) (not (char= (char line pos) #\"))) do (incf pos))
-                    (push (subseq line start pos) toks)
-                    (when (< pos len) (incf pos))))
-                 (t
-                  (let ((start pos))
-                    (loop while (and (< pos len)
-                                     (not (%ul-whitespace-p (char line pos)))
-                                     (not (find (char line pos) "{};:=()<>\"")))
-                          do (incf pos))
-                    (push (subseq line start pos) toks))))))
-    (nreverse toks)))
-
-(defun %sysml-parse-number-or-string (s)
-  (handler-case
-      (%ul-parse-number-string s)
-    (error () s)))
-
-(defun parse-sysml-v2-subset (text)
-  "Parse a minimal SysML v2 textual model (package, part def, requirement def,
-attribute declarations, and require constraint inequalities) in pure CL.
-Returns a plist (:package name :parts (...) :requirements (...))."
-  (let ((pkg nil)
-        (parts nil)
-        (reqs nil)
-        (mode nil)
-        (cur-name nil)
-        (cur-attrs nil)
-        (cur-constraints nil)
-        (cur-doc nil)
-        (depth 0)
-        (block-depth 0))
-    (flet ((flush-block ()
-             (cond
-               ((eq mode :part)
-                (push (list :name cur-name :doc cur-doc :attributes (nreverse cur-attrs)) parts))
-               ((eq mode :requirement)
-                (push (list :name cur-name :doc cur-doc
-                            :attributes (nreverse cur-attrs)
-                            :constraints (nreverse cur-constraints))
-                      reqs)))
-             (setq mode nil cur-name nil cur-attrs nil cur-constraints nil cur-doc nil)))
-      (with-input-from-string (in text)
-        (loop for raw-line = (read-line in nil nil)
-              while raw-line
-              do (let* ((clean (%sysml-strip-line-comment raw-line))
-                        (toks (%sysml-split-tokens clean)))
-                   (when toks
-                     (cond
-                       ((string= (first toks) "package")
-                        (setq pkg (second toks)))
-                       ((and (string= (first toks) "part") (string= (second toks) "def"))
-                        (setq mode :part cur-name (third toks) block-depth (1+ depth)))
-                       ((and (string= (first toks) "requirement") (string= (second toks) "def"))
-                        (setq mode :requirement cur-name (third toks) block-depth (1+ depth)))
-                       ((string= (first toks) "doc")
-                        (setq cur-doc (second toks)))
-                       ((and mode (string= (first toks) "attribute"))
-                        ;; attribute name [: Type] = value ;
-                        (let* ((aname (second toks))
-                               (eq-pos (position "=" toks :test #'string=))
-                               (val-tok (when (and eq-pos (< (1+ eq-pos) (length toks)))
-                                          (nth (1+ eq-pos) toks))))
-                          (when (and aname val-tok)
-                            (push (cons aname (%sysml-parse-number-or-string val-tok)) cur-attrs))))
-                       ((and (eq mode :requirement) (string= (first toks) "require"))
-                        ;; require constraint { lhs op rhs }
-                        (let ((lbr (position "{" toks :test #'string=)))
-                          (when (and lbr (<= (+ lbr 3) (length toks)))
-                            (push (list :lhs (nth (+ lbr 1) toks)
-                                        :op (nth (+ lbr 2) toks)
-                                        :rhs (%sysml-parse-number-or-string (nth (+ lbr 3) toks)))
-                                  cur-constraints)))))
-                     (dolist (tk toks)
-                       (cond ((string= tk "{") (incf depth))
-                             ((string= tk "}")
-                              (decf depth)
-                              (when (and mode (< depth block-depth))
-                                (flush-block))))))))))
-    (list :package pkg :parts (nreverse parts) :requirements (nreverse reqs))))
-
-(defun sysml-v2-evaluate-requirements (parsed-sysml measured-alist)
-  "Evaluate all requirement constraints in PARSED-SYSML against MEASURED-ALIST
-((metric-name . number) ...).  Returns a list of requirement evaluation plists
-with :name, :status (\"PASS\" or \"FAIL\"), and :checks."
-  (let ((results nil))
-    (dolist (req (getf parsed-sysml :requirements) (nreverse results))
-      (let* ((attrs (getf req :attributes))
-             (all-pass t)
-             (checks nil))
-        (dolist (c (getf req :constraints))
-          (let* ((lhs-name (getf c :lhs))
-                 (op (getf c :op))
-                 (rhs-raw (getf c :rhs))
-                 (lhs-val (cdr (assoc lhs-name measured-alist :test #'string-equal)))
-                 (rhs-val (if (numberp rhs-raw)
-                              rhs-raw
-                              (or (cdr (assoc rhs-raw attrs :test #'string-equal))
-                                  (cdr (assoc rhs-raw measured-alist :test #'string-equal)))))
-                 (ok (and (numberp lhs-val) (numberp rhs-val)
-                          (cond
-                            ((string= op "<=") (<= lhs-val rhs-val))
-                            ((string= op "<")  (< lhs-val rhs-val))
-                            ((string= op ">=") (>= lhs-val rhs-val))
-                            ((string= op ">")  (> lhs-val rhs-val))
-                            ((string= op "==") (< (abs (- lhs-val rhs-val)) 1d-9))
-                            (t nil)))))
-            (unless ok (setq all-pass nil))
-            (push (list :lhs lhs-name :op op :rhs rhs-raw
-                        :measured lhs-val :limit rhs-val
-                        :margin (when (and (numberp lhs-val) (numberp rhs-val))
-                                  (- rhs-val lhs-val))
-                        :pass? ok)
-                  checks)))
-        (push (list :name (getf req :name)
-                    :doc (getf req :doc)
-                    :status (if all-pass "PASS" "FAIL")
-                    :pass? all-pass
-                    :checks (nreverse checks))
-              results)))))

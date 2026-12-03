@@ -11,7 +11,7 @@
 
 ;;; OpenUSD (.usda and .usdz) inbound reader, exact omniSolid BrepArray
 ;;; round-trip, and SysML v2 digital-thread tests
-;;; (geom-base/lenses/source/usd-read.lisp, usdz.lisp,
+;;; (geom-base/lenses/source/usd-read.lisp, usdz.lisp, sysml-v2.lisp,
 ;;;  surf/lenses/source/usd-read.lisp, and smlib/source/usd-brep.lisp).
 ;;;
 ;;; Pure-CL parser, USDZ unpack, prototype reference, variant selection,
@@ -35,7 +35,23 @@
        (surf:usd-brep-import-available? *geometry-kernel*)
        t))
 
-(defun usd-reader-check-brep-rt (solid &key (vol-tol 1d-5) (area-tol 1d-5) (up-axis :z))
+(defun usd-reader-box-difference (a b)
+  "The largest coordinate difference between two bounding boxes, each a
+list of a low and a high point: volume and area cannot see an import that
+lands in the wrong place, its box can."
+  (reduce #'max (mapcar #'(lambda (p q)
+                            (reduce #'max (map 'list #'(lambda (x y) (abs (- x y))) p q)))
+                        a b)))
+
+(defun usd-reader-mesh-box (mesh)
+  (let ((vs (coerce (the-object mesh vertices) 'list)))
+    (list (make-point (reduce #'min vs :key #'get-x) (reduce #'min vs :key #'get-y)
+                      (reduce #'min vs :key #'get-z))
+          (make-point (reduce #'max vs :key #'get-x) (reduce #'max vs :key #'get-y)
+                      (reduce #'max vs :key #'get-z)))))
+
+(defun usd-reader-check-brep-rt (solid &key (vol-tol 1d-5) (area-tol 1d-5) (up-axis :z)
+                                            (box-tol 1d-6))
   (let* ((ref (usd-reader-solid-metrics solid))
          (usda (usd-string solid :representation :both :up-axis up-axis))
          (res (surf:read-usd usda :string? t))
@@ -53,14 +69,17 @@
               (ve (/ (abs (- (getf ref :volume) (getf imp :volume)))
                      (max 1d-12 (abs (getf ref :volume)))))
               (ae (/ (abs (- (getf ref :area) (getf imp :area)))
-                     (max 1d-12 (abs (getf ref :area))))))
+                     (max 1d-12 (abs (getf ref :area)))))
+              (be (usd-reader-box-difference (the-object solid bounding-box)
+                                             (the-object (first breps) bounding-box))))
          (if (and (= (getf ref :faces) (getf imp :faces))
                   (= (getf ref :edges) (getf imp :edges))
                   (= (getf ref :vertices) (getf imp :vertices))
                   (<= ve vol-tol)
-                  (<= ae area-tol))
+                  (<= ae area-tol)
+                  (<= be box-tol))
              :ok
-             (list :ref ref :imp imp :vol-err ve :area-err ae)))))))
+             (list :ref ref :imp imp :vol-err ve :area-err ae :box-err be)))))))
 
 (define-object usd-reader-assembly (base-object)
   :objects
@@ -108,13 +127,54 @@
        :parse-usdz-unpack
        (let* ((entries (geom-base:unpack-usdz z-octets))
               (root-text (geom-base:read-usdz-root-layer z-octets))
-              (parsed (geom-base:usd-parse-usdz z-octets)))
+              (parsed (geom-base:usd-parse-usdz z-octets))
+              ;; The root layer is the first entry; a binary one is refused,
+              ;; not passed over for a later text layer.
+              (usdc-first (geom-base::pack-usdz (list (cons "model.usdc" "PXR-USDC")
+                                                      (cons "other.usda" box-z))))
+              (usdc-refused? (null (ignore-errors (geom-base:read-usdz-root-layer usdc-first)))))
          (if (and (= (length entries) 1)
                   (string= (caar entries) "model.usda")
                   (string= root-text box-z)
-                  (getf parsed :prims))
+                  (getf parsed :prims)
+                  usdc-refused?)
              :ok
-             (list :entries (length entries) :match (string= root-text box-z))))
+             (list :entries (length entries) :match (string= root-text box-z)
+                   :usdc-refused? usdc-refused?)))
+
+       :stage-text
+       ;; Numbers as .usda writes them, single quotes, and text that is
+       ;; not a number, which is refused without reaching the Lisp reader.
+       (let* ((stage (geom-base:parse-usd-string
+                      "#usda 1.0
+(
+    upAxis = 'Z'
+    doc = '''two
+lines'''
+)
+def Xform \"World\"
+{
+    custom double gendl:a = 1.5e2
+    custom double gendl:b = -.5
+    custom int gendl:c = 7
+    custom string gendl:d = 'it\\'s'
+}
+"))
+              (attrs (cdr (first (geom-base::usd-extract-prefixed-attrs stage "gendl:"))))
+              (refused (remove-if #'geom-base::%ul-number-syntax
+                                  '("1e" "-" "." "1.2.3" "#.x" "1d0" "e5" "--1")))
+              (taken (mapcar #'geom-base::%ul-number-syntax '("1" "-2" "+3." ".5" "1e3" "2.5E-2"))))
+         (if (and (string= (getf stage :up-axis) "Z")
+                  (equal (cdr (assoc "doc" (getf stage :metadata) :test #'string=))
+                         (format nil "two~%lines"))
+                  (eql (cdr (assoc "gendl:a" attrs :test #'string=)) 150d0)
+                  (eql (cdr (assoc "gendl:b" attrs :test #'string=)) -0.5d0)
+                  (eql (cdr (assoc "gendl:c" attrs :test #'string=)) 7)
+                  (equal (cdr (assoc "gendl:d" attrs :test #'string=)) "it's")
+                  (= (length refused) 8)
+                  (equal taken '(:integer :integer :float :float :float :float)))
+             :ok
+             (list :stage stage :attrs attrs :refused refused :taken taken)))
 
        :prototype-references
        (let* ((meshes (geom-base::usd-collect-prims asm-stage :type "Mesh"))
@@ -145,9 +205,29 @@
               (msolid (and mnode (geom-base:usd-node-mesh-solid mnode))))
          (if (and msolid
                   (= (length (the-object msolid vertices)) 8)
-                  (= (length (the-object msolid triangles)) 12))
+                  (= (length (the-object msolid triangles)) 12)
+                  (<= (usd-reader-box-difference (the-object mesh-box bounding-box)
+                                                 (usd-reader-mesh-box msolid))
+                      1d-9))
              :ok
              (list :msolid msolid)))
+
+       :y-up-stage-to-z-up
+       ;; A Y-up stage comes back in Gendl's Z-up frame, where the model
+       ;; was; with :z-up? nil, in the stage's own.
+       (let* ((usda (usd-string mesh-box :up-axis :y))
+              (z-up (getf (first (getf (surf:read-usd usda :string? t) :meshes)) :mesh))
+              (own (getf (first (getf (surf:read-usd usda :string? t :z-up? nil) :meshes)) :mesh))
+              (box (the-object mesh-box bounding-box))
+              (z-err (and z-up (usd-reader-box-difference box (usd-reader-mesh-box z-up))))
+              (own-box (and own (usd-reader-mesh-box own))))
+         (if (and z-err (<= z-err 1d-9)
+                  own-box
+                  ;; In the stage's own frame the model's Z is the stage's Y.
+                  (< (abs (- (get-y (first own-box)) (get-z (first box)))) 1d-9)
+                  (< (abs (- (get-y (second own-box)) (get-z (second box)))) 1d-9))
+             :ok
+             (list :z-err z-err :own-box own-box)))
 
        :sysml-v2-parser
        (let* ((src "package TestPkg {

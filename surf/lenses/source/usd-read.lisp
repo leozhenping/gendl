@@ -223,6 +223,7 @@ plist expected by surf:brep-import-usd-data."
                   meshes)))))
     (list :stage stage
           :up-axis (getf stage :up-axis)
+          :z-up? (getf stage :z-up?)
           :meters-per-unit (getf stage :meters-per-unit)
           :default-prim (getf stage :default-prim)
           :brep-import-available? (and can-import? t)
@@ -239,6 +240,7 @@ plist expected by surf:brep-import-usd-data."
                              (heal? nil)
                              (import-meshes? t)
                              (apply-xform? t)
+                             (z-up? t)
                              variant-selections)
   "Read an OpenUSD ASCII (.usda) file (or string when STRING? is true) into
 live Gendl objects.  When the loaded geometry kernel exports the
@@ -246,10 +248,12 @@ GendlUsdBrepImport_* entry points, every omniSolid BrepArray prim is
 reconstructed via SmBrep::MakeTopologyFromData into live surf:brep objects.
 On older kernels (e.g., SMLib 8.11.0) or without a solids kernel, steps aside
 cleanly with :breps NIL and :brep-import-available? NIL while still returning
-parsed meshes, stage metadata, UsdPhysics, gendl:*, and sysml:* attributes."
+parsed meshes, stage metadata, UsdPhysics, gendl:*, and sysml:* attributes.
+A Y-up stage is brought to Gendl's Z-up unless Z-UP? is nil
+(geom-base:parse-usd-string)."
   (let ((stage (if string?
-                   (parse-usd-string source)
-                   (parse-usd-file source))))
+                   (parse-usd-string source :z-up? z-up?)
+                   (parse-usd-file source :z-up? z-up?))))
     (%usd-stage-import stage
                        :geometry-kernel geometry-kernel
                        :heal? heal?
@@ -262,10 +266,12 @@ parsed meshes, stage metadata, UsdPhysics, gendl:*, and sysml:* attributes."
                               (heal? nil)
                               (import-meshes? t)
                               (apply-xform? t)
+                              (z-up? t)
                               variant-selections)
   "Unpack a 64-byte-aligned OpenUSD (.usdz) archive (pathname or byte vector)
-and reconstruct live Gendl surf:brep solids, meshes, and metadata."
-  (let ((stage (usd-parse-usdz source :verify-crc? verify-crc?)))
+and reconstruct live Gendl surf:brep solids, meshes, and metadata, as
+read-usd does."
+  (let ((stage (usd-parse-usdz source :verify-crc? verify-crc? :z-up? z-up?)))
     (%usd-stage-import stage
                        :geometry-kernel geometry-kernel
                        :heal? heal?
@@ -275,13 +281,15 @@ and reconstruct live Gendl surf:brep solids, meshes, and metadata."
 
 (defun usd-read-breps (source &key (string? nil) (usdz? nil)
                                    (geometry-kernel *geometry-kernel*)
-                                   (heal? nil) (apply-xform? t) variant-selections)
+                                   (heal? nil) (apply-xform? t) (z-up? t) variant-selections)
   "Convenience wrapper returning the list of live surf:brep objects imported
 from SOURCE (.usda pathname, .usda string with :string? t, or .usdz archive
 with :usdz? t)."
   (getf (if usdz?
-            (read-usdz source :geometry-kernel geometry-kernel :heal? heal? :apply-xform? apply-xform? :variant-selections variant-selections)
-            (read-usd source :string? string? :geometry-kernel geometry-kernel :heal? heal? :apply-xform? apply-xform? :variant-selections variant-selections))
+            (read-usdz source :geometry-kernel geometry-kernel :heal? heal? :apply-xform? apply-xform?
+                              :z-up? z-up? :variant-selections variant-selections)
+            (read-usd source :string? string? :geometry-kernel geometry-kernel :heal? heal?
+                             :apply-xform? apply-xform? :z-up? z-up? :variant-selections variant-selections))
         :breps))
 
 ;;; ---------------------------------------------------------------------------

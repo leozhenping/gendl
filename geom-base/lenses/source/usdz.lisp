@@ -298,18 +298,20 @@ CRC-32 verification when VERIFY-CRC? is true."
     (nreverse entries)))
 
 (defun read-usdz-root-layer (source &key (verify-crc? t))
-  "Read the root .usda layer text from a USDZ archive SOURCE (byte vector or
-pathname).  Returns (values usda-string entry-name all-entries), or signals
-an error if no .usda layer is found in the archive."
+  "Read the root layer of a USDZ archive SOURCE (byte vector or pathname),
+which the USDZ specification makes the archive's first entry.  Returns
+(values usda-string entry-name all-entries).  Signals an error when the
+archive is empty or its root layer is not text (.usda): a binary .usdc
+root is not read."
   (let* ((entries (unpack-usdz source :verify-crc? verify-crc?))
-         (root (or (find-if #'(lambda (e)
-                                (let ((n (car e)))
-                                  (and (>= (length n) 5)
-                                       (string-equal n ".usda" :start1 (- (length n) 5)))))
-                            entries)
-                   (first entries))))
+         (root (first entries))
+         (name (car root)))
     (unless root
       (error "read-usdz-root-layer: archive contains no entries."))
+    (unless (and (>= (length name) 5)
+                 (string-equal name ".usda" :start1 (- (length name) 5)))
+      (error "read-usdz-root-layer: the root layer ~s is not a .usda text layer; ~
+binary .usdc layers are not read." name))
     (values (flexi-streams:octets-to-string (cdr root) :external-format :utf-8)
-            (car root)
+            name
             entries)))
