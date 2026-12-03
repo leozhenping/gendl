@@ -310,8 +310,8 @@ in PACKAGE, without interning anything; NIL when there is none."
           (find-symbol sname pkg)))))
 
 (defun %gendl-type-p (symbol)
-  (and symbol (symbolp symbol) (find-class symbol nil)
-       (ignore-errors (the-object (make-object symbol) (message-list)) t)))
+  (let ((cls (and symbol (symbolp symbol) (find-class symbol nil))))
+    (and cls (typep cls 'gdl:gdl-class) t)))
 
 (defun %message-names (symbol cache)
   "The messages an object of type SYMBOL answers, as lower-case strings;
@@ -319,8 +319,8 @@ in PACKAGE, without interning anything; NIL when there is none."
   (or (gethash symbol cache)
       (setf (gethash symbol cache)
             (if (%gendl-type-p symbol)
-                (mapcar #'(lambda (m) (string-downcase (symbol-name m)))
-                        (the-object (make-object symbol) (message-list)))
+                (mapcar #'(lambda (m) (string-downcase (symbol-name (getf m :name))))
+                        (gdl:collect-class-messages symbol :include-internal? t :sort nil))
                 :unknown))))
 
 (defun %source-type (source)
@@ -339,11 +339,12 @@ answers (CLASS PLIST), gendl-mop ((CLASS FILE) :OBJECT PLIST) per definer."
 (defun %child-type (symbol message)
   "The type of the child MESSAGE (a lower-case string) of type SYMBOL,
 when its definition gives it as a quoted symbol."
-  (let* ((object (make-object symbol))
-         (key (find-symbol (lisply-image-case message) :keyword))
-         (category (and key (getf (the-object object (message-list :return-category? t :category :all)) key))))
-    (when (member category '(:objects :hidden-objects :quantified-objects :quantified-hidden-objects))
-      (%source-type (ignore-errors (the-object object (slot-source key)))))))
+  (let* ((key (find-symbol (lisply-image-case message) :keyword))
+         (spec (and key
+                    (find key (gdl:class-child-specs symbol :include-internal? t :category-style :plural)
+                          :key (lambda (s) (getf s :name))))))
+    (when spec
+      (%source-type (getf spec :source)))))
 
 
 ;;; ---- The check ----
@@ -435,22 +436,19 @@ reads names until an in-package in TEXT says otherwise."
 ;;; ---- Messages ----
 
 (defun %class-rows (symbol)
-  "Every message of type SYMBOL as (name category defined-in), defined-in
+  "Every message of type SYMBOL as (name category defined-in doc), defined-in
 the first of SYMBOL and its mixins that defines it locally."
-  (let* ((object (make-object symbol))
-         (categories (the-object object (message-list :return-category? t :category :all)))
-         (owners (make-hash-table :test #'eq)))
-    (dolist (class (cons symbol (the-object object all-mixins)))
-      (let ((proto (and (symbolp class) (not (member class '(t standard-object)))
-                        (ignore-errors (make-object class)))))
-        (when proto
-          (loop for (m nil) on (ignore-errors
-                                (the-object proto (message-list :message-type :local :return-category? t)))
-                  by #'cddr
-                do (unless (gethash m owners) (setf (gethash m owners) class))))))
-    (loop for (m category) on categories by #'cddr
-          unless (%describe-quiet-message-p m)
-            collect (list m category (gethash m owners symbol)))))
+  (loop for m in (gdl:collect-class-messages symbol
+                                             :include-internal? nil
+                                             :category-style :plural
+                                             :sort nil)
+        for name = (getf m :name)
+        unless (%describe-quiet-message-p name)
+          collect (list name
+                        (getf m :category)
+                        (or (getf m :inherited-from) symbol)
+                        (let ((doc (getf m :doc)))
+                          (and (stringp doc) (%describe-collapse-whitespace doc))))))
 
 (defun %resolve-chain (start chain)
   "Follow CHAIN (message names) from START, a type symbol or a DEFN.
@@ -513,16 +511,14 @@ the messages of the object at its end."
             (dolist (mixin (or (defn-mixins node) (list "gendl::vanilla-mixin")))
               (let ((s (%find-name mixin (defn-package node))))
                 (when (%gendl-type-p s)
-                  (let ((object (make-object s)))
-                    (loop for (m category owner) in (%class-rows s)
-                          do (add (string-downcase (symbol-name m)) (string-downcase (symbol-name category))
-                                  (string-downcase (symbol-name owner))
-                                  (%describe-message-doc object m))))))))
-          (let ((object (make-object node)))
-            (loop for (m category owner) in (%class-rows node)
-                  do (add (string-downcase (symbol-name m)) (string-downcase (symbol-name category))
-                          (string-downcase (symbol-name owner))
-                          (%describe-message-doc object m))))))
+                  (loop for (m category owner doc) in (%class-rows s)
+                        do (add (string-downcase (symbol-name m)) (string-downcase (symbol-name category))
+                                (string-downcase (symbol-name owner))
+                                doc))))))
+          (loop for (m category owner doc) in (%class-rows node)
+                do (add (string-downcase (symbol-name m)) (string-downcase (symbol-name category))
+                        (string-downcase (symbol-name owner))
+                        doc))))
     (nreverse rows)))
 
 (defun %internal-class-name-p (name)

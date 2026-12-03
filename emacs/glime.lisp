@@ -1383,19 +1383,43 @@ GDL message."
     (when completion-set
       (list completion-set (longest-compound-prefix completion-set) infos))))
 
+(defun glime-introspect-fn (name)
+  (let ((pkg (find-package :gendl)))
+    (when pkg
+      (let ((sym (find-symbol (string name) pkg)))
+        (when (and sym (fboundp sym)) sym)))))
+
+(defun glime-gdl-class (class-or-name)
+  (let ((cls (safe-find-class class-or-name)))
+    (when (and cls (typep cls 'gendl:gdl-class)) cls)))
+
+(defun glime-collect-messages (class &key include-internal? local-only? (category-style :plural))
+  (let ((fn (glime-introspect-fn '#:collect-class-messages)))
+    (when fn
+      (funcall fn class
+               :include-internal? include-internal?
+               :local-only? local-only?
+               :category-style category-style
+               :sort nil))))
+
 (defslimefun glime-message-documentation (message-name class-designator)
   "The documentation string of the message named MESSAGE-NAME in the class CLASS-DESIGNATOR (a
 string, as MESSAGE-ARG-INFO gives it), or NIL if it has none."
   (let* ((classname (ignore-errors
                       (let ((*read-eval* nil) (*package* keyword-package))
                         (read-from-string class-designator))))
-         (prototype (and classname (symbolp classname) (gendl-class-prototype classname)))
          (key (find-symbol (if (eq (readtable-case *readtable*) :preserve)
                                message-name
                                (string-upcase message-name))
-                           keyword-package)))
-    (when (and prototype key)
-      (let ((doc (ignore-errors (cadr (gendl:the-object prototype (:slot-documentation key))))))
+                           keyword-package))
+         (fn (glime-introspect-fn '#:collect-class-messages)))
+    (when (and classname (symbolp classname) key)
+      (let ((doc (if (and fn (glime-gdl-class classname))
+                     (let ((entry (find key (funcall fn classname :include-internal? t :sort nil)
+                                        :key (lambda (m) (getf m :name)))))
+                       (and entry (getf entry :doc)))
+                     (when-let (prototype (gendl-class-prototype classname))
+                       (ignore-errors (cadr (gendl:the-object prototype (:slot-documentation key))))))))
         (and (stringp doc) (> (length doc) 0) (gdl-clean-doc doc))))))
 
 ;; used by glime.el's checker.
@@ -1404,14 +1428,18 @@ string, as MESSAGE-ARG-INFO gives it), or NIL if it has none."
 MESSAGES is every message an instance of that class answers, inherited ones included, as lowercase
 strings -- or :UNKNOWN if NAME does not name a GDL class in this image."
   (with-buffer-syntax ()
-    (loop for name in class-names
-       collect (cons name
-                     (multiple-value-bind (symbol foundp) (ignore-errors (parse-symbol name))
-                       (let ((prototype (and foundp (gendl-class-prototype symbol))))
-                         (if prototype
-                             (mapcar (lambda (message) (string-downcase (symbol-name message)))
-                                     (gendl:the-object prototype (:message-list)))
-                             :unknown)))))))
+    (let ((fn (glime-introspect-fn '#:collect-class-messages)))
+      (loop for name in class-names
+         collect (cons name
+                       (multiple-value-bind (symbol foundp) (ignore-errors (parse-symbol name))
+                         (cond ((and foundp fn (glime-gdl-class symbol))
+                                (mapcar (lambda (m) (string-downcase (symbol-name (getf m :name))))
+                                        (funcall fn symbol :include-internal? t :sort nil)))
+                               (t (let ((prototype (and foundp (gendl-class-prototype symbol))))
+                                    (if prototype
+                                        (mapcar (lambda (message) (string-downcase (symbol-name message)))
+                                                (gendl:the-object prototype (:message-list)))
+                                        :unknown))))))))))
 
 (defslimefun glime-release ()
   "The release of the GLIME code loaded in this image."
@@ -1617,36 +1645,52 @@ else eliminate any function messages with required keywords, and
 	 (suppress (and (find (symbol-package classname) *internal-packages*)
 			(if sequencedp
 			    *messages-to-suppress*
-			    *messages-to-suppress-when-not-sequence-member*))))
-    (when-let (prototype (and (not (find classname '(gendl::gdl-basis standard-object t)))
-			      (gendl-class-prototype class)))
-      (flet ((filter (category keyword)
-	       (when (or (null suppress) ;; following restrictions only for internal classes
-			 (and (not (memq keyword suppress))
-			      (gendl:the-object prototype (message-remarks keyword))))
-		 (cond (requiredp (eq category :required-input-slots))
-		       (optionalp
-			(and (memq category '(:optional-input-slots :settable-optional-input-slots
-					       :defaulted-input-slots :settable-defaulted-input-slots))
-			     (or (null suppress) (not (internal-name-p keyword)))))
-		       (functionp (memq category '(:functions :quantified-objects :quantified-hidden-objects)))
-		       (t 
-			(unless (and (eq category :functions)
-				     (required-args-p (car (gendl-source classname keyword))))
-			  ;; TODO: This is copied from what old code did, but is it right?
-			  ;;   This makes it so inside THE-CHILD of a sequenced object, we can
-			  ;;   refer to other quantified objects without a quantifier.
-			  ;; see also messages-from-defn
-			  (or sequencedp
-			      (not (memq category '(:quantified-objects :quantified-hidden-objects))))))))))
-	(let* ((plist (gendl:the-object prototype (:message-list :message-type :local
-								 :return-category? t
-								 :filter #'filter)))
-	       (messages (loop for (message category) on plist by #'cddr
-			    collect (make-message-arg :keyword message
-						      :classname classname
-						      :category category))))
-	  (sort messages #'string< :key #'message-arg-keyword))))))
+			    *messages-to-suppress-when-not-sequence-member*)))
+	 (fn (glime-introspect-fn '#:collect-class-messages)))
+    (flet ((accept-p (category keyword doc source)
+	     (when (or (null suppress) ;; following restrictions only for internal classes
+		       (and (not (memq keyword suppress))
+			    doc))
+	       (cond (requiredp (eq category :required-input-slots))
+		     (optionalp
+		      (and (memq category '(:optional-input-slots :settable-optional-input-slots
+					     :defaulted-input-slots :settable-defaulted-input-slots))
+			   (or (null suppress) (not (internal-name-p keyword)))))
+		     (functionp (memq category '(:functions :quantified-objects :quantified-hidden-objects)))
+		     (t
+		      (unless (and (eq category :functions)
+				   (required-args-p (car source)))
+			(or sequencedp
+			    (not (memq category '(:quantified-objects :quantified-hidden-objects))))))))))
+      (cond ((and fn (not (find classname '(gendl::gdl-basis standard-object t)))
+		  (glime-gdl-class classname))
+	     (let* ((specs (funcall fn classname :include-internal? t :local-only? t
+				       :category-style :plural :sort nil))
+		    (messages (loop for spec in specs
+				    for keyword = (getf spec :name)
+				    for category = (getf spec :category)
+				    for doc = (getf spec :doc)
+				    for source = (getf spec :source)
+				    when (accept-p category keyword doc source)
+				      collect (make-message-arg :keyword keyword
+								:classname classname
+								:category category))))
+	       (sort messages #'string< :key #'message-arg-keyword)))
+	    (t
+	     (when-let (prototype (and (not (find classname '(gendl::gdl-basis standard-object t)))
+				       (gendl-class-prototype class)))
+	       (flet ((filter (category keyword)
+			(accept-p category keyword
+				  (gendl:the-object prototype (message-remarks keyword))
+				  (gendl-source classname keyword))))
+		 (let* ((plist (gendl:the-object prototype (:message-list :message-type :local
+									  :return-category? t
+									  :filter #'filter)))
+			(messages (loop for (message category) on plist by #'cddr
+				     collect (make-message-arg :keyword message
+							       :classname classname
+							       :category category))))
+		   (sort messages #'string< :key #'message-arg-keyword)))))))))
 
 (defun all-messages-from-class (class env &key requiredp optionalp functionp sequencedp)
   (delete-duplicates
@@ -1688,7 +1732,8 @@ else eliminate any function messages with required keywords, and
       (loop
 	 for start = 0 then (1+ end)
 	 for end = (position #\newline string :start start)
-	 do (cond ((search "<pre>" string :start2 start :end2 end) (setq in-pre? t))
+	 do (cond ((search "```" string :start2 start :end2 end) (setq in-pre? (not in-pre?)))
+			  ((search "<pre>" string :start2 start :end2 end) (setq in-pre? t))
 		  ((search "</pre>" string :start2 start :end2 end) (setq in-pre? nil)))
 	 do (unless in-pre?
 	      (when-let (pos (position-if-not #'whitespacep string :start start :end end))
@@ -1707,11 +1752,16 @@ else eliminate any function messages with required keywords, and
       (nreverse revplist))))
 
 (defun gendl-arglist-doc (class arg)
-  (when-let (proto (gendl-class-prototype class))
-    (when-let (message (intern-arg arg keyword-package nil))
-      (when-let (doc (cadr (gendl:the-object proto (:slot-documentation message))))
-	(when (stringp doc)
-	  (parse-gendl-arglist-doc doc))))))
+  (when-let (message (intern-arg arg keyword-package nil))
+    (let* ((fn (glime-introspect-fn '#:collect-class-messages))
+           (doc (if (and fn (glime-gdl-class class))
+                    (let ((entry (find message (funcall fn class :include-internal? t :sort nil)
+                                       :key (lambda (m) (getf m :name)))))
+                      (and entry (getf entry :doc)))
+                    (when-let (proto (gendl-class-prototype class))
+                      (cadr (gendl:the-object proto (:slot-documentation message)))))))
+      (when (stringp doc)
+        (parse-gendl-arglist-doc doc)))))
 
 (defun find-argdoc-by-name (arg doc-plist)
   (let ((string (if (arglist-dummy-p arg)
@@ -2279,7 +2329,8 @@ datum for subsequent logics to rely on."
 
 (defun keyword-args-from-class-input-slots (classname-form)
   (when-let (class (and (quoted-symbol-p classname-form)
-			(gendl-class-prototype (cadr classname-form))
+			(or (glime-gdl-class (cadr classname-form))
+			    (gendl-class-prototype (cadr classname-form)))
 			(cadr classname-form)))
     ;; These can't be intermingled so sort them separately
     (nconc (sort-message-list class (all-messages-from-class class nil :requiredp t))
@@ -2425,23 +2476,31 @@ datum for subsequent logics to rely on."
 	 (class-defn (and defn
 			  (eq (object-defn-classname defn) class-name)
 			  defn))
-	 (class-prototype (gendl-class-prototype class)))
+	 (gdl-cls (glime-gdl-class class))
+	 (class-mixins (if gdl-cls
+			   (gendl-class-all-mixins gdl-cls)
+			   (when-let (p (gendl-class-prototype class))
+			     (copy-list (gendl:the-object p :all-mixins)))))
+	 (class-known (or gdl-cls (gendl-class-prototype class))))
     (delete-duplicates
-     (nconc (when class-prototype
+     (nconc (when class-known
 	      (list class-name))
 	    (when class-defn
 	      (loop for super-name in (object-defn-mixins class-defn)
-		 as prototype = (gendl-class-prototype super-name)
-		 when prototype
-		 collect super-name and nconc (copy-list (gendl:the-object prototype :all-mixins))))
-	     (when class-prototype
-	       (copy-list (gendl:the-object class-prototype :all-mixins))))
+		 as super-cls = (glime-gdl-class super-name)
+		 as super-known = (or super-cls (gendl-class-prototype super-name))
+		 when super-known
+		 collect super-name and nconc (copy-list (gendl-class-all-mixins super-known))))
+	     (copy-list class-mixins))
      :from-end t)))
 
 
 (defun gendl-class-all-mixins (class)
-  (when-let (prototype (gendl-class-prototype class))
-    (gendl:the-object prototype :all-mixins)))
+  (let ((cpl-fn (glime-introspect-fn '#:gdl-classes-in-precedence)))
+    (cond ((and cpl-fn (glime-gdl-class class))
+           (cdr (mapcar #'class-name (funcall cpl-fn (glime-gdl-class class)))))
+          (t (when-let (prototype (gendl-class-prototype class))
+               (gendl:the-object prototype :all-mixins))))))
 
 
 ;; If we are inside an :object or :hidden-object specification, and
@@ -2496,25 +2555,37 @@ datum for subsequent logics to rely on."
 
 ;; Returns cdr of the slot form (i.e. without the slot name)
 (defun gendl-source (class slot-name)
-  (when-let (prototype (gendl-class-prototype class))
-    (when-let (message (intern-arg slot-name keyword-package nil))
-      ;; CAR of slot-source is the class it's defined in, CADR is the cdr of the slot form.
-      (cadr (gendl:the-object prototype (slot-source message))))))
+  (when-let (message (intern-arg slot-name keyword-package nil))
+    (let ((fn (glime-introspect-fn '#:collect-class-messages)))
+      (if (and fn (glime-gdl-class class))
+          (let ((entry (find message (funcall fn class :include-internal? t :sort nil)
+                             :key (lambda (m) (getf m :name)))))
+            (and entry (getf entry :source)))
+          (when-let (prototype (gendl-class-prototype class))
+            ;; CAR of slot-source is the class it's defined in, CADR is the cdr of the slot form.
+            (cadr (gendl:the-object prototype (slot-source message))))))))
 
 (defun gendl-category (class slot-name)
-  (when-let (prototype (gendl-class-prototype class))
-    (when-let (message (intern-arg slot-name keyword-package nil))
-      (let ((message-plist
-	     (gendl:the-object prototype
-			       (message-list :return-category? t :category :all))))
-	(getf message-plist message)))))
+  (when-let (message (intern-arg slot-name keyword-package nil))
+    (let ((fn (glime-introspect-fn '#:collect-class-messages)))
+      (if (and fn (glime-gdl-class class))
+          (let ((entry (find message (funcall fn class :include-internal? t :category-style :plural :sort nil)
+                             :key (lambda (m) (getf m :name)))))
+            (and entry (getf entry :category)))
+          (when-let (prototype (gendl-class-prototype class))
+            (let ((message-plist
+                   (gendl:the-object prototype
+                                     (message-list :return-category? t :category :all))))
+              (getf message-plist message)))))))
 
 (defun slot-form-type-form (slot-form)
   ;; If :type is not specified, default to the slot name, but only if it names a known gendl class.
   (multiple-value-bind (key classname-form) (find-key :type (cdr slot-form))
     (if key
 	classname-form
-	(and (gendl-class-prototype (car slot-form)) `',(car slot-form)))))
+	(and (or (glime-gdl-class (car slot-form))
+                 (gendl-class-prototype (car slot-form)))
+             `',(car slot-form)))))
 
 (defun object-slot-form-class (slot-plist)
   (multiple-value-bind (typep quoted-type) (find-key :type slot-plist)
@@ -2670,22 +2741,38 @@ a security hole but is mighty convenient.")
 
 (defmethod slime-documentation ((sym symbol) (type (eql 'gdl-messages)))
   (when-let (key (find-symbol (symbol-name sym) keyword-package))
-    (let ((messages nil))
-      (map-gendl-classes (lambda (class)
-			   (when-let (prototype (gendl-class-prototype class))
-			     (block find-message
-			       (flet ((filter (category message)
-					(when (eq key message)
-					  (let ((desc (format nil " ~@(~a~) in class ~s"
-							      (category-prompt category)
-							      (class-name class))))
-					    (when-let (doc (cadr (gendl:the-object prototype (:slot-documentation key))))
-					      (setq desc
-						    (gdl-clean-doc (concatenate 'string desc ": " doc))))
-					    (push desc messages)
-					    (push #.(string #\Newline) messages))
-					  (return-from find-message))))
-				 (gendl:the-object prototype (:message-list :message-type :local :filter #'filter)))))))
+    (let ((messages nil)
+          (fn (glime-introspect-fn '#:collect-class-messages)))
+      (map-gendl-classes
+       (lambda (class)
+         (cond ((and fn (glime-gdl-class class))
+                (let ((entry (find key (funcall fn class :include-internal? t :local-only? t
+                                                :category-style :plural :sort nil)
+                                   :key (lambda (m) (getf m :name)))))
+                  (when entry
+                    (let ((desc (format nil " ~@(~a~) in class ~s"
+                                        (category-prompt (getf entry :category))
+                                        (class-name class)))
+                          (doc (getf entry :doc)))
+                      (when (and (stringp doc) (> (length doc) 0))
+                        (setq desc (gdl-clean-doc (concatenate 'string desc ": " doc))))
+                      (push desc messages)
+                      (push #.(string #\Newline) messages)))))
+               (t
+                (when-let (prototype (gendl-class-prototype class))
+                  (block find-message
+                    (flet ((filter (category message)
+                             (when (eq key message)
+                               (let ((desc (format nil " ~@(~a~) in class ~s"
+                                                   (category-prompt category)
+                                                   (class-name class))))
+                                 (when-let (doc (cadr (gendl:the-object prototype (:slot-documentation key))))
+                                   (setq desc
+                                         (gdl-clean-doc (concatenate 'string desc ": " doc))))
+                                 (push desc messages)
+                                 (push #.(string #\Newline) messages))
+                               (return-from find-message))))
+                      (gendl:the-object prototype (:message-list :message-type :local :filter #'filter)))))))))
       (if (< (length messages) lambda-parameters-limit)
 	(apply 'concatenate 'string messages)
 	(reduce (lambda (x y) (concatenate 'string x y)) messages)))))
@@ -2698,62 +2785,125 @@ a security hole but is mighty convenient.")
 	(when (arglist-available-p arglist)
 	  (format string " Arglist: ~a" arglist))
 	(when fdoc
-	  (format string "~& ~a" fdoc))))))
+	  (format string "~& ~a" (gdl-clean-doc fdoc)))))))
+
+(defun %gdl-replace-ci (string old new)
+  (let ((olen (length old)))
+    (if (zerop olen)
+        string
+        (with-output-to-string (out)
+          (let ((start 0))
+            (loop for pos = (search old string :start2 start :test #'char-equal)
+                  while pos
+                  do (write-string string out :start start :end pos)
+                     (write-string new out)
+                     (setq start (+ pos olen))
+                  finally (write-string string out :start start)))))))
+
+(defun %gdl-structured-line-p (trimmed)
+  (or (zerop (length trimmed))
+      (char= (char trimmed 0) #\#)
+      (and (>= (length trimmed) 2)
+           (member (subseq trimmed 0 2) '("- " "* " ": ") :test #'string=))
+      (and (> (length trimmed) 0)
+           (digit-char-p (char trimmed 0))
+           (let ((dot (position #\. trimmed)))
+             (and dot (< dot 4)
+                  (< (1+ dot) (length trimmed))
+                  (char= (char trimmed (1+ dot)) #\Space))))
+      (some (lambda (prefix)
+              (and (>= (length trimmed) (length prefix))
+                   (string-equal trimmed prefix :end1 (length prefix))))
+            '("Inputs:" "Slots:" "Example:" "Examples:"
+              ":arguments" ":&optional" ":&key" ":&rest" ":examples"))))
 
 (defun gdl-clean-doc (string)
-  ;; GDL doc is html.  For now, we just interpret the most problematic cases.
-  ;; Also, it seems to contain embedded returns, ignore those TODO: verify how it looks on windows..
-  (let ((len (length string))
-	(indentation " "))
-    (when (> len 0)
-      (if (and (> len 11)
-	       (string-equal string "<pre>" :end1 5)
-	       (string-equal string "</pre>" :start1 (- len 6)))
-	  ;; Indent everything by one space, and delete #\return's.
-	  (with-output-to-string (s)
-	    (loop for i from 5 below (- len 6) as ch = (aref string i)
-	       do (unless (eql ch #\Return)
-		    (write-char ch s)
-		    (when (eql ch #\Newline) (write-string indentation s)))))
-	  ;; If not <pre>, just make it be one long line, let emacs manage it.  Except that treat totally
-	  ;; blank lines as paragraph separators, and indent each para.
-	  (if (find #\Newline string)
-	      (with-output-to-string (s)
-		(loop with (on-blank-line last-line-blank last-space) = '(t t nil)
-		   for ch across string
-		   do (cond ((eql ch #\Newline)
-			     (cond (on-blank-line
-				    (unless last-line-blank (write-char #\newline s))
-				    (write-char ch s))
-				   (t (unless last-space (write-char #\space s))))
-			     (setq last-line-blank on-blank-line)
-			     (setq on-blank-line t))
-			    ((eql ch #\Space)
-			     (unless on-blank-line
-			       (unless last-space (write-char ch s))
-			       (setq last-space t)))
-			    (t
-			     (unless (eq ch #\Return)
-			       (when (and on-blank-line last-line-blank)
-				 (write-string indentation s))
-			       (write-char ch s)
-			       (setq on-blank-line nil last-space nil))))))
-	      string)))))
+  "Normalize markdown and legacy HTML docstrings for SLIME/GLIME display."
+  (when (and (stringp string) (> (length string) 0))
+    (let ((clean-fn (glime-introspect-fn '#:clean-docstring-text)))
+      (if clean-fn
+          (funcall clean-fn string :indentation " ")
+          ;; Graceful fallback for older Gendl images without gdl:clean-docstring-text
+          (let ((text string)
+                (indentation " ")
+                (in-fence? nil)
+                (in-pre? nil)
+                (para nil)
+                (out-lines nil))
+            (dolist (pair '(("<tt>" . "`") ("</tt>" . "`")
+                            ("<code>" . "`") ("</code>" . "`")
+                            ("<br>" . " ") ("<br/>" . " ") ("<br />" . " ")))
+              (setq text (%gdl-replace-ci text (car pair) (cdr pair))))
+            (flet ((flush-para ()
+                     (when para
+                       (let ((joined (string-trim '(#\Space #\Tab)
+                                                  (format nil "~{~a~^ ~}" (nreverse para)))))
+                         (when (plusp (length joined))
+                           (push (concatenate 'string indentation joined) out-lines)))
+                       (setq para nil))))
+              (loop for start = 0 then (1+ pos)
+                    for pos = (position #\Newline text :start start)
+                    for raw-line = (string-right-trim '(#\Return) (subseq text start pos))
+                    for trimmed = (string-trim '(#\Space #\Tab) raw-line)
+                    do (cond ((and (>= (length trimmed) 3) (string= trimmed "```" :end1 3))
+                              (flush-para)
+                              (push (concatenate 'string indentation trimmed) out-lines)
+                              (setq in-fence? (not in-fence?)))
+                             ((and (not in-fence?) (search "<pre>" trimmed :test #'char-equal)
+                                   (search "</pre>" trimmed :test #'char-equal))
+                              (flush-para)
+                              (push (concatenate 'string indentation
+                                                 (%gdl-replace-ci (%gdl-replace-ci trimmed "<pre>" "") "</pre>" ""))
+                                    out-lines))
+                             ((and (not in-fence?) (search "<pre>" trimmed :test #'char-equal))
+                              (flush-para)
+                              (setq in-pre? t))
+                             ((and in-pre? (search "</pre>" trimmed :test #'char-equal))
+                              (setq in-pre? nil))
+                             ((or in-fence? in-pre?)
+                              (push (concatenate 'string indentation raw-line) out-lines))
+                             ((zerop (length trimmed))
+                              (flush-para)
+                              (when (and out-lines (plusp (length (first out-lines))))
+                                (push "" out-lines)))
+                             ((%gdl-structured-line-p trimmed)
+                              (flush-para)
+                              (push (concatenate 'string indentation trimmed) out-lines))
+                             (t (push trimmed para)))
+                    while pos)
+              (flush-para))
+            (let ((trimmed-lines (loop for l on (nreverse out-lines)
+                                       unless (and (null (cdr l)) (string= (car l) ""))
+                                         collect (car l))))
+              (format nil "~{~a~^~%~}" trimmed-lines)))))))
 
 
 (defmethod slime-documentation ((sym symbol) (type (eql 'gdl-class)))
-  (when-let (prototype (gendl-class-prototype sym))
-    (when-let (doc (gendl:the-object prototype documentation))
+  (let* ((introspect-fn (glime-introspect-fn '#:introspect-object-class))
+         (info (when (and introspect-fn (glime-gdl-class sym))
+                 (funcall introspect-fn sym)))
+         (doc (cond (info (getf info :documentation))
+                    ((gendl-class-prototype sym)
+                     (gendl:the-object (gendl-class-prototype sym) documentation)))))
+    (when doc
       (let* ((description (gdl-clean-doc (getf doc :description)))
-	     (examples (gdl-clean-doc (getf doc :examples))))
-	(when (or description examples)
-	  (with-output-to-string (string)
-	    (when description
-	      (format string " ~a~%" description))
-	    (when (and description examples)
-	      (terpri string))
-	    (when examples
-	      (format string " Examples:~%~a" examples))))))))
+             (examples (gdl-clean-doc (getf doc :examples)))
+             (local-inputs (when info
+                             (remove-if (lambda (m) (getf m :inherited-from))
+                                        (getf info :inputs)))))
+        (when (or description examples local-inputs)
+          (with-output-to-string (string)
+            (when description
+              (format string "~a~%" description))
+            (when local-inputs
+              (format string "~% Inputs:~%")
+              (dolist (m local-inputs)
+                (format string " - ~(~a~)~@[ -- ~a~]~%"
+                        (getf m :name)
+                        (when (stringp (getf m :doc))
+                          (string-trim '(#\Space) (gdl-clean-doc (getf m :doc)))))))
+            (when examples
+              (format string "~% Examples:~%~a" examples))))))))
 
 ;; m-x slime-documentation
 (redefslimefun documentation-symbol (symbol-name)

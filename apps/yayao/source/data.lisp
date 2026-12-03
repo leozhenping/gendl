@@ -113,18 +113,7 @@ a single class (should not normally occur).")
 (defun %gdl-classes-in-precedence (class)
   "List of gdl-class metaobjects from CLASS's precedence list, most
 specific first."
-  (remove-if-not (lambda (c) (typep c 'gdl::gdl-class))
-                 (glisp:class-precedence-list class)))
-
-
-(defun %message-doc-across (classes key)
-  "First non-nil documentation string for message KEY walking CLASSES
-most-specific-first. Returns (values doc defining-class-name). Covers
-the case where a subclass overrides a slot without re-documenting it."
-  (dolist (c classes (values nil nil))
-    (let ((ht (gdl::message-documentation c)))
-      (let ((doc (and ht (gethash key ht))))
-        (when doc (return (values doc (glisp:gl-class-name c))))))))
+  (gdl:gdl-classes-in-precedence class))
 
 
 (defun %internal-message? (key)
@@ -136,147 +125,20 @@ percent character by convention."
 
 
 (defun %collect-messages (class &key include-internal?)
-  "List of message plists for CLASS, sorted by name. Most-specific
-definition wins per message name; :inherited-from names the defining
-class when it is not CLASS itself; :doc-from names the documenting class
-when documentation was found further up the precedence list than the
-definition."
-  (let ((seen (make-hash-table))
-        (cpl (%gdl-classes-in-precedence class))
-        (results nil))
-    (dolist (c cpl)
-      (let ((src-ht (gdl::message-source c))
-            (local? (eq c class)))
-        (loop for (category . accessor) in *message-categories* do
-          (dolist (name (funcall accessor c))
-            (let ((key (intern (symbol-name name) :keyword)))
-              (unless (or (gethash key seen)
-                          (and (not include-internal?) (%internal-message? key)))
-                (setf (gethash key seen) t)
-                (multiple-value-bind (doc doc-class)
-                    (%message-doc-across (member c cpl) key)
-                  (push (list :name key
-                              :category category
-                              :inherited-from (unless local? (glisp:gl-class-name c))
-                              :doc doc
-                              :doc-from (unless (eq doc-class (glisp:gl-class-name c))
-                                          doc-class)
-                              :source (and src-ht (gethash key src-ht)))
-                        results))))))))
-    (sort (nreverse results) #'string< :key (lambda (m) (getf m :name)))))
+  "List of message plists for CLASS, sorted by name, delegating to `gdl:collect-class-messages'."
+  (gdl:collect-class-messages class
+                              :include-internal? include-internal?
+                              :category-style :singular
+                              :sort :name))
 
-
-(defun %split-lines (text)
-  (let ((lines nil) (start 0) (len (length text)))
-    (loop for pos = (position #\Newline text :start start)
-          while pos
-          do (push (string-right-trim '(#\Return) (subseq text start pos)) lines)
-             (setq start (1+ pos))
-          finally (push (string-right-trim '(#\Return) (subseq text start len)) lines))
-    (nreverse lines)))
-
-(defun %all-caps-long? (word)
-  (and (> (length word) 3)
-       (some #'alpha-char-p word)
-       (every (lambda (c) (or (not (alpha-char-p c)) (upper-case-p c))) word)))
 
 (defun %extract-type-sentence (text)
   "Values: (values type-sentence body-text) per DOCSTRING-SPEC.md."
-  (let* ((nl (position #\Newline text))
-         (first-line (string-right-trim '(#\Return) (if nl (subseq text 0 nl) text)))
-         (dot (position #\. first-line)))
-    (if (null dot)
-        (values nil text)
-        (let* ((trimmed (string-trim '(#\Space #\Tab) first-line))
-               (sep (position-if (lambda (c) (member c '(#\Space #\Tab #\.))) trimmed))
-               (first-word (if sep (subseq trimmed 0 sep) trimmed)))
-          (if (or (%all-caps-long? first-word)
-                  (zerop (length trimmed))
-                  (not (or (upper-case-p (char trimmed 0))
-                           (digit-char-p (char trimmed 0)))))
-              (values nil text)
-              (let ((type-sent (string-trim '(#\Space #\Tab) (subseq first-line 0 (1+ dot))))
-                    (rest-first (string-trim '(#\Space #\Tab) (subseq first-line (1+ dot))))
-                    (tail (if nl (subseq text (1+ nl)) "")))
-                (values type-sent
-                        (string-trim '(#\Space #\Tab #\Newline #\Return)
-                                     (cond ((and (plusp (length rest-first)) (plusp (length tail)))
-                                            (format nil "~a~%~a" rest-first tail))
-                                           ((plusp (length rest-first)) rest-first)
-                                           (t tail))))))))))
-
-(defun %section-header-key (line)
-  "Return section keyword when LINE (outside code fences) opens a docstring section."
-  (let ((trimmed (string-right-trim '(#\Space #\Tab) line)))
-    (cond ((string-equal trimmed "## Arguments") :arguments)
-          ((string-equal trimmed "## Optional Arguments") :optional-arguments)
-          ((string-equal trimmed "## Keyword Arguments") :key-arguments)
-          ((string-equal trimmed "## Rest Arguments") :rest-arguments)
-          ((string-equal trimmed "## Examples") :examples)
-          ((and (>= (length line) 10) (string-equal line ":arguments" :end1 10)
-                (or (= (length line) 10) (member (char line 10) '(#\Space #\Tab))))
-           :arguments)
-          ((and (>= (length line) 10) (string-equal line ":&optional" :end1 10)
-                (or (= (length line) 10) (member (char line 10) '(#\Space #\Tab))))
-           :optional-arguments)
-          ((and (>= (length line) 5) (string-equal line ":&key" :end1 5)
-                (or (= (length line) 5) (member (char line 5) '(#\Space #\Tab))))
-           :key-arguments)
-          ((and (>= (length line) 6) (string-equal line ":&rest" :end1 6)
-                (or (= (length line) 6) (member (char line 6) '(#\Space #\Tab))))
-           :rest-arguments)
-          ((and (>= (length line) 9) (string-equal line ":examples" :end1 9)
-                (or (= (length line) 9) (member (char line 9) '(#\Space #\Tab))))
-           :examples)
-          (t nil))))
+  (gdl:extract-docstring-type-sentence text))
 
 (defun parse-docstring (text)
-  "Plist or NIL. Parse TEXT according to `DOCSTRING-SPEC.md`, extracting `:type-sentence`, `:description`, and any section blocks (`:arguments`, `:optional-arguments`, `:key-arguments`, `:rest-arguments`, `:examples`) from both legacy keyword sections and canonical `##` markdown headers."
-  (when (stringp text)
-    (multiple-value-bind (type-sentence body) (%extract-type-sentence text)
-      (let ((sections (make-hash-table))
-            (current :description)
-            (buf nil)
-            (in-fence? nil)
-            (in-pre? nil))
-        (flet ((flush ()
-                 (let ((val (string-trim '(#\Space #\Tab #\Newline #\Return)
-                                         (format nil "~{~a~^~%~}" (nreverse buf)))))
-                   (when (plusp (length val))
-                     (setf (gethash current sections)
-                           (if (gethash current sections)
-                               (format nil "~a~%~%~a" (gethash current sections) val)
-                               val))))
-                 (setq buf nil)))
-          (dolist (line (%split-lines body))
-            (let ((trimmed (string-trim '(#\Space #\Tab) line)))
-              (cond ((and (>= (length trimmed) 3) (string= trimmed "```" :end1 3))
-                     (setq in-fence? (not in-fence?))
-                     (push line buf))
-                    ((and (not in-fence?) (search "<pre" trimmed :test #'char-equal)
-                          (not (search "</pre>" trimmed :test #'char-equal)))
-                     (setq in-pre? t)
-                     (push line buf))
-                    ((and in-pre? (search "</pre>" trimmed :test #'char-equal))
-                     (setq in-pre? nil)
-                     (push line buf))
-                    ((and (not in-fence?) (not in-pre?) (%section-header-key line))
-                     (let ((key (%section-header-key line)))
-                       (flush)
-                       (setq current key)
-                       (unless (char= (char trimmed 0) #\#)
-                         (let* ((sp (position-if (lambda (c) (member c '(#\Space #\Tab))) line))
-                                (rest-line (and sp (string-trim '(#\Space #\Tab) (subseq line sp)))))
-                           (when (and rest-line (plusp (length rest-line)))
-                             (push rest-line buf))))))
-                    (t (push line buf)))))
-          (flush))
-        (let ((result (list :type-sentence type-sentence
-                            :description (or (gethash :description sections) ""))))
-          (dolist (k '(:arguments :optional-arguments :key-arguments :rest-arguments :examples))
-            (when (gethash k sections)
-              (setq result (append result (list k (gethash k sections))))))
-          result)))))
+  "Plist or NIL. Parse TEXT according to `DOCSTRING-SPEC.md', extracting `:type-sentence', `:description`, and any section blocks (`:arguments`, `:optional-arguments`, `:key-arguments`, `:rest-arguments`, `:examples`) from both legacy keyword sections and canonical `##` markdown headers."
+  (gdl:parse-docstring-sections text))
 
 (defun %sanitize-readable (form)
   (cond ((or (null form) (eq form t) (numberp form) (stringp form) (characterp form) (keywordp form))
@@ -363,17 +225,20 @@ describes formats, macros, functions, variables, and standard classes.
          (pkg-kw (intern (package-name (symbol-package symbol)) :keyword)))
     (case kind
       (:object
-       (let* ((doc (gdl::gdl-documentation class))
-              (desc (and (consp doc) (getf doc :description))))
-         (list :kind :object
-               :symbol symbol
-               :package pkg-kw
-               :mixins (glisp:direct-superclass-names class)
-               :doc-format :markdown
-               :documented? (%non-empty-string? desc)
-               :doc doc
-               :doc-parsed (parse-docstring desc)
-               :messages (%collect-messages class :include-internal? include-internal?))))
+       (let* ((info (gdl:introspect-object-class class :include-internal? include-internal?))
+              (doc (getf info :documentation))
+              (desc (and (consp doc) (getf doc :description)))
+              (src-loc (getf info :source-location)))
+         `(,@(list :kind :object
+                   :symbol symbol
+                   :package pkg-kw
+                   :mixins (getf info :direct-superclasses)
+                   :doc-format :markdown
+                   :documented? (%non-empty-string? desc)
+                   :doc doc
+                   :doc-parsed (parse-docstring desc))
+           ,@(when src-loc (list :source-location src-loc))
+           :messages ,(%collect-messages class :include-internal? include-internal?))))
       (:format
        (let* ((gdl-doc (ignore-errors (gdl::gdl-documentation class)))
               (raw-doc (or (and (consp gdl-doc) (getf gdl-doc :description))
@@ -517,12 +382,9 @@ describes formats, macros, functions, variables, and standard classes.
 
 (defun %contains-legacy-html? (text)
   (and (stringp text)
-       (or (search "<tt" text :test #'char-equal)
-           (search "</tt>" text :test #'char-equal)
-           (search "<pre" text :test #'char-equal)
-           (search "</pre>" text :test #'char-equal)
-           (search "<ul" text :test #'char-equal)
-           (search "<dl" text :test #'char-equal))))
+       (some (lambda (tag) (search tag text :test #'char-equal))
+             '("<tt" "</tt>" "<code" "</code>" "<p>" "</p>" "<p "
+               "<br" "<pre" "</pre>" "<ul" "<dl"))))
 
 (defun %canonical-type-sentence? (text)
   (let ((ts (getf (parse-docstring text) :type-sentence)))
@@ -530,53 +392,69 @@ describes formats, macros, functions, variables, and standard classes.
          (<= (length ts) 72)
          t)))
 
-(defun audit-docstrings (&key (packages *default-doc-packages*) include-undocumented?)
-  "Plist. Audit exported symbol docstrings across PACKAGES for `DOCSTRING-SPEC.md` compliance, returning per-package and total counts (`:total`, `:documented`, `:canonical-type-sentence`, `:legacy-html`, `:missing`)."
+(defun %audit-symbol-list (syms include-undocumented? &optional package)
+  (let ((total 0) (doc-count 0) (canon 0) (html 0) (missing 0)
+        (missing-syms nil) (html-syms nil) (non-canon-syms nil))
+    (dolist (sym syms)
+      (let* ((plist (describe-symbol sym))
+             (raw (getf plist :doc))
+             (text (if (consp raw) (getf raw :description) raw)))
+        (incf total)
+        (if (%non-empty-string? text)
+            (progn
+              (incf doc-count)
+              (if (%canonical-type-sentence? text)
+                  (incf canon)
+                  (when include-undocumented? (push sym non-canon-syms)))
+              (when (%contains-legacy-html? text)
+                (incf html)
+                (when include-undocumented? (push sym html-syms))))
+            (progn
+              (incf missing)
+              (when include-undocumented? (push sym missing-syms))))))
+    (let ((rep (append (when package (list :package (%package-keyword package)))
+                       (list :total total
+                             :documented doc-count
+                             :canonical-type-sentence canon
+                             :legacy-html html
+                             :missing missing))))
+      (when include-undocumented?
+        (setq rep (append rep (list :missing-symbols (nreverse missing-syms)
+                                    :legacy-html-symbols (nreverse html-syms)
+                                    :non-canonical-symbols (nreverse non-canon-syms)))))
+      rep)))
+
+(defun audit-docstrings (&key (packages *default-doc-packages* packages-p) symbols include-undocumented?)
+  "Plist. Audit exported symbol docstrings across PACKAGES (or explicit SYMBOLS) for `DOCSTRING-SPEC.md` compliance, returning per-package and total counts (`:total`, `:documented`, `:canonical-type-sentence`, `:legacy-html`, `:missing`)."
   (let ((pkg-reports nil)
+        (sym-report nil)
         (sum-total 0) (sum-doc 0) (sum-canon 0) (sum-html 0) (sum-missing 0))
-    (dolist (package packages)
-      (let ((total 0) (doc-count 0) (canon 0) (html 0) (missing 0)
-            (missing-syms nil) (html-syms nil) (non-canon-syms nil))
-        (dolist (entry (list-symbols package :external-only? t))
-          (let* ((sym (getf entry :symbol))
-                 (plist (describe-symbol sym))
-                 (raw (getf plist :doc))
-                 (text (if (consp raw) (getf raw :description) raw)))
-            (incf total)
-            (if (%non-empty-string? text)
-                (progn
-                  (incf doc-count)
-                  (if (%canonical-type-sentence? text)
-                      (incf canon)
-                      (when include-undocumented? (push sym non-canon-syms)))
-                  (when (%contains-legacy-html? text)
-                    (incf html)
-                    (when include-undocumented? (push sym html-syms))))
-                (progn
-                  (incf missing)
-                  (when include-undocumented? (push sym missing-syms))))))
-        (incf sum-total total)
-        (incf sum-doc doc-count)
-        (incf sum-canon canon)
-        (incf sum-html html)
-        (incf sum-missing missing)
-        (let ((rep (list :package (%package-keyword package)
-                         :total total
-                         :documented doc-count
-                         :canonical-type-sentence canon
-                         :legacy-html html
-                         :missing missing)))
-          (when include-undocumented?
-            (setq rep (append rep (list :missing-symbols (nreverse missing-syms)
-                                        :legacy-html-symbols (nreverse html-syms)
-                                        :non-canonical-symbols (nreverse non-canon-syms)))))
+    (when (or packages-p (not symbols))
+      (dolist (package packages)
+        (let* ((syms (mapcar (lambda (entry) (getf entry :symbol))
+                             (list-symbols package :external-only? t)))
+               (rep (%audit-symbol-list syms include-undocumented? package)))
+          (incf sum-total (getf rep :total))
+          (incf sum-doc (getf rep :documented))
+          (incf sum-canon (getf rep :canonical-type-sentence))
+          (incf sum-html (getf rep :legacy-html))
+          (incf sum-missing (getf rep :missing))
           (push rep pkg-reports))))
-    (list :packages (nreverse pkg-reports)
-          :totals (list :total sum-total
-                        :documented sum-doc
-                        :canonical-type-sentence sum-canon
-                        :legacy-html sum-html
-                        :missing sum-missing))))
+    (when symbols
+      (setq sym-report (%audit-symbol-list symbols include-undocumented?))
+      (unless (or packages-p pkg-reports)
+        (setq sum-total (getf sym-report :total)
+              sum-doc (getf sym-report :documented)
+              sum-canon (getf sym-report :canonical-type-sentence)
+              sum-html (getf sym-report :legacy-html)
+              sum-missing (getf sym-report :missing))))
+    (append (list :packages (nreverse pkg-reports))
+            (when sym-report (list :symbols sym-report))
+            (list :totals (list :total sum-total
+                                :documented sum-doc
+                                :canonical-type-sentence sum-canon
+                                :legacy-html sum-html
+                                :missing sum-missing)))))
 
 
 (defun %format-lambda-list-string (symbol ll)

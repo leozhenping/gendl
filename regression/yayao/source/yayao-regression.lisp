@@ -219,6 +219,61 @@ re-read as fresh objects that CL:EQUAL compares by identity."
              (search "Manifold" pkg-mm)
              (search "topic:cad-exchange" instr))))
 
+    (yayao-check :introspect-metaclass-only
+      (let ((box-info (gdl:introspect-object-class 'geom-base:box))
+            (rev-info (gdl:introspect-object-class 'surf:revolved-surface))
+            (sub-info (gdl:introspect-object-class 'geom-base:subtracted-mesh)))
+        (and (eq (getf box-info :name) 'geom-base:box)
+             (eq (getf box-info :package) :geom-base)
+             (listp (getf box-info :inputs))
+             (listp (getf box-info :computed-slots))
+             (listp (getf box-info :class-precedence-list))
+             (eq (getf rev-info :name) 'surf:revolved-surface)
+             (plusp (length (getf rev-info :inputs)))
+             (eq (getf sub-info :name) 'geom-base:subtracted-mesh)
+             (plusp (length (getf sub-info :inputs))))))
+
+    (yayao-check :describe-and-glime-metaclass-paths
+      (let ((rev-desc (gendl-lisply:describe-object-type "surf:revolved-surface"))
+            (sub-desc (gendl-lisply:describe-object-type "geom-base:subtracted-mesh"))
+            (rev-msgs (gendl-lisply:gendl-messages :type "surf:revolved-surface")))
+        (and (search "revolved-surface" rev-desc)
+             (search "Required inputs" rev-desc)
+             (search "subtracted-mesh" sub-desc)
+             (find "curve" rev-msgs :key (lambda (m) (getf m :name)) :test #'string=))))
+
+    (yayao-check :audit-docstrings-cad-ssot-guard
+      (let* ((pkg-audit (yayao:audit-docstrings
+                         :packages (list :geom-base :manifold-mesh :batten)
+                         :include-undocumented? t))
+             (pkgs (getf pkg-audit :packages))
+             (gb (find :geom-base pkgs :key (lambda (p) (getf p :package))))
+             (mm (find :manifold-mesh pkgs :key (lambda (p) (getf p :package))))
+             (bt (find :batten pkgs :key (lambda (p) (getf p :package))))
+             (cad-syms (remove-if-not
+                        (lambda (s) (or (fboundp s) (boundp s) (find-class s nil)))
+                        '(geom-base:write-usd geom-base:usd geom-base:usd-string
+                          geom-base:write-mesh-stl geom-base:stl-octets
+                          geom-base:stl-check geom-base:stl-report-text
+                          geom-base:read-stl geom-base:scad
+                          geom-base:mesh-solid geom-base:meshed-object
+                          geom-base:united-mesh geom-base:subtracted-mesh
+                          geom-base:intersected-mesh geom-base:stl-file-mesh
+                          geom-base:mesh-boolean-available? geom-base:mesh-boolean-error
+                          surf:batten-geometry-kernel surf:*batten-geometry-kernel*
+                          gdl:gdl-app gdl:make-gdl-app)))
+             (sym-audit (yayao:audit-docstrings :symbols cad-syms :include-undocumented? t))
+             (sym-totals (getf sym-audit :totals)))
+        (and gb mm bt
+             (zerop (getf gb :legacy-html))
+             (zerop (getf mm :legacy-html))
+             (zerop (getf bt :legacy-html))
+             (= (getf mm :canonical-type-sentence) (getf mm :total))
+             (zerop (getf mm :missing))
+             (zerop (getf sym-totals :legacy-html))
+             (zerop (getf sym-totals :missing))
+             (= (getf sym-totals :canonical-type-sentence) (getf sym-totals :total)))))
+
     (let* ((results (reverse *yayao-regression-results*))
            (failed (remove :pass results :key #'cdr)))
       (list :total (length results)
