@@ -4,9 +4,10 @@
 
 (asdf:defsystem #:gwl :description
  "The Gendl™ Generative Web Language (GWL)" :author
- "Dave Cooper, Genworks International" :license
+ "Dave Cooper, Genworks International" :homepage
+ "https://genworks.com/reference/" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261118" :depends-on
+ :version "20261203" :depends-on
  (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro egcl ecl dotcl) :zaserve  #-(or ccl sbcl allegro egcl ecl dotcl) :aserve :cl-who :yason :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists :cl-json :parenscript :cl-base64 :parse-number)
  :around-compile "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/defparameters")

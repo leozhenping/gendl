@@ -4,9 +4,10 @@
 
 (asdf:defsystem #:yayao :description
  "The Gendl™ Yet Another Yet Another One (yayao) -- documentation data layer"
- :author "Genworks International" :license
+ :author "Genworks International" :homepage
+ "https://genworks.com/reference/" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261007" :depends-on
+ :version "20261203" :depends-on
  (:gwl-graphics) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/data")

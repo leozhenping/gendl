@@ -4,9 +4,10 @@
 
 (asdf:defsystem #:batten-kernel :description
  "The Gendl™ NURBS curves and surfaces for surf in portable Common Lisp, on Batten"
- :author "Genworks International" :license
+ :author "Genworks International" :homepage
+ "https://genworks.com/reference/" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261026" :depends-on (:surf :batten) :around-compile
+ :version "20261203" :depends-on (:surf :batten) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "source/kernel") (:file "source/curves")
   (:file "source/surfaces")))

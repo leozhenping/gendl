@@ -30,4 +30,8 @@
            #:render-sample-svgs
            #:sample-class
            #:symbol-detail-html
-           #:render-static-site))
+           #:render-static-site
+           #:export-lisply-corpus
+           #:markdown->texinfo
+           #:install-declt-markdown-hook
+           #:generate-reference-manual))

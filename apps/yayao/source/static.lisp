@@ -380,3 +380,141 @@ geometry, generated from the yayao documentation data layer.~%~%~
 
       (list :pages pages :with-svg with-svg :packages (length packages)
             :files (length file-names)))))
+
+
+;;; ---- Format v4 Lisply Corpus Exporter (CORPUS.md) ----
+
+(defun %corpus-utc-timestamp (&optional (universal-time (get-universal-time)))
+  (multiple-value-bind (sec min hour day month year)
+      (decode-universal-time universal-time 0)
+    (format nil "~4,'0d-~2,'0d-~2,'0dT~2,'0d:~2,'0d:~2,'0dZ"
+            year month day hour min sec)))
+
+(defun %corpus-term-char? (ch)
+  (or (and (char>= ch #\a) (char<= ch #\z))
+      (and (char>= ch #\0) (char<= ch #\9))
+      (char= ch #\_)))
+
+(defun %corpus-extract-terms (text)
+  "List of Strings.  Extract unique lowercase `[a-z0-9_]' runs of length >= 2 in order."
+  (let ((seen (make-hash-table :test #'equal))
+        (terms nil)
+        (len (length text))
+        (i 0))
+    (loop while (< i len)
+          do (let ((ch (char-downcase (char text i))))
+               (if (%corpus-term-char? ch)
+                   (let ((start i))
+                     (incf i)
+                     (loop while (and (< i len) (%corpus-term-char? (char-downcase (char text i))))
+                           do (incf i))
+                     (when (>= (- i start) 2)
+                       (let ((tok (string-downcase (subseq text start i))))
+                         (unless (gethash tok seen)
+                           (setf (gethash tok seen) t)
+                           (push tok terms)))))
+                   (incf i))))
+    (nreverse terms)))
+
+(defun %corpus-preview-line (text)
+  (with-input-from-string (in text)
+    (loop for line = (read-line in nil nil)
+          while line
+          for trimmed = (string-trim '(#\Space #\Tab #\Return) line)
+          when (plusp (length trimmed))
+            return trimmed
+          finally (return ""))))
+
+(defun %corpus-line-count (text)
+  (1+ (count #\Newline text)))
+
+(defun %corpus-cap-text (text max-chars)
+  (if (and max-chars (> (length text) max-chars))
+      (subseq text 0 max-chars)
+      text))
+
+(defun %corpus-normalize-root (root)
+  (let ((s (substitute #\/ #\\ (namestring root))))
+    (if (and (plusp (length s)) (char= (char s (1- (length s))) #\/))
+        s
+        (concatenate 'string s "/"))))
+
+(defun export-lisply-corpus (output-path &key packages
+                                              (name "gendl-reference")
+                                              (distribution :public)
+                                              (repo-root "/projects/gw/gendl/")
+                                              (max-chars 1600))
+  "Plist.  Export documented exported symbols across PACKAGES (default
+`*default-doc-packages*') to OUTPUT-PATH as a Format v4 `CORPUS.md'-compliant
+`.sexp' file with one snippet per documented exported object, format, macro,
+function, variable, or class."
+  (let* ((pkg-list (or packages *default-doc-packages*))
+         (root-slash (%corpus-normalize-root repo-root))
+         (slug (string-downcase name))
+         (source-kw (intern slug :keyword))
+         (now (%corpus-utc-timestamp))
+         (total-bytes 0)
+         (file-entries nil))
+    (dolist (pkg pkg-list)
+      (dolist (entry (list-symbols pkg :external-only? t))
+        (let* ((sym (getf entry :symbol))
+               (plist (describe-symbol sym)))
+          (when (getf plist :documented?)
+            (let* ((md (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                    (describe-symbol-markdown sym)))
+                   (snippet (%corpus-cap-text md max-chars)))
+              (when (plusp (length snippet))
+                (incf total-bytes (length snippet))
+                (let* ((pkg-slug (%sanitize-file-component (format nil "~(~a~)" pkg)))
+                       (sym-slug (%sanitize-file-component (string-downcase (symbol-name sym))))
+                       (rel-path (format nil "reference/~a--~a.md" pkg-slug sym-slug))
+                       (full-path (concatenate 'string root-slash rel-path))
+                       (section (format nil "~(~a:~a~) (~(~a~))" pkg sym (or (getf plist :kind) :symbol)))
+                       (end-line (max 0 (1- (%corpus-line-count snippet))))
+                       (snippet-plist (list :start-line 0
+                                            :end-line end-line
+                                            :snippet snippet
+                                            :preview (%corpus-preview-line snippet)
+                                            :section section
+                                            :language :markdown
+                                            :terms (%corpus-extract-terms snippet))))
+                  (push (list :source source-kw
+                              :path full-path
+                              :repo "gendl"
+                              :repo-root repo-root
+                              :language :markdown
+                              :mtime now
+                              :snippets (list snippet-plist))
+                        file-entries))))))))
+    (setq file-entries (nreverse file-entries))
+    (let* ((checksum (format nil "~d-~d" (length file-entries) total-bytes))
+           (config (list :sources (list (list :name slug :distribution distribution))
+                         :preextract-snippets t
+                         :preextract-max-chars max-chars))
+           (corpus (list :version 4
+                         :generated-at now
+                         :corpus slug
+                         :name slug
+                         :distribution distribution
+                         :generator "yayao-corpus 1"
+                         :checksum checksum
+                         :config config
+                         :files file-entries)))
+      (ensure-directories-exist output-path)
+      (with-open-file (out output-path :direction :output
+                                       :if-exists :supersede
+                                       :if-does-not-exist :create
+                                       :external-format :utf-8)
+        (let ((*print-case* :downcase)
+              (*print-pretty* nil)
+              (*print-level* nil)
+              (*print-length* nil)
+              (*print-circle* nil)
+              (*print-readably* nil)
+              (*package* (find-package :keyword)))
+          (prin1 corpus out)
+          (terpri out)))
+      (list :path (namestring output-path)
+            :files (length file-entries)
+            :snippets (length file-entries)
+            :bytes total-bytes))))
