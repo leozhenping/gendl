@@ -544,8 +544,7 @@ interned, whatever a file holds."
             (setq acc (%usd-mat4-mul acc (%usd-op-matrix prim op))))))))
 
 (defun usd-compose-xforms (prim &optional (parent-xform (%usd-mat4-identity)))
-  "Return a copy of PRIM with :world-xform (16-element double-float row-major
-USD matrix4d) attached to PRIM and recursively to all descendants and variantSets."
+  "Plist. Return a copy of PRIM with `:world-xform` (16-element double-float row-major USD `matrix4d`) attached to PRIM and recursively to all descendants and `variantSets`."
   (let* ((local (%usd-prim-local-xform prim))
          (world (%usd-mat4-mul local parent-xform))
          (copy (copy-list prim)))
@@ -590,16 +589,9 @@ The inverse of the turn the usd lens writes for :up-axis :y."
                                      0d0  0d0 0d0 1d0)))
 
 (defun parse-usd-string (text &key (z-up? t))
-  "Parse an OpenUSD ASCII (.usda) stage string in pure Common Lisp.
-Returns a plist with :metadata, :up-axis (as the stage says, \"Y\" when
-it says nothing), :meters-per-unit, :default-prim, :z-up? and :prims (list of
-prim plists with composed :world-xform).
+  "Plist. Parse an OpenUSD ASCII (`.usda`) stage string in pure Common Lisp, returning `:metadata`, `:up-axis`, `:meters-per-unit`, `:default-prim`, `:z-up?`, and `:prims` (prim plists with composed `:world-xform`).
 
-Gendl is Z-up.  With Z-UP? true (the default) a stage whose upAxis is Y
-has every :world-xform composed with the turn that brings it to Z-up, so
-what is read lands where a Gendl model would put it; the answer's :z-up?
-says whether that was done.  With Z-UP? nil the transforms are the stage's
-own."
+With Z-UP? true (the default), a stage whose `upAxis` is `\"Y\"` has every `:world-xform` rotated to Gendl's Z-up convention; `:z-up?` in the result reports whether the stage is now Z-up."
   (let* ((lex (make-%usd-lexer :src text :pos 0 :len (length text)))
          (stage-meta (when (eq (car (%ul-peek-token lex)) :lparen)
                        (%usd-parse-metadata lex)))
@@ -623,8 +615,7 @@ own."
             :prims (nreverse prims)))))
 
 (defun parse-usd-file (pathname &key (z-up? t))
-  "Parse an OpenUSD ASCII (.usda) file at PATHNAME in pure Common Lisp, as
-parse-usd-string does."
+  "Plist. Parse an OpenUSD ASCII (`.usda`) file at PATHNAME in pure Common Lisp, as `parse-usd-string` does."
   (with-open-file (in pathname :direction :input :external-format :utf-8)
     (let* ((len (file-length in))
            (buf (make-string len))
@@ -632,8 +623,7 @@ parse-usd-string does."
       (parse-usd-string (if (= n len) buf (subseq buf 0 n)) :z-up? z-up?))))
 
 (defun usd-parse-usdz (source &key (verify-crc? t) (z-up? t))
-  "Unpack a USDZ archive SOURCE (pathname or byte vector) and parse its root
-.usda layer in pure Common Lisp, as parse-usd-string does."
+  "Plist. Unpack a USDZ archive SOURCE (pathname or byte vector) and parse its root `.usda` layer in pure Common Lisp, as `parse-usd-string` does."
   (multiple-value-bind (usda-text entry-name entries)
       (read-usdz-root-layer source :verify-crc? verify-crc?)
     (let ((stage (parse-usd-string usda-text :z-up? z-up?)))
@@ -653,9 +643,7 @@ parse-usd-string does."
     tbl))
 
 (defun usd-collect-prims (stage &key type (skip-prototypes? t) variant-selections)
-  "Collect all prim plists in STAGE (recursively), optionally filtered by TYPE
-string (e.g., \"BrepArray\" or \"Mesh\").  Resolves active variantSet choices
-and _Prototypes instance references with composed world transforms."
+  "List of Plists. Collect all prim plists in STAGE recursively, optionally filtered by TYPE string (e.g., `\"BrepArray\"` or `\"Mesh\"`), resolving active `variantSet` choices and `_Prototypes` references."
   (let ((acc nil)
         (protos (%usd-index-prototypes stage)))
     (labels ((walk (p)
@@ -693,9 +681,7 @@ and _Prototypes instance references with composed world transforms."
     (nreverse acc)))
 
 (defun usd-extract-prefixed-attrs (stage prefix)
-  "Collect an alist of (prim-path . ((attr-name . value) ...)) for every
-attribute in STAGE whose name starts with PREFIX (e.g., \"gendl:\", \"sysml:\",
-or \"physics:\")."
+  "Alist. Collect `(prim-path . ((attr-name . value) ...))` for every attribute in STAGE whose name starts with PREFIX (e.g., `\"gendl:\"`, `\"sysml:\"`, or `\"physics:\"`)."
   (let ((plen (length prefix))
         (out nil))
     (dolist (p (usd-collect-prims stage) (nreverse out))
@@ -709,7 +695,7 @@ or \"physics:\")."
           (push (cons (getf p :path) (nreverse hits)) out))))))
 
 (defun usd-node-mesh-solid (mesh-prim &key (apply-xform? t))
-  "Construct a geom-base:mesh-solid from a parsed USD def Mesh prim plist."
+  "Mesh Solid or NIL. Construct a `geom-base:mesh-solid` from a parsed USD `def Mesh` prim plist."
   (let* ((raw-pts (%usd-attr-val mesh-prim "points"))
          (counts (%usd-attr-val mesh-prim "faceVertexCounts"))
          (indices (%usd-attr-val mesh-prim "faceVertexIndices"))

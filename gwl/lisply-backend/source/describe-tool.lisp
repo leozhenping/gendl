@@ -179,11 +179,11 @@ from.  Signals an error naming NAME when no such type is defined."
  "describe_object"
  (make-tool-def
   :name "describe_object"
-  :description "Describe a Gendl/GDL object type: its description and mixins, its input slots (required and optional) with their documentation, and its documented computed slots, children and functions. Use it to learn what a type takes -- box, cylinder, global-polygon-projection, subtracted-solid, extruded-solid -- before writing it into a define-object. Nothing is evaluated beyond making a prototype."
+  :description "Describe a Gendl/GDL object type: its description and mixins, its input slots (required and optional) with their documentation, and its documented computed slots, children and functions. Use it to learn what a type takes -- box, cylinder, global-polygon-projection, box-solid, subtracted-solid, extruded-solid, mesh-solid, united-mesh, b-spline-surface, gdl-app -- before writing it into a define-object. For functions, macros, variables, and formats (e.g. write-usd, usd, read-usd), use get_docs(id=\"ref:<pkg>:<sym>\"). Nothing is evaluated beyond making a prototype."
   :properties
   '(("type"
      . (("type" . "string")
-        ("description" . "The type's name as written in a define-object, e.g. cylinder-solid or surf:subtracted-solid.")))
+        ("description" . "The type's name as written in a define-object, e.g. cylinder-solid, surf:subtracted-solid, mesh-solid, united-mesh, b-spline-surface, or gdl-app.")))
     ("package"
      . (("type" . "string")
         ("description" . "Package in which to read the name (default GDL-USER)."))))

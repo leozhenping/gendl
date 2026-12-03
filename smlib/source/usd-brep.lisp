@@ -66,6 +66,7 @@
   (not (null (ignore-errors (cffi:foreign-symbol-pointer "GendlUsdBrep_Create")))))
 
 (defmethod usd-brep-export-available? ((geometry-kernel geometry-kernel))
+  "Boolean. Return true when the loaded SMLib library exports `GendlUsdBrep_Create`."
   (%usd-brep-symbol-present?))
 
 (defun %usd-brep-read-doubles (handle array-id)
@@ -112,12 +113,7 @@
 
 (defmethod brep-extract-usd-data ((geometry-kernel geometry-kernel) brep
                                   &key (export-uv-curves? t) world-to-local)
-  "Extract flat OpenUSD omniSolid BrepArray arrays from BREP (a surf:brep).
-Returns a plist of topology and geometry arrays, or NIL when the loaded
-SMLib library lacks the GendlUsdBrep_* extractor (e.g., SMLib 8.11.0).
-WORLD-TO-LOCAL, when non-NIL, is a sequence of 12 numbers representing the
-rigid frame [ox oy oz r0x r0y r0z r1x r1y r1z r2x r2y r2z] mapping world
-coordinates into the owning Xform's local frame."
+  "Plist or NIL. Extract flat OpenUSD `omniSolid` `BrepArray` arrays from BREP (a `surf:brep`), or `nil` when the loaded SMLib library lacks `GendlUsdBrep_*` (e.g., SMLib 8.11.0). WORLD-TO-LOCAL, when non-`nil`, is a 12-number rigid frame `[ox oy oz r0x r0y r0z r1x r1y r1z r2x r2y r2z]` mapping world coordinates into the owning `Xform`."
   (unless (%usd-brep-symbol-present?)
     (return-from brep-extract-usd-data nil))
   (let* ((native (the-object brep %native-brep%))
@@ -268,6 +264,7 @@ coordinates into the owning Xform's local frame."
   (not (null (ignore-errors (cffi:foreign-symbol-pointer "GendlUsdBrepImport_Build")))))
 
 (defmethod usd-brep-import-available? ((geometry-kernel geometry-kernel))
+  "Boolean. Return true when the loaded SMLib library exports `GendlUsdBrepImport_Build`."
   (%usd-brep-import-symbol-present?))
 
 (defun %usd-brep-push-doubles (handle array-id seq)
@@ -374,12 +371,7 @@ coordinates into the owning Xform's local frame."
 
 (defmethod brep-import-usd-data ((geometry-kernel geometry-kernel) brep-array-data
                                  &key (heal? nil) world-xform)
-  "Construct live SMLib SmBrep native handles (tagged iw-brep pointers with
-GC finalizers) from BREP-ARRAY-DATA, a plist of flat OpenUSD omniSolid
-BrepArray arrays.  Returns a list of tagged iw-brep handles (one per packed
-B-rep in brep:regionCount), or NIL when the loaded SMLib library lacks the
-GendlUsdBrepImport_* importer (e.g., SMLib 8.11.0).  WORLD-XFORM, when
-non-NIL, is a 16-element row-major USD matrix4d sequence."
+  "List of Native B-Reps or NIL. Construct live SMLib `SmBrep` native handles (tagged `iw-brep` pointers with GC finalizers) from BREP-ARRAY-DATA, returning one per B-rep in `brep:regionCount`, or `nil` when the loaded SMLib library lacks `GendlUsdBrepImport_*` (e.g., SMLib 8.11.0). WORLD-XFORM, when non-`nil`, is a 16-element row-major USD `matrix4d` sequence."
   (unless (%usd-brep-import-symbol-present?)
     (return-from brep-import-usd-data nil))
   (let ((handle (%gendl-usd-brep-import-create)))

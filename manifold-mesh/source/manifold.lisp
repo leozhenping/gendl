@@ -35,9 +35,7 @@
 ;; found), and what it returns is closed in the same sense.
 
 (defparameter *library-path* nil
-  "String or pathname, or nil.  Where the C binding's shared library is,
-for a deployment that keeps it somewhere the system does not look; nil
-finds it by name.")
+  "String, Pathname, or NIL. Explicit path to the Manifold C binding shared library (`libmanifoldc`), or `nil` to locate it by standard library search.")
 
 (cffi:define-foreign-library manifoldc
   (:darwin (:or "libmanifoldc.3.dylib" "libmanifoldc.dylib"))
@@ -51,8 +49,7 @@ finds it by name.")
 (defvar *library-lock* (bordeaux-threads:make-lock "manifold library"))
 
 (defun load-library ()
-  "Open the Manifold C binding if it is not open.  True, or an error from
-the foreign loader."
+  "Boolean. Open the Manifold C binding (`libmanifoldc`) if not already open, returning true or signaling a foreign-loader error."
   (or (and *library* (cffi:foreign-library-loaded-p *library*))
       (bordeaux-threads:with-lock-held (*library-lock*)
         (or (and *library* (cffi:foreign-library-loaded-p *library*))
@@ -62,7 +59,7 @@ the foreign loader."
               t)))))
 
 (defun available? ()
-  "True when the library is open or can be opened."
+  "Boolean. Return true when the Manifold C binding library (`libmanifoldc`) is open or can be opened."
   (and (ignore-errors (load-library)) t))
 
 (defmacro without-float-traps (&body body)
@@ -180,10 +177,7 @@ points) and a vector of triangles (lists of three indices)."
       (call "manifold_delete_meshgl64" :void :pointer foreign-mesh))))
 
 (defun mesh-boolean (operation operands)
-  "The engine function geom-base:*mesh-boolean-engine* names: OPERATION
-on OPERANDS, as documented there.  An operand's meshes are joined first;
-then the operands are joined, the later ones are taken from the first, or
-their common part is kept."
+  "Vector and Vector (Values). Manifold boolean engine implementing `geom-base:*mesh-boolean-engine*`: performs OPERATION (`:union`, `:difference`, `:intersection`, or `:probe`) on OPERANDS and returns `(values vertices triangles)`. Each operand's meshes are unioned first, then combined according to OPERATION."
   (when (eq operation :probe)
     (return-from mesh-boolean (available?)))
   (handler-case (load-library)

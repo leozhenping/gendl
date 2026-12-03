@@ -242,15 +242,9 @@ plist expected by surf:brep-import-usd-data."
                              (apply-xform? t)
                              (z-up? t)
                              variant-selections)
-  "Read an OpenUSD ASCII (.usda) file (or string when STRING? is true) into
-live Gendl objects.  When the loaded geometry kernel exports the
-GendlUsdBrepImport_* entry points, every omniSolid BrepArray prim is
-reconstructed via SmBrep::MakeTopologyFromData into live surf:brep objects.
-On older kernels (e.g., SMLib 8.11.0) or without a solids kernel, steps aside
-cleanly with :breps NIL and :brep-import-available? NIL while still returning
-parsed meshes, stage metadata, UsdPhysics, gendl:*, and sysml:* attributes.
-A Y-up stage is brought to Gendl's Z-up unless Z-UP? is nil
-(geom-base:parse-usd-string)."
+  "Plist. Read an OpenUSD ASCII (`.usda`) file (or string when STRING? is true) into live Gendl objects, returning `:stage`, `:up-axis`, `:z-up?`, `:meters-per-unit`, `:default-prim`, `:brep-import-available?`, `:brep-prim-count`, `:breps`, `:brep-records`, `:meshes`, `:physics`, `:gendl-attributes`, and `:sysml-attributes`.
+
+When GEOMETRY-KERNEL supports `usd-brep-import-available?`, each `omniSolid` `BrepArray` prim is reconstructed into a live `surf:brep`; otherwise `:breps` is `nil` while parsed meshes and metadata are still returned. A Y-up stage is rotated to Z-up unless Z-UP? is `nil`."
   (let ((stage (if string?
                    (parse-usd-string source :z-up? z-up?)
                    (parse-usd-file source :z-up? z-up?))))
@@ -268,9 +262,7 @@ A Y-up stage is brought to Gendl's Z-up unless Z-UP? is nil
                               (apply-xform? t)
                               (z-up? t)
                               variant-selections)
-  "Unpack a 64-byte-aligned OpenUSD (.usdz) archive (pathname or byte vector)
-and reconstruct live Gendl surf:brep solids, meshes, and metadata, as
-read-usd does."
+  "Plist. Unpack a 64-byte-aligned OpenUSD (`.usdz`) archive (pathname or byte vector) and reconstruct live Gendl `surf:brep` solids, meshes, and metadata, as `read-usd` does."
   (let ((stage (usd-parse-usdz source :verify-crc? verify-crc? :z-up? z-up?)))
     (%usd-stage-import stage
                        :geometry-kernel geometry-kernel
@@ -282,9 +274,7 @@ read-usd does."
 (defun usd-read-breps (source &key (string? nil) (usdz? nil)
                                    (geometry-kernel *geometry-kernel*)
                                    (heal? nil) (apply-xform? t) (z-up? t) variant-selections)
-  "Convenience wrapper returning the list of live surf:brep objects imported
-from SOURCE (.usda pathname, .usda string with :string? t, or .usdz archive
-with :usdz? t)."
+  "List of Breps. Convenience wrapper returning the list of live `surf:brep` objects imported from SOURCE (`.usda` pathname, `.usda` string with `:string? t`, or `.usdz` archive with `:usdz? t`)."
   (getf (if usdz?
             (read-usdz source :geometry-kernel geometry-kernel :heal? heal? :apply-xform? apply-xform?
                               :z-up? z-up? :variant-selections variant-selections)
@@ -320,16 +310,7 @@ with :usdz? t)."
 (defun sysml-v2-usd-demo (&key (sysml-text *default-sysml-v2-bracket-spec*)
                                (usdz? t)
                                (round-trip? t))
-  "Execute a complete pure-CL SysML v2 -> Gendl -> OpenUSD digital thread:
-1. Parse SysML v2 textual part parameters and requirement constraints.
-2. Instantiate parametric Gendl solids (standard + lightweight variants) via
-   surf:subtracted-solid and compute exact SMLib mass/volume/inertia properties.
-3. Evaluate SysML v2 requirement satisfaction (PASS/FAIL + mass margin).
-4. Emit OpenUSD (.usda and optionally 64-byte-aligned .usdz) carrying exact
-   omniSolid BrepArray, companion Mesh, UsdPhysics, parametric variantSets,
-   and sysml:* requirement/verification/traceability attributes.
-5. Optionally round-trip the emitted .usda back into live Gendl surf:brep
-   solids and verify volume/mass parity."
+  "Plist. Execute a pure-CL SysML v2 -> Gendl -> OpenUSD digital thread: parse SysML v2 parameters and requirements, build standard/lightweight `surf:subtracted-solid` parts, evaluate constraints, emit `.usda`/`.usdz` carrying `BrepArray`, `Mesh`, `UsdPhysics`, `variantSets`, and `sysml:*` attributes, and optionally round-trip via `read-usd`."
   (let* ((parsed (parse-sysml-v2-subset sysml-text))
          (part (first (getf parsed :parts)))
          (w (%sysml-part-attr part "width" 40d0))

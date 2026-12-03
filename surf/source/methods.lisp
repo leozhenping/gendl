@@ -817,18 +817,34 @@ as lists of indexes into it -- here the mesh of the brep made from SURFACE."
   
 (define-vanilla-wrapper create-planar-face (brep curves-3d tolerance))
 
+(defgeneric usd-brep-export-available? (geometry-kernel)
+  (:documentation "Boolean. Return true when GEOMETRY-KERNEL supports extracting exact `omniSolid` `BrepArray` data for OpenUSD export."))
+
 (defmethod usd-brep-export-available? ((geometry-kernel vanilla-geometry-kernel))
+  "Boolean. Default fallback returning `nil` when no OpenUSD B-rep export kernel is present."
   nil)
+
+(defgeneric brep-extract-usd-data (geometry-kernel brep &key export-uv-curves? world-to-local)
+  (:documentation "Plist or NIL. Extract flat OpenUSD `omniSolid` `BrepArray` topology and geometry arrays from BREP on GEOMETRY-KERNEL, or `nil` when unsupported."))
 
 (defmethod brep-extract-usd-data ((geometry-kernel vanilla-geometry-kernel) brep
                                   &key (export-uv-curves? t) world-to-local)
+  "Plist or NIL. Default fallback returning `nil` when no OpenUSD B-rep export kernel is present."
   (declare (ignore brep export-uv-curves? world-to-local))
   nil)
 
+(defgeneric usd-brep-import-available? (geometry-kernel)
+  (:documentation "Boolean. Return true when GEOMETRY-KERNEL supports importing exact `omniSolid` `BrepArray` data from OpenUSD into live `surf:brep` objects."))
+
 (defmethod usd-brep-import-available? ((geometry-kernel vanilla-geometry-kernel))
+  "Boolean. Default fallback returning `nil` when no OpenUSD B-rep import kernel is present."
   nil)
+
+(defgeneric brep-import-usd-data (geometry-kernel brep-array-data &key heal? world-xform)
+  (:documentation "List of Native B-Reps or NIL. Construct live native B-rep handles on GEOMETRY-KERNEL from flat OpenUSD `BrepArray` data, or `nil` when unsupported."))
 
 (defmethod brep-import-usd-data ((geometry-kernel vanilla-geometry-kernel) brep-array-data
                                  &key (heal? nil) world-xform)
+  "List of Native B-Reps or NIL. Default fallback returning `nil` when no OpenUSD B-rep import kernel is present."
   (declare (ignore brep-array-data heal? world-xform))
   nil)

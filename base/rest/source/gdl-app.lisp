@@ -174,140 +174,101 @@ Please contact info@genworks.com and/or consult base/rest/source/gdl-app.lisp in
 
 #-allegro
 (define-object gdl-app (gdl-app-scripts-mixin)
-  :documentation (:description "
-This object serves as the driver for the build process for GDL runtime
-applications. There is also an undocumented function called
-`make-gdl-app`; in order to perform a runtime build process,
-simply make an instance of this object with the appropriate input
-values, and invoke `(the make!)` on it, or call
-`make-gdl-app` with the same arguments as the input-slot you
-give to this object.
-"
+  :documentation (:description "Driver Object. Builds standalone GDL runtime executables and distributions from application FASLs, static folders, and startup hooks. Instantiate `gdl-app` and send `(the make!)`, or call `make-gdl-app` with the same keyword arguments."
 
-                               :examples "
+                               :examples "```lisp
+(in-package :gdl-user)
 
-```lisp
- (in-package :gdl-user)
+(make-gdl-app :application-name \"moon-shot\"
+              :destination-directory \"/tmp/moon-shot/\"
+              :overwrite? t
+              :application-fasls (list \"/fasl-home/booster-rocket.fasl\"
+                                       \"/fasl-home/lunar-module.fasl\"))
+```"
 
- (make-gdl-app :application-name \"moon-shot\" :destination-directory  \"/tmp/moon-shot/\"
-               :overwrite? t :application-fasls (list \"/fasl-home/booster-rocket.fasl\"
-                                                      \"/fasl-home/lunar-module.fasl\"))
-```
-
-
-"
-
-                               :author "Dave Cooper, Genworks International")
+                               :author "Genworks International")
 
 
 
   :input-slots
-  ((build-level :runtime)
+  (("Keyword. Target distribution level (for example `:runtime`, `:pro`, or `:gwl`). Defaults to `:runtime`."
+    build-level :runtime)
 
-   (application-class 'gendl-runtime-system)  ;; useful for CCL, have to port to SBCL and others.
+   ("Symbol. Application class for Clozure CL `save-application`. Defaults to `'gendl-runtime-system`."
+    application-class 'gendl-runtime-system)  ;; useful for CCL, have to port to SBCL and others.
 
-   ("String. The name which will be used for your
-                 application's executable and possibly image file. Defaults to
-                 \"gdl-test-runtime\"."  application-name "gdl-test-runtime")
+   ("String. Name used for the generated application executable and image file. Defaults to `\"gdl-test-runtime\"`."
+    application-name "gdl-test-runtime")
 
 
-   (application-source-home nil) (static-folders nil)
+   ("Pathname or NIL. Optional root directory of the application source tree."
+    application-source-home nil)
+
+   ("List of Strings or NIL. Optional static asset subdirectory names associated with the application."
+    static-folders nil)
    
 
    
 
-   ("Lisp Function of zero arguments.
-This function will be run in the initiating image before the build is begun."
+   ("Function or NIL. Zero-argument function called in the initiating image before the build begins."
     pre-make-function nil)
 
 
-   ("Lisp Function of zero arguments.
-This function will be run in the initiating image after the build is complete."
+   ("Function or NIL. Zero-argument function called in the initiating image after the build completes."
     post-make-function nil)
 
-   ("Lisp expression. This form will be evaluated in the image being
-       built, before the loading of application-fasls begins, but
-       after the GDL runtime modules are loaded.  Defaults to nil."
+   ("Form or NIL. Expression evaluated in the target image after GDL runtime modules load and before `application-fasls` load. Defaults to `nil`."
     pre-load-form nil)
 
-   ("Lisp expression. This form will be evaluated in the image being
-       built, after the loading of application-fasls is complete.
-       Defaults to nil."
+   ("Form or NIL. Expression evaluated in the target image after `application-fasls` finish loading. Defaults to `nil`."
     post-load-form nil)
 
 
-   ("Boolean. Indicates whether a build will overwrite a previously
-       existing destination directory. Defaults to nil."
+   ("Boolean. When true, overwrite an existing `destination-directory`. Defaults to `nil`."
     overwrite? nil)
 
-   ("Function, t, or nil. Validates the target of overwrite? before
-    deleting. T is unconditional \"yes\" - use at your own risk."
+   ("Function, T, or NIL. Validator called on `destination-directory` before deletion when `overwrite?` is true (`t` deletes unconditionally)."
     overwrite-validation-function nil)
 
-   ("Pathname. Indicates the directory to be created or overwritten
-       for producing the runtime distribution.  Defaults to a
-       directory called `(the application-name)` in the system
-       temporary directory, returned by
-       `(glisp:temporary-folder)`."
+   ("Pathname. Directory created or overwritten for the runtime distribution. Defaults to `(the application-name)` under `(glisp:temporary-folder)`."
     destination-directory
     (merge-pathnames
      (make-pathname :directory (list :relative (the application-name)))
      (glisp:temporary-folder)))
 
 
-   (display-string (string-capitalize (the application-name)))
+   ("String. Human-readable display label, defaulting to capitalized `(the application-name)`."
+    display-string (string-capitalize (the application-name)))
 
-   ("Lambda expression with empty argument list or symbol naming a
-       function with no arguments. This will be run when the runtime
-       application starts up. The alternative to using this to achieve
-       initializations is to put expressions in a gdlinit.cl or
-       .gdlinit.cl in the application directory or user home
-       directory. Defaults to nil."  restart-init-function *restart-init-function*)
+   ("Function Designator or NIL. Zero-argument function run at runtime application startup before `restart-app-function`. Defaults to `*restart-init-function*`."
+    restart-init-function *restart-init-function*)
 
-   ("Lambda expression with empty argument list or symbol naming a
-       function with no arguments. This will be run when the runtime
-       application starts up. The alternative to using this to achieve
-       initializations is to put expressions in a gdlinit.cl or
-       .gdlinit.cl in the application directory or user home
-       directory. Defaults to nil."  restart-app-function *restart-app-function*)
+   ("Function Designator or NIL. Zero-argument main entry function run at runtime application startup. Defaults to `*restart-app-function*`."
+    restart-app-function *restart-app-function*)
 
 
-   ("List of pathnames. This list should contain the pre-compiled
-       fasls for your GDL application, in correct load order. These
-       can be produced, for example, by calling
-       `genworks:cl-lite` with the `:create-fasl?`
-       keyword argument set to `t`. If you are using the ASDF
-       build management system, note that ASDF3 is now capable of
-       producing a single fasl file for your application including its
-       ASDF/Quicklisp dependencies, using 
+   ("List of Pathnames. Pre-compiled FASL files for the GDL application in load order, produced via `cl-lite` (`:create-fasl? t`) or ASDF `monolithic-compile-bundle-op`.
 
 ```lisp
-         (asdf:operate 'asdf:monolithic-compile-bundle-op :your-application-system-name)
-         (asdf:output-file 'asdf:monolithic-compile-bundle-op :your-application-system-name)
-    
-```
-
-
-
-               See the ASDF documentation for details. "
+(asdf:operate 'asdf:monolithic-compile-bundle-op :your-application-system-name)
+(asdf:output-file 'asdf:monolithic-compile-bundle-op :your-application-system-name)
+```"
     application-fasls nil)
 
 
    ;;
    ;; FLAG -- implement this.
    ;;
-   ("Number. The size of the reserved space which will be requested
-       from the OS when the produced application starts up.  Defaults
-       to 800000000 (eight hundred million) bytes."  lisp-heap-size
-       800000000)
+   ("Integer. Reserved heap space in bytes requested from the OS at startup. Defaults to 800000000."
+    lisp-heap-size
+    800000000)
 
-   ("String. The contents of this string will be copied to a file
-       gdlinit.cl and placed in the destination-directory. Default is
-       empty string."
+   ("String. Contents written to `gdlinit.cl` inside `destination-directory`. Defaults to empty string."
     gdlinit-content "")
 
 
-   (swank-port (case (getf (the ci-info) :branch)
+   ("Integer. Default Swank port selected from `:ci-info` branch (`1088` for `:master`/`:main`, `10088` for `:devo`, `10098` otherwise)."
+    swank-port (case (getf (the ci-info) :branch)
                  ((:master :main) 1088)
                  (:devo 10088)
                  (otherwise 10098))))
@@ -549,8 +510,7 @@ This function will be run in the initiating image after the build is complete."
 
 #-allegro
 (defun make-gdl-app (&rest args)
-    "Void. This function simply passes its arguments to an instance of gdl-app. Please
-see that object definition for the documentation of the inputs."
+  "Pathname. Build a standalone GDL runtime distribution by instantiating `gdl-app` with ARGS and sending `(the make!)`, returning the destination directory pathname. See `gdl-app` for all supported keyword arguments."
   (the-object (apply #'make-object 'gdl-app args) make!))
 
 

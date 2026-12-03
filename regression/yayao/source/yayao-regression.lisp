@@ -146,6 +146,79 @@ re-read as fresh objects that CL:EQUAL compares by identity."
       (search "<tt>legacy</tt>"
               (yayao:render-markdown "Some <tt>legacy</tt> markup.")))
 
+    (yayao-check :list-symbols-includes-formats-and-functions
+      (let ((gb (yayao:list-symbols :geom-base))
+            (mm (yayao:list-symbols :manifold-mesh))
+            (bt (yayao:list-symbols :batten)))
+        (and (find-if (lambda (e) (and (eq (getf e :symbol) 'geom-base:usd)
+                                       (eq (getf e :kind) :format)))
+                      gb)
+             (find-if (lambda (e) (and (eq (getf e :symbol) 'geom-base:write-usd)
+                                       (eq (getf e :kind) :function)))
+                      gb)
+             (find-if (lambda (e) (and (eq (getf e :symbol) 'manifold-mesh:mesh-boolean)
+                                       (eq (getf e :kind) :function)))
+                      mm)
+             (> (length bt) 50))))
+
+    (yayao-check :describe-format-and-markdown
+      (let* ((usd-plist (yayao:describe-symbol 'geom-base:usd))
+             (usd-md (yayao:describe-symbol-markdown 'geom-base:usd))
+             (fn-md (yayao:describe-symbol-markdown 'geom-base:write-usd))
+             (mm-md (yayao:describe-symbol-markdown 'manifold-mesh:mesh-boolean)))
+        (and (eq (getf usd-plist :kind) :format)
+             (getf usd-plist :slots)
+             (%yayao-round-trip? usd-plist)
+             (search "Format Slots" usd-md)
+             (search "write-usd" fn-md)
+             (search "mesh-boolean" mm-md))))
+
+    (yayao-check :parse-docstring-sections
+      (let ((parsed (yayao:parse-docstring
+                     (format nil "Boolean. Return true if valid.~%~%## Arguments~%- `x` -- Input.~%~%## Examples~%```lisp~%(ok? t)~%```"))))
+        (and (equal (getf parsed :type-sentence) "Boolean.")
+             (search "Return true if valid." (getf parsed :description))
+             (search "Input." (getf parsed :arguments))
+             (search "(ok? t)" (getf parsed :examples)))))
+
+    (yayao-check :audit-docstrings-structured
+      (let* ((audit (yayao:audit-docstrings :packages (list :geom-base :manifold-mesh)))
+             (pkgs (getf audit :packages))
+             (gb (find :geom-base pkgs :key (lambda (p) (getf p :package))))
+             (mm (find :manifold-mesh pkgs :key (lambda (p) (getf p :package)))))
+        (and gb mm
+             (zerop (getf gb :legacy-html))
+             (= (getf mm :documented) (getf mm :total))
+             (zerop (getf mm :missing)))))
+
+    (yayao-check :static-site-llms-files
+      (let ((dir (merge-pathnames (format nil "yayao-reg-~a/" (get-universal-time))
+                                  (glisp:temporary-folder))))
+        (unwind-protect
+             (let* ((res (yayao:render-static-site :output-directory dir
+                                                   :packages (list :manifold-mesh)))
+                    (llms (uiop:read-file-string (merge-pathnames "llms.txt" dir)))
+                    (full (uiop:read-file-string (merge-pathnames "llms-full.txt" dir))))
+               (and (>= (getf res :pages) 4)
+                    (search "https://genworks.dev/" llms)
+                    (search "llms-full.txt" llms)
+                    (search "manifold-mesh" llms)
+                    (search "mesh-boolean" full)))
+          (ignore-errors (uiop:delete-directory-tree dir :validate t)))))
+
+    (yayao-check :lisply-dynamic-docs-and-instructions
+      (let ((doc-list (gendl-lisply:lisply-doc-list))
+            (cad (gendl-lisply:fetch-lisply-doc "topic:cad-exchange"))
+            (ref-fn (gendl-lisply:fetch-lisply-doc "ref:manifold-mesh:mesh-boolean"))
+            (pkg-mm (gendl-lisply:fetch-lisply-doc "pkg:manifold-mesh"))
+            (instr (gendl-lisply:lisply-bot-instructions)))
+        (and (find "topic:cad-exchange" (cdr (assoc :docs doc-list))
+                   :key (lambda (e) (cdr (assoc :id e))) :test #'string=)
+             (search "OpenUSD" cad)
+             (search "mesh-boolean" ref-fn)
+             (search "Manifold" pkg-mm)
+             (search "topic:cad-exchange" instr))))
+
     (let* ((results (reverse *yayao-regression-results*))
            (failed (remove :pass results :key #'cdr)))
       (list :total (length results)

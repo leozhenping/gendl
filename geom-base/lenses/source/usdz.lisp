@@ -88,9 +88,7 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
     (sequence (coerce data '(simple-array (unsigned-byte 8) (*))))))
 
 (defun pack-usdz (entries)
-  "Pack ENTRIES, a list of (filename . data) pairs where DATA is a UTF-8 string
-or byte sequence, into a 64-byte-aligned uncompressed USDZ octet vector.
-The first entry should be the root .usda or .usdc file."
+  "Octet Vector. Pack ENTRIES, a list of `(filename . data)` pairs where DATA is a UTF-8 string or byte sequence, into a 64-byte-aligned uncompressed USDZ octet vector. The first entry should be the root `.usda` or `.usdc` file."
   (when (null entries)
     (error "pack-usdz: at least one entry is required."))
   (let ((out (make-array 4096 :element-type '(unsigned-byte 8)
@@ -165,10 +163,7 @@ The first entry should be the root .usda or .usdc file."
     (coerce out '(simple-array (unsigned-byte 8) (*)))))
 
 (defun verify-usdz-octets (octets)
-  "Verify that OCTETS is a structurally valid, uncompressed, 64-byte-aligned
-USDZ archive with valid IEEE 802.3 CRC-32 checksums.
-Returns (values ok? report) where REPORT is a plist of :entries, :aligned?,
-:crc-ok?, :uncompressed?, and :errors."
+  "Boolean and Plist (Values). Verify that OCTETS is a structurally valid, uncompressed, 64-byte-aligned USDZ archive with valid IEEE 802.3 CRC-32 checksums, returning `(values ok? report)` where REPORT contains `:entries`, `:aligned?`, `:crc-ok?`, `:uncompressed?`, and `:errors`."
   (let ((len (length octets))
         (pos 0)
         (entries nil)
@@ -259,10 +254,7 @@ Returns (values ok? report) where REPORT is a plist of :entries, :aligned?,
          buf)))))
 
 (defun unpack-usdz (source &key (verify-crc? t))
-  "Unpack an uncompressed STORE USDZ archive from SOURCE (a byte vector or
-pathname) in pure Common Lisp.  Returns an alist of (NAME . PAYLOAD-OCTETS)
-in archive entry order.  Signals an error if an entry is compressed or fails
-CRC-32 verification when VERIFY-CRC? is true."
+  "Alist. Unpack an uncompressed STORE USDZ archive from SOURCE (a byte vector or pathname) in pure Common Lisp, returning `(NAME . PAYLOAD-OCTETS)` pairs in entry order. Signals an error if an entry is compressed or fails CRC-32 verification when VERIFY-CRC? is true."
   (let* ((octets (%usdz-ensure-octets source))
          (len (length octets))
          (pos 0)
@@ -298,11 +290,7 @@ CRC-32 verification when VERIFY-CRC? is true."
     (nreverse entries)))
 
 (defun read-usdz-root-layer (source &key (verify-crc? t))
-  "Read the root layer of a USDZ archive SOURCE (byte vector or pathname),
-which the USDZ specification makes the archive's first entry.  Returns
-(values usda-string entry-name all-entries).  Signals an error when the
-archive is empty or its root layer is not text (.usda): a binary .usdc
-root is not read."
+  "String, String, and Alist (Values). Read the root layer of a USDZ archive SOURCE (byte vector or pathname), returning `(values usda-string entry-name all-entries)`. Signals an error when the archive is empty or its root layer is binary `.usdc` rather than `.usda`."
   (let* ((entries (unpack-usdz source :verify-crc? verify-crc?))
          (root (first entries))
          (name (car root)))

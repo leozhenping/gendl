@@ -48,13 +48,10 @@ for a print.  At 96 a circle's facets stray from it by about 0.05% of its
 radius.")
 
 (defparameter *stl-build-volume* '(220 220 250)
-  "List of three numbers. The printer's build volume in millimeters (x y z),
-which stl-check measures the model against; nil checks no size.")
+  "List of Three Numbers or NIL. The printer's build volume in millimeters `(x y z)`, which `stl-check` measures the model against; `nil` skips size checking.")
 
 (defparameter *stl-min-wall* 0.8
-  "Number. The least wall, in millimeters, stl-check is content with: two
-widths of a 0.4 mm nozzle.  Measured exactly for the primitives whose walls
-are known; nil checks none.")
+  "Number or NIL. Minimum acceptable wall thickness in millimeters for `stl-check` (default 0.8 mm, two widths of a 0.4 mm nozzle); `nil` skips wall checking.")
 
 (defparameter *stl-weld-fraction* 1d-9
   "Number. Two vertices closer than this fraction of the model's size are one.")
@@ -255,14 +252,7 @@ could not be made to agree."
 (defun stl-check (triangles &key (vertices nil) shells (units-scale 1) leaves
                                  (build-volume *stl-build-volume*) (min-wall *stl-min-wall*)
                                  (degenerate 0) (internal 0) (flipped 0) (turned 0) (conflicts 0) left-out)
-  "What a slicer would want to know of a mesh, as a plist.  TRIANGLES is a
-vector of (leaf a b c) into VERTICES (model units), or, with VERTICES nil, a
-list of triangles as three points each in millimeters (a file read back).
-SHELLS, the triangles' shell numbers, when the caller has them.  LEAVES, the
-objects the leaf numbers name, for the walls.  The plist: :triangles :shells
-:closed-shells :open-edges :non-manifold-edges :conflicts :flipped
-:degenerate :volume (mm3) :size (mm) :fits :build-volume :thin (each a list
-of the part and its wall in mm) :min-wall :overlapping :left-out."
+  "Plist. Slicer-oriented mesh check report for TRIANGLES. TRIANGLES is a vector of `(leaf a b c)` into VERTICES (in model units), or, when VERTICES is `nil`, a list of three-point triangles in millimeters. Returns `:triangles`, `:shells`, `:closed-shells`, `:open-edges`, `:non-manifold-edges`, `:conflicts`, `:flipped`, `:turned`, `:degenerate`, `:internal`, `:volume` (mm^3), `:size` (mm), `:fits`, `:build-volume`, `:thin`, `:min-wall`, `:overlapping`, and `:left-out`."
   (multiple-value-bind (vertices triangles shells flipped conflicts degenerate internal)
       (if vertices
           (values vertices triangles shells flipped conflicts degenerate internal)
@@ -344,7 +334,7 @@ of the part and its wall in mm) :min-wall :overlapping :left-out."
               :left-out left-out)))))
 
 (defun stl-report-text (report)
-  "REPORT (stl-check's plist) in a few sentences."
+  "String. Format REPORT (`stl-check`'s plist) as a concise human-readable summary."
   (destructuring-bind (&key triangles shells closed-shells open-edges non-manifold-edges conflicts
                             flipped degenerate internal volume size fits build-volume thin min-wall overlapping
                             left-out &allow-other-keys)
@@ -408,9 +398,7 @@ of the part and its wall in mm) :min-wall :overlapping :left-out."
     (if (zerop (length-vector n)) (make-vector 0 0 0) (unitize-vector n))))
 
 (defun stl-mesh (objects &key (units-scale 1) (sections *stl-sections*))
-  "OBJECTS' leaves meshed, welded and oriented.  Values: the vertices, the
-triangles (a vector of (leaf a b c)), their shells, the leaves, and the
-check's report."
+  "Vector, Vector, Vector, List, and Plist (Values). Mesh, weld, and orient OBJECTS' leaves, returning `(values vertices triangles shells leaves report)`."
   (let* ((leaves (stl-leaves objects))
          (meshed (mapcar #'(lambda (leaf) (cons leaf (stl-leaf-triangles leaf sections))) leaves))
          (left-out (count-if-not #'rest meshed))
@@ -425,8 +413,7 @@ check's report."
                                 :flipped 0 :turned flipped :conflicts conflicts :left-out left-out))))))
 
 (defun stl-octets (objects &key (units-scale 1) (sections *stl-sections*))
-  "OBJECTS as binary STL in millimeters (UNITS-SCALE millimeters a model unit).
-Values: the octets, and the check's report (a plist; stl-report-text says it)."
+  "Octet Vector and Plist (Values). Serialize OBJECTS as binary STL in millimeters (UNITS-SCALE millimeters per model unit), returning `(values octets report)`."
   (multiple-value-bind (vertices tris shells leaves report) (stl-mesh objects :units-scale units-scale :sections sections)
     (declare (ignore shells leaves))
     (let* ((count (length tris))
@@ -448,7 +435,7 @@ Values: the octets, and the check's report (a plist; stl-report-text says it)."
       (values octets report))))
 
 (defun stl-ascii-text (objects &key (units-scale 1) (sections *stl-sections*))
-  "OBJECTS as ASCII STL in millimeters.  Values: the text and the report."
+  "String and Plist (Values). Serialize OBJECTS as ASCII STL in millimeters, returning `(values text report)`."
   (multiple-value-bind (vertices tris shells leaves report) (stl-mesh objects :units-scale units-scale :sections sections)
     (declare (ignore shells leaves))
     (values
@@ -467,9 +454,7 @@ Values: the octets, and the check's report (a plist; stl-report-text says it)."
      report)))
 
 (defun write-mesh-stl (objects file &key (units-scale 1) (binary? t) (sections *stl-sections*))
-  "Write OBJECTS (their leaves) to FILE as STL, binary unless BINARY? is nil,
-in millimeters (UNITS-SCALE millimeters a model unit).  Values: FILE and the
-check's report."
+  "Pathname and Plist (Values). Write OBJECTS (their leaves) to FILE as STL (binary unless BINARY? is `nil`) in millimeters (UNITS-SCALE millimeters per model unit), returning `(values file report)`."
   (if binary?
       (multiple-value-bind (octets report) (stl-octets objects :units-scale units-scale :sections sections)
         (with-open-file (out file :direction :output :element-type '(unsigned-byte 8)
@@ -483,8 +468,7 @@ check's report."
         (values file report))))
 
 (defun read-stl (source)
-  "The triangles of a binary STL file or octet vector SOURCE, as a list of
-three points each, in the file's units (millimeters for this writer's)."
+  "List of Triangles. Read the triangles of a binary STL file or octet vector SOURCE as three-point lists in the file's units."
   (let ((octets (if (typep source '(vector (unsigned-byte 8)))
                     source
                     (with-open-file (in source :element-type '(unsigned-byte 8))

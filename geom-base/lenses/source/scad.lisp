@@ -41,7 +41,9 @@
 ;; saying it is not a solid, and curves, lines, points and text go out as
 ;; a comment only.
 
-(define-format scad (base-format))
+(define-format scad (base-format)
+  :documentation
+  (:description "OpenSCAD Format. Emits nested OpenSCAD groups with primitive solid mappings (`box` as `cube`, `cylinder`/`cone` as `cylinder`/`rotate_extrude`, `sphere`, `torus`, `global-polygon-projection` as `linear_extrude`), CSG operators for `united-mesh`/`subtracted-mesh`/`intersected-mesh`, and `polyhedron` meshes."))
 
 (defparameter *scad-path*
   (cond ((member :macosx *features*)
@@ -60,9 +62,7 @@
 				image-width
 				image-height
 				(projection :ortho))
-  "Runs OpenSCAD on SCAD-FILE to make a picture of it.  A developer's
-function: it starts a program and waits for it, so it is not for a
-request."
+  "Pathname. Run OpenSCAD on SCAD-FILE to render PNG-FILE. Starts an external process and waits for it, so use interactively rather than in request handlers."
   (unless (and *scad-path* (probe-file *scad-path*))
     (error "OpenSCAD executable not found at ~s. Please set geom-base::*scad-path*.~%"
 	   *scad-path*))
