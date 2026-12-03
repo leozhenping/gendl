@@ -12,6 +12,32 @@
 ;;; OpenUSD (.usda and .usdz) output lens tests
 ;;; (geom-base/lenses/source/usd.lisp, usdz.lisp, mesh/source/usd-mesh.lisp,
 ;;; and surf/lenses/source/usd.lisp).
+;;;
+;;; The test judges for itself and answers :ok or what it got, as
+;;; mesh-booleans-test and writers-kernel-test do.  Most cases need
+;;; nothing but Gendl.  The cases that write a solid need a kernel with
+;;; solids (the SMLib kernel of the smlib system): a process without one
+;;; answers :ok for them unasked, so one seed serves both, and a place that
+;;; is MEANT to have that kernel (GENDL_SOLIDS, which the Gendl images set
+;;; to "smlib") answers :kernel-missing.  The mesh boolean case stands
+;;; aside the same way where there is no engine (mesh-test-with-engine,
+;;; mesh-booleans.lisp).
+
+(defun usd-test-solids-kernel? ()
+  "Whether this process's geometry kernel makes solids: the kernels that
+write files are the ones that do."
+  (and *geometry-kernel* (surf:kernel-writes-files-p *geometry-kernel*) t))
+
+(defun usd-test-solids-expected? ()
+  (let ((said (ignore-errors (uiop:getenv "GENDL_SOLIDS"))))
+    (and said (plusp (length said)) (not (member said '("false" "none" "0" "nil") :test #'string-equal)))))
+
+(defmacro usd-test-with-solids (&body body)
+  "BODY's answer where the kernel makes solids; :ok where it does not and
+none is expected; :kernel-missing where one is expected."
+  `(cond ((usd-test-solids-kernel?) (progn ,@body))
+         ((usd-test-solids-expected?) :kernel-missing)
+         (t :ok)))
 
 (defun usd-test-count (needle haystack)
   (let ((count 0) (start 0))
@@ -133,37 +159,42 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
                                                :vertices (vector (make-point 0 0 0) (make-point 4 0 0)
                                                                  (make-point 0 4 0) (make-point 0 0 4))
                                                :triangles (vector '(0 2 1) '(0 1 3) '(1 2 3) '(0 3 2)))))
-           (surf-obj (make-object 'surf:rectangular-surface :width 20 :length 15))
-           (surf-usda (usd-string surf-obj))
-           (brep-obj (make-object 'surf:box-solid :width 20 :length 15 :height 10))
-           (brep-both-usda (usd-string brep-obj))
-           (brep-mesh-usda (usd-string brep-obj :representation :mesh))
-           (brep-only-usda (usd-string brep-obj :representation :brep))
+           (solids? (usd-test-solids-kernel?))
+           ;; a planar surface is the solids kernel's to make
+           (surf-usda (when solids?
+                        (usd-string (make-object 'surf:rectangular-surface :width 20 :length 15))))
+           (brep-obj (when solids? (make-object 'surf:box-solid :width 20 :length 15 :height 10)))
+           (brep-both-usda (when solids? (usd-string brep-obj)))
+           (brep-mesh-usda (when solids? (usd-string brep-obj :representation :mesh)))
+           (brep-only-usda (when solids? (usd-string brep-obj :representation :brep)))
            (surf-crv-usda (usd-string (make-object 'surf:linear-curve
                                                    :start (make-point 0 0 0)
                                                    :end (make-point 10 5 2))))
-           (sub-brep-usda (usd-string (make-object 'surf:subtracted-solid
-                                                   :brep (make-object 'surf:box-solid :width 10 :length 10 :height 10)
-                                                   :other-brep (make-object 'surf:cylinder-solid :radius 2.5 :length 14))))
-           (sub-mesh-usda (usd-string (make-object 'subtracted-mesh
-                                                   :mesh (make-object 'box :width 10 :length 10 :height 10)
-                                                   :other-mesh (make-object 'cylinder :radius 3 :length 14))))
+           (sub-brep-usda (when solids?
+                            (usd-string (make-object 'surf:subtracted-solid
+                                                     :brep (make-object 'surf:box-solid :width 10 :length 10 :height 10)
+                                                     :other-brep (make-object 'surf:cylinder-solid :radius 2.5 :length 14)))))
+           (sub-mesh-usda (when (mesh-boolean-available?)
+                            (usd-string (make-object 'subtracted-mesh
+                                                     :mesh (make-object 'box :width 10 :length 10 :height 10)
+                                                     :other-mesh (make-object 'cylinder :radius 3 :length 14)))))
            (drw-usda (usd-string (make-object 'gwl:web-drawing
                                               :object-roots (list (make-object 'box :width 10 :length 20 :height 5
                                                                                :display-controls '(:color :blue))))))
-           (phys-box (make-object 'surf:box-solid :width 2 :length 4 :height 6
-                                             :center (make-point 10 20 30)
-                                             :orientation (alignment :right (make-vector 1 1 0)
-                                                                     :top (make-vector 0 0 1))))
-           (phys-usda (usd-string phys-box :physics? t))
+           (phys-box (when solids?
+                       (make-object 'surf:box-solid :width 2 :length 4 :height 6
+                                                    :center (make-point 10 20 30)
+                                                    :orientation (alignment :right (make-vector 1 1 0)
+                                                                            :top (make-vector 0 0 1)))))
+           (phys-usda (when solids? (usd-string phys-box :physics? t)))
            (var-small (make-object 'box :width 10 :length 10 :height 10 :display-controls '(:color :red)))
            (var-large (make-object 'box :width 20 :length 10 :height 15 :display-controls '(:color :blue)))
            (var-usda (usd-string var-small
                                  :variants (list (list "size" :default "small"
                                                        :choices (list (cons "small" var-small)
                                                                       (cons "large" var-large))))))
-           (brep-exact? (surf:usd-brep-export-available? (the-object brep-obj geometry-kernel)))
-           (brep-usdz (usdz-octets brep-obj))
+           (brep-exact? (and solids? (surf:usd-brep-export-available? (the-object brep-obj geometry-kernel))))
+           (brep-usdz (when solids? (usdz-octets brep-obj)))
            (yup-usda (usd-string (make-object 'box :width 10 :length 10 :height 10) :up-axis :y))
            (z-octets (usdz-octets asm)))
       (list
@@ -193,41 +224,46 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
                                "int[] creaseIndices = [0, 1]" 1
                                "float[] creaseSharpnesses = [2.5]" 1)
        :mesh-solid (usd-test-check mesh-usda "def Mesh \"Mesh\"" 1 "int[] faceVertexCounts = [3, 3, 3, 3]" 1)
-       :nurbs-surface (usd-test-check surf-usda
-                                      "def NurbsPatch \"NurbsSurface\"" 1
-                                      "int uVertexCount = " 1
-                                      "int vVertexCount = " 1
-                                      "double[] uKnots = [" 1
-                                      "double[] vKnots = [" 1)
-       :brep-both (usd-test-check brep-both-usda
-                                  "def Mesh \"Mesh\"" 1
-                                  "gendl:representationMode = \"both\"" 1
-                                  "gendl:faceCount = 6" 1)
-       :brep-mesh (usd-test-check brep-mesh-usda
-                                  "def Mesh \"Mesh\"" 1
-                                  "gendl:representationMode = \"mesh\"" 1)
-       :brep-only (if brep-exact?
-                              (usd-test-check brep-only-usda
-                                              "def BrepArray \"Brep\"" 1
-                                              "def Mesh " 0
-                                              "BrepSurfacePlaneAPI" '(:>= 2)
-                                              "string source = \"Gendl\"" 1)
-                              (usd-test-check brep-only-usda
-                                              "gendl:representationMode = \"brep\"" 1
-                                              "gendl:exactBrepPending = true" 1))
-       :brep-exact-array (if brep-exact?
-                             (usd-test-check brep-both-usda
-                                             "def BrepArray \"Brep\"" 1
-                                             "def Mesh \"Mesh\"" 1
-                                             "custom rel BrepSource = </World/BOX_SOLID/Brep>" 1
-                                             "BrepPointAPI:vertexPoint" 1
-                                             "BrepCurve3dNurbAPI:edge3dNurb" 1
-                                             "BrepSurfacePlaneAPI" '(:>= 2))
-                             ;; Older SMLib kernel (e.g., 8.11.0) without GendlUsdBrep_* exports:
-                             ;; step aside cleanly while confirming mesh fallback works.
-                             (usd-test-check brep-both-usda "def Mesh \"Mesh\"" 1))
+       :nurbs-surface (usd-test-with-solids
+                        (usd-test-check surf-usda
+                                        "def NurbsPatch \"NurbsSurface\"" 1
+                                        "int uVertexCount = " 1
+                                        "int vVertexCount = " 1
+                                        "double[] uKnots = [" 1
+                                        "double[] vKnots = [" 1))
+       :brep-both (usd-test-with-solids
+                    (usd-test-check brep-both-usda
+                                    "def Mesh \"Mesh\"" 1
+                                    "gendl:representationMode = \"both\"" 1
+                                    "gendl:faceCount = 6" 1))
+       :brep-mesh (usd-test-with-solids
+                    (usd-test-check brep-mesh-usda
+                                    "def Mesh \"Mesh\"" 1
+                                    "gendl:representationMode = \"mesh\"" 1))
+       :brep-only (usd-test-with-solids
+                    (if brep-exact?
+                        (usd-test-check brep-only-usda
+                                        "def BrepArray \"Brep\"" 1
+                                        "def Mesh " 0
+                                        "BrepSurfacePlaneAPI" '(:>= 2)
+                                        "string source = \"Gendl\"" 1)
+                        (usd-test-check brep-only-usda
+                                        "gendl:representationMode = \"brep\"" 1
+                                        "gendl:exactBrepPending = true" 1)))
+       :brep-exact-array (usd-test-with-solids
+                           (if brep-exact?
+                               (usd-test-check brep-both-usda
+                                               "def BrepArray \"Brep\"" 1
+                                               "def Mesh \"Mesh\"" 1
+                                               "custom rel BrepSource = </World/BOX_SOLID/Brep>" 1
+                                               "BrepPointAPI:vertexPoint" 1
+                                               "BrepCurve3dNurbAPI:edge3dNurb" 1
+                                               "BrepSurfacePlaneAPI" '(:>= 2))
+                               ;; Older SMLib kernel (e.g., 8.11.0) without GendlUsdBrep_* exports:
+                               ;; step aside cleanly while confirming mesh fallback works.
+                               (usd-test-check brep-both-usda "def Mesh \"Mesh\"" 1)))
        :physics-jacobi
-       (let* ((phys (geom-base::usd-object-physics-data phys-box))
+       (let* ((phys (and solids? (geom-base::usd-object-physics-data phys-box)))
               (diag (sort (copy-list (getf phys :diagonal-inertia)) #'>))
               (mass (getf phys :mass))
               (com (getf phys :center-of-mass))
@@ -245,7 +281,8 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
                                        "point3f physics:centerOfMass = " 1
                                        "float3 physics:diagonalInertia = " 1
                                        "quatf physics:principalAxes = " 1)))
-         (if (and ok-nums (eq str-chk :ok)) :ok (list :nums ok-nums :str str-chk :phys phys)))
+         (usd-test-with-solids
+           (if (and ok-nums (eq str-chk :ok)) :ok (list :nums ok-nums :str str-chk :phys phys))))
        :variants (usd-test-check var-usda
                                  "prepend variantSets = [\"size\"]" 1
                                  "string size = \"small\"" 1
@@ -254,10 +291,13 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
                                  "\"large\" {" 1
                                  "def Material \"Mat_red\"" 1
                                  "def Material \"Mat_blue\"" 1)
-       :brep-usdz (if (nth-value 0 (verify-usdz-octets brep-usdz)) :ok :failed)
+       :brep-usdz (usd-test-with-solids
+                    (if (nth-value 0 (verify-usdz-octets brep-usdz)) :ok :failed))
        :surf-curve (usd-test-check surf-crv-usda "def BasisCurves " 1)
-       :sub-brep (usd-test-check sub-brep-usda "def Mesh \"Mesh\"" 1 "gendl:faceCount = " 1)
-       :sub-mesh (usd-test-check sub-mesh-usda "def Mesh \"Mesh\"" 1)
+       :sub-brep (usd-test-with-solids
+                   (usd-test-check sub-brep-usda "def Mesh \"Mesh\"" 1 "gendl:faceCount = " 1))
+       :sub-mesh (mesh-test-with-engine
+                   (usd-test-check sub-mesh-usda "def Mesh \"Mesh\"" 1))
        :drawing-cameras (usd-test-check drw-usda "def Scope \"Cameras\"" 1 "def Camera \"View_TRIMETRIC\"" 1 "def Material \"Mat_blue\"" 1)
        :y-up (usd-test-check yup-usda "upAxis = \"Y\"" 1 "def Xform \"ZUpToYUp\"" 1 "xformOp:rotateX = -90" 1)
        :sanitization (usd-test-sanitization)
