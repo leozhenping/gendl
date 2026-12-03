@@ -6,7 +6,7 @@
  "The Gendl™ NURBS Surface and Solids Geometry Primitives" :author
  "Genworks International" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261026" :depends-on (:geom-base) :around-compile
+ :version "20261203" :depends-on (:geom-base) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "source/parameters") (:file "source/classes")
   (:file "source/methods")
@@ -72,4 +72,4 @@
   (:file "source/trimmed-surface") (:file "source/utilities")
   (:file "source/validated-solid") (:file "source/vertex")
   (:file "source/views") (:file "lenses/source/x3d")
-  (:file "zzinit/source/zzinit")))
+  (:file "lenses/source/usd") (:file "zzinit/source/zzinit")))

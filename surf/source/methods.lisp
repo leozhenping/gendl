@@ -816,3 +816,11 @@ as lists of indexes into it -- here the mesh of the brep made from SURFACE."
 (define-vanilla-wrapper make-degenerate-curve (&key degree point))
   
 (define-vanilla-wrapper create-planar-face (brep curves-3d tolerance))
+
+(defmethod usd-brep-export-available? ((geometry-kernel vanilla-geometry-kernel))
+  nil)
+
+(defmethod brep-extract-usd-data ((geometry-kernel vanilla-geometry-kernel) brep
+                                  &key (export-uv-curves? t) world-to-local)
+  (declare (ignore brep export-uv-curves? world-to-local))
+  nil)

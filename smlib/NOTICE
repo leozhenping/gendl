@@ -12,7 +12,7 @@ kernel/Makefile builds the kernel's library from that source (source/SMLib
 at release 1.0.2, commit 9701dd0cf4b8f4fe379290b3032e9407deb220df).  The
 kernel's own files are compiled as NVIDIA published them, unmodified.
 
-Two files of this directory hold modified parts of that work:
+Three files of this directory hold modified parts of that work:
 
   kernel/nlib-compat.cpp
       NLib routines taken out of the kernel's source files, where they
@@ -27,6 +27,14 @@ Two files of this directory hold modified parts of that work:
       intersection found.  MergeBreps builds the inputs of
       SmMerge::BooleanTrees as my_many_prim_test does in
       tests/prog_test/src/smMergeTest.cpp.  Each says so where it stands.
+
+  kernel/usd-brep-export.cpp
+      Portions of the SMLib-to-BrepArray extraction logic (analytic face
+      UV orientation scoping, bounded analytic face domains, radial
+      edgeuse decoding, wire-edge/vertex-shell index compaction, and
+      NURBS/analytic array packing) are adapted from
+      source/BREP_SM_USD/src/SmuConvert.cpp to emit flat OpenUSD
+      omniSolid BrepArray arrays directly without OpenUSD headers.
 
 Everything else in this directory is Genworks International's own work,
 under the GNU Affero General Public License, version 3 or later, as the

@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261202" :depends-on
+ :serial t :version "20261203" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -36,6 +36,7 @@
   (:file "geom-base/source/scad-writer")
   (:file "geom-base/source/shared-face-table")
   (:file "geom-base/source/stl-mesh")
+  (:file "geom-base/source/usd-writer")
   (:file "geom-base/source/x3d-faces") (:file "gwl/source/package")
   (:file "gwl/source/ajax-allowlist") (:file "gwl/source/ajax-json")
   (:file "gwl/source/answer-body-limit")

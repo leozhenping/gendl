@@ -5,7 +5,7 @@
 (asdf:defsystem #:geom-base :description
  "The Gendl™ Wireframe Geometry" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261130" :depends-on
+ :serial t :version "20261203" :depends-on
  (:base :cl-pdf :cl-typesetting :cl-who :alexandria :flexi-streams
   :bordeaux-threads)
  :around-compile "gendl-asdf:around-compile" :components
@@ -63,6 +63,7 @@
   (:file "graphs/source/legend") (:file "graphs/source/pie-chart")
   (:file "lenses/source/a-frame") (:file "lenses/source/scad")
   (:file "lenses/source/stl-mesh") (:file "lenses/source/x3d")
+  (:file "lenses/source/usdz") (:file "lenses/source/usd")
   (:file "math/source/polynomial") (:file "mesh/source/mesh-solid")
-  (:file "mesh/source/scad-mesh") (:file "zzinit/source/initialize")
-  (:file "zzinit/source/zzinit")))
+  (:file "mesh/source/scad-mesh") (:file "mesh/source/usd-mesh")
+  (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))
