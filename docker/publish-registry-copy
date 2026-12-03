@@ -1,12 +1,11 @@
 #!/bin/bash
 #
-# Copy the multi-arch Gendl tags from Docker Hub to the Genworks
-# container registry, so a deployment can pull Gendl without Docker
+# Copy the multi-arch Gendl tags from Docker Hub to the GitHub
+# Container Registry, so a deployment can pull Gendl without Docker
 # Hub's anonymous rate limit: genworks/gendl:<branch>-ccl and -sbcl
-# (and `latest' on devo) become
-# registry.gitlab.genworks.com/genworks/gendl:<same tag>.  Runs after
-# docker/stitch-manifests, so the copies are the stitched indexes, both
-# architectures.  `docker buildx imagetools create' copies registry to
+# (and `latest' on devo) become ghcr.io/genworks/gendl:<same tag>.
+# Runs after docker/stitch-manifests, so the copies are the stitched
+# indexes, both architectures.  `docker buildx imagetools create' copies registry to
 # registry; nothing is pulled into the local image store.
 #
 # A tag missing on Docker Hub is skipped with a warning, never an
@@ -14,17 +13,16 @@
 #
 # Inputs (environment): CI_COMMIT_REF_NAME, GENDL_IMPLS ("ccl sbcl"),
 # GENDL_IMAGE_REPO (the Docker Hub source, genworks/gendl),
-# GENDL_REGISTRY_COPY (the destination,
-# registry.gitlab.genworks.com/genworks/gendl), and DOCKER_CONFIG for
-# a login with pull rights on the source and push rights on the
-# destination.  Needs `docker buildx' (the docker:29 CI image has it).
+# GENDL_REGISTRY_COPY (the destination, ghcr.io/genworks/gendl), and
+# DOCKER_CONFIG for a login with pull rights on the source and push
+# rights on the destination.  Needs `docker buildx' (the docker:29 CI image has it).
 
 set -e
 
 branch="${CI_COMMIT_REF_NAME:-$(git -C "$(dirname "$0")" rev-parse --abbrev-ref HEAD)}"
 branch="${branch//\//--}"
 GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
-GENDL_REGISTRY_COPY="${GENDL_REGISTRY_COPY:-registry.gitlab.genworks.com/genworks/gendl}"
+GENDL_REGISTRY_COPY="${GENDL_REGISTRY_COPY:-ghcr.io/genworks/gendl}"
 
 copied=0
 for impl in ${GENDL_IMPLS:-ccl sbcl}; do
