@@ -37,6 +37,7 @@
   (:file "geom-base/source/shared-face-table")
   (:file "geom-base/source/stl-mesh")
   (:file "geom-base/source/usd-writer")
+  (:file "geom-base/source/usd-reader")
   (:file "geom-base/source/x3d-faces") (:file "gwl/source/package")
   (:file "gwl/source/ajax-allowlist") (:file "gwl/source/ajax-json")
   (:file "gwl/source/answer-body-limit")

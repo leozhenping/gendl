@@ -1,1 +1,1 @@
-("x3d" "usd")
+("x3d" "usd" "usd-read")

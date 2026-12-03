@@ -689,6 +689,15 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:*usd-default-representation*
 	   #:usd-jacobi-eigensolve-3x3
 	   #:usd-rotation-matrix-to-quat
+	   #:unpack-usdz
+	   #:read-usdz-root-layer
+	   #:parse-usd-string
+	   #:parse-usd-file
+	   #:usd-parse-usdz
+	   #:usd-node-mesh-solid
+	   #:usd-compose-xforms
+	   #:parse-sysml-v2-subset
+	   #:sysml-v2-evaluate-requirements
 	   #:write-mesh-stl
 	   #:stl-octets
 	   #:read-stl
@@ -948,7 +957,13 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*tess-min-edge-ratio-uv*
            #:*tess-max-aspect-ratio*
            #:usd-brep-export-available?
-           #:brep-extract-usd-data))
+           #:brep-extract-usd-data
+           #:usd-brep-import-available?
+           #:brep-import-usd-data
+           #:read-usd
+           #:read-usdz
+           #:usd-read-breps
+           #:sysml-v2-usd-demo))
 
 (defmacro gdl:define-package (name &rest body)
   `(defpackage ,name 

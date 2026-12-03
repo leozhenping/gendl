@@ -247,3 +247,69 @@ Returns (values ok? report) where REPORT is a plist of :entries, :aligned?,
                         :crc-ok? all-crc-ok?
                         :uncompressed? all-stored?
                         :errors (nreverse errors))))))
+
+(defun %usdz-ensure-octets (source)
+  (etypecase source
+    ((vector (unsigned-byte 8)) source)
+    ((or pathname string)
+     (with-open-file (in source :direction :input :element-type '(unsigned-byte 8))
+       (let* ((len (file-length in))
+              (buf (make-array len :element-type '(unsigned-byte 8))))
+         (read-sequence buf in)
+         buf)))))
+
+(defun unpack-usdz (source &key (verify-crc? t))
+  "Unpack an uncompressed STORE USDZ archive from SOURCE (a byte vector or
+pathname) in pure Common Lisp.  Returns an alist of (NAME . PAYLOAD-OCTETS)
+in archive entry order.  Signals an error if an entry is compressed or fails
+CRC-32 verification when VERIFY-CRC? is true."
+  (let* ((octets (%usdz-ensure-octets source))
+         (len (length octets))
+         (pos 0)
+         (entries nil))
+    (loop while (and (<= (+ pos 4) len)
+                     (= (usdz-read-u32 octets pos) #x04034B50))
+          do (when (> (+ pos 30) len)
+               (error "unpack-usdz: truncated local file header at byte ~d." pos))
+             (let* ((method (usdz-read-u16 octets (+ pos 8)))
+                    (crc (usdz-read-u32 octets (+ pos 14)))
+                    (comp-size (usdz-read-u32 octets (+ pos 18)))
+                    (uncomp-size (usdz-read-u32 octets (+ pos 22)))
+                    (name-len (usdz-read-u16 octets (+ pos 26)))
+                    (extra-len (usdz-read-u16 octets (+ pos 28)))
+                    (name-start (+ pos 30))
+                    (data-offset (+ name-start name-len extra-len))
+                    (data-end (+ data-offset comp-size)))
+               (unless (and (zerop method) (= comp-size uncomp-size))
+                 (error "unpack-usdz: compressed entry (method ~d) is not valid USDZ." method))
+               (when (> data-end len)
+                 (error "unpack-usdz: truncated payload at byte ~d." data-offset))
+               (let* ((name (flexi-streams:octets-to-string
+                             (subseq octets name-start (+ name-start name-len))
+                             :external-format :utf-8))
+                      (payload (subseq octets data-offset data-end)))
+                 (when verify-crc?
+                   (let ((actual (usdz-crc32 payload)))
+                     (unless (= actual crc)
+                       (error "unpack-usdz: CRC-32 mismatch for ~s (header ~8,'0x vs actual ~8,'0x)."
+                              name crc actual))))
+                 (push (cons name payload) entries)
+                 (setq pos data-end))))
+    (nreverse entries)))
+
+(defun read-usdz-root-layer (source &key (verify-crc? t))
+  "Read the root .usda layer text from a USDZ archive SOURCE (byte vector or
+pathname).  Returns (values usda-string entry-name all-entries), or signals
+an error if no .usda layer is found in the archive."
+  (let* ((entries (unpack-usdz source :verify-crc? verify-crc?))
+         (root (or (find-if #'(lambda (e)
+                                (let ((n (car e)))
+                                  (and (>= (length n) 5)
+                                       (string-equal n ".usda" :start1 (- (length n) 5)))))
+                            entries)
+                   (first entries))))
+    (unless root
+      (error "read-usdz-root-layer: archive contains no entries."))
+    (values (flexi-streams:octets-to-string (cdr root) :external-format :utf-8)
+            (car root)
+            entries)))
