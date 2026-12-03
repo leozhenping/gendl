@@ -239,6 +239,12 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:make-keyword
 	   #:ensure-keyword
 	   #:make-gdl-app
+           #:make-gdl-app-platform-info
+           #:supported-make-gdl-app-platforms
+           #:current-make-gdl-app-platform
+           #:discover-runtime-foreign-libraries
+           #:initialize-runtime-native-libraries
+           #:build-asdf-bundle
            #:make-keyword-sensitive
            #:make-object
            #:make-part
