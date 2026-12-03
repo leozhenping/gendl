@@ -1,0 +1,45 @@
+#!/bin/bash
+#
+# Copy the multi-arch Gendl tags from Docker Hub to the Genworks
+# container registry, so a deployment can pull Gendl without Docker
+# Hub's anonymous rate limit: genworks/gendl:<branch>-ccl and -sbcl
+# (and `latest' on devo) become
+# registry.gitlab.genworks.com/genworks/gendl:<same tag>.  Runs after
+# docker/stitch-manifests, so the copies are the stitched indexes, both
+# architectures.  `docker buildx imagetools create' copies registry to
+# registry; nothing is pulled into the local image store.
+#
+# A tag missing on Docker Hub is skipped with a warning, never an
+# error: the copy is a convenience beside the canonical images.
+#
+# Inputs (environment): CI_COMMIT_REF_NAME, GENDL_IMPLS ("ccl sbcl"),
+# GENDL_IMAGE_REPO (the Docker Hub source, genworks/gendl),
+# GENDL_REGISTRY_COPY (the destination,
+# registry.gitlab.genworks.com/genworks/gendl), and DOCKER_CONFIG for
+# a login with pull rights on the source and push rights on the
+# destination.  Needs `docker buildx' (the docker:29 CI image has it).
+
+set -e
+
+branch="${CI_COMMIT_REF_NAME:-$(git -C "$(dirname "$0")" rev-parse --abbrev-ref HEAD)}"
+branch="${branch//\//--}"
+GENDL_IMAGE_REPO="${GENDL_IMAGE_REPO:-genworks/gendl}"
+GENDL_REGISTRY_COPY="${GENDL_REGISTRY_COPY:-registry.gitlab.genworks.com/genworks/gendl}"
+
+copied=0
+for impl in ${GENDL_IMPLS:-ccl sbcl}; do
+    tags="${branch}-${impl}"
+    [ "${branch}" = "devo" ] && [ "${impl}" = "ccl" ] && tags="${tags} latest"
+    for tag in ${tags}; do
+        src="docker.io/${GENDL_IMAGE_REPO}:${tag}"
+        if ! docker buildx imagetools inspect "${src}" >/dev/null 2>&1; then
+            echo "WARNING: ${src} not found; not copied."
+            continue
+        fi
+        echo "${GENDL_REGISTRY_COPY}:${tag} <- ${src}"
+        docker buildx imagetools create -t "${GENDL_REGISTRY_COPY}:${tag}" "${src}"
+        copied=$((copied + 1))
+    done
+done
+
+echo "Copied ${copied} tag(s) to ${GENDL_REGISTRY_COPY}."
