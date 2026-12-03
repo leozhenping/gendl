@@ -206,15 +206,14 @@ stitch-manifests:
   rules:
     - if: '$ARM64_ENABLED == "true"'
 
-# A copy of the stitched tags in the Genworks container registry
+# A copy of the stitched tags in the GitHub Container Registry
 # (docker/publish-registry-copy), so deployments can pull Gendl from
-# registry.gitlab.genworks.com/genworks/gendl instead of Docker Hub,
-# whose anonymous pulls are rate-limited.  Runs only when the project
-# CI/CD variables GENWORKS_REGISTRY_USER and GENWORKS_REGISTRY_TOKEN
-# (a gitlab.genworks.com deploy token with write_registry on
-# genworks/gendl, masked) are set.  If it fails, Docker Hub still
-# holds every tag.
-publish-genworks-registry:
+# ghcr.io/genworks/gendl instead of Docker Hub, whose anonymous pulls
+# are rate-limited.  Runs only when the project CI/CD variables
+# GHCR_USER and GHCR_TOKEN (a GitHub account and a token of its with
+# write:packages on the genworks organization, masked) are set.  If it
+# fails, Docker Hub still holds every tag.
+publish-ghcr:
   stage: manifest
   needs:
     - job: stitch-manifests
@@ -226,8 +225,8 @@ publish-genworks-registry:
   before_script:
     - apk add --no-cache bash git
     - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
-    - echo "$GENWORKS_REGISTRY_TOKEN" | docker login registry.gitlab.genworks.com -u "$GENWORKS_REGISTRY_USER" --password-stdin
+    - echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
   script:
     - bash ./docker/publish-registry-copy
   rules:
-    - if: '$ARM64_ENABLED == "true" && $GENWORKS_REGISTRY_TOKEN'
+    - if: '$ARM64_ENABLED == "true" && $GHCR_USER && $GHCR_TOKEN'
