@@ -42,9 +42,36 @@
             (error "Failed to make reversed curve with routine u_currev.~% The Nlib error was: `(~a) ~a.'~%"
                    error-type (error-string error-type)))))))
 
+;;
+;; NLib is handed counts and arrays and believes them.  A knot vector
+;; whose length is not control points + degree + 1, or a net whose rows
+;; differ in length, sends it reading past an array: a memory fault on
+;; SBCL, the end of the process on CCL.  So the counts are checked here,
+;; before any native call, and the error names what does not fit.
+;;
+(defun check-b-spline-counts (what direction points degree knots)
+  "Signal an error unless POINTS control points, DEGREE and KNOTS knots can
+make a B-spline: a degree of 1 or more, more control points than the degree,
+and knots = control points + degree + 1.  WHAT names the object and
+DIRECTION the parametric direction, for the message."
+  (unless (and (integerp degree) (plusp degree))
+    (error "Cannot make a ~a: its ~adegree is ~s, and must be a positive integer."
+           what direction degree))
+  (unless (> points degree)
+    (error "Cannot make a ~a: ~a control point~:p ~:[are~;is~] too few for ~adegree ~a, which needs at least ~a."
+           what points (= points 1) direction degree (1+ degree)))
+  (unless (= knots (+ points degree 1))
+    (error "Cannot make a ~a: its ~aknot vector has ~a knot~:p, and ~a control point~:p of degree ~a need~:[~;s~] ~a (control points + degree + 1)."
+           what direction knots points degree (= points 1) (+ points degree 1))))
+
 (defmethod make-b-spline-curve ((geometry-kernel geometry-kernel) control-points
                                 weights degree knot-vector)
-  
+
+  (unless (= (length weights) (length control-points))
+    (error "Cannot make a b-spline-curve: ~a weight~:p for ~a control point~:p."
+           (length weights) (length control-points)))
+  (check-b-spline-counts "b-spline-curve" "" (length control-points) degree (length knot-vector))
+
   ;;
   ;; FLAG -- apparently NLib wants the control points pre-multiplied by the weights. 
   ;;
@@ -780,6 +807,18 @@ with tolerance of ~a...~%~%" tolerance))
 
 (defmethod make-b-spline-surface ((geometry-kernel geometry-kernel) control-points
                                   weights u-degree u-knot-vector v-degree v-knot-vector)
+
+  ;; Each inner list is a row along u; the outer list runs along v.
+  (let ((u-count (length (first control-points))))
+    (unless (every #'(lambda (row) (= (length row) u-count)) control-points)
+      (error "Cannot make a b-spline-surface: the rows of its control net differ in length (~{~a~^, ~})."
+             (mapcar #'length control-points)))
+    (unless (and (= (length weights) (length control-points))
+                 (every #'(lambda (row) (= (length row) u-count)) weights))
+      (error "Cannot make a b-spline-surface: its weights are not the shape of its control net, ~a row~:p of ~a."
+             (length control-points) u-count))
+    (check-b-spline-counts "b-spline-surface" "u " u-count u-degree (length u-knot-vector))
+    (check-b-spline-counts "b-spline-surface" "v " (length control-points) v-degree (length v-knot-vector)))
 
   ;;
   ;; FLAG -- apparently NLib wants the control points pre-multiplied by the weights. 
