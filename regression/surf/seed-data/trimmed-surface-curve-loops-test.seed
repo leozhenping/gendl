@@ -1,0 +1,7 @@
+
+((:segments-area :ok :segments-tessellates :ok
+  :segments-clockwise-reversed-area :ok
+  :segments-with-hole-area :ok :segments-with-hole-tessellates :ok
+  :segments-with-clockwise-hole-reversed-area :ok :segments-with-clockwise-hole-reversed-tessellates :ok
+  :polyline-with-segment-hole-area :ok
+  :segments-exact :ok :polyline-near :ok))
