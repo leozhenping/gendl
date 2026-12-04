@@ -1,0 +1,9 @@
+
+((:large-sphere-area :ok :large-sphere-volume :ok
+  :large-cylinder-area :ok :large-cylinder-volume :ok
+  :large-cone-area :ok :large-cone-volume :ok
+  :large-torus-area :ok :large-torus-volume :ok
+  :small-sphere-area :ok :small-sphere-volume :ok
+  :small-cylinder-area :ok :small-cylinder-volume :ok
+  :small-torus-area :ok :small-torus-volume :ok
+  :tolerance-does-not-loosen :ok))

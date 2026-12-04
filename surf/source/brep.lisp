@@ -622,7 +622,10 @@ and moments for the brep. The moments are labeled as: :area-static-moments, :are
 :area-products-of-inertia, :area-second-moment-about-coordinate-axii, :volume-static-moments, 
 :volume-moments-of-inertia, :volume-products-of-inertia, and  :volume-second-moment-about-coordinate-axii.
 
-:&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"    precise-properties :cached
+How precisely they are computed is set by <tt>*precise-properties-relative-accuracy*</tt>, a
+fraction of the answer (1.0e-6 by default), read when they are first computed.
+
+:&key ((tolerance (the adaptive-tolerance)) \"Accepted for compatibility. The SMLib kernel does not read it: see *precise-properties-relative-accuracy*\")"    precise-properties :cached
     (&key (tolerance (the adaptive-tolerance)))
     (brep-compute-precise-properties (the geometry-kernel) self tolerance))
 

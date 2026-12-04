@@ -937,6 +937,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            
            #:*3d-approximation-tolerance-default*
            #:*reverse-projected-curve?*
+           #:*precise-properties-relative-accuracy*
            #:*boolean-operation-tolerance-default*
            #:*approximation-tolerance-factor*
            #:*brep-tolerance-default*
