@@ -1515,6 +1515,14 @@ this to be a warning instead of an error.~%"))))))
 (defmethod add-box-primitive ((geometry-kernel geometry-kernel) 
                               brep length width height x y z xx xy xz yx yy yz)
 
+  ;; The kernel takes a box with a zero or negative edge without
+  ;; complaint and leaves a solid with no faces, or one of the wrong
+  ;; size, in the brep.
+  (unless (and (realp length) (realp width) (realp height)
+               (plusp length) (plusp width) (plusp height))
+    (error "Cannot make a box of ~a by ~a by ~a: every edge must be a positive number."
+           length width height))
+
   (progn ;;bt:with-lock-held (*smlib-lock*)
     (iw-brep-add-box-primitive brep (to-double-float length) 
 			       (to-double-float width) (to-double-float height) 
