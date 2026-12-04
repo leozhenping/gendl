@@ -8,11 +8,84 @@
 
 (in-package :surf)
 
+;;
+;; Which way a projection runs.  The kernel finds a projection as the
+;; curve where the surface meets the sheet swept from curve-in along the
+;; projection vector, and hands each piece out in whichever direction that
+;; intersection was walked: with the SMLib kernel, against curve-in.  The
+;; functions below turn each piece to run with curve-in and put the pieces
+;; in curve-in's order, by looking along the projection vector: seen that
+;; way a piece lies on curve-in.
+;;
+
+(defparameter *projected-curve-samples* 200
+  "Integer. How many spans of curve-in a projected piece's middle is looked for among.")
+
+(defun across-projection (vector direction)
+  "VECTOR less its part along DIRECTION, a unit vector."
+  (subtract-vectors vector (scalar*vector (dot-vectors vector direction) direction)))
+
+(defun reversed-uv-curve (kernel control-points weights knots degree)
+  "A native curve tracing the points of the curve with this data from its end to its start, over the same parameter range."
+  (let ((low (first knots)) (high (first (last knots))))
+    (make-b-spline-curve kernel (reverse control-points) (reverse weights) degree
+                         (mapcar #'(lambda (knot) (- (+ low high) knot)) (reverse knots)))))
+
+(defun projected-piece-place (kernel piece curve-in surface direction)
+  "Two values for PIECE, a native uv curve on SURFACE that is part of the
+projection of CURVE-IN along DIRECTION (a unit vector): the parameter of
+CURVE-IN its middle lies under, to the nearest sample, and whether it
+runs with CURVE-IN there."
+  (let* ((uv (make-object 'curve :geometry-kernel kernel :native-curve piece))
+         (u1 (the-object uv u1)) (u2 (the-object uv u2))
+         (span (- u2 u1)))
+    (flet ((on-surface (fraction)
+             (let ((point (the-object uv (point (+ u1 (* fraction span))))))
+               (the-object surface (point (get-x point) (get-y point))))))
+      (let* ((middle (on-surface 1/2))
+             (along (across-projection (subtract-vectors (on-surface 51/100) (on-surface 49/100)) direction))
+             (c1 (the-object curve-in u1)) (c2 (the-object curve-in u2))
+             (nearest c1) (nearest-distance nil))
+        (dotimes (n (1+ *projected-curve-samples*))
+          (let* ((parameter (+ c1 (* (/ n *projected-curve-samples*) (- c2 c1))))
+                 (distance (length-vector
+                            (across-projection (subtract-vectors (the-object curve-in (point parameter)) middle)
+                                               direction))))
+            (when (or (null nearest-distance) (< distance nearest-distance))
+              (setq nearest parameter nearest-distance distance))))
+        (values nearest
+                (not (minusp (dot-vectors along
+                                          (across-projection (the-object curve-in (tangent nearest))
+                                                             direction)))))))))
+
+(defun projected-pieces-along (kernel kernel-curves curve-in surface projection-vector)
+  "Native uv curves for KERNEL-CURVES, the uv curves the kernel handed out
+as the projection of CURVE-IN onto SURFACE along PROJECTION-VECTOR, each
+turned to run the way CURVE-IN runs, in CURVE-IN's order."
+  (let* ((direction (unitize-vector projection-vector))
+         (placed (mapcar #'(lambda (kernel-curve)
+                             (multiple-value-bind (control-points weights knots degree)
+                                 (get-b-spline-curve*-data kernel kernel-curve)
+                               (let ((piece (make-b-spline-curve kernel control-points weights degree knots)))
+                                 (multiple-value-bind (parameter with?)
+                                     (projected-piece-place kernel piece curve-in surface direction)
+                                   (cons parameter
+                                         (if with?
+                                             piece
+                                             (reversed-uv-curve kernel control-points weights knots degree)))))))
+                         kernel-curves)))
+    (mapcar #'cdr (stable-sort placed #'< :key #'car))))
+
+
 (define-object projected-curve (curve)
   
   :documentation (:description "Creates a 3D curve which is the <tt>curve-in</tt> 
 projected onto the <tt>surface.</tt> according to the <tt>projection-vector</tt>. 
 The resulting curve contains a uv-curve which is typically useful for trimming.
+
+The curve runs the way <tt>curve-in</tt> runs. Until 2026-12-03 it ran the way
+the geometry kernel handed it out, which with the SMLib kernel is reversed; set 
+<tt>*reverse-projected-curve?*</tt> to t for that behavior.
 
 NOTE: Change from 1577p027 and forward -- the projected curve now is a 3D curve which 
 can be drawn. It contains its uv representation on the surface. Previously, the uv-curve
@@ -111,11 +184,14 @@ Defaults to nil, which uses the default of the geometry kernel."
                                              (the approximation-tolerance))
                                            (when (the angle-tolerance-radians)
                                              (the angle-tolerance-radians)))))
-                       (mapcar #'(lambda(curve)
-                                   (multiple-value-bind (control-points weights knots degree)
-                                       (get-b-spline-curve*-data (the geometry-kernel) curve)
-                                     (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
-                               projected-curves)))
+                       (if *reverse-projected-curve?*
+                           (mapcar #'(lambda(curve)
+                                       (multiple-value-bind (control-points weights knots degree)
+                                           (get-b-spline-curve*-data (the geometry-kernel) curve)
+                                         (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
+                                   projected-curves)
+                           (projected-pieces-along (the geometry-kernel) projected-curves
+                                                   (the curve-in) (the surface) (the projection-vector)))))
    
    (native-curve-uv  (if (= (length (the native-curves-uv)) 1) 
                          (first (the native-curves-uv))

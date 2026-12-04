@@ -79,6 +79,7 @@
   (:file "surf/source/empty-tessellation")
   (:file "surf/source/smlib-sheet-properties")
   (:file "surf/source/dropped-curve-across-seam")
+  (:file "surf/source/projected-curve-direction")
   (:file "surf/source/pegasus-regions")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
