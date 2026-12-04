@@ -1672,6 +1672,14 @@ this to be a warning instead of an error.~%"))))))
         result))))
 
 
+(defparameter *sheet-faces-measured-once?* t
+  "True in an smlib system whose kernel library, built from smlib/kernel/
+of the same tree, measures a face that bounds no solid (an open sheet, a
+face hanging off a solid) once in a brep's area and gives it no volume.
+Until 2026-12-03 the library gave such a face a thickness of 0.1: twice
+its area, and a volume of a tenth of it.  A test of the new answer looks
+for this variable and stands aside where it is not defined.")
+
 (defmethod brep-compute-precise-properties 
     ((geometry-kernel geometry-kernel) brep tolerance)
   (uffi:with-foreign-objects ((area :double) (volume :double) (mass  :double))
