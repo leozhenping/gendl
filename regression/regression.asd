@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261203" :depends-on
+ :serial t :version "20261204" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -73,6 +73,7 @@
   (:file "surf/source/writers-kernel")
   (:file "surf/source/solids-switch")
   (:file "surf/source/smlib-solids")
+  (:file "surf/source/empty-tessellation")
   (:file "surf/source/pegasus-regions")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
