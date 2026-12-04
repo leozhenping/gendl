@@ -27,7 +27,10 @@
 ;; center line: 2 pi^2 * 0.004 * 0.0001 * 0.012, 9.4748e-8.  About the
 ;; axis (3 -5 2) the kernel takes it inside out; about (2 -3 1), which is
 ;; near, and about z it does not, and those two cases are here to stay as
-;; they were.
+;; they were.  A second ring it takes inside out is half as thick, about
+;; (2 3 -5).  The ring about (3 -5 2) is then put through the booleans in
+;; both orders and through the kernel's own file, where an inside-out
+;; solid gives answers of the wrong sign or the other solid's volume.
 ;;
 ;; The numbers are small, so they are compared relative to what is wanted
 ;; (so-number), not with ss-number, whose tolerance is absolute below 1.
@@ -43,7 +46,11 @@
 (defparameter *so-cases*
   '(:oblique-volume :oblique-stitched-volume :oblique-off-origin-volume
     :near-axis-volume :z-axis-volume
-    :oblique-half :box-minus-oblique)
+    :oblique-half :box-minus-oblique
+    :second-ring-volume
+    :oblique-minus-half :half-union-oblique
+    :box-intersect-oblique :oblique-intersect-box
+    :file-round-trip)
   "The cases of smlib-sewn-orientation-test, in the order its data lists them.")
 
 (defparameter *so-ring-radius* 0.004d0)
@@ -111,6 +118,11 @@ with a tolerance."
         (make-object type :geometry-kernel kernel :faces-in surfaces)
         (make-object type :geometry-kernel kernel :surfaces surfaces))))
 
+(defun so-box (kernel x)
+  "A box 0.1 a side, centered X along the x axis: about the ring when X is
+0, and the half-space x > 0 as far as the ring reaches when X is 0.05."
+  (make-object 'box-solid :geometry-kernel kernel :width 0.1d0 :length 0.1d0 :height 0.1d0
+               :center (make-point x 0 0)))
 
 (define-object smlib-sewn-orientation-test (base-object)
 
@@ -166,6 +178,49 @@ with a tolerance."
                                                                :width 1 :length 1 :height 1)
                                             :other-brep ring)
                                volume)))
-         (if (realp left) (so-number (- 1 left) want 1d-2) (list :got left))))))))
+         (if (realp left) (so-number (- 1 left) want 1d-2) (list :got left)))
+       ;; A second ring the kernel takes inside out: half as thick, about
+       ;; another axis.
+       :second-ring-volume
+       (so-number (let ((*so-radial* (/ *so-radial* 2)))
+                    (the-object (so-ring kernel (make-vector 2 3 -5)) volume))
+                  (/ want 2) *ss-curved*)
+       ;; The booleans with the ring given first and second.  The half box
+       ;; holds half the ring; the whole box holds all of it.
+       :oblique-minus-half
+       (so-number (the-object (make-object 'subtracted-solid :geometry-kernel kernel
+                                           :brep ring :other-brep (so-box kernel 0.05d0))
+                              volume)
+                  (/ want 2) 1d-2)
+       :half-union-oblique
+       (let ((joined (the-object (make-object 'united-solid :geometry-kernel kernel
+                                              :brep (so-box kernel 0.05d0) :other-brep ring)
+                                 volume)))
+         (if (realp joined) (so-number (- joined 1d-3) (/ want 2) 2d-2) (list :got joined)))
+       :box-intersect-oblique
+       (so-number (the-object (make-object 'intersected-solid :geometry-kernel kernel
+                                           :brep (so-box kernel 0) :other-brep ring)
+                              volume)
+                  want 1d-2)
+       :oblique-intersect-box
+       (so-number (the-object (make-object 'intersected-solid :geometry-kernel kernel
+                                           :brep ring :other-brep (so-box kernel 0))
+                              volume)
+                  want 1d-2)
+       ;; Written to the kernel's own file and read back, the ring is still
+       ;; right side out: reading sews nothing, so this is the file's doing.
+       :file-round-trip
+       (let ((file (namestring (glisp:temporary-file :extension "iwp"))))
+         (unwind-protect
+              (progn
+                (with-format (native file) (write-the-object ring cad-output))
+                (let ((breps (list-elements
+                              (the-object (make-object 'native-reader :geometry-kernel kernel
+                                                       :file-name file)
+                                          breps))))
+                  (if (= (length breps) 1)
+                      (so-number (the-object (first breps) volume) want *ss-curved*)
+                      (list :breps (length breps)))))
+           (when (probe-file file) (delete-file file)))))))))
 
 (register-test-definition 'smlib-sewn-orientation-test)
