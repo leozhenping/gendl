@@ -138,18 +138,18 @@ substrate `viewport-html-div` uses, with **no HTTP** and no
       (with-format (svg ss) (write-the-object (the-object host drawing) cad-output)))))
 
 (defun sample-class (sym)
-  "Best sample class for SYM: the :examples-derived sample when one
-evaluates, else SYM itself when a bare instance can evaluate geometry,
-else nil."
+  "Class or Symbol or NIL. Best sample class for SYM: the `:examples`-derived sample when one evaluates, else SYM itself when a bare instance can evaluate geometry, else `nil`."
   (or (ensure-sample-class sym)
-      (ignore-errors
-        (let ((obj (make-object sym)))
-          (and (the-object obj leaves)
-               (the-object obj bounding-box)
-               sym)))))
+      (handler-case
+          (let ((obj (make-object sym)))
+            (and (the-object obj leaves)
+                 (the-object obj bounding-box)
+                 sym))
+        (error () nil)
+        (storage-condition () nil))))
 
 (defun render-sample-svgs (&key (directory "/tmp/yayao-samples/")
-                                (packages (list :gdl :geom-base :surf :gwl)))
+                                (packages *default-doc-packages*))
   "In-memory batch crawl of the documented corpus (maptree style -- no
 HTTP server, no HTML parsing): for every symbol in PACKAGES, determine
 a sample class (the :examples sample when available, else the class
@@ -173,5 +173,6 @@ renders.  Returns (:rendered N :skipped symbols)."
                         (write-string svg out))
                       (incf rendered))
                     (push sym skipped)))
-            (error () (push sym skipped))))))
+            (error () (push sym skipped))
+            (storage-condition () (push sym skipped))))))
     (list :rendered rendered :skipped (nreverse skipped))))

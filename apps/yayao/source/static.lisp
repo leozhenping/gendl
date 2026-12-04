@@ -197,112 +197,329 @@ a yayao entry.")
                                           (fmt "~a documented symbols"
                                                (second pair)))))))))))))
 
-(defun render-static-site (&key (directory "/tmp/yayao-site/")
-                                (packages (list :gdl :geom-base :surf :gwl))
-                                (canonical-prefix nil))
-  "Generate a fully static documentation site under DIRECTORY by
-in-memory traversal of the documented corpus: one page per symbol
-(sample geometry inlined as server-rendered SVG when available), one
-index per package, and a landing page.  Pages are reconstructed from
-base-html-page's main-sheet -- no HTTP server, no crawling, no HTML
-parsing.  Returns (:pages N :with-svg N :packages N)."
-  (ensure-directories-exist directory)
-  (let ((pages 0) (with-svg 0) (counts nil) (file-names nil))
-    (dolist (pkg packages)
-      (let ((index (list-symbols pkg)))
-        (push (list pkg (length index)) counts)
-        (let* ((fname (%static-package-index-name pkg))
-               (page (make-object 'static-package-index-page
-                                  :package-key pkg :packages packages
-                                  :symbol-index index
-                                  :canonical-prefix canonical-prefix
-                                  :page-file-name fname
-                                  :meta-description
-                                  (format nil "Reference index of the ~a documented symbols in the ~(~a~) package of Gendl / Genworks GDL."
-                                          (length index) pkg))))
-          (push fname file-names)
-          (with-open-file (out (merge-pathnames fname directory)
-                               :direction :output :if-exists :supersede)
-            (write-string (the-object page main-sheet) out)))
-        (dolist (entry index)
-          (let* ((sym (getf entry :symbol))
-                 (plist (describe-symbol sym))
-                 (class (ignore-errors (sample-class sym)))
-                 (svg (and class (ignore-errors (sample-svg class))))
-                 (svg (and svg (search "<svg" svg :test #'char-equal) svg)))
-            (when svg (incf with-svg))
-            (let ((page (make-object
-                         'static-symbol-page
-                         :subject-symbol sym
-                         :subject-plist plist
-                         :package-key pkg
-                         :packages packages
-                         :symbol-index index
-                         :canonical-prefix canonical-prefix
-                         :page-file-name (%static-file-name pkg sym)
-                         :meta-description
-                         (or (%plain-description plist)
-                             (format nil "~(~a~): documented ~(~a~) in the ~(~a~) package of Gendl / Genworks GDL."
-                                     sym (getf plist :kind) pkg))
-                         :sample-html
-                         (cond (svg
-                                (format nil "<div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'>~a</div>"
-                                        svg))
-                               ;; Same contract as the live browser: say why
-                               ;; there is no picture rather than omitting the
-                               ;; section and leaving the reader to guess.
-                               ((geometric-symbol-p sym) (sample-unavailable-html sym)))
-                         :sample-caption
-                         (let ((example-class (ensure-sample-class sym)))
-                           (when (and svg example-class)
-                             (format nil "from :examples (~(~a~))" example-class))))))
-              (push (%static-file-name pkg sym) file-names)
-              (with-open-file (out (merge-pathnames (%static-file-name pkg sym) directory)
-                                   :direction :output :if-exists :supersede)
-                (write-string (the-object page main-sheet) out))
-              (incf pages))))))
-    (setq counts (nreverse counts))
-    (let ((page (make-object 'static-landing-page
-                             :packages packages
-                             :package-counts counts
-                             :canonical-prefix canonical-prefix
-                             :page-file-name "index.html"
-                             :meta-description
-                             (format nil "Reference documentation for Gendl and Genworks GDL: ~a documented symbols across the ~{~(~a~)~^, ~} package~p, generated from the yayao documentation data layer."
-                                     (reduce #'+ counts :key #'second)
-                                     (mapcar #'first counts)
-                                     (length counts)))))
-      (push "index.html" file-names)
-      (with-open-file (out (merge-pathnames "index.html" directory)
-                           :direction :output :if-exists :supersede)
-        (write-string (the-object page main-sheet) out)))
-    (setq file-names (nreverse file-names))
+(defun %llms-topic-guides-markdown ()
+  "## Curated CAD & Exchange Quickstart Guides
 
-    ;; Crawl/AI-ingestion extras, only meaningful with a public URL.
-    (when canonical-prefix
-      (with-open-file (out (merge-pathnames "sitemap.xml" directory)
-                           :direction :output :if-exists :supersede)
-        (format out "<?xml version=\"1.0\" encoding=\"UTF-8\"?>~%<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">~%~{  <url><loc>~a</loc></url>~%~}</urlset>~%"
-                (mapcar (lambda (f) (string-append canonical-prefix f))
-                        file-names)))
-      ;; llms.txt: the emerging convention for pointing language-model
-      ;; crawlers at the canonical, ingestion-friendly content.
+### OpenUSD Exchange (.usda / .usdz)
+- Outbound export: `(geom-base:write-usd obj \"/tmp/part.usdz\" :up-axis :y :physics? t :representation :both)` or `(geom-base:write-usd obj \"/tmp/part.usda\")`.
+- Format `geom-base:usd`: `:representation` (`:both`, `:brep`, `:mesh`), `:up-axis` (`:z`, `:y`), `:physics?`, `:variants`, `:native-primitives?`, `:instance-prototypes?`.
+- Exact B-rep export (`omniSolid` `BrepArray`) activates automatically when `(surf:usd-brep-export-available? surf:*geometry-kernel*)` is true.
+- Inbound import: `(surf:read-usd \"/tmp/part.usda\")`, `(surf:read-usdz \"/tmp/part.usdz\")`, `(surf:usd-read-breps path)`, and `(surf:sysml-v2-usd-demo)`.
+
+### Mesh Booleans, STL & OpenSCAD
+- CSG mesh objects (`geom-base`): `geom-base:united-mesh`, `geom-base:subtracted-mesh`, `geom-base:intersected-mesh`, `geom-base:meshed-object`, `geom-base:mesh-solid`, `geom-base:stl-file-mesh`.
+- Probe engine availability via `(geom-base:mesh-boolean-available?)` (backed by `manifold-mesh:mesh-boolean` / `manifold-mesh:available?`).
+- STL & OpenSCAD (`geom-base`): `(geom-base:write-mesh-stl objects file)`, `(geom-base:stl-octets objects)`, `(geom-base:stl-check triangles)`, `(geom-base:stl-report-text report)`, `(geom-base:read-stl source)`, and `geom-base:scad` format.
+
+### Batten Pure-CL NURBS
+- Curves & surfaces (`surf`): `surf:b-spline-curve`, `surf:b-spline-surface`, `surf:lofted-surface`, `surf:revolved-surface`, `surf:ruled-surface`, `surf:coons-surface`.
+- Alternate pure-CL kernel: `surf:batten-geometry-kernel` and `surf:*batten-geometry-kernel*`, backed by the pure-CL `:batten` package.
+
+### Standalone Applications (make-gdl-app)
+- Build standalone executables via `(gdl:make-gdl-app :application-name \"my-app\" :destination-directory \"/tmp/my-app/\" :overwrite? t :application-fasls ...)` or instantiate `gdl:gdl-app` and send `(the make!)`.
+")
+
+(defun %write-llms-full-txt (path counts-and-indices)
+  (with-open-file (out path :direction :output :if-exists :supersede)
+    (format out "# Gendl / Genworks GDL Full Reference Documentation~%~%")
+    (format out "> Consolidated markdown reference generated from the yayao documentation data layer.~%~%")
+    (write-string (%llms-topic-guides-markdown) out)
+    (terpri out)
+    (dolist (entry counts-and-indices)
+      (destructuring-bind (pkg index) entry
+        (let* ((spec (assoc (%package-keyword pkg) *doc-package-specs*))
+               (summary (and spec (getf (cdr spec) :summary))))
+          (format out "~%## Package `~(~a~)` (~d symbols)~%~%" pkg (length index))
+          (when summary (format out "~a~%~%" summary))
+          (dolist (sym-entry index)
+            (let* ((sym (getf sym-entry :symbol))
+                   (plist (describe-symbol sym))
+                   (kind (getf plist :kind))
+                   (doc (getf plist :doc))
+                   (desc (if (consp doc) (getf doc :description) doc)))
+              (cond
+                ((eq kind :object)
+                 (when (%non-empty-string? desc)
+                   (format out "### `~(~a:~a~)` (object)~%~%" pkg sym)
+                   (let ((mixins (remove 'gendl:vanilla-mixin (getf plist :mixins))))
+                     (when mixins
+                       (format out "**Mixins:** ~{`~(~s~)`~^, ~}~%~%" mixins)))
+                   (format out "~a~%~%" (string-trim '(#\Space #\Tab #\Newline #\Return) desc))
+                   (let ((own-inputs (remove-if-not
+                                      (lambda (m)
+                                        (and (null (getf m :inherited-from))
+                                             (member (getf m :category)
+                                                     '(:required-input-slot :optional-input-slot
+                                                       :settable-optional-input-slot
+                                                       :defaulted-input-slot :settable-defaulted-input-slot))))
+                                      (getf plist :messages))))
+                     (when own-inputs
+                       (format out "**Inputs:**~%")
+                       (dolist (m own-inputs)
+                         (format out "- `~(~a~)`~@[ -- ~a~]~%" (getf m :name) (getf m :doc)))
+                       (format out "~%")))))
+                ((%non-empty-string? desc)
+                 (write-string (describe-symbol-markdown sym) out)
+                 (terpri out))))))))))
+
+(defun render-static-site (&key (directory "/tmp/yayao-site/")
+                                output-directory
+                                (packages *default-doc-packages*)
+                                (canonical-prefix nil))
+  "Plist. Generate a fully static documentation site under DIRECTORY (or OUTPUT-DIRECTORY) by in-memory traversal of the documented corpus: one page per symbol (sample geometry inlined as server-rendered SVG when available), one index per package, a landing page, `llms.txt`, `llms-full.txt`, and (when CANONICAL-PREFIX is given) `sitemap.xml`. Returns `(:pages N :with-svg N :packages N :files N)`."
+  (let ((directory (or output-directory directory))
+        (prefix (or canonical-prefix "")))
+    (ensure-directories-exist directory)
+    (let ((pages 0) (with-svg 0) (counts nil) (counts-and-indices nil) (file-names nil))
+      (dolist (pkg packages)
+        (let ((index (list-symbols pkg)))
+          (push (list pkg (length index)) counts)
+          (push (list pkg index) counts-and-indices)
+          (let* ((fname (%static-package-index-name pkg))
+                 (page (make-object 'static-package-index-page
+                                    :package-key pkg :packages packages
+                                    :symbol-index index
+                                    :canonical-prefix canonical-prefix
+                                    :page-file-name fname
+                                    :meta-description
+                                    (format nil "Reference index of the ~a documented symbols in the ~(~a~) package of Gendl / Genworks GDL."
+                                            (length index) pkg))))
+            (push fname file-names)
+            (with-open-file (out (merge-pathnames fname directory)
+                                 :direction :output :if-exists :supersede)
+              (write-string (the-object page main-sheet) out)))
+          (dolist (entry index)
+            (let* ((sym (getf entry :symbol))
+                   (kind (getf entry :kind))
+                   (plist (describe-symbol sym))
+                   (class (when (eq kind :object)
+                            (handler-case (sample-class sym)
+                              (error () nil)
+                              (storage-condition () nil))))
+                   (svg (and class
+                             (handler-case (sample-svg class)
+                               (error () nil)
+                               (storage-condition () nil))))
+                   (svg (and svg (search "<svg" svg :test #'char-equal) svg)))
+              (when svg (incf with-svg))
+              (let ((page (make-object
+                           'static-symbol-page
+                           :subject-symbol sym
+                           :subject-plist plist
+                           :package-key pkg
+                           :packages packages
+                           :symbol-index index
+                           :canonical-prefix canonical-prefix
+                           :page-file-name (%static-file-name pkg sym)
+                           :meta-description
+                           (or (%plain-description plist)
+                               (format nil "~(~a~): documented ~(~a~) in the ~(~a~) package of Gendl / Genworks GDL."
+                                       sym (getf plist :kind) pkg))
+                           :sample-html
+                           (cond (svg
+                                  (format nil "<div class='relative h-96 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-inner'>~a</div>"
+                                          svg))
+                                 ((geometric-symbol-p sym) (sample-unavailable-html sym)))
+                           :sample-caption
+                           (let ((example-class (ensure-sample-class sym)))
+                             (when (and svg example-class)
+                               (format nil "from :examples (~(~a~))" example-class))))))
+                (push (%static-file-name pkg sym) file-names)
+                (with-open-file (out (merge-pathnames (%static-file-name pkg sym) directory)
+                                     :direction :output :if-exists :supersede)
+                  (write-string (the-object page main-sheet) out))
+                (incf pages))))))
+      (setq counts (nreverse counts)
+            counts-and-indices (nreverse counts-and-indices))
+      (let ((page (make-object 'static-landing-page
+                               :packages packages
+                               :package-counts counts
+                               :canonical-prefix canonical-prefix
+                               :page-file-name "index.html"
+                               :meta-description
+                               (format nil "Reference documentation for Gendl and Genworks GDL: ~a documented symbols across the ~{~(~a~)~^, ~} package~p, generated from the yayao documentation data layer."
+                                       (reduce #'+ counts :key #'second)
+                                       (mapcar #'first counts)
+                                       (length counts)))))
+        (push "index.html" file-names)
+        (with-open-file (out (merge-pathnames "index.html" directory)
+                             :direction :output :if-exists :supersede)
+          (write-string (the-object page main-sheet) out)))
+      (setq file-names (nreverse file-names))
+
+      ;; llms.txt & llms-full.txt: machine-friendly markdown entry points
       (with-open-file (out (merge-pathnames "llms.txt" directory)
                            :direction :output :if-exists :supersede)
         (format out "# Gendl / Genworks GDL Reference Documentation~%~%~
 > Reference documentation for the Gendl and Genworks GDL ~
 knowledge-based engineering systems: one page per documented symbol ~
-(objects, functions, macros, variables), with server-rendered sample ~
+(objects, formats, functions, macros, variables, classes), with server-rendered sample ~
 geometry, generated from the yayao documentation data layer.~%~%~
 ## Packages~%~%~{- [~(~a~) package index](~aindex--~(~2:*~a~).html): ~*~a documented symbols~%~}~%~
-## Notes~%~%~
+## Full Reference & Guides~%~%~
+- Full consolidated markdown reference: [llms-full.txt](~allms-full.txt)~%~
 - Every symbol page is standalone static HTML at ~a<package>--<symbol>.html~%~
-- Full page list: [sitemap](~asitemap.xml)~%~
+~@[- Full page list: [sitemap](~asitemap.xml)~%~]~
 - The interactive documentation browser (per-visitor sessions; not for crawling) lives at /yayao on this host~%~
-- About the engine: https://genworks.com/ -- concepts: https://genworks.com/concepts/index.html -- training: https://gornschool.com/~%"
-                (mapcan (lambda (pair) (list (first pair) canonical-prefix (second pair)))
+- About the engine: https://genworks.com/ -- concepts: https://genworks.com/concepts/index.html -- training & docs: https://genworks.dev/~%"
+                (mapcan (lambda (pair) (list (first pair) prefix (second pair)))
                         counts)
-                canonical-prefix canonical-prefix)))
+                prefix
+                prefix
+                (when canonical-prefix canonical-prefix)))
 
-    (list :pages pages :with-svg with-svg :packages (length packages)
-          :files (length file-names))))
+      (%write-llms-full-txt (merge-pathnames "llms-full.txt" directory)
+                            counts-and-indices)
+
+      (when canonical-prefix
+        (with-open-file (out (merge-pathnames "sitemap.xml" directory)
+                             :direction :output :if-exists :supersede)
+          (format out "<?xml version=\"1.0\" encoding=\"UTF-8\"?>~%<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">~%~{  <url><loc>~a</loc></url>~%~}</urlset>~%"
+                  (mapcar (lambda (f) (string-append canonical-prefix f))
+                          file-names))))
+
+      (list :pages pages :with-svg with-svg :packages (length packages)
+            :files (length file-names)))))
+
+
+;;; ---- Format v4 Lisply Corpus Exporter (CORPUS.md) ----
+
+(defun %corpus-utc-timestamp (&optional (universal-time (get-universal-time)))
+  (multiple-value-bind (sec min hour day month year)
+      (decode-universal-time universal-time 0)
+    (format nil "~4,'0d-~2,'0d-~2,'0dT~2,'0d:~2,'0d:~2,'0dZ"
+            year month day hour min sec)))
+
+(defun %corpus-term-char? (ch)
+  (or (and (char>= ch #\a) (char<= ch #\z))
+      (and (char>= ch #\0) (char<= ch #\9))
+      (char= ch #\_)))
+
+(defun %corpus-extract-terms (text)
+  "List of Strings.  Extract unique lowercase `[a-z0-9_]' runs of length >= 2 in order."
+  (let ((seen (make-hash-table :test #'equal))
+        (terms nil)
+        (len (length text))
+        (i 0))
+    (loop while (< i len)
+          do (let ((ch (char-downcase (char text i))))
+               (if (%corpus-term-char? ch)
+                   (let ((start i))
+                     (incf i)
+                     (loop while (and (< i len) (%corpus-term-char? (char-downcase (char text i))))
+                           do (incf i))
+                     (when (>= (- i start) 2)
+                       (let ((tok (string-downcase (subseq text start i))))
+                         (unless (gethash tok seen)
+                           (setf (gethash tok seen) t)
+                           (push tok terms)))))
+                   (incf i))))
+    (nreverse terms)))
+
+(defun %corpus-preview-line (text)
+  (with-input-from-string (in text)
+    (loop for line = (read-line in nil nil)
+          while line
+          for trimmed = (string-trim '(#\Space #\Tab #\Return) line)
+          when (plusp (length trimmed))
+            return trimmed
+          finally (return ""))))
+
+(defun %corpus-line-count (text)
+  (1+ (count #\Newline text)))
+
+(defun %corpus-cap-text (text max-chars)
+  (if (and max-chars (> (length text) max-chars))
+      (subseq text 0 max-chars)
+      text))
+
+(defun %corpus-normalize-root (root)
+  (let ((s (substitute #\/ #\\ (namestring root))))
+    (if (and (plusp (length s)) (char= (char s (1- (length s))) #\/))
+        s
+        (concatenate 'string s "/"))))
+
+(defun export-lisply-corpus (output-path &key packages
+                                              (name "gendl-reference")
+                                              (distribution :public)
+                                              ;; where this Gendl's source is: asked of the
+                                              ;; system when ASDF is here to ask, else the
+                                              ;; images' own place for it
+                                              (repo-root (namestring
+                                                          (or (ignore-errors (glisp:system-home :gendl nil))
+                                                              "/src/gendl/")))
+                                              (max-chars 1600))
+  "Plist.  Export documented exported symbols across PACKAGES (default
+`*default-doc-packages*') to OUTPUT-PATH as a Format v4 `CORPUS.md'-compliant
+`.sexp' file with one snippet per documented exported object, format, macro,
+function, variable, or class."
+  (let* ((pkg-list (or packages *default-doc-packages*))
+         (root-slash (%corpus-normalize-root repo-root))
+         (slug (string-downcase name))
+         (source-kw (intern slug :keyword))
+         (now (%corpus-utc-timestamp))
+         (total-bytes 0)
+         (file-entries nil))
+    (dolist (pkg pkg-list)
+      (dolist (entry (list-symbols pkg :external-only? t))
+        (let* ((sym (getf entry :symbol))
+               (plist (describe-symbol sym)))
+          (when (getf plist :documented?)
+            (let* ((md (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                    (describe-symbol-markdown sym)))
+                   (snippet (%corpus-cap-text md max-chars)))
+              (when (plusp (length snippet))
+                (incf total-bytes (length snippet))
+                (let* ((pkg-slug (%sanitize-file-component (format nil "~(~a~)" pkg)))
+                       (sym-slug (%sanitize-file-component (string-downcase (symbol-name sym))))
+                       (rel-path (format nil "reference/~a--~a.md" pkg-slug sym-slug))
+                       (full-path (concatenate 'string root-slash rel-path))
+                       (section (format nil "~(~a:~a~) (~(~a~))" pkg sym (or (getf plist :kind) :symbol)))
+                       (end-line (max 0 (1- (%corpus-line-count snippet))))
+                       (snippet-plist (list :start-line 0
+                                            :end-line end-line
+                                            :snippet snippet
+                                            :preview (%corpus-preview-line snippet)
+                                            :section section
+                                            :language :markdown
+                                            :terms (%corpus-extract-terms snippet))))
+                  (push (list :source source-kw
+                              :path full-path
+                              :repo "gendl"
+                              :repo-root repo-root
+                              :language :markdown
+                              :mtime now
+                              :snippets (list snippet-plist))
+                        file-entries))))))))
+    (setq file-entries (nreverse file-entries))
+    (let* ((checksum (format nil "~d-~d" (length file-entries) total-bytes))
+           (config (list :sources (list (list :name slug :distribution distribution))
+                         :preextract-snippets t
+                         :preextract-max-chars max-chars))
+           (corpus (list :version 4
+                         :generated-at now
+                         :corpus slug
+                         :name slug
+                         :distribution distribution
+                         :generator "yayao-corpus 1"
+                         :checksum checksum
+                         :config config
+                         :files file-entries)))
+      (ensure-directories-exist output-path)
+      (with-open-file (out output-path :direction :output
+                                       :if-exists :supersede
+                                       :if-does-not-exist :create
+                                       :external-format :utf-8)
+        (let ((*print-case* :downcase)
+              (*print-pretty* nil)
+              (*print-level* nil)
+              (*print-length* nil)
+              (*print-circle* nil)
+              (*print-readably* nil)
+              (*package* (find-package :keyword)))
+          (prin1 corpus out)
+          (terpri out)))
+      (list :path (namestring output-path)
+            :files (length file-entries)
+            :snippets (length file-entries)
+            :bytes total-bytes))))

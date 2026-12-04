@@ -11,7 +11,13 @@
 (gwl:define-package :yayao
     (:documentation #.(glisp:system-description :yayao))
   (:export #:*markdown-extensions*
+           #:*doc-package-specs*
+           #:*default-doc-packages*
+           #:register-doc-package
+           #:parse-docstring
+           #:audit-docstrings
            #:describe-symbol
+           #:describe-symbol-markdown
            #:list-symbols
            #:search-docs
            #:docs-plist-string
@@ -24,4 +30,8 @@
            #:render-sample-svgs
            #:sample-class
            #:symbol-detail-html
-           #:render-static-site))
+           #:render-static-site
+           #:export-lisply-corpus
+           #:markdown->texinfo
+           #:install-declt-markdown-hook
+           #:generate-reference-manual))

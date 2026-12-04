@@ -202,7 +202,20 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:gendl-runtime-system
            #:half
            #:ignore-errors-with-backtrace
+           #:*gdl-message-categories*
+           #:class-child-specs
+           #:class-computed-slot-specs
+           #:class-format-specs
+           #:class-input-specs
+           #:class-method-specs
+           #:class-source-location
+           #:clean-docstring-text
+           #:collect-class-messages
+           #:extract-docstring-type-sentence
+           #:gdl-classes-in-precedence
            #:index-filter
+           #:introspect-object-class
+           #:parse-docstring-sections
 	   #:inverted-readtable
            #:iso-8601-date
            #:local-timezone

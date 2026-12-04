@@ -4,8 +4,9 @@
 
 (asdf:defsystem #:geom-base :description
  "The Gendl™ Wireframe Geometry" :author "Genworks International"
- :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261203" :depends-on
+ :homepage "https://genworks.com/reference/" :license
+ "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
+ :version "20261203" :depends-on
  (:base :cl-pdf :cl-typesetting :cl-who :alexandria :flexi-streams
   :bordeaux-threads)
  :around-compile "gendl-asdf:around-compile" :components

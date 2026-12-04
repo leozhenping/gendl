@@ -61,15 +61,9 @@
       s))
 
 (defun parse-sysml-v2-subset (text)
-  "Parse a minimal SysML v2 textual model (package, part def, requirement def,
-attribute declarations, and require constraint inequalities) in pure CL.
-Returns a plist (:package name :parts (...) :requirements (...)).
+  "Plist. Parse a minimal SysML v2 textual model (`package`, `part def`, `requirement def`, `attribute` declarations, and `require constraint` inequalities) in pure Common Lisp, returning `(:package name :parts (...) :requirements (...))`.
 
-The subset is read a line at a time: each declaration starts its own line
-(as in *default-sysml-v2-bracket-spec* in surf), a `require constraint'
-keeps its braces and inequality on that line, and only // comments are
-understood.  Anything else on a line after its first declaration is not
-read."
+The subset is read line-by-line with `//` comments; each declaration starts on its own line and `require constraint` keeps its braces and inequality on one line."
   (let ((pkg nil)
         (parts nil)
         (reqs nil)
@@ -130,9 +124,7 @@ read."
     (list :package pkg :parts (nreverse parts) :requirements (nreverse reqs))))
 
 (defun sysml-v2-evaluate-requirements (parsed-sysml measured-alist)
-  "Evaluate all requirement constraints in PARSED-SYSML against MEASURED-ALIST
-((metric-name . number) ...).  Returns a list of requirement evaluation plists
-with :name, :status (\"PASS\" or \"FAIL\"), and :checks."
+  "List of Plists. Evaluate all requirement constraints in PARSED-SYSML against MEASURED-ALIST (`((metric-name . number) ...)`), returning evaluation plists with `:name`, `:status` (`\"PASS\"` or `\"FAIL\"`), and `:checks`."
   (let ((results nil))
     (dolist (req (getf parsed-sysml :requirements) (nreverse results))
       (let* ((attrs (getf req :attributes))

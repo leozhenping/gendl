@@ -367,6 +367,22 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    ;; default; one holding nil omits the option, as gendl-asdf's own
    ;; must (its package does not exist until it is loaded).
    ;;
+   (asdf-homepage
+    (metadata-sexpr-from-file (merge-pathnames (make-pathname :name "homepage" :type "isc")
+                                               (the ppathname))))
+
+   (asdf-long-description
+    (metadata-sexpr-from-file (merge-pathnames (make-pathname :name "long-description" :type "isc")
+                                               (the ppathname))))
+
+   (asdf-source-control
+    (metadata-sexpr-from-file (merge-pathnames (make-pathname :name "source-control" :type "isc")
+                                               (the ppathname))))
+
+   (asdf-bug-tracker
+    (metadata-sexpr-from-file (merge-pathnames (make-pathname :name "bug-tracker" :type "isc")
+                                               (the ppathname))))
+
    (asdf-around-compile
     (let ((file (merge-pathnames (make-pathname :name "around-compile" :type "isc")
 				 (the ppathname))))
@@ -410,8 +426,16 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
     (let ((binaries (the compile-and-load)))
       (append `("%%remove%%asdf:defsystem%%remove%%" 
 		,(read-from-string (format nil "#:~a" (pathname-name (the asd-file))))
-		:description ,(the description) 
+		:description ,(the description)
 		:author ,(the author)
+		,@(when (the asdf-homepage)
+                    `(:homepage ,(the asdf-homepage)))
+		,@(when (the asdf-long-description)
+                    `(:long-description ,(the asdf-long-description)))
+		,@(when (the asdf-source-control)
+                    `(:source-control ,(the asdf-source-control)))
+		,@(when (the asdf-bug-tracker)
+                    `(:bug-tracker ,(the asdf-bug-tracker)))
 		:license ,(the license)
 		:serial t
 		:version ,(the version)

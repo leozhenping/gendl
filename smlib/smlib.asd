@@ -4,9 +4,9 @@
 
 (asdf:defsystem #:smlib :description
  "The Gendl™ SMLib Geometry Kernel Interface" :author
- "Genworks International" :license
- "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261203" :depends-on
+ "Genworks International" :homepage "https://genworks.com/reference/"
+ :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
+ :serial t :version "20261203" :depends-on
  (#+(or allegro lispworks cmu) :uffi #-(or allegro lispworks cmu) :cffi-uffi-compat :surf :bordeaux-threads #-allegro :closer-mop #-allegro :trivial-garbage)
  :around-compile "gendl-asdf:around-compile" :components
  ((:file "source/genworks") (:file "source/package")

@@ -4,15 +4,17 @@
 
 (asdf:defsystem #:base :description
  "The Gendl™ Base Core Kernel Engine" :author
- "Genworks International" :license
- "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261123" :depends-on (:uiop :gendl-asdf :iterate)
- :around-compile "gendl-asdf:around-compile" :components
+ "Genworks International" :homepage "https://genworks.com/reference/"
+ :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
+ :serial t :version "20261203" :depends-on
+ (:uiop :gendl-asdf :iterate) :around-compile
+ "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/genworks")
   (:file "source/presets") (:file "source/parameters")
   (:file "source/metaclasses") (:file "source/utilities")
-  (:file "source/reconstitute") (:file "source/start")
-  (:file "source/syntax-checker") (:file "expanders/source/inputs")
+  (:file "source/introspect") (:file "source/reconstitute")
+  (:file "source/start") (:file "source/syntax-checker")
+  (:file "expanders/source/inputs")
   (:file "expanders/source/computed-slots")
   (:file "expanders/source/functions")
   (:file "expanders/source/methods")

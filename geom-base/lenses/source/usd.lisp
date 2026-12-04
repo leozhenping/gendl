@@ -37,17 +37,17 @@
 ;;
 
 (defparameter *usd-default-color* :grey-light
-  "Keyword or color. Used when a part specifies no color or an unknown color name.")
+  "Keyword or Color. Fallback color used when a part specifies no color or an unknown color name.")
 
 (defparameter *usd-default-meters-per-unit* 0.001d0
-  "Double-float. Meters per model unit (0.001 = millimeters, 1.0 = meters, 0.0254 = inches).")
+  "Double-Float. Meters per model unit (0.001 = millimeters, 1.0 = meters, 0.0254 = inches).")
 
 (defparameter *usd-default-representation* :both
-  "Keyword. Default representation mode for solid B-reps: :both (dual-rep exact
-B-rep + companion mesh proxy), :mesh, or :brep.")
+  "Keyword. Default representation mode for solid B-reps: `:both` (dual-rep exact
+B-rep + companion mesh proxy), `:mesh`, or `:brep`.")
 
 (defparameter *usd-default-curve-width* 0.5d0
-  "Double-float. Constant stroke width in model units for UsdGeomBasisCurves.")
+  "Double-Float. Constant stroke width in model units for `UsdGeomBasisCurves`.")
 
 (defparameter *usd-reserved-keywords*
   '("add" "append" "class" "config" "connect" "custom" "customData" "default"
@@ -57,7 +57,7 @@ B-rep + companion mesh proxy), :mesh, or :brep.")
     "rel" "relocates" "reorder" "rootPrims" "scale" "specializes" "subLayers"
     "suffixSubstitutions" "symmetryArguments" "symmetryFunction" "timeSamples"
     "true" "uniform" "variantSet" "variantSets" "variants" "varying")
-  "OpenUSD tokens that cannot be used bare as prim or attribute identifiers.")
+  "List of Strings. OpenUSD tokens that cannot be used bare as prim or attribute identifiers.")
 
 (defparameter *usd-input-categories*
   '(:required-input-slots :optional-input-slots :settable-optional-input-slots
@@ -73,40 +73,42 @@ B-rep + companion mesh proxy), :mesh, or :brep.")
 ;;
 
 (define-format usd (base-format)
+  :documentation
+  (:description "OpenUSD Format. Pure Common Lisp OpenUSD (`.usda` and `.usdz`) output lens emitting ASCII stages with `UsdGeomMesh`, native primitives, `UsdGeomBasisCurves`, `UsdGeomNurbsPatch`, `UsdPreviewSurface` materials, `UsdPhysics` schemas, prototype instancing, `variantSets`, and exact `BrepArray` dual-rep solids.")
   :slots ((representation *usd-default-representation*
-           "Keyword: :both (default), :mesh, or :brep.")
+           "Keyword. Representation mode for solid B-reps: `:both` (default), `:mesh`, or `:brep`.")
           (up-axis :z
-           "Keyword: :z (Omniverse/Isaac/CAD default) or :y (Apple Quick Look).")
+           "Keyword. Stage up axis: `:z` (CAD/Isaac default) or `:y` (Apple Quick Look).")
           (meters-per-unit *usd-default-meters-per-unit*
-           "Double-float: meters per model unit.")
+           "Double-Float. Meters per model unit.")
           (default-prim "World"
-           "String: root Xform prim name.")
+           "String. Root `Xform` prim name.")
           (sections *stl-sections*
-           "Integer: facets around a full circle when meshing curved primitives.")
+           "Integer. Facets around a full circle when meshing curved primitives.")
           (native-primitives? nil
-           "Boolean: when true, emit UsdGeomCube/Sphere/Cylinder/Cone for simple primitives.")
+           "Boolean. When true, emit `UsdGeomCube`, `Sphere`, `Cylinder`, or `Cone` for simple primitives.")
           (include-inputs? t
-           "Boolean: when true, emit gendl:* metadata and local input-slot attributes.")
+           "Boolean. When true, emit `gendl:*` metadata and local input-slot attributes.")
           (instance-prototypes? t
-           "Boolean: when true, share prototypes for parts with matching usd-prototype-key / step-part-number.")
+           "Boolean. When true, share prototypes for parts with matching `usd-prototype-key` or `step-part-number`.")
           (mesh-purpose :default
-           "Keyword: :default, :proxy, :render, or :guide.")
+           "Keyword. `UsdGeom` purpose token: `:default`, `:proxy`, `:render`, or `:guide`.")
           (subdivision-scheme :none
-           "Keyword: :none or :catmull-clark.")
+           "Keyword. Subdivision scheme: `:none` or `:catmull-clark`.")
           (physics? nil
-           "Boolean: when true, emit UsdPhysics schemas (PhysicsMassAPI, PhysicsRigidBodyAPI, PhysicsCollisionAPI).")
+           "Boolean. When true, emit `UsdPhysics` schemas (`PhysicsMassAPI`, `PhysicsRigidBodyAPI`, `PhysicsCollisionAPI`).")
           (physics-rigid-body? t
-           "Boolean: when physics? is true, include PhysicsRigidBodyAPI on mass-bearing Xforms.")
+           "Boolean. When `physics?` is true, include `PhysicsRigidBodyAPI` on mass-bearing Xforms.")
           (physics-collision? t
-           "Boolean: when physics? is true, include PhysicsCollisionAPI on mesh geometry.")
+           "Boolean. When `physics?` is true, include `PhysicsCollisionAPI` on mesh geometry.")
           (variants nil
-           "List of variant-set specs for parametric OpenUSD variantSets emission.")
+           "List. Variant-set specs for parametric OpenUSD `variantSets` emission.")
           (custom-namespace "gendl"
-           "String: default namespace prefix for custom-attributes on the root prim.")
+           "String. Default namespace prefix for `custom-attributes` on the root prim.")
           (custom-attributes nil
-           "Optional plist (:key val ...) or alist ((name . val) ...) emitted as custom attributes on the root prim.")
+           "Plist or Alist. Optional `(:key val ...)` or `((name . val) ...)` emitted as custom attributes on the root prim.")
           (doc "Generated by Genworks Gendl"
-           "String: stage-level doc metadata.")
+           "String. Stage-level `doc` metadata.")
           (%materials% (make-hash-table :test #'equal))
           (%material-order% nil)
           (%prototypes% (make-hash-table :test #'equal))
@@ -930,12 +932,7 @@ and emit a UsdGeomMesh prim."
 ;;
 
 (defun usd-jacobi-eigensolve-3x3 (j00 j01 j02 j11 j12 j22)
-  "Diagonalize the 3x3 real symmetric matrix
-  ((J00 J01 J02) (J01 J11 J12) (J02 J12 J22))
-using cyclic Jacobi rotations.  Returns (values eigenvalues eigenvectors) where
-EIGENVALUES is a 3-element double-float vector and EIGENVECTORS is a 3x3
-double-float orthogonal matrix (det = +1) whose columns are the corresponding
-unit principal axes (so V^T * J * V = diag(eigenvalues))."
+  "Vector and Matrix (Values). Diagonalize the 3x3 real symmetric matrix `((J00 J01 J02) (J01 J11 J12) (J02 J12 J22))` using cyclic Jacobi rotations, returning `(values eigenvalues eigenvectors)` where `eigenvalues` is a 3-element double-float vector and `eigenvectors` is a 3x3 right-handed orthogonal matrix (`det = +1`) whose columns are unit principal axes."
   (let ((a (make-array '(3 3) :element-type 'double-float :initial-element 0d0))
         (v (make-array '(3 3) :element-type 'double-float :initial-element 0d0)))
     (setf (aref a 0 0) (coerce j00 'double-float)
@@ -1003,9 +1000,7 @@ unit principal axes (so V^T * J * V = diag(eigenvalues))."
       (values evals v))))
 
 (defun usd-rotation-matrix-to-quat (r)
-  "Convert a 3x3 proper rotation matrix R (columns = rotated axes, so
-v_local = R * v_principal) to a unit quaternion (list w x y z) matching
-OpenUSD GfQuatf (real, i, j, k)."
+  "List of 4 Double-Floats. Convert a 3x3 proper rotation matrix R (columns = rotated axes) to a unit quaternion `(w x y z)` matching OpenUSD `GfQuatf`."
   (let* ((m00 (coerce (aref r 0 0) 'double-float))
          (m11 (coerce (aref r 1 1) 'double-float))
          (m22 (coerce (aref r 2 2) 'double-float))
@@ -1052,9 +1047,7 @@ OpenUSD GfQuatf (real, i, j, k)."
           (list 1d0 0d0 0d0 0d0)))))
 
 (defgeneric usd-object-physics-data (object)
-  (:documentation "Return a plist (:mass M :center-of-mass (cx cy cz)
-:diagonal-inertia (i1 i2 i3) :principal-axes (w x y z)) in OBJECT's local
-coordinate frame, or NIL if OBJECT has no mass properties.")
+  (:documentation "Plist or NIL. Return `(:mass M :center-of-mass (cx cy cz) :diagonal-inertia (i1 i2 i3) :principal-axes (w x y z))` in OBJECT's local coordinate frame, or `nil` if OBJECT has no mass properties.")
   (:method (object)
     (declare (ignore object))
     nil))
@@ -1547,7 +1540,7 @@ Accepted forms:
 ;;
 
 (defun usd-string (object &rest format-args)
-  "Render OBJECT (a base-object or base-drawing) to an OpenUSD ASCII (.usda) string."
+  "String. Render OBJECT (a `base-object` or `base-drawing`) to an OpenUSD ASCII (`.usda`) string, passing FORMAT-ARGS to the `usd` format."
   (with-output-to-string (stream)
     (let ((*%format%* (apply #'make-object 'usd format-args))
           (*read-default-float-format* 'double-float)
@@ -1555,10 +1548,7 @@ Accepted forms:
       (write-the-object object cad-output))))
 
 (defun usdz-octets (object &rest args &key (root-name "scene.usda") extra-entries &allow-other-keys)
-  "Render OBJECT to a 64-byte-aligned uncompressed USDZ octet vector.
-ROOT-NAME is the archive entry name of the default layer (default \"scene.usda\").
-EXTRA-ENTRIES is an optional list of (filename . data) pairs (e.g. textures)
-packed after ROOT-NAME.  All other keyword arguments are passed to the usd format."
+  "Octet Vector. Render OBJECT to a 64-byte-aligned uncompressed USDZ archive byte vector. ROOT-NAME defaults to `\"scene.usda\"`; EXTRA-ENTRIES is an optional list of `(filename . data)` pairs packed after ROOT-NAME; remaining keywords pass to the `usd` format."
   (let ((format-args (copy-list args)))
     (remf format-args :root-name)
     (remf format-args :extra-entries)
@@ -1569,7 +1559,7 @@ packed after ROOT-NAME.  All other keyword arguments are passed to the usd forma
       (pack-usdz (cons (cons root-name usda) extra-entries)))))
 
 (defun write-usdz (object file &rest args)
-  "Write OBJECT as a 64-byte-aligned uncompressed USDZ archive to FILE."
+  "Pathname and Integer (Values). Write OBJECT as a 64-byte-aligned uncompressed USDZ archive to FILE, returning `(values pathname byte-count)`."
   (let ((octets (apply #'usdz-octets object args)))
     (with-open-file (out file :direction :output :element-type '(unsigned-byte 8)
                               :if-exists :supersede :if-does-not-exist :create)
@@ -1577,8 +1567,7 @@ packed after ROOT-NAME.  All other keyword arguments are passed to the usd forma
     (values (pathname file) (length octets))))
 
 (defun write-usd (object file &rest args)
-  "Write OBJECT to FILE as OpenUSD: writes a 64-byte-aligned .usdz archive when
-FILE has extension .usdz, otherwise writes ASCII .usda."
+  "Pathname and Integer (Values). Write OBJECT to FILE as OpenUSD: emits a 64-byte-aligned `.usdz` archive when FILE has extension `.usdz`, otherwise ASCII `.usda`, returning `(values pathname size)`."
   (let* ((path (pathname file))
          (ext (string-downcase (or (pathname-type path) "usda"))))
     (if (string= ext "usdz")

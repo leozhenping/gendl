@@ -27,14 +27,10 @@
 (in-package :surf)
 
 (defclass batten-geometry-kernel (vanilla-geometry-kernel) ()
-  (:documentation "Geometry kernel for Gendl's NURBS curves and surfaces, in
-portable Common Lisp (Batten, a bit-identical port of NLib)."))
+  (:documentation "Geometry Kernel. Pure Common Lisp geometry kernel for Gendl NURBS curves and surfaces (`batten`, a bit-identical port of NLib)."))
 
 (defvar *batten-geometry-kernel* (make-instance 'batten-geometry-kernel)
-  "A Batten kernel to give an object as its geometry-kernel, e.g.
- (make-object 'b-spline-curve :geometry-kernel *batten-geometry-kernel* ...);
-it then computes on Batten whatever *geometry-kernel* is.  The kernel holds no
-state, so one instance serves every object.")
+  "Geometry Kernel. Singleton `batten-geometry-kernel` instance passed as `:geometry-kernel` (e.g., `(make-object 'b-spline-curve :geometry-kernel *batten-geometry-kernel* ...)`) to compute NURBS on Batten regardless of `*geometry-kernel*`. Holds no mutable state.")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(batten-geometry-kernel *batten-geometry-kernel*)))

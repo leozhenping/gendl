@@ -50,6 +50,7 @@
   (:file "gwl/source/datastar-local")
   (:file "gwl/source/datastar-reply")
   (:file "gwl/source/describe-mixins")
+  (:file "gwl/source/describe-mop-kernel")
   (:file "gwl/source/form-element-tests")
   (:file "gwl/source/form-element-validation")
   (:file "gwl/source/form-settable") (:file "gwl/source/hey-now")

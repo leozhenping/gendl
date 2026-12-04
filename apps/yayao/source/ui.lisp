@@ -117,6 +117,7 @@ on live pages, an inline SVG on static ones)."
            (doc (getf plist :doc))
            (description (if (consp doc) (getf doc :description) doc))
            (examples (and (consp doc) (getf doc :examples)))
+           (slots (getf plist :slots))
            (messages (getf plist :messages)))
       (htm
        (:div :class "mx-auto max-w-4xl"
@@ -127,6 +128,9 @@ on live pages, an inline SVG on static ones)."
                           (str (string-downcase (symbol-name kind))))
                    (:span :class "text-sm text-gray-500"
                           (str (string-downcase (package-name (symbol-package sym))))))
+             (when (and (member kind '(:function :macro)) (getf plist :lambda-list-known?))
+               (htm (:pre :class "mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 font-mono text-sm text-gray-800"
+                          (esc (%format-lambda-list-string sym (getf plist :lambda-list))))))
              (when (getf plist :mixins)
                (htm (:div :class "mb-4 text-sm text-gray-600"
                           "mixins: "
@@ -144,6 +148,18 @@ on live pages, an inline SVG on static ones)."
                                      (htm (:span :class "ml-2 rounded bg-green-100 px-1.5 py-0.5 text-xs font-normal text-green-800"
                                                  (str sample-caption)))))
                               (str sample-html))))
+             (when slots
+               (htm (:section :class "mb-6"
+                              (:h2 :class "mb-2 text-base font-semibold"
+                                   (fmt "Format slots (~a)" (length slots)))
+                              (:div :class "overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm"
+                                    (dolist (sl slots)
+                                      (htm (:div :class "border-b border-gray-100 px-4 py-3 last:border-b-0"
+                                                 (:div :class "mb-1 font-mono text-sm font-medium"
+                                                       (fmt ":~(~a~)" (getf sl :name)))
+                                                 (when (stringp (getf sl :doc))
+                                                   (htm (:div :class "prose prose-sm max-w-none text-sm text-gray-700"
+                                                              (str (render-markdown (getf sl :doc)))))))))))))
              (when (stringp examples)
                (htm (:section :class "prose prose-sm mb-6 max-w-none rounded-lg border border-gray-200 bg-white p-4 shadow-sm"
                               (:h2 :class "text-base font-semibold" "Examples")
@@ -186,7 +202,7 @@ yayao data layer, markdown docstring rendering, and live sample
 geometry via viewport-html-div for instantiable geometric objects.")
 
   :input-slots
-  ((packages (list :gdl :geom-base :surf :gwl)))
+  ((packages *default-doc-packages*))
 
   :computed-slots
   ((title "Gendl Documentation (yayao)")

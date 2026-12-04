@@ -44,26 +44,19 @@
 ;; *mesh-boolean-max-triangles* triangles together.
 
 (defparameter *mesh-boolean-engine* nil
-  "Function designator, or nil when no engine is loaded.  Called with an
-operation (:union, :difference or :intersection) and a list of operands,
-each operand a list of meshes that together are one solid, each mesh a
-cons of a vector of vertices (3D points) and a vector of triangles (lists
-of three indices, counterclockwise from outside).  It answers two values,
-the result's vertices and triangles in the same form.  :difference takes
-every later operand from the first.  Called with :probe and nil, it
-answers whether it can work at all.")
+  "Function Designator or NIL. Mesh boolean engine callback, or `nil` when no engine is loaded. Called with an operation (`:union`, `:difference`, or `:intersection`) and a list of operands (each a list of `(vertices . triangles)` conses), returning `(values vertices triangles)`. Called with `:probe` and `nil` to test availability.")
 
 (defparameter *mesh-boolean-max-triangles* 400000
-  "Integer, or nil for no limit.  The most triangles the operands of one
-boolean may have between them; more are refused before the engine is
-asked.")
+  "Integer or NIL. Maximum combined triangle count permitted across all operands of one mesh boolean; `nil` disables the limit.")
 
 (define-condition mesh-boolean-error (error)
   ((reason :initarg :reason :reader mesh-boolean-error-reason))
+  (:documentation "Error Condition. Signaled when a mesh boolean operation fails, an operand is not a closed solid, operand triangles exceed `*mesh-boolean-max-triangles*`, or no mesh boolean engine is loaded.")
   (:report (lambda (condition stream)
              (format stream "Mesh boolean: ~a" (mesh-boolean-error-reason condition)))))
 
 (defun mesh-boolean-error (control &rest arguments)
+  "Void (Signals Error). Signal `mesh-boolean-error` with a reason formatted from CONTROL and ARGUMENTS."
   (error 'mesh-boolean-error :reason (apply #'format nil control arguments)))
 
 
@@ -194,18 +187,13 @@ closed solid, and for an operand with no faces at all."
         (mesh-boolean-error "~a has no faces to mesh." (stl-reference object)))))
 
 (defun mesh-boolean-available? ()
-  "True when a mesh boolean engine is loaded and says it can work."
+  "Boolean. Return true when a mesh boolean engine is loaded in `*mesh-boolean-engine*` and probes successfully."
   (and *mesh-boolean-engine*
        (ignore-errors (funcall *mesh-boolean-engine* :probe nil))
        t))
 
 (defun mesh-boolean (operation objects &key (sections *stl-sections*))
-  "OPERATION (:union, :difference, :intersection) on OBJECTS, a list of
-operands (see operand-meshes); :difference takes the rest from the first.
-Values: the result's vertices and triangles.  Signals mesh-boolean-error
-when an operand is not a closed solid, when the operands are larger than
-*mesh-boolean-max-triangles*, when no engine is loaded, and when the
-engine fails."
+  "Vector and Vector (Values). Perform boolean OPERATION (`:union`, `:difference`, or `:intersection`) on OBJECTS (meshing primitives at SECTIONS facets per turn), returning `(values vertices triangles)`. Signals `mesh-boolean-error` if any operand is not closed, exceeds `*mesh-boolean-max-triangles*`, or no engine is loaded."
   (let* ((operands (mapcar #'(lambda (object) (operand-meshes object sections)) objects))
          (count (let ((sum 0))
                   (dolist (operand operands sum)
@@ -225,20 +213,14 @@ engine fails."
 
 (define-object mesh-solid (ifs-output-mixin base-object)
 
-  :documentation (:description "A solid given by its surface as a closed triangle mesh,
-in the coordinates of the model.  It draws in every lens through polygons-for-ifs, writes
-as STL with write-mesh-stl, and may be an operand of united-mesh, subtracted-mesh and
-intersected-mesh.")
+  :documentation (:description "Solid. Closed triangle mesh solid in model coordinates, answering `polygons-for-ifs` for all lenses, `write-mesh-stl` for STL export, and usable as an operand of `united-mesh`, `subtracted-mesh`, and `intersected-mesh`.")
 
   :input-slots
-  (("Vector of 3D points. The vertices of the mesh." vertices (vector))
+  (("Vector of 3D Points. The vertices of the mesh." vertices (vector))
 
-   ("Vector of lists of three integers. Each triangle's vertices, as indices into
-<tt>vertices</tt>, counterclockwise seen from outside the solid." triangles (vector))
+   ("Vector of Three-Integer Lists. Each triangle's vertex indices into `vertices`, counterclockwise seen from outside the solid." triangles (vector))
 
-   ("Number, an angle in radians. Two triangles that turn by more than this meet in an
-edge that is drawn; a lens that shades takes those under it as one smooth face. Default
-is thirty degrees." crease-angle (float (/ pi 6) 1d0)))
+   ("Number. Angle threshold in radians above which adjacent triangles draw a crease edge; shading lenses treat smaller angles as smooth. Defaults to thirty degrees." crease-angle (float (/ pi 6) 1d0)))
 
   :computed-slots
   ((polygons-for-ifs (let ((vertices (the vertices)))
@@ -251,8 +233,7 @@ is thirty degrees." crease-angle (float (/ pi 6) 1d0)))
 
    ("Number. The area of the mesh." surface-area (mesh-data-area (the vertices) (the triangles)))
 
-   ("Plist. What <tt>stl-check</tt> finds of the mesh: :triangles, :shells, :closed-shells,
-:open-edges, :non-manifold-edges and the rest." check (mesh-data-check (the vertices) (the triangles)))
+   ("Plist. Result of `stl-check` on the mesh (`:triangles`, `:shells`, `:closed-shells`, `:open-edges`, `:non-manifold-edges`, and related metrics)." check (mesh-data-check (the vertices) (the triangles)))
 
    ("Boolean. True when every edge of the mesh joins exactly two triangles that agree
 which way they face." closed? (mesh-check-closed? (the check)))
@@ -268,15 +249,12 @@ which way they face." closed? (mesh-check-closed? (the check)))
 
 (define-object meshed-object (mesh-solid)
 
-  :documentation (:description "Any object Gendl can mesh, or a list of them, as one
-mesh-solid: its leaves meshed, welded and turned outward.  Parts that overlap stay
-separate shells; united-mesh joins them.")
+  :documentation (:description "Mesh Solid. Any meshable object or list of objects converted into a single `mesh-solid` with welded, outward-oriented faces; overlapping parts remain separate shells until joined with `united-mesh`.")
 
   :input-slots
-  (("GDL object or list of GDL objects. What to mesh." object)
+  (("GDL Object or List of GDL Objects. What to mesh." object)
 
-   ("Integer. Facets around a full circle for cylinders, cones, spheres and tori.
-Default is <tt>*stl-sections*</tt>." sections *stl-sections*))
+   ("Integer. Facets around a full circle for cylinders, cones, spheres, and tori. Default is `*stl-sections*`." sections *stl-sections*))
 
   :computed-slots
   ((%mesh% (multiple-value-list (welded-object-mesh (ensure-list (the object)) (the sections))))
@@ -286,13 +264,12 @@ Default is <tt>*stl-sections*</tt>." sections *stl-sections*))
 
 (define-object stl-file-mesh (mesh-solid)
 
-  :documentation (:description "The mesh in a binary STL file, welded and turned outward.")
+  :documentation (:description "Mesh Solid. A `mesh-solid` loaded from a binary STL file, welded and oriented outward.")
 
   :input-slots
-  (("String or pathname. The binary STL file." file)
+  (("String or Pathname. The binary STL file." file)
 
-   ("Number. How many millimeters a model unit is: the file's coordinates are divided
-by it. Default is 1, which reads the file's millimeters as model units." units-scale 1))
+   ("Number. Millimeters per model unit by which file coordinates are divided. Default is 1 (reads STL millimeters directly)." units-scale 1))
 
   :computed-slots
   ((%mesh% (multiple-value-list (stl-file-mesh-data (the file) (the units-scale))))
@@ -302,22 +279,16 @@ by it. Default is 1, which reads the file's millimeters as model units." units-s
 
 (define-object boolean-mesh (mesh-solid)
 
-  :documentation (:description "A boolean operation on closed solids, answered as a
-mesh-solid.  Use united-mesh, subtracted-mesh or intersected-mesh.  Needs a mesh boolean
-engine (the manifold-mesh system); signals mesh-boolean-error without one, for an
-operand that is not a closed solid, and for operands of more triangles than
-<tt>*mesh-boolean-max-triangles*</tt>.")
+  :documentation (:description "Mesh Solid. Base class for boolean operations on closed solids (`united-mesh`, `subtracted-mesh`, `intersected-mesh`). Requires a mesh boolean engine (such as `manifold-mesh`); signals `mesh-boolean-error` without one, when an operand is not closed, or when operand triangles exceed `*mesh-boolean-max-triangles*`.")
 
   :input-slots
-  (("GDL object. The first operand: anything Gendl can mesh as a closed solid, or a
-mesh-solid." mesh)
+  (("GDL Object. The first operand: any closed solid Gendl can mesh, or a `mesh-solid`." mesh)
 
-   ("GDL object or list of GDL objects. The other operands." other-mesh nil)
+   ("GDL Object or List of GDL Objects. The other operands." other-mesh nil)
 
-   ("Keyword. :union, :difference or :intersection." operation :union)
+   ("Keyword. Boolean operation: `:union`, `:difference`, or `:intersection`." operation :union)
 
-   ("Integer. Facets around a full circle for operands that are not meshes already.
-Default is <tt>*stl-sections*</tt>." sections *stl-sections*))
+   ("Integer. Facets around a full circle for operands not already meshes. Default is `*stl-sections*`." sections *stl-sections*))
 
   :computed-slots
   ((%mesh% (multiple-value-list
@@ -328,16 +299,13 @@ Default is <tt>*stl-sections*</tt>." sections *stl-sections*))
 
 
 (define-object united-mesh (boolean-mesh)
-  :documentation (:description "<tt>:mesh</tt> and <tt>:other-mesh</tt> joined into one
-solid, as a mesh-solid.")
+  :documentation (:description "Mesh Solid. Boolean union joining `:mesh` and `:other-mesh` (one object or a list) into a single closed `mesh-solid`.")
   :computed-slots ((operation :union)))
 
 (define-object subtracted-mesh (boolean-mesh)
-  :documentation (:description "<tt>:mesh</tt> with <tt>:other-mesh</tt> (one object or a
-list) taken out of it, as a mesh-solid.")
+  :documentation (:description "Mesh Solid. Boolean difference subtracting `:other-mesh` (one object or a list) from `:mesh` as a closed `mesh-solid`.")
   :computed-slots ((operation :difference)))
 
 (define-object intersected-mesh (boolean-mesh)
-  :documentation (:description "What <tt>:mesh</tt> and <tt>:other-mesh</tt> have in common,
-as a mesh-solid.")
+  :documentation (:description "Mesh Solid. Boolean intersection keeping the common volume of `:mesh` and `:other-mesh` (one object or a list) as a closed `mesh-solid`.")
   :computed-slots ((operation :intersection)))

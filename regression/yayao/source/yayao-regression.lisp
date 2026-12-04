@@ -146,6 +146,134 @@ re-read as fresh objects that CL:EQUAL compares by identity."
       (search "<tt>legacy</tt>"
               (yayao:render-markdown "Some <tt>legacy</tt> markup.")))
 
+    (yayao-check :list-symbols-includes-formats-and-functions
+      (let ((gb (yayao:list-symbols :geom-base))
+            (mm (yayao:list-symbols :manifold-mesh))
+            (bt (yayao:list-symbols :batten)))
+        (and (find-if (lambda (e) (and (eq (getf e :symbol) 'geom-base:usd)
+                                       (eq (getf e :kind) :format)))
+                      gb)
+             (find-if (lambda (e) (and (eq (getf e :symbol) 'geom-base:write-usd)
+                                       (eq (getf e :kind) :function)))
+                      gb)
+             (find-if (lambda (e) (and (eq (getf e :symbol) 'manifold-mesh:mesh-boolean)
+                                       (eq (getf e :kind) :function)))
+                      mm)
+             (> (length bt) 50))))
+
+    (yayao-check :describe-format-and-markdown
+      (let* ((usd-plist (yayao:describe-symbol 'geom-base:usd))
+             (usd-md (yayao:describe-symbol-markdown 'geom-base:usd))
+             (fn-md (yayao:describe-symbol-markdown 'geom-base:write-usd))
+             (mm-md (yayao:describe-symbol-markdown 'manifold-mesh:mesh-boolean)))
+        (and (eq (getf usd-plist :kind) :format)
+             (getf usd-plist :slots)
+             (%yayao-round-trip? usd-plist)
+             (search "Format Slots" usd-md)
+             (search "write-usd" fn-md)
+             (search "mesh-boolean" mm-md))))
+
+    (yayao-check :parse-docstring-sections
+      (let ((parsed (yayao:parse-docstring
+                     (format nil "Boolean. Return true if valid.~%~%## Arguments~%- `x` -- Input.~%~%## Examples~%```lisp~%(ok? t)~%```"))))
+        (and (equal (getf parsed :type-sentence) "Boolean.")
+             (search "Return true if valid." (getf parsed :description))
+             (search "Input." (getf parsed :arguments))
+             (search "(ok? t)" (getf parsed :examples)))))
+
+    (yayao-check :audit-docstrings-structured
+      (let* ((audit (yayao:audit-docstrings :packages (list :geom-base :manifold-mesh)))
+             (pkgs (getf audit :packages))
+             (gb (find :geom-base pkgs :key (lambda (p) (getf p :package))))
+             (mm (find :manifold-mesh pkgs :key (lambda (p) (getf p :package)))))
+        (and gb mm
+             (zerop (getf gb :legacy-html))
+             (= (getf mm :documented) (getf mm :total))
+             (zerop (getf mm :missing)))))
+
+    (yayao-check :static-site-llms-files
+      (let ((dir (merge-pathnames (format nil "yayao-reg-~a/" (get-universal-time))
+                                  (glisp:temporary-folder))))
+        (unwind-protect
+             (let* ((res (yayao:render-static-site :output-directory dir
+                                                   :packages (list :manifold-mesh)))
+                    (llms (uiop:read-file-string (merge-pathnames "llms.txt" dir)))
+                    (full (uiop:read-file-string (merge-pathnames "llms-full.txt" dir))))
+               (and (>= (getf res :pages) 4)
+                    (search "https://genworks.dev/" llms)
+                    (search "llms-full.txt" llms)
+                    (search "manifold-mesh" llms)
+                    (search "mesh-boolean" full)))
+          (ignore-errors (uiop:delete-directory-tree dir :validate t)))))
+
+    (yayao-check :lisply-dynamic-docs-and-instructions
+      (let ((doc-list (gendl-lisply:lisply-doc-list))
+            (cad (gendl-lisply:fetch-lisply-doc "topic:cad-exchange"))
+            (ref-fn (gendl-lisply:fetch-lisply-doc "ref:manifold-mesh:mesh-boolean"))
+            (pkg-mm (gendl-lisply:fetch-lisply-doc "pkg:manifold-mesh"))
+            (instr (gendl-lisply:lisply-bot-instructions)))
+        (and (find "topic:cad-exchange" (cdr (assoc :docs doc-list))
+                   :key (lambda (e) (cdr (assoc :id e))) :test #'string=)
+             (search "OpenUSD" cad)
+             (search "mesh-boolean" ref-fn)
+             (search "Manifold" pkg-mm)
+             (search "topic:cad-exchange" instr))))
+
+    (yayao-check :introspect-metaclass-only
+      (let ((box-info (gdl:introspect-object-class 'geom-base:box))
+            (rev-info (gdl:introspect-object-class 'surf:revolved-surface))
+            (sub-info (gdl:introspect-object-class 'geom-base:subtracted-mesh)))
+        (and (eq (getf box-info :name) 'geom-base:box)
+             (eq (getf box-info :package) :geom-base)
+             (listp (getf box-info :inputs))
+             (listp (getf box-info :computed-slots))
+             (listp (getf box-info :class-precedence-list))
+             (eq (getf rev-info :name) 'surf:revolved-surface)
+             (plusp (length (getf rev-info :inputs)))
+             (eq (getf sub-info :name) 'geom-base:subtracted-mesh)
+             (plusp (length (getf sub-info :inputs))))))
+
+    (yayao-check :describe-and-glime-metaclass-paths
+      (let ((rev-desc (gendl-lisply:describe-object-type "surf:revolved-surface"))
+            (sub-desc (gendl-lisply:describe-object-type "geom-base:subtracted-mesh"))
+            (rev-msgs (gendl-lisply:gendl-messages :type "surf:revolved-surface")))
+        (and (search "revolved-surface" rev-desc)
+             (search "Required inputs" rev-desc)
+             (search "subtracted-mesh" sub-desc)
+             (find "curve" rev-msgs :key (lambda (m) (getf m :name)) :test #'string=))))
+
+    (yayao-check :audit-docstrings-cad-ssot-guard
+      (let* ((pkg-audit (yayao:audit-docstrings
+                         :packages (list :geom-base :manifold-mesh :batten)
+                         :include-undocumented? t))
+             (pkgs (getf pkg-audit :packages))
+             (gb (find :geom-base pkgs :key (lambda (p) (getf p :package))))
+             (mm (find :manifold-mesh pkgs :key (lambda (p) (getf p :package))))
+             (bt (find :batten pkgs :key (lambda (p) (getf p :package))))
+             (cad-syms (remove-if-not
+                        (lambda (s) (or (fboundp s) (boundp s) (find-class s nil)))
+                        '(geom-base:write-usd geom-base:usd geom-base:usd-string
+                          geom-base:write-mesh-stl geom-base:stl-octets
+                          geom-base:stl-check geom-base:stl-report-text
+                          geom-base:read-stl geom-base:scad
+                          geom-base:mesh-solid geom-base:meshed-object
+                          geom-base:united-mesh geom-base:subtracted-mesh
+                          geom-base:intersected-mesh geom-base:stl-file-mesh
+                          geom-base:mesh-boolean-available? geom-base:mesh-boolean-error
+                          surf:batten-geometry-kernel surf:*batten-geometry-kernel*
+                          gdl:gdl-app gdl:make-gdl-app)))
+             (sym-audit (yayao:audit-docstrings :symbols cad-syms :include-undocumented? t))
+             (sym-totals (getf sym-audit :totals)))
+        (and gb mm bt
+             (zerop (getf gb :legacy-html))
+             (zerop (getf mm :legacy-html))
+             (zerop (getf bt :legacy-html))
+             (= (getf mm :canonical-type-sentence) (getf mm :total))
+             (zerop (getf mm :missing))
+             (zerop (getf sym-totals :legacy-html))
+             (zerop (getf sym-totals :missing))
+             (= (getf sym-totals :canonical-type-sentence) (getf sym-totals :total)))))
+
     (let* ((results (reverse *yayao-regression-results*))
            (failed (remove :pass results :key #'cdr)))
       (list :total (length results)

@@ -9,5 +9,10 @@
              #:gendl-messages
              #:gendl-messages-text
              #:gendl-check
-             #:gendl-check-text))
+             #:gendl-check-text
+             #:*lisply-doc-providers*
+             #:register-lisply-doc
+             #:lisply-doc-list
+             #:fetch-lisply-doc
+             #:lisply-bot-instructions))
 

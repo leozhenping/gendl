@@ -45,10 +45,10 @@ evaluation must never run with *package* bound to nil."
                 
           (make-tool-def
            :name "lisp_eval"
-           :description "Evaluate Lisp code on the Gendl server"
+           :description "Evaluate Lisp code on the Gendl server. Only the first top-level form is evaluated; wrap multiple forms in (progn ...)."
            :properties
 	   '(("code" . (("type" . "string")
-                        ("description" . "The Lisp code to evaluate")))
+                        ("description" . "The Lisp code to evaluate. Only the first top-level form runs; wrap multiple forms in (progn ...).")))
 	     ("package"
 	      . (("type" . "string")
 		 ("description" .
