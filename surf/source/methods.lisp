@@ -231,36 +231,41 @@ part of the error for one.")
   (error "Don't know how to make a planar surface using ~s.~%" geometry-kernel))
 
 ;; HWLibs methods
+;;
+;; A kernel with no IGES or STEP translator signals no-file-translator
+;; (classes.lisp), a condition of its own so that a handler can tell this
+;; from any other error.
 
 (defmethod write-iges-file ((geometry-kernel vanilla-geometry-kernel) pathname &key points curves surfaces tolerance)
   (declare (ignore pathname points curves surfaces tolerance))
-  (error "Don't know how to write iges file using ~s.~%" geometry-kernel))
+  (error 'no-file-translator :format :iges :kernel geometry-kernel))
 
 (defmethod write-iges-file* ((geometry-kernel vanilla-geometry-kernel) pathname 
                              &key points curves surfaces trimmed-surfaces solids quiet? 
                                   units units-scale tolerance write-analytic-curves?)
   (declare (ignore pathname points curves surfaces trimmed-surfaces solids quiet? units units-scale tolerance write-analytic-curves?))
-  (error "Don't know how to write iges file using ~s.~%" geometry-kernel))
+  (error 'no-file-translator :format :iges :kernel geometry-kernel))
 
 (defmethod read-iges-file ((geometry-kernel vanilla-geometry-kernel) pathname)
   (declare (ignore pathname))
-  (error "Don't know how to read iges file using ~s.~%" geometry-kernel))
+  (error 'no-file-translator :format :iges :kernel geometry-kernel :operation :read))
 
 (defmethod read-iges-file* ((geometry-kernel vanilla-geometry-kernel) 
                             pathname &key quiet? finalize-on)
   (declare (ignore pathname quiet? finalize-on))
-  (error "Don't know how to read iges file using ~s.~%" geometry-kernel))
+  (error 'no-file-translator :format :iges :kernel geometry-kernel :operation :read))
 
 
 (defmethod write-step-file* 
     ((geometry-kernel vanilla-geometry-kernel) pathname
      &key points curves surfaces trimmed-surfaces solids quiet?
-          units units-scale tolerance write-analytic-curves?)
+          units units-scale tolerance write-analytic-curves? step-ap)
+  ;; step-ap is taken because the step format passes it to every kernel;
+  ;; a kernel that gets here writes no STEP, whatever the application protocol.
   (declare (ignore pathname points curves surfaces trimmed-surfaces 
                    solids quiet? units units-scale tolerance 
-                   write-analytic-curves?))
-  (error "Don't know how to write STEP file using ~s.~%" 
-         geometry-kernel))
+                   write-analytic-curves? step-ap))
+  (error 'no-file-translator :format :step :kernel geometry-kernel))
 
 
 (defmethod read-step-file* ((geometry-kernel vanilla-geometry-kernel) pathname &key quiet? finalize-on 
@@ -269,7 +274,7 @@ part of the error for one.")
                                                                                     group-trimmed-surfaces-into-brep?
                                                                                     make-single-brep?)
   (declare (ignore pathname quiet? finalize-on make-all-surfaces-trimmed? break-up-breps-into-trimmed-surfaces? group-trimmed-surfaces-into-brep? make-single-brep?))
-  (error "Don't know how to read STEP file using ~s.~%" geometry-kernel))
+  (error 'no-file-translator :format :step :kernel geometry-kernel :operation :read))
 
 ;;SMLib methods
 

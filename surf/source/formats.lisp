@@ -25,13 +25,25 @@
   "The objects of ENTITY-PLIST, a writer's plist of lists of objects by kind."
   (loop for (nil objects) on entity-plist by #'cddr append objects))
 
+(defun check-step-assembly-writer (kernel)
+  "The error no-file-translator, which says KERNEL has no STEP translator, unless the process has
+the function the step format writes an assembly with.  That function comes
+with a kernel's STEP translator; without it the assembly output would stop
+on an undefined function, or on the first assembly operation the kernel
+lacks, and neither says what is missing."
+  (unless (fboundp 'smlib::write-hw-file-assembly)
+    (error 'no-file-translator :format :step :kernel kernel :assembly? t)))
+
 (defun assembly-writing-kernel (&optional root)
   "The geometry kernel writing the assembly file under way.  It is chosen
 once, by writing-kernel from the leaves of ROOT, the object the output
 starts at, and kept in the format; later calls answer the kept one.  With
-no ROOT and none kept, the global kernel."
+no ROOT and none kept, the global kernel.  When the file is a STEP file
+and the process has nothing to write one with, choosing the kernel is
+where the error comes, before any assembly is built."
   (or (format-slot %kernel%)
       (let ((kernel (writing-kernel (and root (the-object root leaves)))))
+        (when (typep *%format%* 'step) (check-step-assembly-writer kernel))
         (set-format-slot %kernel% kernel)
         kernel)))
 

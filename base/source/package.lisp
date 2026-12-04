@@ -815,6 +815,11 @@ If you are interested in this effort we would love to hear from you at open-sour
   (:shadow #:step)
   (:export #:make-geometry-kernel 
            #:*geometry-kernel* 
+           #:no-file-translator
+           #:no-file-translator-format
+           #:no-file-translator-kernel
+           #:no-file-translator-operation
+           #:no-file-translator-assembly?
            #:*finalize-lofted-surfaces?*
            #:*chain-beziers-for-display?*
            #:*display-shaded-edges?*
