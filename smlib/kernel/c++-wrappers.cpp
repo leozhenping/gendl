@@ -1819,12 +1819,18 @@
 
   
   SM_EXPORT SmStatus IwBrep_ComputePreciseProperties(SmBrep * brep, 
-						     double tolerance, 
-						     double & area, 
-						     double & volume, 
-						     double & mass, 
+						     double accuracy,
+						     double & area,
+						     double & volume,
+						     double & mass,
 						     SmTArray<SmVector3d> & moments)
   {
+    // ACCURACY is the kernel's own: relative, a fraction of the answer,
+    // the same for a model of any size.  It is handed on as given.  Until
+    // 2026-12-04 this function was given the brep's tolerance, a length,
+    // and handed the kernel a hundredth of it as if it were a fraction:
+    // a large model was then measured loosely and a small one more
+    // tightly than the kernel is meant to be asked for.
     // The kernel's own defaults: density 1, and no thickness for a face
     // and no radius for a wire edge.  A thickness here makes the kernel
     // treat every face that bounds no solid as a thin solid: its area is
@@ -1832,7 +1838,6 @@
     // thickness.  A radius does the same for a wire edge, as a tube.
     SmMassPropertyBehavior behavior;
     SmPoint3d origin(0,0,0);
-    double accuracy = tolerance/100.0;
 
     SmStatus result = brep->ComputePreciseProperties(accuracy,
 						     origin,

@@ -1,1 +1,1 @@
-("batten-curves" "batten-surfaces" "writers-kernel" "solids-switch" "smlib-solids" "smlib-natives-freed" "smlib-input-checks" "empty-tessellation" "smlib-sheet-properties" "dropped-curve-across-seam" "projected-curve-direction" "trimmed-surface-curve-loops" "pegasus-regions")
+("batten-curves" "batten-surfaces" "writers-kernel" "solids-switch" "smlib-solids" "smlib-natives-freed" "smlib-input-checks" "empty-tessellation" "smlib-sheet-properties" "dropped-curve-across-seam" "projected-curve-direction" "trimmed-surface-curve-loops" "smlib-properties-accuracy" "pegasus-regions")

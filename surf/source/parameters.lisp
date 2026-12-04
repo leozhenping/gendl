@@ -154,3 +154,21 @@ all cases, we are looking into the cause of this.")
 (defparameter *brep-wireframe-tessellation?* nil)
 
 (defparameter *curve-tessellation?* nil)
+
+(defparameter *precise-properties-relative-accuracy* 1d-6
+  "Number. The relative accuracy the geometry kernel is asked for when it
+computes a brep's precise-properties (area, volume, mass and moments): a
+fraction of the answer, not a length, so the same for a model of any
+size.  Default is 1.0e-6.  A larger value is quicker and looser, a smaller
+one slower.
+
+It is read when a brep's properties are first computed; they are cached
+on the brep after that, so bind or set it before asking.
+
+Until 2026-12-04 the SMLib kernel was handed a hundredth of the brep's
+tolerance here, a length that grows with the model, where it expects
+this fraction: a model thousands of units across was measured loosely
+and one a thousandth of a unit across more tightly than the kernel is
+meant to be asked for.  The :tolerance keyword of precise-properties and
+of the messages built on it is still accepted, and that kernel no longer
+reads it.")

@@ -1680,8 +1680,15 @@ Until 2026-12-03 the library gave such a face a thickness of 0.1: twice
 its area, and a volume of a tenth of it.  A test of the new answer looks
 for this variable and stands aside where it is not defined.")
 
-(defmethod brep-compute-precise-properties 
+;;
+;; The kernel is asked for surf:*precise-properties-relative-accuracy*, a
+;; fraction of the answer.  TOLERANCE, a length (the brep's tolerance by
+;; default), is not what the kernel takes here and is not handed to it;
+;; the argument stays, as the protocol's.
+;;
+(defmethod brep-compute-precise-properties
     ((geometry-kernel geometry-kernel) brep tolerance)
+  (declare (ignore tolerance))
   (uffi:with-foreign-objects ((area :double) (volume :double) (mass  :double))
     
     (let ((moments (make-tarraypoint3d 
@@ -1689,7 +1696,8 @@ for this variable and stands aside where it is not defined.")
       (let ((status 
 	     (progn ;; bt:with-lock-held (*smlib-lock*)
 	       (iwbrep-compute-precise-properties 
-		(the-object brep %native-brep%) (to-double-float tolerance)
+		(the-object brep %native-brep%)
+		(to-double-float surf:*precise-properties-relative-accuracy*)
 		area volume mass moments))))
         (when (/= status iw-ok)
           (error "iwbrep-compute-precise-properties: IwStatus not OK")))
