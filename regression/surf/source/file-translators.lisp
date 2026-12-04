@@ -88,7 +88,7 @@ missing; else what happened."
      (ft-without-step-translator
        (ft-no-translator :step
                         #'(lambda () (ft-step-text (the curve) :assembly? t))))
-     ;; A solid of the kernel with solids, written as a tester wrote it.
+     ;; A solid made by the kernel that has solids, written directly.
      :step-solid
      (ft-without-step-translator
        (wk-with-kernel
