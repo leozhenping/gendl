@@ -2121,7 +2121,12 @@ in usd-brep under the Apache License 2.0: NURBS curves and surfaces,
 B-rep solids (`box-solid`, `cylinder-solid`, `extruded-solid` and the
 rest), the exact booleans (`subtracted-solid`, `united-solid`,
 `intersected-solid`, `separated-solid`), fillets, tessellation and the
-kernel's native file format.  It has no IGES or STEP translator.
+kernel's native file format.  It has no IGES or STEP translator: asked
+for either file, a kernel without the translator signals
+`surf:no-file-translator`, an error of its own class that carries the
+format and the kernel and says so in its report, the step format's
+assembly output included (2026-12-04;
+`regression/surf/source/file-translators.lisp`).
 
 - Two halves.  `smlib/kernel/` builds one shared library, `smlib64.so`,
   from the kernel's source (fetched, not kept here: the head of the
