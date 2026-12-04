@@ -1,1 +1,1 @@
-("tests")
+("tests" "bench")

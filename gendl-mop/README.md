@@ -379,7 +379,13 @@ the REPL, with the source tree at hand:
 The test prints each check and ends with a tally, and signals if any
 failed; it refuses to run under another kernel.  `tests/map.lisp` is
 the second test, the MAP account above, and loads under either kernel
-(bind `gdl:*kernel*` to `:classic` or `:mop`).  To develop the
+(bind `gdl:*kernel*` to `:classic` or `:mop`).  `tests/run.lisp` loads
+all three runs and leaves the Lisp with a verdict; the pipeline's
+`test-mop-kernel` job runs it in the CCL and SBCL images
+(`docker/mop-tests`).  `bench/kernel-costs.lisp` times the two kernels
+on one non-geometric source (message sends cold and cached, a deep
+chain, a wide tree, invalidation, object creation, memory); its opening
+comment says how to run it.  To develop the
 kernel itself, hot-load it into a private image of your own
 (`(gdl:load-quicklisp)` brings ASDF; `(asdf:load-system :gendl-mop
 :force t)` after the base files the switch lives in) rather than one

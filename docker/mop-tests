@@ -1,0 +1,50 @@
+#!/bin/bash
+#
+# The MOP kernel's tests (gendl-mop/tests/run.lisp: smoke.lisp under
+# :mop, map.lisp under :classic and :mop) in the Gendl images a pipeline
+# has just built, one fresh container per implementation, the checkout
+# mounted read-only so the test files are this commit's.  Exits nonzero
+# if either implementation fails; both are always run.
+#
+# Usage: docker/mop-tests [IMPL ...]      default: ccl sbcl
+# Environment:
+#   CI_COMMIT_REF_NAME   the branch whose images to test (default devo)
+#   GENDL_IMAGE_REPO     the repository docker/build pushed to
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ref="${CI_COMMIT_REF_NAME:-devo}"
+repo="${GENDL_IMAGE_REPO:-genworks/gendl}"
+impls="${*:-ccl sbcl}"
+log="$(mktemp -d)"
+trap 'rm -rf "$log"' EXIT
+
+failed=""
+for impl in $impls; do
+    case "$impl" in
+        ccl)  lisp="./gdl/program/gdl-ccl -n -b --load" ;;
+        sbcl) lisp="./gdl/program/gdl-sbcl --non-interactive --load" ;;
+        *)    echo "mop-tests: no Gendl image for $impl" >&2; exit 2 ;;
+    esac
+    image="${repo}:${ref//\//--}-${impl}"
+    echo "=== gendl-mop tests on ${image}"
+    status=0
+    # No stdin: a Lisp that lands in a debugger reads end of file and
+    # leaves, instead of waiting.
+    docker run --rm -v "$(pwd)":/src/gendl:ro -w /opt/gendl "$image" \
+           $lisp /src/gendl/gendl-mop/tests/run.lisp < /dev/null \
+        | tee "$log/$impl.log" || status=$?
+    # The verdict is the Lisp's exit status together with the line
+    # run.lisp prints last on a passing run.
+    if [ "$status" -ne 0 ] || ! grep -q "^gendl-mop tests: all passed" "$log/$impl.log"; then
+        echo "mop-tests: FAILED on ${impl} (exit status ${status})" >&2
+        failed="${failed} ${impl}"
+    fi
+done
+
+if [ -n "$failed" ]; then
+    echo "mop-tests: failed on:${failed}" >&2
+    exit 1
+fi
+echo "mop-tests: passed on: ${impls}"
