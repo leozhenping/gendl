@@ -57,7 +57,7 @@
       (let ((result (list :curves (mapcar #'(lambda(curve) 
 					      (let ((curve (tag-pointer curve 'iw-curve)))
 						(finalize curve #'(lambda(obj)
-								    (delete-iwbrep obj)))
+								    (delete-iwcurve obj)))
 						curve))
 					  (extract-tarraycurvep curves)) 
 			  
@@ -66,7 +66,7 @@
 			  :surfaces (mapcar #'(lambda(surface) 
 						(let ((surface (tag-pointer surface 'iw-surface)))
 						  (finalize surface #'(lambda(obj)
-									(delete-iwbrep obj)))
+									(delete-iwsurface obj)))
 						  surface))
 					    (extract-tarraysurfacep surfaces))
 			  

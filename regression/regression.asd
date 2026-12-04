@@ -74,6 +74,7 @@
   (:file "surf/source/writers-kernel")
   (:file "surf/source/solids-switch")
   (:file "surf/source/smlib-solids")
+  (:file "surf/source/smlib-natives-freed")
   (:file "surf/source/pegasus-regions")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")

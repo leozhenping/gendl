@@ -2198,6 +2198,18 @@ kernel's native file format.  It has no IGES or STEP translator.
   on the kernel's class runs under one recursive lock
   (`smlib::*smlib-lock*`, installed by `serialize-kernel-access`), and
   native objects are freed under it.
+- Native memory goes back when the Lisp object is garbage
+  (`smlib/source/acl-compat.lisp`, 2026-12-03).  On SBCL and CCL the
+  finalizer of a native pointer keeps the pointer's ADDRESS, never the
+  pointer (one that holds its own object keeps it alive for good: 60 MB
+  a thousand box-solids until that date), and only notes the free; the
+  notes are worked off under the kernel lock at the next outermost
+  kernel call and by `smlib::free-pending-natives`, with no thread of
+  its own.  A long-lived process that drops many solids and then stops
+  calling the kernel may call that function after a collection.
+  `smlib::*natives-freed*` counts the frees done.  What `finalize` is
+  given must be the pointer object the caller keeps.  Test:
+  `regression/surf/source/smlib-natives-freed.lisp`.
 - Like every Gendl system these files are compiled with the float
   reader default at double-float (`gendl-asdf:around-compile`).
   Compiled another way, a literal such as `0.5` reaches the kernel as a
