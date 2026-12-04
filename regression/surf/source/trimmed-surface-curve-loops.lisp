@@ -18,7 +18,7 @@
 ;;
 ;; The face here is a flat 4 by 4 square.  Its island is the square's own
 ;; outline, given as four line segments or as one closed polyline; the
-;; hole is a 1 by 1 square in the middle, given as four segments.  Each
+;; hole is a 1 by 1 square in the middle, given either way.  Each
 ;; case holds the face's area, known in closed form, and that the face
 ;; tessellates to something.
 ;;
@@ -31,11 +31,13 @@
 ;; empty-tessellation-test.)  The cases here give each hole the way its
 ;; setting cuts it.
 ;;
-;; The last two cases are the same square both ways.  As four segments
-;; its area is 16 to *ss-planar*.  As one closed polyline the kernel
-;; rounds the trimming curve at the corners and answers about 16.0064;
-;; that is the kernel's, so the case holds only that the answer is within
-;; a hundredth of 16, and does not hold the excess.
+;; The polyline cases give a loop as one closed curve of degree 1.  The
+;; kernel rounds a trimming curve at a corner inside the curve (the
+;; square came out 16.0064, a triangle of area 8 came out 7.9992), so
+;; since 2026-12-04 trimmed-surface hands the kernel a polyline as its
+;; line segments, and the areas here are held to *ss-planar* like the
+;; segments' own: the square both ways round, a triangle, and a polyline
+;; hole both ways round.
 ;;
 ;; As in smlib-solids-test: a process with no kernel with solids answers
 ;; :ok unasked, and one meant to have it and lacking it :kernel-missing.
@@ -47,7 +49,11 @@
     :segments-with-hole-area :segments-with-hole-tessellates
     :segments-with-clockwise-hole-reversed-area :segments-with-clockwise-hole-reversed-tessellates
     :polyline-with-segment-hole-area
-    :segments-exact :polyline-near))
+    :segments-exact :polyline-exact :polyline-tessellates
+    :polyline-clockwise-reversed-area
+    :polyline-triangle-area
+    :polyline-with-polyline-hole-area :polyline-with-polyline-hole-tessellates
+    :polyline-with-clockwise-polyline-hole-reversed-area))
 
 (defun tl-basis (kernel)
   (make-object 'b-spline-surface :geometry-kernel kernel
@@ -71,6 +77,10 @@
   (list (make-point 1.5 1.5 0) (make-point 2.5 1.5 0) (make-point 2.5 2.5 0) (make-point 1.5 2.5 0)
         (make-point 1.5 1.5 0))
   "A 1 by 1 square in the middle, counter-clockwise seen from +z.")
+
+(defparameter *tl-triangle*
+  (list (make-point 0 0 0) (make-point 4 0 0) (make-point 4 4 0) (make-point 0 0 0))
+  "Half the square, counter-clockwise seen from +z; its area is 8.")
 
 (defun tl-face (kernel island &key holes reverse-island? reverse-holes?)
   (make-object 'trimmed-surface :geometry-kernel kernel
@@ -110,7 +120,15 @@
                                          :reverse-holes? t))
            (polyline-with-hole (tl-face kernel (list (tl-polyline kernel *tl-outline*))
                                         :holes (list (tl-segments kernel *tl-hole*))))
-           (polyline (tl-face kernel (list (tl-polyline kernel *tl-outline*)))))
+           (polyline (tl-face kernel (list (tl-polyline kernel *tl-outline*))))
+           (polyline-clockwise (tl-face kernel (tl-polyline kernel (reverse *tl-outline*))
+                                        :reverse-island? t))
+           (polyline-triangle (tl-face kernel (tl-polyline kernel *tl-triangle*)))
+           (polyline-hole (tl-face kernel (tl-polyline kernel *tl-outline*)
+                                   :holes (list (tl-polyline kernel *tl-hole*))))
+           (polyline-clockwise-hole (tl-face kernel (tl-polyline kernel *tl-outline*)
+                                             :holes (list (tl-polyline kernel (reverse *tl-hole*)))
+                                             :reverse-holes? t)))
       (list
        :segments-area (tl-area segments 16 *ss-planar*)
        :segments-tessellates (tl-tessellates segments)
@@ -119,9 +137,15 @@
        :segments-with-hole-tessellates (tl-tessellates with-hole)
        :segments-with-clockwise-hole-reversed-area (tl-area with-clockwise-hole 15 *ss-planar*)
        :segments-with-clockwise-hole-reversed-tessellates (tl-tessellates with-clockwise-hole)
-       ;; the hole's own area is exact; the island's excess is the kernel's, as below
-       :polyline-with-segment-hole-area (tl-area polyline-with-hole 15 1d-2)
+       :polyline-with-segment-hole-area (tl-area polyline-with-hole 15 *ss-planar*)
        :segments-exact (tl-area segments 16 *ss-planar*)
-       :polyline-near (tl-area polyline 16 1d-2))))))
+       :polyline-exact (tl-area polyline 16 *ss-planar*)
+       :polyline-tessellates (tl-tessellates polyline)
+       :polyline-clockwise-reversed-area (tl-area polyline-clockwise 16 *ss-planar*)
+       :polyline-triangle-area (tl-area polyline-triangle 8 *ss-planar*)
+       :polyline-with-polyline-hole-area (tl-area polyline-hole 15 *ss-planar*)
+       :polyline-with-polyline-hole-tessellates (tl-tessellates polyline-hole)
+       :polyline-with-clockwise-polyline-hole-reversed-area
+       (tl-area polyline-clockwise-hole 15 *ss-planar*))))))
 
 (register-test-definition 'trimmed-surface-curve-loops-test)
