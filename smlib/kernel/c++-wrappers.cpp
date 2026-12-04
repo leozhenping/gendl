@@ -1817,17 +1817,53 @@
 						     double & mass, 
 						     SmTArray<SmVector3d> & moments)
   {
-    SmMassPropertyBehavior behavior(1.0,0.1,0.1);
-    //SmMassPropertyBehavior behavior;
+    // The kernel's own defaults: density 1, and no thickness for a face
+    // and no radius for a wire edge.  A thickness here makes the kernel
+    // treat every face that bounds no solid as a thin solid: its area is
+    // then counted on both sides and it is given a volume of area times
+    // thickness.  A radius does the same for a wire edge, as a tube.
+    SmMassPropertyBehavior behavior;
+    SmPoint3d origin(0,0,0);
+    double accuracy = tolerance/100.0;
 
-    SmStatus result = brep->ComputePreciseProperties(tolerance/100.0,
-						     //tolerance,
-						     SmPoint3d(0,0,0), 
-						     behavior, 
-						     area, 
-						     volume, 
-						     mass, 
+    SmStatus result = brep->ComputePreciseProperties(accuracy,
+						     origin,
+						     behavior,
+						     area,
+						     volume,
+						     mass,
 						     moments);
+    if (result != SM_SUCCESS) return result;
+
+    // With those defaults the kernel measures the faces between a solid
+    // and the space outside it, and nothing of a face with the same
+    // region on both sides: an open sheet, or a face hanging off a solid.
+    // Such a face has an area, counted here once, with its area moments;
+    // it encloses nothing, so it adds no volume and no mass.
+    SmExtent3d box;
+    result = brep->CalculateBoundingBox(box);
+    if (result != SM_SUCCESS) return result;
+    SmVector3d size = box.GetSize();
+    double side = size.x > size.y ? size.x : size.y;
+    if (size.z > side) side = size.z;
+    double estimated_area = side * side / 100.0;
+
+    SmTArray<SmFace*> faces;
+    brep->GetFaces(faces);
+    for (ULONG i = 0; i < faces.GetSize(); i++)
+      {
+	SmFaceuse * use = faces[i]->GetUpwardFaceuse();
+	if (use->GetShell()->GetRegion() != use->GetMate()->GetShell()->GetRegion()) continue;
+
+	double face_area = 0.0, face_volume = 0.0;
+	SmTArray<SmVector3d> face_moments;
+	result = faces[i]->ComputePreciseProperties(use->GetOrientation(), accuracy, origin,
+						    estimated_area, 0.0,
+						    face_area, face_volume, face_moments);
+	if (result != SM_SUCCESS) return result;
+	area += face_area;
+	for (ULONG k = 0; k < 4; k++) moments[k] = moments[k] + face_moments[k];
+      }
 
     moments[0].Dump();
     moments[1].Dump();

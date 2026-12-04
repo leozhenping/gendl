@@ -653,20 +653,20 @@ measured tens of times slower than precise-properties (it can be quicker on flat
     (brep-compute-properties (the geometry-kernel) self :edge-tess-tolerance edge-tess-tolerance 
 			     :face-tess-tolerance face-tess-tolerance))
    
-   ("Number. Area covered by the faces of the brep.
+   ("Number. Area covered by the faces of the brep: of a solid, the area of
+its skin; of an open sheet, the area of the sheet, each face counted once.
 :&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"
     area
     (&key (tolerance (the adaptive-tolerance)))
     (multiple-value-bind (area volume mass moments) (the (precise-properties :tolerance tolerance))
       (declare (ignore volume mass moments)) area))
    
-   ("Number. Volume enclosed by the brep.  Meaningful only for a
-manifold solid: for an open face or shell, or for a non-manifold brep
-such as a boolean (merged-solid, united-solid, ...) involving open
-faces, the value is not the volume of any solid (it may be 0.0, or
-include a contribution from the open or dangling faces).  Make such a
-result manifold first, with manifold-solid or with :make-manifold? t
-on merged-solid.
+   ("Number. Volume enclosed by the brep.  An open face or shell
+encloses nothing and its volume is 0.0; a face hanging off a solid adds
+nothing to the solid's volume.  For a non-manifold brep such as a
+boolean (merged-solid, united-solid, ...) involving open faces, make
+the result manifold first, with manifold-solid or with
+:make-manifold? t on merged-solid.
 :&key ((tolerance (the adaptive-tolerance)) \"Controls how precisely the properties are computed\")"
     volume
     (&key (tolerance (the adaptive-tolerance)))
