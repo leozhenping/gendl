@@ -239,6 +239,27 @@ that ships in the image, or to an application built on them:
   (or wrap its function in `gwl:developer-portal-function`), AND have
   the function behind it refuse for itself: a page can be reached by
   more than one way.
+- **A developer's image refuses other sites (2026-12-04).**  An engine
+  on 127.0.0.1 is still reached by any web page open in the same
+  browser: a form it posts runs code blind, and DNS rebinding lets it
+  read the answers.  So while `gwl:*developing?*` is true every request
+  passes the development-mode guard (`gwl/source/developing-guard.lisp`,
+  an `:around` method on aserve's `process-entity`, ahead of every
+  door): its Host without the port must be an IP literal, `localhost`,
+  a one-label name (a Docker service or container name), or on
+  `gwl:*developing-allowed-hosts*` (env
+  `GENDL_DEVELOPING_ALLOWED_HOSTS`); an Origin, when sent, must be the
+  request's own or on `gwl:*developing-allowed-origins*` (env
+  `GENDL_DEVELOPING_ALLOWED_ORIGINS`), and `null` never is; and a
+  `Sec-Fetch-Site` of `cross-site` or `same-site` (another port of
+  localhost is same-site) is refused unless the Origin is listed.  A
+  request with neither header (curl, the lisply MCP wrapper) meets the
+  Host check alone.  A refusal is a plain-text 403 naming the
+  parameter.  Both lists default to NIL and are read from the
+  environment at start when still NIL, names or origins separated by
+  commas or spaces.  With `*developing?*` false the guard does nothing.
+  It is no reason to turn development mode on in an engine other
+  machines can reach: never do that.
 - **Request text is data.**  It never reaches the Lisp reader as such,
   nor an evaluator: read it with gwl's own reader for request text
   (`gwl::read-request-data`, `read-request-plist`), find what it names
@@ -827,7 +848,12 @@ eval the three forms, not the file (pitfall 5 above).
   `gwl:*developer-portals*`.  An application's page built on the sluice
   has its own address and is untouched.  A developer's image says
   `(setq gwl:*developing?* t)`, or has `GENDL_DEVELOPING=true` in its
-  environment, which gwl's `initialize` reads at start.
+  environment, which gwl's `initialize` reads at start.  Warning: that
+  opens these doors to any web page in the same browser too; the
+  development-mode guard refuses cross-site and foreign-Host requests
+  (reaching the engine by a dotted name needs
+  `gwl:*developing-allowed-hosts*`), and no engine other machines can
+  reach should ever have it on.
 - A form posted to `/answer` sets the slots its page declares
   `:settable`, named by its fields, and no plain input
   (`gwl::form-settable-key`): what a page is configured with is not a

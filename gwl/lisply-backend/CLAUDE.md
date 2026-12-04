@@ -30,6 +30,14 @@ This documentation covers access to the Gendl lisply-backend service across diff
 (setq gwl:*developing?* t)
 ```
 
+> **Warning:** development mode opens doors that run code a request
+> names (the object browsers, `/make`, gdlAjax) to any web page open in
+> the same browser, not only to you.  While it is on, gwl refuses
+> cross-site requests and requests whose Host is a dotted name not on
+> `gwl:*developing-allowed-hosts*`, so reaching the engine by such a name
+> needs that list.  Never turn it on in an engine other machines can
+> reach.
+
 ### Load Demo Systems
 
 ```lisp
@@ -69,6 +77,10 @@ When `gwl:*developing?*` is enabled, Gendl web applications include **Update!** 
 ;; Enable development mode (adds Update!/SetSelf links to pages)
 (setq gwl:*developing?* t)
 ```
+
+> **Warning:** see the development-mode warning above: never for an
+> engine other machines can reach; a dotted Host needs
+> `gwl:*developing-allowed-hosts*`.
 
 #### Setting `gdl:self` for REPL Development
 
@@ -166,7 +178,8 @@ If you specifically need to re-run an application's initialization function that
 Use `gwl:clear-all-instances` instead of operating on `gwl:*instance-hash-table*` directly. Direct hash-table manipulation can leave stale published objects or miss server-specific bookkeeping.
 
 **Development Workflow Summary:**
-1. **Enable development mode**: `(setq gwl:*developing?* t)`
+1. **Enable development mode**: `(setq gwl:*developing?* t)` (only for an
+   engine no other machine can reach; see the warning above)
 2. **Set self once**: `(setq gdl:self (first (gethash :|localhost//| ...)))`
 3. **Edit → Compile → Update → View** cycle:
    - Edit source files (`.lisp`, `.gendl`)
@@ -369,6 +382,10 @@ curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2
    ```bash
    curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(setq gwl:*developing?* t)"}' 2>&1 | cat
    ```
+
+   > **Warning:** see the development-mode warning above: never for an
+   > engine other machines can reach; a dotted Host needs
+   > `gwl:*developing-allowed-hosts*`.
 
 #### Testing Web Applications via HTTP
 
