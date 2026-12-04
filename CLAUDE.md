@@ -2215,6 +2215,27 @@ assembly output included (2026-12-04;
   `smlib::*natives-freed*` counts the frees done.  What `finalize` is
   given must be the pointer object the caller keeps.  Test:
   `regression/surf/source/smlib-natives-freed.lisp`.
+- A sewn solid is checked for being inside out (2026-12-04).  Sewing
+  leaves the kernel to say which of a closed solid's two regions is the
+  outside, and for some solids it says the inside: a thin ring of
+  elliptic section about certain oblique axes has a volume of the right
+  size and negative, and a box minus it is the ring.  After a sew that
+  succeeds, a brep of exactly two regions is asked the sign of its
+  volume (at `smlib::*inside-out-check-accuracy*`, 1e-2) and, when it is
+  negative, the two regions change places
+  (`smlib::correct-inside-out-brep`, iw-methods.lisp;
+  `smlib::*correct-inside-out-solids?*` nil goes without the check,
+  which costs about 5 ms on a ring of sixteen curved patches and
+  nothing measurable on a box less a cylinder).  The change of places
+  is a new entry of the kernel library, `IwBrep_ResetInfiniteRegion`: a
+  library built before it has none, and the Lisp side then warns once
+  and leaves the solid as it was.  The kernel's own validity check
+  finds the outside the way the sew does, so it calls the
+  uncorrected solid valid and a corrected one invalid (its
+  `assert-valid` message fails); nothing in Gendl asks for that check
+  unasked.  Test:
+  `regression/surf/source/smlib-sewn-orientation.lisp`, which stands
+  aside where the library lacks the entry.
 - Like every Gendl system these files are compiled with the float
   reader default at double-float (`gendl-asdf:around-compile`).
   Compiled another way, a literal such as `0.5` reaches the kernel as a

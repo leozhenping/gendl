@@ -31,7 +31,91 @@
 ;; (iw-calls.lisp); this is the one callers get.
 ;;
 (defun iwbrep-sew-and-orient (brep)
-  (with-smlib-lock (%iwbrep-sew-and-orient brep)))
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient brep)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
+
+(defun iwbrep-sew-and-orient-with-tolerance (brep tolerance)
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient-with-tolerance brep tolerance)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
+
+;;
+;; A sewn solid that comes out inside out (2026-12-04).
+;;
+;; Sewing leaves a closed solid with two regions: its material and the
+;; infinite region, everything outside.  Which of the two is the infinite
+;; one is the kernel's to find, and for some solids it finds the wrong one:
+;; a thin ring of elliptic section about certain oblique axes is the known
+;; case (regression/surf/source/smlib-sewn-orientation.lisp), the same ring
+;; about a nearby axis or about a coordinate axis being right.  The solid is
+;; then inside out -- its volume the right size and negative, a box minus it
+;; the ring itself, the half of it a half-space keeps the whole half-space --
+;; and nothing says so.
+;;
+;; So after a sew that succeeds, a brep with exactly two regions is asked
+;; for its volume, loosely, for the sign; when it is negative the two
+;; regions change places.  Flipping the faces does not do it: they are
+;; consistent with one another already, and it is the choice of region that
+;; is wrong.  A brep with one region (an open sheet) or more than two (a
+;; solid with a cavity, several solids) is left as the kernel made it, and
+;; so is one whose volume the kernel will not compute.
+;;
+;; The kernel's own validity check finds the infinite region by the same
+;; means the sew does, so it calls a solid corrected here one whose
+;; infinite region is incorrect, and the uncorrected one valid.
+;;
+(defun reset-infinite-region-present? ()
+  "True when the kernel's library has the entry that makes another region
+the infinite one.  A library built before the entry was added has not."
+  #+allegro (not (null (ignore-errors (ff:get-entry-point "IwBrep_ResetInfiniteRegion"))))
+  #+(or lispworks cmu) nil
+  #-(or allegro lispworks cmu)
+  (not (null (ignore-errors (cffi:foreign-symbol-pointer "IwBrep_ResetInfiniteRegion")))))
+
+(defun native-brep-volume-sign (brep)
+  "-1, 0 or 1: the sign of the volume of BREP, a native brep, computed to
+*inside-out-check-accuracy*; nil when the kernel does not compute it."
+  (uffi:with-foreign-objects ((area :double) (volume :double) (mass :double))
+    (let* ((moments (make-tarraypoint3d
+                     (make-list 8 :initial-element (iw-make-point3d 0.0 0.0 0.0))))
+           (status (iwbrep-compute-precise-properties
+                    brep (to-double-float *inside-out-check-accuracy*) area volume mass moments))
+           (value (uffi:deref-pointer volume :double)))
+      (delete-tarraypoint3d moments)
+      (and (eql status iw-ok) (realp value) (round (signum value))))))
+
+(defvar *inside-out-uncorrected-warned?* nil)
+
+(defun correct-inside-out-brep (brep)
+  "BREP, a native brep just sewn, turned right side out when it is one
+closed solid with a negative volume.  True when it was turned.  Called with
+the kernel lock held."
+  (when *correct-inside-out-solids?*
+    (let* ((array (make-tarrayregionp))
+           (regions (progn (iw-brep-get-regions brep array) (extract-tarrayregionp array))))
+      (delete-tarrayregionp array)
+      (when (and (= (length regions) 2) (eql (native-brep-volume-sign brep) -1))
+        (let* ((infinite (iwbrep-getinfiniteregion brep))
+               (other (find-if-not #'(lambda (region) (same-native-pointer? region infinite))
+                                   regions)))
+          (cond ((not (reset-infinite-region-present?))
+                 (unless *inside-out-uncorrected-warned?*
+                   (setq *inside-out-uncorrected-warned?* t)
+                   (warn "A sewn solid has a negative volume: the kernel took its inside for ~
+                          its outside.  This kernel library cannot correct that; one built ~
+                          from the current smlib/kernel can.  (Said once.)"))
+                 nil)
+                ((and other (= (count-if #'(lambda (region) (same-native-pointer? region infinite))
+                                         regions)
+                               1))
+                 (let ((status (%iwbrep-reset-infinite-region brep other)))
+                   (cond ((and (eql status iw-ok) (eql (native-brep-volume-sign brep) 1)) t)
+                         (t (warn "A sewn solid has a negative volume and could not be ~
+                                   turned right side out (status ~a)." status)
+                            nil))))))))))
 
 
 (defparameter *suppress-gc-hooks?* nil)

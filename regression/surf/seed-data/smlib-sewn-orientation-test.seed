@@ -1,0 +1,8 @@
+
+((:oblique-volume :ok :oblique-stitched-volume :ok :oblique-off-origin-volume :ok
+  :near-axis-volume :ok :z-axis-volume :ok
+  :oblique-half :ok :box-minus-oblique :ok
+  :second-ring-volume :ok
+  :oblique-minus-half :ok :half-union-oblique :ok
+  :box-intersect-oblique :ok :oblique-intersect-box :ok
+  :file-round-trip :ok))

@@ -566,8 +566,16 @@
 ;; which holds the kernel lock around it (2026-09-28).
 (uffi:def-function ("IwBrep_SewAndOrient" %iwbrep-sew-and-orient) ((brep iw-brep)) :returning iw-status)
 
-(uffi:def-function ("IwBrep_SewAndOrientWithTolerance" iwbrep-sew-and-orient-with-tolerance) 
+;; Bare too: iwbrep-sew-and-orient-with-tolerance (iw-methods.lisp) is the
+;; one callers get.
+(uffi:def-function ("IwBrep_SewAndOrientWithTolerance" %iwbrep-sew-and-orient-with-tolerance) 
     ((brep iw-brep) (tolerance :double)) :returning iw-status)
+
+;; REGION becomes BREP's infinite region and the one that was infinite an
+;; ordinary region.  A library built before 2026-12-04 does not have it;
+;; reset-infinite-region-present? (iw-methods.lisp) asks before it is called.
+(uffi:def-function ("IwBrep_ResetInfiniteRegion" %iwbrep-reset-infinite-region)
+    ((brep iw-brep) (region iw-region)) :returning iw-status)
 
 (uffi:def-function ("IwBrep_ShrinkGeometry" iwbrep-shrink-geometry) ((brep iw-brep)) :returning iw-status)
 

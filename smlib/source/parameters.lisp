@@ -44,6 +44,16 @@ checkout, where smlib/kernel/Makefile leaves it (smlib/kernel/out/)."
 
 
 (defparameter *debug?* nil)
+
+(defparameter *correct-inside-out-solids?* t
+  "Boolean.  When true, a brep that has just been sewn into one closed solid
+and whose volume comes out negative is turned right side out
+(correct-inside-out-brep, iw-methods.lisp).  The check costs one volume at
+*inside-out-check-accuracy* for each sewn solid; nil goes without it.")
+
+(defparameter *inside-out-check-accuracy* 1d-2
+  "The relative accuracy the volume is asked for when only its sign is
+wanted.")
 (defparameter *iw-debug?* nil)
 
 (defvar *smlib-geometry-kernel* nil
