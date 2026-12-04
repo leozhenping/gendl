@@ -1098,6 +1098,13 @@
   SM_EXPORT SmStatus IwBrep_SewAndOrientWithTolerance (SmBrep * brep, double tolerance)
   {return brep->StitchAndOrient(tolerance);}
 
+  // Makes REGION the infinite region of BREP, and the region that was
+  // infinite an ordinary one: the two change places.  For a sewn solid
+  // that came out inside out, its inside taken for the outside (the Lisp
+  // side, iw-methods.lisp, correct-inside-out-brep, says when).
+  SM_EXPORT SmStatus IwBrep_ResetInfiniteRegion (SmBrep * brep, SmRegion * region)
+  {return brep->ResetInfiniteRegion(region, SM_VS_INFINITEREGION_SWAP);}
+
   SM_EXPORT SmStatus IwBrep_ShrinkGeometry (SmBrep * brep) {return brep->ShrinkGeometry();}
   
 
