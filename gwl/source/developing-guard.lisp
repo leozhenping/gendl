@@ -31,13 +31,16 @@
 ;;;; the answers too.  So while *developing?* is true, a request is
 ;;;; refused with 403 unless
 ;;;;
-;;;;   - its Host (without the port) is an IP literal, localhost, a name
-;;;;     of one label (a Docker service or container name), or on
-;;;;     *developing-allowed-hosts*: a rebinding page always arrives
-;;;;     with its own dotted name as Host;
+;;;;   - its Host (without the port) is an IP literal, localhost or a name
+;;;;     under it (*.localhost), a name of one label (a Docker service or
+;;;;     container name), or on *developing-allowed-hosts*: a rebinding
+;;;;     page always arrives with its own dotted name as Host, and no one
+;;;;     can give it a name under localhost;
 ;;;;
-;;;;   - its Origin, when it has one, is the request's own origin or on
-;;;;     *developing-allowed-origins* (the literal null never is); and
+;;;;   - its Origin, when it has one, is the request's own origin, or on
+;;;;     *developing-allowed-origins*, or comes with Sec-Fetch-Site
+;;;;     same-origin, the browser's word for it when a proxy in front has
+;;;;     changed the Host or scheme (the literal null never passes); and
 ;;;;
 ;;;;   - its Sec-Fetch-Site, when it has one and the Origin is not on the
 ;;;;     list, is neither cross-site nor same-site (same-site takes in
@@ -58,10 +61,13 @@
 (defparameter *developing-allowed-hosts* nil
   "List of strings. Dotted host names, without a port, that a
 developer's image (gwl:*developing?* true) answers to besides IP
-literals, localhost and names of one label.  While *developing?* is
-true a request whose Host is any other name is refused with 403, which
-is what stops DNS rebinding.  Add a name here to reach a developing
-engine by it (a name on the local network, or a reverse proxy's).
+literals, localhost and names under it (*.localhost), and names of one
+label.  An entry *.NAME takes every name under NAME (not NAME itself).
+While *developing?* is true a request whose Host is any other name is
+refused with 403, which is what stops DNS rebinding.  Add a name here to
+reach a developing engine by it (a name on the local network, or a
+reverse proxy's); a name under a domain someone else controls is a name
+a rebinding page can arrive under.
 When NIL at start, it is read from the environment variable
 GENDL_DEVELOPING_ALLOWED_HOSTS, names separated by commas or spaces.
 Not looked at while *developing?* is false.")
@@ -71,7 +77,9 @@ Not looked at while *developing?* is false.")
 them in the Origin header) besides the request's own whose requests a
 developer's image (gwl:*developing?* true) answers.  While
 *developing?* is true a request with any other Origin, or the Origin
-null, is refused with 403.  A request from an origin on this list is
+null, is refused with 403, unless it carries Sec-Fetch-Site
+same-origin: a proxy in front may have dropped the port from the Host
+it forwards, or ended TLS, and the browser's own word is taken then.  A request from an origin on this list is
 not held to its Sec-Fetch-Site either.  When NIL at start, it is read
 from the environment variable GENDL_DEVELOPING_ALLOWED_ORIGINS, origins
 separated by commas or spaces.  Not looked at while *developing?* is
@@ -117,10 +125,18 @@ IPv6 literal, the address inside the brackets."
               ((find #\: host :start (1+ colon)) host)
               (t (subseq host 0 colon))))))
 
+(defun developing-host-entry-p (name entry)
+  "True when the host NAME is the one ENTRY of *developing-allowed-hosts*
+names: ENTRY itself, or, for an ENTRY *.SUFFIX, any name under SUFFIX."
+  (if (and (> (length entry) 2) (string= "*." entry :end2 2))
+      (let ((start (- (length name) (1- (length entry)))))
+        (and (plusp start) (string-equal entry name :start1 1 :start2 start)))
+      (string-equal name entry)))
+
 (defun developing-host-allowed-p (name)
   "True when the host NAME (no port) is one a developer's image answers
-to: an IPv4 or IPv6 literal, localhost, a name of one label, or a name
-on *developing-allowed-hosts*."
+to: an IPv4 or IPv6 literal, localhost or a name under it (*.localhost),
+a name of one label, or a name on *developing-allowed-hosts*."
   (and (plusp (length name))
        (or
         ;; IPv4: digits and dots.  A browser takes a dotted name whose
@@ -131,9 +147,16 @@ on *developing-allowed-hosts*."
         (and (find #\: name)
              (every #'(lambda (c) (or (digit-char-p c 16) (char= c #\:) (char= c #\.))) name))
         (string-equal name "localhost")
+        ;; a name under localhost (RFC 6761): browsers take it for
+        ;; loopback without asking DNS, and no one can register one, so
+        ;; a rebinding page cannot arrive under it.  Its Origin is still
+        ;; held to the request's own, so a page on one such name does not
+        ;; reach the doors of another.
+        (let ((start (- (length name) (length ".localhost"))))
+          (and (plusp start) (string-equal ".localhost" name :start2 start)))
         ;; one label: a Docker service or container name
         (not (find-if #'(lambda (c) (member c '(#\. #\: #\[ #\]))) name))
-        (member name *developing-allowed-hosts* :test #'string-equal))
+        (member name *developing-allowed-hosts* :test #'developing-host-entry-p))
        t))
 
 (defun developing-request-header (req name keyword)
@@ -166,16 +189,25 @@ naming why not: :host, :origin or :fetch-site."
     (when (and host (plusp (length host))
                (not (developing-host-allowed-p (developing-host-name host))))
       (return-from developing-refusal :host))
-    (let ((origin (developing-request-header req "origin" :origin)))
+    (let ((origin (developing-request-header req "origin" :origin))
+          (site (developing-request-header req "sec-fetch-site" :sec-fetch-site)))
       (when origin
         (cond ((member origin *developing-allowed-origins*
                        :test #'(lambda (given listed)
                                  (string-equal given (string-right-trim "/" listed))))
                (return-from developing-refusal nil))
-              ;; the literal null is never a request's own origin
+              ((string-equal origin "null")
+               (return-from developing-refusal :origin))
+              ;; The browser's own word that the page is of the origin it
+              ;; asked (a page cannot set Sec-Fetch-Site), the Host having
+              ;; passed above: a reverse proxy in front may have changed
+              ;; the Host it forwards (Cyclops drops the port) or the
+              ;; scheme (TLS ended there), so the Origin need not match
+              ;; them here.  A page on another name, port or scheme gets
+              ;; same-site or cross-site, and is refused below.
+              ((and site (string-equal site "same-origin")))
               ((not (developing-own-origin-p req origin host))
-               (return-from developing-refusal :origin)))))
-    (let ((site (developing-request-header req "sec-fetch-site" :sec-fetch-site)))
+               (return-from developing-refusal :origin))))
       (when (and site (or (string-equal site "cross-site") (string-equal site "same-site")))
         :fetch-site))))
 
@@ -183,7 +215,7 @@ naming why not: :host, :origin or :fetch-site."
   "The body of the guard's 403 for the reason WHY."
   (format nil "Forbidden: development mode (gwl:*developing?*) refused a ~a.~%~a~%"
           (ecase why
-            (:host "request whose Host is a name other than an IP address, localhost or a one-label name")
+            (:host "request whose Host is a name other than an IP address, localhost or *.localhost, or a one-label name")
             (:origin "cross-site request: its Origin is not this server's")
             (:fetch-site "request a page on another site sent (Sec-Fetch-Site)"))
           (ecase why

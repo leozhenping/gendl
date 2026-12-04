@@ -245,14 +245,21 @@ that ships in the image, or to an application built on them:
   read the answers.  So while `gwl:*developing?*` is true every request
   passes the development-mode guard (`gwl/source/developing-guard.lisp`,
   an `:around` method on aserve's `process-entity`, ahead of every
-  door): its Host without the port must be an IP literal, `localhost`,
-  a one-label name (a Docker service or container name), or on
-  `gwl:*developing-allowed-hosts*` (env
-  `GENDL_DEVELOPING_ALLOWED_HOSTS`); an Origin, when sent, must be the
-  request's own or on `gwl:*developing-allowed-origins*` (env
-  `GENDL_DEVELOPING_ALLOWED_ORIGINS`), and `null` never is; and a
-  `Sec-Fetch-Site` of `cross-site` or `same-site` (another port of
-  localhost is same-site) is refused unless the Origin is listed.  A
+  door): its Host without the port must be an IP literal, `localhost`
+  or a name under it (`*.localhost`, which browsers take for loopback
+  and no one can register), a one-label name (a Docker service or
+  container name), or on `gwl:*developing-allowed-hosts*` (env
+  `GENDL_DEVELOPING_ALLOWED_HOSTS`; an entry `*.NAME` takes the names
+  under NAME); an Origin, when sent, must be the request's own, or on
+  `gwl:*developing-allowed-origins*` (env
+  `GENDL_DEVELOPING_ALLOWED_ORIGINS`), or come with `Sec-Fetch-Site:
+  same-origin` (the browser's word, which a page cannot forge, for a
+  request a proxy forwarded with the port dropped or TLS ended, as
+  Cyclops does), and `null` never passes (a `*.localhost` Origin too
+  must be the request's own: a page on one such name does not reach
+  another's doors); and a `Sec-Fetch-Site` of
+  `cross-site` or `same-site` (another port of localhost, or another
+  name under it, is same-site) is refused unless the Origin is listed.  A
   request with neither header (curl, the lisply MCP wrapper) meets the
   Host check alone.  A refusal is a plain-text 403 naming the
   parameter.  Both lists default to NIL and are read from the
@@ -851,7 +858,7 @@ eval the three forms, not the file (pitfall 5 above).
   environment, which gwl's `initialize` reads at start.  Warning: that
   opens these doors to any web page in the same browser too; the
   development-mode guard refuses cross-site and foreign-Host requests
-  (reaching the engine by a dotted name needs
+  (reaching the engine by a dotted name other than `*.localhost` needs
   `gwl:*developing-allowed-hosts*`), and no engine other machines can
   reach should ever have it on.
 - A form posted to `/answer` sets the slots its page declares

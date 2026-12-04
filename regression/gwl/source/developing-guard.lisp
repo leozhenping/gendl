@@ -12,8 +12,9 @@
 ;;
 ;; While gwl:*developing?* is true, gwl refuses a request a web page
 ;; sent from another site, or through DNS rebinding
-;; (gwl/source/developing-guard.lisp): a Host that is a dotted name not
-;; on gwl:*developing-allowed-hosts*, an Origin other than the request's
+;; (gwl/source/developing-guard.lisp): a Host that is a dotted name, other
+;; than one under localhost (*.localhost), not on
+;; gwl:*developing-allowed-hosts*, an Origin other than the request's
 ;; own or one on gwl:*developing-allowed-origins* (null included), and a
 ;; Sec-Fetch-Site of cross-site or same-site.  A request with none of
 ;; those (curl, an MCP wrapper) is let through, and with *developing?*
@@ -87,7 +88,10 @@ ends in a colon), or :signaled.  Second value, the reply's text."
         (hosts gwl:*developing-allowed-hosts*)
         (origins gwl:*developing-allowed-origins*)
         (local "localhost:")
-        (own-origin (format nil "http://localhost:~a" (gwl::server-port :server *http-server*))))
+        (own-origin (format nil "http://localhost:~a" (gwl::server-port :server *http-server*)))
+        (named "genworks.localhost:")
+        (named-origin (format nil "http://genworks.localhost:~a" (gwl::server-port :server *http-server*)))
+        (other-named-origin (format nil "http://evil.localhost:~a" (gwl::server-port :server *http-server*))))
     (unwind-protect
          (progn
            (setq gwl:*developing?* t
@@ -99,6 +103,36 @@ ends in a colon), or :signaled.  Second value, the reply's text."
                   :ipv6-literal (developing-guard-probe '(("Host" . "[::1]:")))
                   :single-label (developing-guard-probe '(("Host" . "engine-ccl:")))
                   :foreign-host (developing-guard-probe '(("Host" . "attacker.example:")))
+                  ;; names under localhost, any case, with or without a port
+                  :under-localhost (developing-guard-probe `(("Host" . ,named)))
+                  :under-localhost-case (developing-guard-probe '(("Host" . "Genworks.LOCALHOST:")))
+                  :under-localhost-no-port (developing-guard-probe '(("Host" . "genworks.localhost")))
+                  :localhost-prefix (developing-guard-probe '(("Host" . "localhost.attacker.example:")))
+                  :under-localhost-own-origin (developing-guard-probe `(("Host" . ,named)
+                                                                        ("Origin" . ,named-origin)
+                                                                        ("Sec-Fetch-Site" . "same-origin")))
+                  ;; a page on one name under localhost, at another's doors
+                  :other-localhost-origin (developing-guard-probe `(("Host" . ,named)
+                                                                    ("Origin" . ,other-named-origin)))
+                  ;; behind a proxy that drops the port (Cyclops) or ends TLS:
+                  ;; the browser's same-origin is taken, a bare Origin is not
+                  :proxied-same-origin (developing-guard-probe
+                                        '(("Host" . "genworks.localhost")
+                                          ("Origin" . "http://genworks.localhost:19069")
+                                          ("Sec-Fetch-Site" . "same-origin")))
+                  :proxied-tls-same-origin (developing-guard-probe
+                                            '(("Host" . "genworks.localhost")
+                                              ("Origin" . "https://genworks.localhost:19443")
+                                              ("Sec-Fetch-Site" . "same-origin")))
+                  :proxied-bare-origin (developing-guard-probe
+                                        '(("Host" . "genworks.localhost")
+                                          ("Origin" . "http://genworks.localhost:19069")))
+                  :null-origin-same-origin (developing-guard-probe
+                                            `(("Host" . ,local) ("Origin" . "null")
+                                              ("Sec-Fetch-Site" . "same-origin")))
+                  ;; and its GET, which carries no Origin
+                  :other-localhost-same-site (developing-guard-probe `(("Host" . ,named)
+                                                                       ("Sec-Fetch-Site" . "same-site")))
                   :foreign-origin (developing-guard-probe `(("Host" . ,local)
                                                             ("Origin" . "http://attacker.example")))
                   :foreign-origin-post (developing-guard-probe `(("Host" . ,local)
@@ -115,9 +149,12 @@ ends in a colon), or :signaled.  Second value, the reply's text."
                   :refusal-text (nth-value 1 (developing-guard-probe
                                               '(("Host" . "attacker.example:")))))
             (progn
-              (setq gwl:*developing-allowed-hosts* (list "dev.example.test")
+              (setq gwl:*developing-allowed-hosts* (list "dev.example.test" "*.apps.example.test")
                     gwl:*developing-allowed-origins* (list "http://localhost:3000"))
               (list :listed-host (developing-guard-probe '(("Host" . "dev.example.test:")))
+                    :listed-wildcard (developing-guard-probe '(("Host" . "one.apps.example.test:")))
+                    :wildcard-not-apex (developing-guard-probe '(("Host" . "apps.example.test:")))
+                    :wildcard-not-suffix (developing-guard-probe '(("Host" . "evilapps.example.test:")))
                     :listed-origin (developing-guard-probe `(("Host" . ,local)
                                                              ("Origin" . "http://localhost:3000")
                                                              ("Sec-Fetch-Site" . "same-site")))))
@@ -156,6 +193,17 @@ ends in a colon), or :signaled.  Second value, the reply's text."
               (expect :ipv6-literal 200 :ipv6-literal-allowed)
               (expect :single-label 200 :single-label-allowed)
               (expect :foreign-host 403 :foreign-host-refused)
+              (expect :under-localhost 200 :under-localhost-allowed)
+              (expect :under-localhost-case 200 :under-localhost-case-allowed)
+              (expect :under-localhost-no-port 200 :under-localhost-no-port-allowed)
+              (expect :localhost-prefix 403 :localhost-prefix-refused)
+              (expect :under-localhost-own-origin 200 :under-localhost-own-origin-allowed)
+              (expect :other-localhost-origin 403 :other-localhost-origin-refused)
+              (expect :other-localhost-same-site 403 :other-localhost-same-site-refused)
+              (expect :proxied-same-origin 200 :proxied-same-origin-allowed)
+              (expect :proxied-tls-same-origin 200 :proxied-tls-same-origin-allowed)
+              (expect :proxied-bare-origin 403 :proxied-bare-origin-refused)
+              (expect :null-origin-same-origin 403 :null-origin-same-origin-refused)
               (expect :foreign-origin 403 :foreign-origin-refused)
               (expect :foreign-origin-post 403 :foreign-origin-post-refused)
               (expect :same-origin 200 :same-origin-allowed)
@@ -167,6 +215,9 @@ ends in a colon), or :signaled.  Second value, the reply's text."
                     :refusal-names-parameter
                     :refusal-text-wrong))
               (expect :listed-host 200 :listed-host-allowed)
+              (expect :listed-wildcard 200 :listed-wildcard-allowed)
+              (expect :wildcard-not-apex 403 :wildcard-not-apex-refused)
+              (expect :wildcard-not-suffix 403 :wildcard-not-suffix-refused)
               (expect :listed-origin 200 :listed-origin-allowed)
               (expect :foreign-host-off 200 :foreign-host-off-unchanged)
               (expect :foreign-origin-off 200 :foreign-origin-off-unchanged)))))))

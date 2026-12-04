@@ -33,8 +33,8 @@ This documentation covers access to the Gendl lisply-backend service across diff
 > **Warning:** development mode opens doors that run code a request
 > names (the object browsers, `/make`, gdlAjax) to any web page open in
 > the same browser, not only to you.  While it is on, gwl refuses
-> cross-site requests and requests whose Host is a dotted name not on
-> `gwl:*developing-allowed-hosts*`, so reaching the engine by such a name
+> cross-site requests and requests whose Host is a dotted name (other
+> than `*.localhost`) not on `gwl:*developing-allowed-hosts*`, so reaching the engine by such a name
 > needs that list.  Never turn it on in an engine other machines can
 > reach.
 
@@ -79,8 +79,8 @@ When `gwl:*developing?*` is enabled, Gendl web applications include **Update!** 
 ```
 
 > **Warning:** see the development-mode warning above: never for an
-> engine other machines can reach; a dotted Host needs
-> `gwl:*developing-allowed-hosts*`.
+> engine other machines can reach; a dotted Host other than
+> `*.localhost` needs `gwl:*developing-allowed-hosts*`.
 
 #### Setting `gdl:self` for REPL Development
 
@@ -384,8 +384,8 @@ curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(+ 1 2 3)"}' 2
    ```
 
    > **Warning:** see the development-mode warning above: never for an
-   > engine other machines can reach; a dotted Host needs
-   > `gwl:*developing-allowed-hosts*`.
+   > engine other machines can reach; a dotted Host other than
+   > `*.localhost` needs `gwl:*developing-allowed-hosts*`.
 
 #### Testing Web Applications via HTTP
 

@@ -83,7 +83,7 @@ curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(setq gwl:*dev
 > **Warning:** development mode opens doors that run code a request
 > names to any web page open in the same browser.  While it is on, gwl
 > refuses cross-site requests and requests whose Host is a dotted name
-> not on `gwl:*developing-allowed-hosts*`, so reaching the engine by such
+> (other than `*.localhost`) not on `gwl:*developing-allowed-hosts*`, so reaching the engine by such
 > a name needs that list.  Never turn it on in an engine other machines
 > can reach.
 
