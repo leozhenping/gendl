@@ -61,11 +61,8 @@
            `(defmethod ,(glisp:intern attr-sym :gdl-slots) ((self ,name) ,@lambda-list)
               ,(if has-declare? (first body) `(declare))
               
-              ,(when *compile-circular-reference-detection?*
-                            `(when (and *run-with-circular-reference-detection?*
-                                        (member (list self ',attr-sym) *till-now* :test #'equalp))
-                               (error "Circular reference detected")))
-              
+              ;; Noted in *till-now* and not checked, as a function is
+              ;; (functions.lisp).
               (let ,(remove nil
                      (list (when *compile-circular-reference-detection?*
                              `(*till-now* (when *run-with-circular-reference-detection?*

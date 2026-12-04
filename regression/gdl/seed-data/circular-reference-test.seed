@@ -1,0 +1,27 @@
+
+((:classic
+  (:two-slots :ok :second-slot-asked-next :ok :plain-slot-afterwards :ok
+   :three-slots :ok :three-slots-asked-at-the-second :ok
+   :three-slots-across-a-child :ok :asked-from-the-child :ok
+   :slot-reading-itself :ok :function-on-the-way-not-named :ok
+   :recursive-function-is-not-circular :ok :sequence-summed-is-not-circular :ok
+   :two-threads-one-slot :ok)
+  :mop
+  (:two-slots :ok :second-slot-asked-next :ok :plain-slot-afterwards :ok
+   :three-slots :ok :three-slots-asked-at-the-second :ok
+   :three-slots-across-a-child :ok :asked-from-the-child :ok
+   :slot-reading-itself :ok :function-on-the-way-not-named :ok
+   :recursive-function-is-not-circular :ok :sequence-summed-is-not-circular :ok
+   :two-threads-one-slot :ok)
+  :inherited-default
+  (:one-class-up :ok :after-a-set :ok :two-classes-up :ok
+   :two-slots-defaulting-from-each-other :ok)
+  :long-way
+  (:longer-than-the-limit :ok :limit-above-its-length :ok
+   :without-dependency-tracking :ok)
+  :classic-switches
+  (:two-slots :ok :function-on-the-way-named :ok :definition-not-compiled-for-it :ok
+   :recursive-function-is-not-circular :ok :inherited-default-is-not-circular :ok)
+  :mop-switch
+  (:two-slots :ok :function-on-the-way-named :ok :three-slots-across-a-child :ok
+   :recursive-function-is-not-circular :ok)))

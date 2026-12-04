@@ -67,13 +67,27 @@ carry over (the checking prevents it).")
 
 
 (defvar *compile-circular-reference-detection?* nil
-  "Boolean. This is a compile-time switch. Determines whether the system detects circular references
-in messages.  Defaults to NIL.")
+  "Boolean. This is a compile-time switch. Determines whether object definitions are compiled to keep
+the list of the computations in progress, slots and functions, when
+<tt>*run-with-circular-reference-detection?*</tt> is true. Defaults to NIL.
+
+Neither switch is needed for a circular reference to be caught where structural thread safety is
+compiled in (the default): a slot whose value needs itself, directly or through other slots,
+signals <tt>gdl:circular-reference</tt>, an error that names the slots on the way round (see
+<tt>*slot-reentry-limit*</tt>). The two switches together add the functions on the way round to
+that error, and give the same error in definitions compiled without structural thread safety,
+where a circular reference otherwise recurses until the stack runs out. They cost a cons for each
+computation, and in those definitions a walk of the list at every reference.")
 
 
 (defvar *run-with-circular-reference-detection?* nil
-  "Boolean. This is a runtime switch. Determines whether the system detects circular references
-in messages.  Defaults to NIL.")
+  "Boolean. This is a runtime switch. When true, code compiled with
+<tt>*compile-circular-reference-detection?*</tt> keeps the list of the computations in progress,
+so that a <tt>gdl:circular-reference</tt> error names the functions on the way round as well as
+the slots. It does nothing for code compiled without that switch, and a circular reference is
+caught and its slots named whatever it is. Under the MOP kernel (<tt>*kernel*</tt> :mop) this
+switch alone does it, nothing being compiled in. Defaults to NIL. See
+<tt>*compile-circular-reference-detection?*</tt>.")
 
 ;;(defvar *compile-circular-reference-detection?* t)
 ;;(defvar *run-with-circular-reference-detection?* t)

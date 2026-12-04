@@ -24,8 +24,8 @@
 (defstruct (cell (:constructor %make-cell (owner name)))
   owner                 ; the instance
   name                  ; the message keyword
-  (state :unbound)      ; :unbound | :computing | :computed | :set
-  value
+  (state :unbound)      ; :unbound | :computed | :set, or the thread computing it
+  value                 ; while being computed, the cell whose computation started this one's
   chain                 ; the class-level spec chain the value was computed under
   (dependents nil)      ; cells whose value was computed by reading this one
   (dependencies nil)    ; cells this one read while computing
@@ -69,3 +69,9 @@ clears its notify list."
 
 (defun cell-fresh-p (cell)
   (member (cell-state cell) '(:computed :set)))
+
+(defun cell-computing-p (cell)
+  "True while CELL is being computed.  Its state is then the thread that
+computes it, which is how a demand tells a circular reference (its own
+thread) from another thread at work on the same cell."
+  (not (keywordp (cell-state cell))))

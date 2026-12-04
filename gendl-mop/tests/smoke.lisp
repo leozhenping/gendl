@@ -493,6 +493,81 @@
   (check (typep (find-class 'deferred-classic) 'gdl-class) t)
   (check (the-object (make-object 'deferred-classic) answer) 9))
 
+;;; circular references: gdl:circular-reference, naming every message
+;;; on the way round, as the classic kernel signals it
+
+(define-object circle-pair ()
+  :computed-slots ((a (+ 1 (the b))) (b (+ 1 (the a))) (plain 7)))
+(define-object circle-trio ()
+  :computed-slots ((a (+ 1 (the kid c))) (b (+ 1 (the a))))
+  :objects ((kid :type 'circle-kid :input-b (the b))))
+(define-object circle-kid ()
+  :input-slots (input-b)
+  :computed-slots ((c (+ 1 (the input-b)))))
+(define-object circle-self ()
+  :computed-slots ((a (+ 1 (the a)))))
+
+(defun circle-of (object message)
+  "The messages of the circular reference asking MESSAGE of OBJECT signals,
+with whether the chain is complete; or what happened instead."
+  (handler-case (list :value (send object message))
+    (circular-reference (c)
+      (list (mapcar #'second (circular-reference-chain c))
+            (circular-reference-complete? c)))))
+
+(check-error (the-object (make-object 'circle-pair) a) circular-message)
+(check-error (the-object (make-object 'circle-pair) a) circular-reference)
+(let ((pair (make-object 'circle-pair))
+      (trio (make-object 'circle-trio)))
+  (check (circle-of pair :a) '((:a :b) t))
+  ;; nothing is left computing by the failure
+  (check (circle-of pair :b) '((:b :a) t))
+  (check (the-object pair plain) 7)
+  (check (circle-of trio :a) '((:a :c :input-b :b) t))
+  (check (handler-case (the-object trio a)
+           (circular-reference (c)
+             (mapcar #'first (circular-reference-chain c))))
+         (list trio (the-object trio kid) (the-object trio kid) trio))
+  (check (circle-of (make-object 'circle-self) :a) '((:a) t))
+  (check (handler-case (the-object pair a)
+           (circular-reference (c)
+             (let ((report (princ-to-string c)))
+               (subseq report 0 (min 29 (length report))))))
+         "Circular reference detected: "))
+
+;; a function on the way round: named when
+;; *run-with-circular-reference-detection?* is true.  A cached function's
+;; table is not a computation: without the switch the way is known as far
+;; as it, and the chain says it is not complete.
+(define-object circle-through ()
+  :computed-slots ((through (+ 1 (the (twice 2))))
+                   (kept (+ 1 (the (thrice 2)))))
+  :functions ((twice (n) (* n (the through)))
+              (thrice :cached (n) (* n (the kept)))))
+(check (circle-of (make-object 'circle-through) :through) '((:through) t))
+(check (circle-of (make-object 'circle-through) :kept) '((:kept :thrice) nil))
+(let ((*run-with-circular-reference-detection?* t))
+  (check (circle-of (make-object 'circle-through) :through) '((:through :twice) t))
+  (check (circle-of (make-object 'circle-through) :kept) '((:kept :thrice) t))
+  (check (circle-of (make-object 'circle-pair) :a) '((:a :b) t))
+  (check (the-object (make-object 'circle-pair) plain) 7))
+
+;; two threads asking for one message: the second waits for the first's
+;; value, and it is not a circular reference
+(defparameter *slow-started?* nil)
+(defparameter *slow-count* 0)
+(define-object circle-slow ()
+  :computed-slots ((slow (progn (incf *slow-count*)
+                                (setq *slow-started?* t)
+                                (sleep 0.3)
+                                42))))
+(let* ((object (make-object 'circle-slow))
+       (ask (lambda () (handler-case (the-object object slow)
+                         (error (c) (princ-to-string c)))))
+       (thread (bt:make-thread ask)))
+  (loop repeat 2000 until *slow-started?* do (sleep 0.01))
+  (check (list (funcall ask) (bt:join-thread thread) *slow-count*) '(42 42 1)))
+
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (when (plusp *failures*)
   (error "~d of ~d checks failed" *failures* *checks*))

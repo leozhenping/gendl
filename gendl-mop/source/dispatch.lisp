@@ -35,11 +35,57 @@
              (format s "~s requires input ~s, and nothing supplies it"
                      (condition-object c) (condition-message c)))))
 
-(define-condition circular-message (error)
-  ((cell :initarg :cell :reader condition-cell))
-  (:report (lambda (c s)
-             (format s "~s ~s depends on itself"
-                     (cell-owner (condition-cell c)) (cell-name (condition-cell c))))))
+;;; The classic kernel's gdl:circular-reference under this kernel's name:
+;;; the same report, naming every message on the way round, and the same
+;;; readers (gdl:circular-reference-chain).  This kernel signals it for
+;;; every circular reference and always names the whole way round,
+;;; whatever gdl:*compile-circular-reference-detection?* and
+;;; gdl:*run-with-circular-reference-detection?* say: a cell knows that it
+;;; is being computed, and while it is, its value slot holds the cell that
+;;; asked for it, so neither costs anything to keep.  With
+;;; gdl:*run-with-circular-reference-detection?* true the functions on the
+;;; way round are named as well, as in the classic kernel with its two
+;;; switches (noting-computation).
+(define-condition circular-message (gdl:circular-reference)
+  ((cell :initarg :cell :reader condition-cell)))
+
+(defmacro noting-computation ((object name) &body body)
+  "BODY, the computation of the message NAME of OBJECT, which is added to
+gdl's list of the computations in progress while
+gdl:*run-with-circular-reference-detection?* is true."
+  (let ((run (gensym "RUN")))
+    `(flet ((,run () ,@body))
+       (declare (dynamic-extent #',run))
+       (if gdl:*run-with-circular-reference-detection?*
+           (let ((gdl::*till-now* (cons (list ,object ,name) gdl::*till-now*)))
+             (,run))
+           (,run)))))
+
+(defmethod gdl::circular-reference-place ((object gmop-object))
+  (values (%name object) (%index object)))
+
+(defun signal-circular-message (cell)
+  "CELL was demanded by the thread that is computing it.  The cells
+between are found by following each computing cell back to the one whose
+computation started it; a cached function's table on the way is not a
+computation, and the way is then known only as far as it.  Where gdl's
+list of the computations in progress is kept and has all of those, the
+way is read from it, functions included."
+  (let ((between nil) (complete? t) (count 0) (reader *current-cell*))
+    (loop
+      (when (eq reader cell) (return))
+      (unless (cell-p reader) (setq complete? nil) (return))
+      (push (list (cell-owner reader) (cell-name reader)) between)
+      (cond ((and (cell-computing-p reader) (< (incf count) 1000))
+             ;; a computing cell's value is the cell that asked for it
+             (setq reader (cell-value reader)))
+            (t (setq complete? nil) (return))))
+    (let* ((way (cons (list (cell-owner cell) (cell-name cell)) between))
+           (noted (and gdl::*till-now*
+                       (gdl::%till-now-way% (cell-owner cell) (cell-name cell)))))
+      (when (and noted (every (lambda (slot) (member slot noted :test #'equal)) way))
+        (setq way noted complete? t))
+      (error 'circular-message :cell cell :chain way :complete? complete?))))
 
 ;;; The classic kernel's gdl:non-settable-slot under this kernel's
 ;;; name, read by the readers its other conditions have.  Signalled
@@ -150,33 +196,42 @@ input; else nil for an :optional-input; else required-input."
 
 (defun compute-cell (cell chain class-chain)
   (let ((name (cell-name cell)) (object (cell-owner cell)))
-    (when (eq (cell-state cell) :computing)
-      (error 'circular-message :cell cell))
-    (setf (cell-state cell) :computing
-          (cell-chain cell) class-chain)
+    (setf (cell-state cell) (glisp:current-thread)
+          (cell-chain cell) class-chain
+          ;; until there is a value, who asked: signal-circular-message
+          ;; follows these to name every message on the way round
+          (cell-value cell) *current-cell*)
     (let ((ok nil))
       (unwind-protect
            (let ((value (let ((*current-cell* cell))
-                          (ecase (message-category (first chain))
-                            ((:input :optional-input) (compute-input object name chain))
-                            (:computed (run-chain object chain nil))
-                            ((:object :hidden-object) (instantiate-child object name (first chain)))
-                            ;; a cached function's memo table, made once
-                            ;; and emptied by invalidation like any value
-                            (:function (make-hash-table :test (cache-table-test (first chain))))))))
+                          (noting-computation (object name)
+                            (ecase (message-category (first chain))
+                              ((:input :optional-input) (compute-input object name chain))
+                              (:computed (run-chain object chain nil))
+                              ((:object :hidden-object) (instantiate-child object name (first chain)))
+                              ;; a cached function's memo table, made once
+                              ;; and emptied by invalidation like any value
+                              (:function (make-hash-table :test (cache-table-test (first chain)))))))))
              (setf (cell-value cell) value
                    (cell-state cell) :computed
                    (cell-computed-once cell) t
                    ok t)
              value)
-        (unless ok (setf (cell-state cell) :unbound))))))
+        (unless ok (setf (cell-state cell) :unbound
+                         (cell-value cell) nil))))))
 
 (defun cell-value-of (object name chain class-chain)
   (let ((cell (instance-cell object name)))
     (note-dependency cell)
-    (if (cell-fresh-p cell)
-        (cell-value cell)
-        (compute-cell cell chain class-chain))))
+    (loop
+      (let ((state (cell-state cell)))
+        (cond ((member state '(:computed :set)) (return (cell-value cell)))
+              ((keywordp state) (return (compute-cell cell chain class-chain)))
+              ;; being computed: by this thread, a circular reference
+              ((eq state (glisp:current-thread)) (signal-circular-message cell))
+              ;; by another thread: wait for its value.  Until 2026-12-04
+              ;; this too was signalled as circular.
+              (t (glisp:thread-yield)))))))
 
 (defun cached-call (object name chain class-chain spec args)
   "A :cached function: its memo table is the message's cell, keyed by
@@ -191,7 +246,9 @@ table's cell, so any change empties the table, as in the classic kernel."
            values
            (setf (gethash key table)
                  (let ((*current-cell* (instance-cell object name)))
-                   (multiple-value-list (run-chain object chain args)))))))))
+                   (multiple-value-list
+                    (noting-computation (object name)
+                      (run-chain object chain args))))))))))
 
 (defun send (object message &rest args)
   "Send MESSAGE (a keyword or symbol) to OBJECT with ARGS.  Value
@@ -217,7 +274,8 @@ gdl-slots::MESSAGE, so SEND reaches objects of either kernel."
           (:function
            (if (message-cached-p spec)
                (cached-call object name chain class-chain spec args)
-               (run-chain object chain args)))
+               (noting-computation (object name)
+                 (run-chain object chain args))))
           (t
            (let ((value (if (and (message-uncached-p spec) (null args))
                             (run-chain object chain nil)

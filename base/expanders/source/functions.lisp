@@ -52,11 +52,11 @@
               (apply #'(lambda ,lambda-list
                          ,(if has-declare? (first body) `(declare))
                          
-                         ,(when *compile-circular-reference-detection?*
-                                `(when (and *run-with-circular-reference-detection?*
-                                            (member (list self ',attr-sym) *till-now* :test #'equalp))
-                                   (error "Circular reference detected")))
-                         
+                         ;; A function is noted in *till-now*, so that a
+                         ;; circular reference that passes through it names
+                         ;; it, but is not itself checked (2026-12-04): a
+                         ;; function that calls itself is recursion, which
+                         ;; the check used to refuse.
                          (let ,(remove nil
                                        (list (when *compile-circular-reference-detection?*
                                                `(*till-now* (when *run-with-circular-reference-detection?*

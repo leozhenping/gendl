@@ -2228,6 +2228,68 @@ kernel's native file format.  It has no IGES or STEP translator.
   as long as upstream is ahead.  `docker/build-build/build-smlib-kernel.sh`
   says how to move to another release.
 
+## A circular reference is an error that names its slots (2026-12-04)
+
+A slot whose value needs itself, directly or through other slots, used
+to recurse until the stack ran out, which on SBCL can end the process;
+`*compile-circular-reference-detection?*` with
+`*run-with-circular-reference-detection?*` caught it only in code
+compiled for it, named no slot, and refused two things that are not
+circular (a slot whose body calls `call-next-method`, and a function
+that calls itself).  Now, with no switch set, it signals
+`gdl:circular-reference` under both kernels, with one report:
+
+    Circular reference detected: :A of PAIR -> :B of PAIR -> :A of PAIR
+    (each needs the value of the next).
+
+`gdl:circular-reference-chain` is the list of (object message) entries
+and `gdl:circular-reference-complete?` says whether it is the whole way
+round.
+
+- **Classic kernel** (`%compute-reentrantly%`, base/source/utilities.lisp).
+  A demand for a slot the thread is already computing is legal and is
+  computed through, as before: `call-next-method` makes one for each
+  class, and base-view's center and corner default from each other.
+  What is counted is a RUN of such demands, each asked for by the
+  computation of the one before (`*notify-cons*` says who asks) with no
+  other slot's computation begun between; past
+  `gdl:*slot-reentry-limit*` (64; NIL turns the check off) it is
+  circular.  The stack used is one turn of the circle and the limit,
+  however long the circle is.  The slots of the run are the way round,
+  so all are named when there are no more of them than the limit, and
+  otherwise the slot and the one that asked.  The run is kept in conses
+  on the stack, on that path only: an ordinary demand does and
+  allocates what it did.  Without dependency tracking
+  (`*run-with-dependency-tracking?*` nil) nothing says who asks; one
+  slot's own re-entries are counted and only it is named.
+- **The two switches** keep their meaning (both are needed, the first at
+  compile time) and now add the FUNCTIONS on the way round to the
+  chain; they also give the same error in definitions compiled without
+  structural thread safety.  They refuse neither `call-next-method` nor
+  a recursive function any more.
+- **MOP kernel** (gendl-mop/source/dispatch.lisp).  `circular-message`
+  is a `gdl:circular-reference`; every message on the way round is
+  named, found by following each computing cell back to the cell that
+  asked for it.  `*run-with-circular-reference-detection?*` alone adds
+  the functions.  A computing cell's state is the thread computing it,
+  so a second thread that asks waits for the value; until this date it
+  was told the reference was circular.
+- Cost, measured on SBCL 2.6.10 and CCL 1.14 with Gendl loaded from
+  source: an ordinary demand runs the code it ran (cold, warm and
+  after a set: the same bytes, times within the scatter of the
+  machine).  A re-entrant demand, the `call-next-method` case, costs 8
+  ns more on SBCL and 53 ns on CCL, and no heap.  With both switches on
+  a reference no longer walks or conses (a warm read 32 bytes to 0, a
+  cold slot 295 bytes to 262).  The MOP kernel with its switch off is
+  unchanged; with it on, 48 bytes more for each slot computed and each
+  function called.
+- Tests: `regression/gdl/source/circular-reference.lisp` (both kernels,
+  the switches, a circle of 200 slots, two threads on one slot) and
+  `gendl-mop/tests/smoke.lisp`.
+- Not covered: a circle of more slots than the stack holds in one turn
+  (some thousands) still runs it out; two threads each computing a slot
+  the other needs wait for each other for good, under both kernels.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
