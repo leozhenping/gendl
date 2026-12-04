@@ -82,6 +82,7 @@
   (:file "surf/source/projected-curve-direction")
   (:file "surf/source/trimmed-surface-curve-loops")
   (:file "surf/source/smlib-properties-accuracy")
+  (:file "surf/source/transformed-rational")
   (:file "surf/source/pegasus-regions")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")

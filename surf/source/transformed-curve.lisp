@@ -842,19 +842,17 @@ specify this as (the center) when passing it in from the parent]. Default is (th
    
    (degree (getf (the b-spline-list) :degree))
    
-   (transformed-control-points (if (the curve-in rational?)
-                                   (mapcar #'(lambda(point weight)
-                                               (scalar*vector weight point))
-                                           (the %transformed-control-points)
-                                           (the weights))
-                                 (the %transformed-control-points)))
+   ;; b-spline-data hands back the control points as plain 3D points
+   ;; (not multiplied by their weights), and the control-points input of
+   ;; b-spline-curve takes them the same way, on every geometry kernel.
+   ;; So a rational curve is transformed like any other: each control
+   ;; point is moved and its weight is kept.  Until 2026-12-04 the points
+   ;; of a rational curve were divided by their weights here and
+   ;; multiplied again after the move, which moved a point of weight w
+   ;; by w times the translation.
+   (transformed-control-points (the %transformed-control-points))
    
-   (unweighted-points (if (the curve-in rational?)
-                          (mapcar #'(lambda(point weight)
-                                      (scalar*vector (/ weight) point))
-                                  (getf (the b-spline-list) :control-points)
-                                  (the weights))
-                        (getf (the b-spline-list) :control-points)))
+   (unweighted-points (getf (the b-spline-list) :control-points))
    
    (%transformed-control-points 
     (mapcar #'(lambda(point)
