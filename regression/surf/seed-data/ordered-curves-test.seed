@@ -1,0 +1,6 @@
+
+((:in-order :ok :last-reversed :ok
+  :second-reversed :ok :second-and-fourth-reversed :ok
+  :first-reversed :ok :all-reversed :ok :shuffled-second-reversed :ok
+  :gap-bridged :ok :gap-after-reversed-bridged :ok
+  :function-form :ok))

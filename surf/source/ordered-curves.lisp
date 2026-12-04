@@ -62,9 +62,12 @@
                       ((the first-curve) (remove (the first-curve)(the curves)))
                       (t (error "start point not found among curves in curve-chainer")))))
   
+  ;; The end of the chain so far is the end of built-from: first-curve
+  ;; is a list (the reversed curve and the original) when the curve had
+  ;; to be reversed, and a list has no end.
   :objects
   ((connector :type (cond ((and (the rest-curves) 
-                                (coincident-point? (the first-curve end) (the rest-chain built-from start)
+                                (coincident-point? (the built-from end) (the rest-chain built-from start)
                                                    :tolerance (the distance-to-create-line)))
                            'null-part)
                           ((null (the rest-curves)) 'null-part)
@@ -75,6 +78,6 @@
    
    (rest-chain :type (if (the rest-curves) 'ordered-curves 'null-part)
                :curves (the rest-curves)
-               :start (the first-curve end)
+               :start (the built-from end)
                :tolerance (the tolerance))))
 
