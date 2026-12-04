@@ -67,6 +67,10 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:*color-table-decimal*
            #:*colors-default*
            #:*compile-circular-reference-detection?*
+           #:circular-reference
+           #:circular-reference-chain
+           #:circular-reference-complete?
+           #:*slot-reentry-limit*
            #:*compile-dependency-tracking?*
            #:*compile-documentation-database?*
            #:*compile-for-dgdl?*

@@ -18,6 +18,7 @@
   (:file "gdl/source/aggregate-edge")
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
+  (:file "gdl/source/circular-reference")
   (:file "gdl/source/follow-root-path-data")
   (:file "gdl/source/iteration-arms")
   (:file "gdl/source/make-gdl-app") (:file "gdl/source/make-keyword")

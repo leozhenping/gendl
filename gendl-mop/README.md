@@ -191,9 +191,24 @@ Deliberate differences from the classic kernel:
 - `children` lists every child in definition order, sequences
   flattened in place; the classic kernel lists singular objects before
   sequences.
-- Circular dependencies signal `circular-message` at once (the
-  `:computing` state); the classic kernel detects them only when
-  compiled with `*compile-circular-reference-detection?*`.
+- Circular dependencies signal `circular-message` at once: a cell
+  being computed has for its state the thread that computes it, and a
+  demand for it from that thread is circular.  It is a
+  `gdl:circular-reference`, the error the classic kernel signals, with
+  the same report, and its `gdl:circular-reference-chain` names every
+  message on the way round.  With
+  `gdl:*run-with-circular-reference-detection?*` true the functions on
+  the way round are named too (the classic kernel wants
+  `gdl:*compile-circular-reference-detection?*` at compile time as
+  well; nothing is compiled in here).  Without it a `:cached` function
+  on the way ends the chain, which then says it is not complete.  The
+  classic kernel signals the error only after a run of
+  `gdl:*slot-reentry-limit*` demands for slots already being computed,
+  since two slots may default from each other there, a special variable
+  sending the second pass the other way; here that is circular.
+- A demand for a cell another thread is computing waits for that
+  thread's value.  Until 2026-12-04 it was signalled as circular.  That
+  is all the thread safety there is: see "What is not there yet".
 - `update!` keeps a set value and invalidates its dependents; the
   classic kernel unbinds it and sets it again from the root's version
   tree.  The observable result is the same; there is no version tree
@@ -421,7 +436,10 @@ In the order it would be worth doing:
    class and the message chain identity.
 7. Threads: the classic kernel's structural thread safety
    (compute-once claims and an append-only notify log) has no
-   counterpart; cells are plain structures.
+   counterpart; cells are plain structures.  One case is handled: a
+   second thread that asks for a cell while the first computes it
+   waits.  Two threads that ask for an unbound cell in the same instant
+   may both compute it, and the tables are not guarded.
 8. Specs over lisply: `ensure-object` takes plain lists, so an agent
    can define, read back, diff and amend object types over
    `lisp_eval`; a JSON spelling of a spec is a small step.

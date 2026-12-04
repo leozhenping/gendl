@@ -283,6 +283,224 @@ You have a dependency on caffeine. Your children are your dependants.
 (defstruct (%computing-marker% (:constructor %make-computing-marker% (owner)))
   (owner nil :read-only t))
 
+;;
+;; Circular references (2026-12-04).
+;;
+;; A thread that demands a slot it is itself still computing computes it
+;; through, as before: that is how a slot's body reaches its inherited
+;; default with call-next-method, and how two slots that default from
+;; each other settle (base-view's center and corner, where a special
+;; variable makes the second pass take the other branch).  A circular
+;; reference arrives the same way, and until this date recursed until the
+;; stack ran out.  What tells them apart is how long it goes on: once a
+;; circular reference has been round once, every slot it asks for is one
+;; this thread is already computing, without end, where the legal cases
+;; come to a value, or to a slot nobody has begun, after a step or a few.
+;; So %compute-reentrantly% counts the re-entrant demands that come one
+;; directly inside the other, with no other slot's computation begun
+;; between them (*notify-cons* names the computation that asks, which is
+;; how it is known), and past *slot-reentry-limit* signals
+;; gdl:circular-reference.  The slots of that run, in order, are the way
+;; round, so the error names every one of them.  The stack used is one
+;; turn of the circle and the limit, however long the circle is.
+;;
+;; Nothing is added to an ordinary demand.  The run is kept only where a
+;; slot is entered again, in conses on the stack.
+;;
+;; *compile-circular-reference-detection?* with
+;; *run-with-circular-reference-detection?* adds the functions on the way
+;; round (they are in *till-now*), and gives the same error in
+;; definitions compiled without structural thread safety, which have no
+;; claim to come back to (%check-till-now%).
+;;
+
+(defvar *slot-reentry-limit* 64
+  "Integer or NIL. How many demands for slots that a thread is already computing may come one
+directly inside the other, with no other slot's computation begun between them, before the
+references are taken to be circular and <tt>gdl:circular-reference</tt> is signalled. A demand
+of that kind is legal and is computed through: a call-next-method in a slot's body makes one for
+each class it passes, and two slots that default from each other make one. A circular reference
+makes nothing else once it has been round. A slot of a class with more ancestors than this is
+allowed one for each of them. The error names every slot on the way round when they are no more
+than this, and otherwise the slot and the one that asked for it. NIL turns the check off, and a
+circular reference then recurses until the stack runs out. Defaults to 64.")
+
+(defvar *slot-reentries* nil
+  "For this thread, the slots now being computed again inside their own computation, the
+innermost first: each (object message . run), where RUN is how many such demands had come one
+directly inside the other when that one was made. Bound only while such a computation runs, to
+conses on the stack.")
+
+(define-condition circular-reference (error)
+  ((chain :initarg :chain :initform nil :reader circular-reference-chain)
+   (complete? :initarg :complete? :initform t :reader circular-reference-complete?)
+   (hint :initarg :hint :initform nil :reader circular-reference-hint))
+  (:documentation "A slot was demanded while its own value was still being worked out.
+<tt>circular-reference-chain</tt> is a list of (object message-keyword) entries: the first is
+the slot that was demanded again and the last is the one whose computation demanded it. When
+<tt>circular-reference-complete?</tt> is true every slot on the way round is there, each needing
+the value of the next; when it is NIL the ones between the first and the last are left out.")
+  (:report (lambda (condition stream) (report-circular-reference condition stream))))
+
+(defgeneric circular-reference-place (object)
+  (:documentation "The name OBJECT has as a child and its index in a sequence, as two values, each
+NIL when there is none or it is not known yet.  Called while a circular reference is being
+reported: a method must demand nothing of OBJECT."))
+
+(defmethod circular-reference-place ((object t))
+  ;; An object of the classic kernel keeps both in slots whose value, once
+  ;; given, is a list with the value first.
+  (flet ((peek (slot)
+	   (ignore-errors
+	     (let ((cell (slot-value object slot)))
+	       (when (and (consp cell)
+			  (or (and (symbolp (car cell)) (car cell)
+				   (not (eq (car cell) 'gdl-rule::%unbound%)))
+			      (integerp (car cell))))
+		 (car cell))))))
+    (values (peek (glisp:intern '#:%name% :gdl-acc))
+	    (peek (glisp:intern '#:%index% :gdl-acc)))))
+
+(defun circular-reference-label (object message)
+  "String naming MESSAGE of OBJECT for a circular-reference report, without demanding anything
+of OBJECT: the message, the object's type and, where it is already known, its name as a child."
+  (let ((type (or (ignore-errors (class-name (class-of object))) (type-of object))))
+    (multiple-value-bind (name index) (ignore-errors (circular-reference-place object))
+      (format nil "~s of ~a~@[ (child ~a~@[ ~a~])~]" message type name index))))
+
+(defun report-circular-reference (condition stream)
+  (let* ((chain (circular-reference-chain condition))
+	 (labels (mapcar #'(lambda (entry) (circular-reference-label (first entry) (second entry)))
+			 chain)))
+    (if (circular-reference-complete? condition)
+	(format stream "Circular reference detected: ~{~a -> ~}~a (each needs the value of the next)."
+		labels (first labels))
+	(format stream "Circular reference detected: ~a was asked for again while its own value was ~
+                        being worked out~@[, by ~{~a~^, which was asked for by ~}~]~@[ (~a)~]."
+		(first labels) (reverse (rest labels))
+		(circular-reference-hint condition)))))
+
+(defun %circular-entry% (self message)
+  (list self (if (symbolp message) (glisp:intern (symbol-name message) :keyword) message)))
+
+(defun %reentry-limit-passed?% (self count)
+  "True when COUNT re-entrant demands, the last of them for a slot of SELF, are more than
+*slot-reentry-limit* and more than a call-next-method could make, one for each class SELF's
+class has above it."
+  (let ((limit *slot-reentry-limit*))
+    (and limit
+	 (> count limit)
+	 (> count (+ 2 (length (ignore-errors (glisp:class-precedence-list (class-of self)))))))))
+
+(defun %way-from% (way lead)
+  "WAY, a list that stands for a circle, turned so that LEAD (found with EQUAL) comes first."
+  (let ((position (position lead way :test #'equal)))
+    (if position
+	(append (nthcdr position way) (subseq way 0 position))
+	way)))
+
+(defun %reentrant-way% (self message run)
+  "The slots on the way round a circular reference, read from *slot-reentries* when the slot
+MESSAGE of SELF has just been demanded as number RUN of a run of re-entrant demands: MESSAGE of
+SELF, then each slot the one before it asked for, the last being the one that has now asked for
+MESSAGE of SELF again; turned so that the slot the run came to first leads.  Each is a list
+(object message).  NIL when the run has not yet been all the way round."
+  (let ((lap nil) (whole-run nil) (expected (1- run)) (found? nil))
+    ;; Innermost first: the entries of this run count down from RUN - 1.
+    (dolist (entry *slot-reentries*)
+      (unless (eql (cddr entry) expected) (return))
+      (decf expected)
+      (let ((slot (list (car entry) (cadr entry))))
+	(push slot whole-run)
+	(unless found?
+	  (if (and (eq (car entry) self) (eq (cadr entry) message))
+	      (setq found? t)
+	      (push slot lap)))))
+    (when found?
+      (let ((way (cons (list self message) lap)))
+	(%way-from% way (find-if #'(lambda (slot) (member slot way :test #'equal)) whole-run))))))
+
+(defun %till-now-way% (self message)
+  "The computations in progress on this thread since the slot MESSAGE of SELF was last begun,
+as *till-now* has them (the slots and functions of definitions compiled with
+*compile-circular-reference-detection?*), that slot first and the innermost last, each a list
+(object message); NIL when that slot is not among them.  One that is there twice running, as
+with call-next-method, is given once."
+  (let ((way nil))
+    (dolist (entry *till-now* nil)
+      (cond ((and (eq (first entry) self) (eq (second entry) message))
+	     (return (cons (list self message) way)))
+	    ((and way
+		  (eq (first entry) (first (first way)))
+		  (eq (second entry) (second (first way)))))
+	    (t (push (list (first entry) (second entry)) way))))))
+
+(defun %circular-chain% (way)
+  (mapcar #'(lambda (slot) (%circular-entry% (first slot) (second slot))) way))
+
+(defun %signal-circular-reference% (self message inner run)
+  "Signals circular-reference for the slot MESSAGE of SELF, demanded by the computation INNER
+(a *notify-cons*, or NIL) while this thread is still computing it, as number RUN of a run of
+re-entrant demands.  The way round is read from that run; where *till-now* is kept and has
+every slot of it, from *till-now*, which has the functions on the way as well."
+  (let* ((way (and inner (%reentrant-way% self message run)))
+	 (noted (and way *till-now* (%till-now-way% self message))))
+    (when (and noted (every #'(lambda (slot) (member slot noted :test #'equal)) way))
+      (setq way (%way-from% noted (first way))))
+    (if way
+	(error 'circular-reference :chain (%circular-chain% way))
+	(error 'circular-reference
+	       :chain (%circular-chain%
+		       (cons (list self message)
+			     (when (and inner
+					(not (and (eq (first inner) self) (eq (second inner) message))))
+			       (list inner))))
+	       :complete? nil
+	       :hint (when inner
+		       (format nil "there are more than ~a slots on the way round: with ~
+                                    gdl:*slot-reentry-limit* greater than their number all are named"
+			       *slot-reentry-limit*))))))
+
+(defun %compute-reentrantly% (self message compute)
+  "Runs COMPUTE for the slot MESSAGE of SELF, which this thread is already computing, as the
+legal re-entrant demand it nearly always is; unless it makes a run of such demands longer than
+*slot-reentry-limit*, each asked for by the computation of the one before with no other slot's
+computation begun between: then the references are circular.  Without dependency tracking
+nothing says who asks, and what is counted is the times this one slot has been entered again."
+  (let* ((inner *notify-cons*)
+	 (reentries *slot-reentries*)
+	 (innermost (first reentries))
+	 (run (cond ((null inner)
+		     (let ((count 1))
+		       (dolist (entry reentries count)
+			 (when (and (eq (car entry) self) (eq (cadr entry) message))
+			   (incf count)))))
+		    ((and innermost
+			  (eq (car innermost) (first inner))
+			  (eq (cadr innermost) (second inner)))
+		     (1+ (cddr innermost)))
+		    (t 1))))
+    (when (%reentry-limit-passed?% self run)
+      (%signal-circular-reference% self message inner run))
+    (let* ((entry (list* self message run))
+	   (reentries (cons entry reentries)))
+      (declare (dynamic-extent entry reentries))
+      (let ((*slot-reentries* reentries))
+	(funcall compute)))))
+
+(defun %check-till-now% (self message)
+  "The check of *run-with-circular-reference-detection?* in a definition compiled with
+*compile-circular-reference-detection?* and without structural thread safety: signals
+circular-reference when the slot MESSAGE of SELF is among the computations in progress on this
+thread (*till-now*) more times than *slot-reentry-limit* allows.  Fewer is a slot reaching
+itself legally, as with call-next-method."
+  (let ((count 0))
+    (dolist (entry *till-now*)
+      (when (and (eq (first entry) self) (eq (second entry) message))
+	(incf count)))
+    (when (%reentry-limit-passed?% self count)
+      (error 'circular-reference :chain (%circular-chain% (%till-now-way% self message))))))
+
 (defparameter *slot-init-lock-count* 64)
 
 (defparameter *slot-init-locks*
@@ -408,12 +626,12 @@ edge just recorded is on the old one."
 		   ;; inline recompute; the outer claim publishes the
 		   ;; final value.  No dependency edge is recorded here:
 		   ;; the demander is the same cell's own computation, so
-		   ;; the edge would be a self-edge.  A genuine circular
-		   ;; reference degrades to the legacy behavior (unbounded
-		   ;; recursion) unless
-		   ;; *compile-circular-reference-detection?* is enabled,
-		   ;; which remains the supported cycle detector.
-		   (let ((new-value (funcall compute)))
+		   ;; the edge would be a self-edge.  A circular reference
+		   ;; comes back here without end: %compute-reentrantly%
+		   ;; counts the run of such demands and signals it past
+		   ;; *slot-reentry-limit* since 2026-12-04; until then it
+		   ;; recursed until the stack ran out.
+		   (let ((new-value (%compute-reentrantly% self message compute)))
 		     (if (eql new-value 'gdl-rule:%not-handled%)
 			 (progn (not-handled self message)
 				(return (list 'gdl-rule:%not-handled%)))
@@ -444,10 +662,9 @@ edge just recorded is on the old one."
 	`(let ((,need? (and *run-with-dependency-tracking?* *notify-cons* *root-checking-enabled?*
 			    (or (and (find-class 'gdl-remote nil) (typep (first *notify-cons*) 'gdl-remote))
 				(same-tree? ,self-sym (first *notify-cons*))))))
-	   ,(when *compile-circular-reference-detection?*
-	      `(when (and *run-with-circular-reference-detection?*
-			  (member (list ,self-sym ',message-symbol) *till-now* :test #'equalp))
-		 (error "Circular reference detected")))
+	   ;; No check of *till-now* here, as the legacy expansion below has
+	   ;; (2026-12-04): a circular reference comes back to a claim this
+	   ;; thread holds, and is counted there (%compute-reentrantly%).
 	   (block +wdt-structural+
 	     ;;
 	     ;; FAST PATH (2026-07-21, CCL GC-storm profiling): an
@@ -508,9 +725,8 @@ edge just recorded is on the old one."
 
 
 	   ,(when *compile-circular-reference-detection?*
-	      `(when (and *run-with-circular-reference-detection?*
-			  (member (list ,self-sym ',message-symbol) *till-now* :test #'equalp))
-		 (error "Circular reference detected")))
+	      `(when *run-with-circular-reference-detection?*
+		 (%check-till-now% ,self-sym ',message-symbol)))
 
 	   (if (eq (first (ensure-list ,value)) 'gdl-rule::%unbound%)
 	       (progn (setq ,value (list (let* ,(remove nil
