@@ -2033,6 +2033,14 @@ moment near zero."
 
 
 
+(defparameter *dropped-curve-in-pieces?* t
+  "True in an smlib system whose kernel library, built from smlib/kernel/
+of the same tree, drops a curve that crosses the seam of a closed surface
+or runs off an edge as one uv curve for each stretch within the surface's
+parameter domain.  Until 2026-12-03 the library answered such a curve
+with no curves and no error.  A test of the new answer looks for this
+variable and stands aside where it is not defined.")
+
 (defmethod drop-curve ((geometry-kernel geometry-kernel) curve-in surface)
   (let ((iw-surface (kernel-native-surface-iw geometry-kernel surface))
         (iw-curve-in (kernel-native-curve-iw geometry-kernel curve-in))

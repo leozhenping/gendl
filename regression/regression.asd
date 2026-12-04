@@ -77,6 +77,7 @@
   (:file "surf/source/smlib-natives-freed")
   (:file "surf/source/smlib-input-checks")
   (:file "surf/source/empty-tessellation")
+  (:file "surf/source/dropped-curve-across-seam")
   (:file "surf/source/pegasus-regions")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
