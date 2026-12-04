@@ -311,7 +311,12 @@ in PACKAGE, without interning anything; NIL when there is none."
 
 (defun %gendl-type-p (symbol)
   (let ((cls (and symbol (symbolp symbol) (find-class symbol nil))))
-    (and cls (typep cls 'gdl:gdl-class) t)))
+    ;; a type of the MOP kernel is no gdl-class: it is known by a
+    ;; prototype that answers message-list
+    (and cls
+         (or (%metaclass-type-p cls)
+             (ignore-errors (the-object (make-object symbol) (message-list)) t))
+         t)))
 
 (defun %message-names (symbol cache)
   "The messages an object of type SYMBOL answers, as lower-case strings;
@@ -320,7 +325,7 @@ in PACKAGE, without interning anything; NIL when there is none."
       (setf (gethash symbol cache)
             (if (%gendl-type-p symbol)
                 (mapcar #'(lambda (m) (string-downcase (symbol-name (getf m :name))))
-                        (gdl:collect-class-messages symbol :include-internal? t :sort nil))
+                        (%type-messages symbol :include-internal? t :sort nil))
                 :unknown))))
 
 (defun %source-type (source)
@@ -339,12 +344,18 @@ answers (CLASS PLIST), gendl-mop ((CLASS FILE) :OBJECT PLIST) per definer."
 (defun %child-type (symbol message)
   "The type of the child MESSAGE (a lower-case string) of type SYMBOL,
 when its definition gives it as a quoted symbol."
-  (let* ((key (find-symbol (lisply-image-case message) :keyword))
-         (spec (and key
-                    (find key (gdl:class-child-specs symbol :include-internal? t :category-style :plural)
-                          :key (lambda (s) (getf s :name))))))
-    (when spec
-      (%source-type (getf spec :source)))))
+  (let ((key (find-symbol (lisply-image-case message) :keyword)))
+    (if (%metaclass-type-p (find-class symbol))
+        (let ((spec (and key
+                         (find key (gdl:class-child-specs symbol :include-internal? t :category-style :plural)
+                               :key (lambda (s) (getf s :name))))))
+          (when spec
+            (%source-type (getf spec :source))))
+        ;; a type of the MOP kernel: its prototype has the category and the source
+        (let* ((object (make-object symbol))
+               (category (and key (getf (the-object object (message-list :return-category? t :category :all)) key))))
+          (when (member category '(:objects :hidden-objects :quantified-objects :quantified-hidden-objects))
+            (%source-type (ignore-errors (the-object object (slot-source key)))))))))
 
 
 ;;; ---- The check ----
@@ -438,10 +449,7 @@ reads names until an in-package in TEXT says otherwise."
 (defun %class-rows (symbol)
   "Every message of type SYMBOL as (name category defined-in doc), defined-in
 the first of SYMBOL and its mixins that defines it locally."
-  (loop for m in (gdl:collect-class-messages symbol
-                                             :include-internal? nil
-                                             :category-style :plural
-                                             :sort nil)
+  (loop for m in (%type-messages symbol :sort nil)
         for name = (getf m :name)
         unless (%describe-quiet-message-p name)
           collect (list name

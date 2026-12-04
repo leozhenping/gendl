@@ -88,6 +88,63 @@ sentence standing for the rest."
     (or (and (plusp (length name)) (char= (char name 0) #\%))
         (member name *describe-quiet-messages* :test #'string-equal))))
 
+(defun %metaclass-type-p (class)
+  "Whether CLASS keeps its messages in the gdl-class metaclass tables, so
+that gdl:collect-class-messages can answer for it.  A type of the MOP
+kernel (its class is a gendl-mop:gmop-class) does not; such a type is
+asked through a prototype object instead."
+  (typep class 'gdl:gdl-class))
+
+(defun %prototype-messages (type &key base-type (sort t))
+  "The messages of TYPE (a symbol), asked of a prototype object, as plists
+of :name :category :inherited-from :doc -- the shape
+gdl:collect-class-messages answers in, with plural categories.  With
+BASE-TYPE, only the messages defined below it.  For the types the
+metaclass tables cannot answer for."
+  (let* ((object (make-object type))
+         (categories (ignore-errors
+                      (the-object object (message-list :return-category? t :category :all))))
+         (below-base (and base-type
+                          (ignore-errors
+                           (the-object object (message-list :category :all :message-type :global
+                                                            :base-part-type base-type)))))
+         (owners (make-hash-table :test #'eq)))
+    (dolist (class (cons type (ignore-errors (the-object object all-mixins))))
+      (let ((proto (and (symbolp class) (not (member class '(t standard-object)))
+                        (ignore-errors (make-object class)))))
+        (when proto
+          (loop for (m nil) on (ignore-errors
+                                (the-object proto (message-list :message-type :local :return-category? t)))
+                  by #'cddr
+                do (unless (gethash m owners) (setf (gethash m owners) class))))))
+    (let ((rows (loop for (m category) on categories by #'cddr
+                      when (and (symbolp m) (or (null base-type) (member m below-base)))
+                        collect (let ((doc (ignore-errors (the-object object (message-documentation m))))
+                                      (owner (gethash m owners)))
+                                  (list :name m :category category
+                                        :inherited-from (and owner (not (eq owner type)) owner)
+                                        :doc (and (consp doc) (stringp (second doc)) (second doc)))))))
+      (if sort
+          (sort rows #'string< :key #'(lambda (row) (symbol-name (getf row :name))))
+          rows))))
+
+(defun %type-messages (type &key base-type include-internal? (sort t))
+  "The messages of TYPE (a symbol or a class) as plists of :name :category
+:inherited-from :doc, categories plural: from the metaclass tables where
+the class keeps them, without making an object, else from a prototype."
+  (let ((class (if (symbolp type) (find-class type nil) type)))
+    (cond ((null class) nil)
+          ((%metaclass-type-p class)
+           (gdl:collect-class-messages class :base-type base-type :include-internal? include-internal?
+                                             :category-style :plural :sort (and sort :name)))
+          (t (let ((rows (%prototype-messages (class-name class) :base-type base-type :sort sort)))
+               (if include-internal?
+                   rows
+                   (remove-if #'(lambda (row)
+                                  (let ((name (symbol-name (getf row :name))))
+                                    (and (plusp (length name)) (char= (char name 0) #\%))))
+                              rows)))))))
+
 (defun %describe-category (out messages title categories &key documented-only)
   "Write TITLE and the messages of CATEGORIES from MESSAGES: the
 documented ones each with their documentation, the rest named on one
@@ -124,7 +181,8 @@ PACKAGE -- a package name, or a package): its description and mixins,
 its required and optional inputs with their documentation, its
 documented computed slots, children and functions, and one sentence for
 what it inherits below the first of *describe-base-types* it descends
-from.  Uses metaclass introspection without instantiating a prototype.
+from.  Reads the metaclass tables without making an object where the
+class keeps them, and asks a prototype for a type of the MOP kernel.
 Signals an error naming NAME when no such type is defined."
   (let* ((package (if (packagep package) package (lisply-find-package package)))
          (name (string-trim '(#\space #\tab #\newline #\return) (string name)))
@@ -132,18 +190,25 @@ Signals an error naming NAME when no such type is defined."
     (unless class
       (error "No object type named ~a is defined." name))
     (let* ((type (class-name class))
-           (info (gdl:introspect-object-class class :category-style :plural))
-           (doc-plist (or (getf info :documentation)
-                          (ignore-errors (gdl::gdl-documentation class))))
+           (metaclass? (%metaclass-type-p class))
+           (object (and (not metaclass?) (make-object type)))
+           (info (and metaclass? (gdl:introspect-object-class class :category-style :plural)))
+           (doc-plist (if metaclass?
+                          (or (getf info :documentation)
+                              (ignore-errors (gdl::gdl-documentation class)))
+                          (ignore-errors (the-object object documentation))))
            (description (if (consp doc-plist) (getf doc-plist :description) doc-plist))
            ;; vanilla-mixin is left out: define-object gives it to every
            ;; object by itself, and a reader who sees it listed for a
            ;; plain type writes it into the next one
            (mixins (remove 'gendl:vanilla-mixin
-                           (or (getf info :direct-superclasses)
-                               (glisp:direct-superclass-names class)))))
+                           (if metaclass?
+                               (or (getf info :direct-superclasses)
+                                   (glisp:direct-superclass-names class))
+                               (let ((all (ignore-errors (the-object object mixins))))
+                                 (and (listp all) all))))))
       (multiple-value-bind (base sentence) (%describe-base type)
-        (let ((messages (gdl:collect-class-messages class :base-type base :category-style :plural)))
+        (let ((messages (%type-messages class :base-type base)))
           (with-output-to-string (out)
             (format out "~(~s~)~@[ (mixins: ~{~(~a~)~^, ~})~]~%~@[~a~%~]"
                     type (and (listp mixins) mixins)
