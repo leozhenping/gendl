@@ -1,0 +1,7 @@
+
+((:outside-pieces :ok :outside-ends :ok :outside-meets-at-seam :ok
+  :outside-on-the-wall :ok :outside-is-the-projection :ok :outside-drop-curve-pieces :ok
+  :outside-backward-pieces :ok :outside-backward-ends :ok :outside-backward-is-the-projection :ok
+  :inside-pieces :ok :inside-ends :ok :inside-is-the-projection :ok
+  :outside-clear-of-seam-pieces :ok :outside-clear-of-seam-ends :ok
+  :above-the-wall-is-an-error :ok))
