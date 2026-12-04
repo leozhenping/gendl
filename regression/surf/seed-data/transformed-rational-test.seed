@@ -1,0 +1,15 @@
+
+((:batten
+  (:control-points-in-as-given :ok :control-points-out-as-given :ok
+   :curve-translated :ok :curve-turned-about-point :ok :curve-turned-and-moved :ok :curve-scaled-about-point :ok
+   :curve-weights-kept :ok
+   :surface-translated :ok :surface-turned-about-point :ok :surface-turned-and-moved :ok :surface-scaled-about-point :ok
+   :surface-weights-kept :ok
+   :non-rational-curve-control-points :ok :non-rational-surface-control-points :ok)
+  :smlib
+  (:control-points-in-as-given :ok :control-points-out-as-given :ok
+   :curve-translated :ok :curve-turned-about-point :ok :curve-turned-and-moved :ok :curve-scaled-about-point :ok
+   :curve-weights-kept :ok
+   :surface-translated :ok :surface-turned-about-point :ok :surface-turned-and-moved :ok :surface-scaled-about-point :ok
+   :surface-weights-kept :ok
+   :non-rational-curve-control-points :ok :non-rational-surface-control-points :ok)))

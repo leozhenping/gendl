@@ -33,24 +33,13 @@
    (v-degree (getf (the b-spline-list) :v-degree))
 
    
-   (transformed-control-points (if (the surface-in rational?)
-                                   (mapcar #'(lambda(point-row weight-row)
-                                               (mapcar #'(lambda(point weight)
-                                                           (scalar*vector weight point))
-                                                       point-row weight-row))
-                                           (the %transformed-control-points)
-                                           (the weights))
-                                 (the %transformed-control-points)))
+   ;; As in transformed-curve*: b-spline-data hands back the control
+   ;; points as plain 3D points (not multiplied by their weights) and
+   ;; b-spline-surface takes them the same way, on every geometry kernel,
+   ;; so each control point is moved and its weight is kept.
+   (transformed-control-points (the %transformed-control-points))
 
-   
-   (unweighted-points (if (the surface-in rational?)
-                          (mapcar #'(lambda(point-row weight-row)
-                                      (mapcar #'(lambda(point weight)
-                                                  (scalar*vector (/ weight) point))
-                                              point-row weight-row))
-                                  (getf (the b-spline-list) :control-points)
-                                  (the weights))
-                        (getf (the b-spline-list) :control-points)))
+   (unweighted-points (getf (the b-spline-list) :control-points))
    
    (%transformed-control-points 
     (mapcar #'(lambda(point-list)
