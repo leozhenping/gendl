@@ -4,4 +4,8 @@
   :segments-with-hole-area :ok :segments-with-hole-tessellates :ok
   :segments-with-clockwise-hole-reversed-area :ok :segments-with-clockwise-hole-reversed-tessellates :ok
   :polyline-with-segment-hole-area :ok
-  :segments-exact :ok :polyline-near :ok))
+  :segments-exact :ok :polyline-exact :ok :polyline-tessellates :ok
+  :polyline-clockwise-reversed-area :ok
+  :polyline-triangle-area :ok
+  :polyline-with-polyline-hole-area :ok :polyline-with-polyline-hole-tessellates :ok
+  :polyline-with-clockwise-polyline-hole-reversed-area :ok))

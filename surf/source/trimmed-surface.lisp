@@ -37,8 +37,34 @@ begins.  A loop of one curve is the same either way."
                   (setq island? nil)))
             loops)))
 
+(defun trim-curves-split-polylines (curves)
+  "CURVES, a loop's list of curve objects, with each polyline (a curve of
+degree 1 with more than two control points) replaced by its line
+segments, one curve for each, in order.  The kernel rounds a trimming
+curve a little at a corner inside the curve, so a square given as one
+closed polyline came out about 0.04 percent large; a corner where two
+curves meet is kept exact.  Only polylines are split.  A curve of higher
+degree can have a kink too (a knot repeated to its degree), but cutting
+one there means splitting the curve itself, with its weights and knots:
+that is not done here.  The rounding is the kernel's, and a kink inside
+a curve of higher degree waits for the kernel's own fix.  A polyline with a break in it (an inner knot repeated) is left
+whole, and a segment of no length is dropped."
+  (mapcan #'(lambda (curve)
+              (or (when (= (the-object curve degree) 1)
+                    (let ((points (the-object curve control-points))
+                          (inner-knots (rest (butlast (the-object curve knot-vector)))))
+                      (when (and (rest (rest points)) (every #'< inner-knots (rest inner-knots)))
+                        (mapcan #'(lambda (from to)
+                                    (unless (zerop (3d-distance from to))
+                                      (list (make-object 'linear-curve
+                                                         :geometry-kernel (the-object curve geometry-kernel)
+                                                         :start from :end to))))
+                                (butlast points) (rest points)))))
+                  (list curve)))
+          curves))
+
 (define-object trimmed-surface (face)
-  
+
   :input-slots
   (
    
@@ -61,13 +87,14 @@ is added to the face instead of cut from it."
 		       (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
 								       (kernel-native-curve (the geometry-kernel) curve)
 								       :schedule-finalization? nil))
-			       (if (listp (the island)) (the island) (list (the island))))))
+			       (trim-curves-split-polylines
+				(if (listp (the island)) (the island) (list (the island)))))))
                          
           (holes-3d (mapcar #'(lambda (hole) 
                                 (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
                                                                                 (kernel-native-curve (the geometry-kernel) curve)
                                                                                 :schedule-finalization? nil))
-                                        (if (listp hole) hole (list hole))))
+                                        (trim-curves-split-polylines (if (listp hole) hole (list hole)))))
                             (the holes)))
           (converted-basis 
            (make-b-spline-surface* (the geometry-kernel) (the native-surface) :schedule-finalization? nil)
@@ -224,13 +251,14 @@ NOTE: the interface for this object is still under development so please stay ap
 		       (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
 								       (kernel-native-curve (the geometry-kernel) curve)
 								       :schedule-finalization? nil))
-			       (if (listp (the island)) (the island) (list (the island))))))
+			       (trim-curves-split-polylines
+				(if (listp (the island)) (the island) (list (the island)))))))
                          
           (holes-3d (mapcar #'(lambda (hole) 
                                 (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
                                                                                 (kernel-native-curve (the geometry-kernel) curve)
                                                                                 :schedule-finalization? nil))
-                                        (if (listp hole) hole (list hole))))
+                                        (trim-curves-split-polylines (if (listp hole) hole (list hole)))))
                             (the holes)))
           (converted-basis
             (when (the basis-surface)
