@@ -8,6 +8,35 @@
 
 (in-package :surf)
 
+(defun trim-curve-orientations (loops island-orientation hole-orientation)
+  "List of orientation codes for make-trimmed-face, one for each curve of
+LOOPS in order.  LOOPS is a list of lists of curves, the island first and
+then the holes; every curve of the island gets ISLAND-ORIENTATION and
+every curve of a hole HOLE-ORIENTATION.  The kernel reads one orientation
+for each curve, not for each loop: a loop of several curves given a
+single one was refused.  A loop with no curves keeps the one entry it
+always had."
+  (let ((island? t))
+    (mapcan #'(lambda (curves)
+                (prog1 (make-list (max 1 (length curves))
+                                  :initial-element (if island? island-orientation hole-orientation))
+                  (setq island? nil)))
+            loops)))
+
+(defun trim-loops-in-kernel-order (loops island-reversed? holes-reversed?)
+  "LOOPS, a list of lists of curves with the island first and then the
+holes, each loop's curves in the order the kernel walks them.  A loop the
+kernel is told to take reversed is walked with each curve backwards, so
+its curves have to be listed last to first for one to end where the next
+begins.  A loop of one curve is the same either way."
+  (let ((island? t))
+    (mapcar #'(lambda (curves)
+                (prog1 (if (and (rest curves) (if island? island-reversed? holes-reversed?))
+                           (reverse curves)
+                           curves)
+                  (setq island? nil)))
+            loops)))
+
 (define-object trimmed-surface (face)
   
   :input-slots
@@ -49,11 +78,16 @@ Normally should be in clockwise orientation; if not, please specify <tt>reverse-
             (holes-uv (when (the uv-inputs) 
                         (mapcar #'(lambda (hole) (mapcar #'(lambda (curve) (make-b-spline-curve*-2d (the geometry-kernel) curve)) hole)) ;;hack
                                 holes-3d))))
-        (make-trimmed-face (the geometry-kernel) brep 
-                           (when (not (the uv-inputs)) (cons island-3d holes-3d))
-                           (when (the uv-inputs) (cons island-uv holes-uv))
-                           (cons (if (the reverse-island?) 2 1) 
-                                 (make-list (length (the holes)) :initial-element (if (the reverse-holes?) 1 2)))
+        (make-trimmed-face (the geometry-kernel) brep
+                           (when (not (the uv-inputs))
+                             (trim-loops-in-kernel-order (cons island-3d holes-3d)
+                                                         (the reverse-island?) (not (the reverse-holes?))))
+                           (when (the uv-inputs)
+                             (trim-loops-in-kernel-order (cons island-uv holes-uv)
+                                                         (the reverse-island?) (not (the reverse-holes?))))
+                           (trim-curve-orientations (cons island-3d holes-3d)
+                                                    (if (the reverse-island?) 2 1)
+                                                    (if (the reverse-holes?) 1 2))
                            nil converted-basis 1)
 
         (unless (the brep-tolerance) (brep-reset-tolerance (the geometry-kernel) brep))
@@ -215,11 +249,16 @@ NOTE: the interface for this object is still under development so please stay ap
               ((and (the planar?) (null (the holes)))
                (create-planar-face  (the geometry-kernel) brep island-3d (the in-plane-tolerance)))
             ;; FLAG -- replace below with create-trimmed-faces
-              (t (make-trimmed-face (the geometry-kernel) brep 
-                                    (when (not (the uv-inputs)) (cons island-3d holes-3d))
-                                    (when (the uv-inputs) (cons island-uv holes-uv))
-                                    (cons (if (the reverse-island?) 2 1) 
-                                          (make-list (length (the holes)) :initial-element (if (the reverse-holes?) 1 2)))
+              (t (make-trimmed-face (the geometry-kernel) brep
+                                    (when (not (the uv-inputs))
+                                      (trim-loops-in-kernel-order (cons island-3d holes-3d)
+                                                                  (the reverse-island?) (not (the reverse-holes?))))
+                                    (when (the uv-inputs)
+                                      (trim-loops-in-kernel-order (cons island-uv holes-uv)
+                                                                  (the reverse-island?) (not (the reverse-holes?))))
+                                    (trim-curve-orientations (cons island-3d holes-3d)
+                                                             (if (the reverse-island?) 2 1)
+                                                             (if (the reverse-holes?) 1 2))
                                     nil converted-basis 1)))
 
         (unless (the brep-tolerance) (brep-reset-tolerance (the geometry-kernel) brep))
