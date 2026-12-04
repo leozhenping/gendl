@@ -83,6 +83,7 @@
   (:file "surf/source/empty-tessellation")
   (:file "surf/source/smlib-sheet-properties")
   (:file "surf/source/dropped-curve-across-seam")
+  (:file "surf/source/dropped-curve-off-surface")
   (:file "surf/source/projected-curve-direction")
   (:file "surf/source/trimmed-surface-curve-loops")
   (:file "surf/source/smlib-properties-accuracy")
