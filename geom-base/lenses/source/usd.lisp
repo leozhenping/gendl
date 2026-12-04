@@ -1384,7 +1384,7 @@ Accepted forms:
                              (tgt (if y-up? (z-up->y-up center) center))
                              (up (if y-up? (z-up->y-up up) up))
                              (fov (or (getf vp :field-of-view) 45d0))
-                             (cname (usd-unique-child-name (format nil "View_~a" key) cam-used)))
+                             (cname (usd-unique-child-name (format nil "View_~a" (string-upcase (string key))) cam-used)))
                         (usd-write-camera *stream* 2 cname pos tgt up fov)))
                   (plist-keys vps)
                   (plist-values vps)))

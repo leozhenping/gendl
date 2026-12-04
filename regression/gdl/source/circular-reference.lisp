@@ -130,8 +130,8 @@
   `(define-object ,name ()
      :computed-slots
      ,(mapcar #'(lambda (n)
-                  `(,(intern (format nil "S~d" n))
-                    (+ 1 (the ,(intern (format nil "S~d" (mod (1+ n) size)))))))
+                  `(,(read-from-string (format nil "s~d" n))
+                    (+ 1 (the ,(read-from-string (format nil "s~d" (mod (1+ n) size)))))))
               (list-of-numbers 0 (1- size)))))
 
 (define-cr-ring cr-ring 200)
