@@ -51,7 +51,9 @@ be in counter-clockwise orientation; if not, please specify <tt>reverse-island?<
     island  (list-elements (the basis-surface brep edges)))
    
    ("List of GDL NURBS Curves or list of lists of GDL NURBS Curves. These curves make up zero or more holes within the outer trimming loop.
-Normally should be in clockwise orientation; if not, please specify <tt>reverse-holes?</tt> as non-NIL."
+Normally should be in counter-clockwise orientation, the same way the island runs, seen from the surface's normal;
+if the holes run clockwise, please specify <tt>reverse-holes?</tt> as non-NIL.  A hole running the wrong way
+is added to the face instead of cut from it."
     holes nil)
    
    (%native-brep%
@@ -100,7 +102,7 @@ Normally should be in clockwise orientation; if not, please specify <tt>reverse-
    ("Boolean. Specify this as non-NIL if the island is given in clockwise orientation. Default is NIL."
     reverse-island? nil)
    
-   ("Boolean. Specify this as non-NIL if the holes are given in counter-clockwise orientation. Default is NIL."
+   ("Boolean. Specify this as non-NIL if the holes are given in clockwise orientation, the opposite way from the island. Default is NIL."
     reverse-holes? nil))
 
   
