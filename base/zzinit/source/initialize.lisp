@@ -156,6 +156,24 @@
   (when (find-package :cffi)
     (setf (symbol-value (read-from-string "cffi:*foreign-library-directories*")) nil)
     (dolist (library (funcall (read-from-string "cffi:list-foreign-libraries")))
-      (funcall (read-from-string "cffi:close-foreign-library") library))))
+      (funcall (read-from-string "cffi:close-foreign-library") library)))
+  (let ((manifold-pkg (find-package :manifold-mesh)))
+    (when manifold-pkg
+      (let ((lib-sym (find-symbol (symbol-name '#:*library*) manifold-pkg)))
+        (when (and lib-sym (boundp lib-sym))
+          (setf (symbol-value lib-sym) nil)))))
+  (let ((smlib-pkg (find-package :smlib))
+        (surf-pkg (find-package :surf)))
+    (when smlib-pkg
+      (let ((smlib-kernel-sym (find-symbol (symbol-name '#:*smlib-geometry-kernel*) smlib-pkg))
+            (smlib-class-sym (find-symbol (symbol-name '#:geometry-kernel) smlib-pkg)))
+        (when (and smlib-kernel-sym (boundp smlib-kernel-sym))
+          (setf (symbol-value smlib-kernel-sym) nil))
+        (when (and surf-pkg smlib-class-sym)
+          (let ((surf-kernel-sym (find-symbol (symbol-name '#:*geometry-kernel*) surf-pkg))
+                (smlib-class (find-class smlib-class-sym nil)))
+            (when (and surf-kernel-sym (boundp surf-kernel-sym) smlib-class
+                       (typep (symbol-value surf-kernel-sym) smlib-class))
+              (setf (symbol-value surf-kernel-sym) nil))))))))
 
         

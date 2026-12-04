@@ -68,12 +68,17 @@
 
 (defun publish-favicon (server)
   "Publish the default /favicon.ico on SERVER."
-  (publish-file :path "/favicon.ico"
-                :server server
-                :file (format nil "~a"
-			      (if glisp:*genworks-source-home*
-				  (merge-pathnames "gwl/static/gwl/images/favicon.ico" glisp:*gendl-source-home*)
-				  (merge-pathnames "static/gwl/images/favicon.ico" glisp:*gdl-home*)))))
+  (let ((favicon
+          (or (and glisp:*gendl-source-home*
+                   (probe-file (merge-pathnames "gwl/static/gwl/images/favicon.ico"
+                                                glisp:*gendl-source-home*)))
+              (and glisp:*gdl-home*
+                   (merge-pathnames "static/gwl/images/favicon.ico"
+                                    glisp:*gdl-home*)))))
+    (when favicon
+      (publish-file :path "/favicon.ico"
+                    :server server
+                    :file (format nil "~a" favicon)))))
 
 (pushnew 'publish-favicon *publishers*)
 
