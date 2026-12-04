@@ -51,6 +51,17 @@ set this to t. But be sure to watch out for Signal 11 in this case."
   "Number. Tolerance used when approximating in e.g. Newton-Raphson iterations.")
 
 
+(defparameter *reverse-projected-curve?* nil
+  "Boolean. Which way a projected-curve runs.  With nil, the default, it
+runs the way its curve-in runs: it starts where the start of curve-in
+lands on the surface, and a projection that comes back in several pieces
+has them in curve-in's order.  With t it is as the geometry kernel hands
+it out, which with the SMLib kernel is reversed: this was the only
+behavior until 2026-12-03, and t is for code written against it.  The
+value is read when a projected-curve computes its curve; one computed
+already keeps the direction it has.")
+
+
 (defparameter *boolean-operation-tolerance-default* nil
   "Number or nil. Tolerance used when doing boolean operations. Defaults to nil, which
 means that boolean operations will use the approximation-tolerance-adaptive computed

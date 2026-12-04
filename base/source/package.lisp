@@ -930,6 +930,7 @@ If you are interested in this effort we would love to hear from you at open-sour
            #:fitted-conic
            
            #:*3d-approximation-tolerance-default*
+           #:*reverse-projected-curve?*
            #:*boolean-operation-tolerance-default*
            #:*approximation-tolerance-factor*
            #:*brep-tolerance-default*
