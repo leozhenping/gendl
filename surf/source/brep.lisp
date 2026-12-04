@@ -598,7 +598,19 @@ the value of (the triangle-data).
                           :min-edge-ratio-uv min-edge-ratio-uv
                           :max-aspect-ratio max-aspect-ratio
                           :in-memory? in-memory?)))
-      
+
+      ;; A brep with faces that tessellates to nothing is not a small
+      ;; brep, it is a wrong one: most often a trimmed face whose loops
+      ;; run the wrong way round (a hole given in the island's sense
+      ;; is added to the face, not cut from it).  Its area and volume
+      ;; are then wrong too, and nothing else says so.
+      (when (and in-memory?
+                 (listp raw-data)
+                 (null (getf raw-data :3d-points))
+                 (plusp (the faces number-of-elements)))
+        (warn "~s has ~a face~:p and its tessellation is empty.  Its faces are probably not valid: for a trimmed-surface, check which way the island and the holes run (reverse-island?, reverse-holes?)."
+              self (the faces number-of-elements)))
+
       raw-data))
       
       
