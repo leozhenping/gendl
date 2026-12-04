@@ -119,6 +119,12 @@ buffer):
 
  (setq gwl:*developing?* t)
 
+(Warning: this development mode also opens doors that run code a
+request names, to any web page open in the same browser.  While it is
+on, gwl refuses cross-site requests and requests whose Host is a dotted
+name (other than *.localhost) not on gwl:*developing-allowed-hosts*.  Never turn it on in a
+server other machines can reach.)
+
 This will cause the YADD pages to show a "Full Update!" link at the
 top, which can be clicked to update the documentations after changing
 and recompiling some code.

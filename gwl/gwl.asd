@@ -7,7 +7,7 @@
  "Dave Cooper, Genworks International" :homepage
  "https://genworks.com/reference/" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261203" :depends-on
+ :version "20261204" :depends-on
  (:glisp #-allegro :cl-html-parse #+(or ccl sbcl allegro egcl ecl dotcl) :zaserve  #-(or ccl sbcl allegro egcl ecl dotcl) :aserve :cl-who :yason :3bmd :3bmd-ext-code-blocks :3bmd-ext-tables :3bmd-ext-definition-lists :cl-json :parenscript :cl-base64 :parse-number)
  :around-compile "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/defparameters")
@@ -22,9 +22,9 @@
   (:file "source/gdl-remote") (:file "source/vanilla-remote")
   (:file "source/url-space") (:file "source/aserve-patches")
   (:file "source/base64-utils") (:file "source/color-palette")
-  (:file "source/crawler") (:file "source/genworks")
-  (:file "source/new-urls") (:file "source/publish")
-  (:file "source/remote-object")
+  (:file "source/crawler") (:file "source/developing-guard")
+  (:file "source/genworks") (:file "source/new-urls")
+  (:file "source/publish") (:file "source/remote-object")
   (:file "source/security-check-failed")
   (:file "form-elements/source/grid-form-element")
   (:file "form-elements/source/macros")

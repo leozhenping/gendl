@@ -15,7 +15,12 @@
 
 (defvar *developing?* nil "Boolean. Used in some parts like application-mixin
 and node-mixin, to decide whether to display developer links. Can also be used
-by user application code.")
+by user application code.  True, it also opens doors that run code a request
+names, so while it is true every request is held to the development-mode
+guard (developing-guard.lisp): one from another site, or whose Host is a
+dotted name other than *.localhost and not on *developing-allowed-hosts*,
+is refused with 403.  Do not
+set it in an engine other machines can reach.")
 
 ;; set out with the request reader, further down
 (defvar *request-unknown-names*)

@@ -80,6 +80,13 @@ Gendl web applications include **Update!** and **SetSelf** development links whe
 curl -X POST http://127.0.0.1:9081/lisply/lisp-eval -d '{"code": "(setq gwl:*developing?* t)"}' 2>&1 | cat
 ```
 
+> **Warning:** development mode opens doors that run code a request
+> names to any web page open in the same browser.  While it is on, gwl
+> refuses cross-site requests and requests whose Host is a dotted name
+> (other than `*.localhost`) not on `gwl:*developing-allowed-hosts*`, so reaching the engine by such
+> a name needs that list.  Never turn it on in an engine other machines
+> can reach.
+
 **Using the Development Links:**
 - **Update!** - Recompiles changed source code and refreshes the page to show updates
 - **SetSelf** - Sets the REPL toplevel `*self*` to the current page object for interactive development
