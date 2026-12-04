@@ -40,15 +40,27 @@
                       :function 'developing-guard-page))
 
 (defun developing-guard-read-all (stream seconds)
-  "All STREAM sends until it ends or SECONDS pass, as a string."
-  (let ((deadline (+ (get-internal-real-time) (* seconds internal-time-units-per-second)))
-        (out (make-string-output-stream)))
-    (loop
-      (let ((c (read-char-no-hang stream nil :eof)))
-        (cond ((eq c :eof) (return))
-              (c (write-char c out))
-              ((> (get-internal-real-time) deadline) (return))
-              (t (sleep 0.02)))))
+  "All STREAM sends until it ends or SECONDS pass, as a string.  On
+Allegro CL by a read under a deadline, as answer-body-limit-await-line
+reads: there a sleep shorter than a tenth of a second returns at once
+and lets no other thread run, so on the non-SMP build a polling loop
+kept the server's worker from ever reading the request, and every case
+came back :no-answer."
+  (let ((out (make-string-output-stream)))
+    #+allegro
+    (handler-case (glisp:with-deadline (seconds)
+                    (loop for c = (read-char stream nil :eof)
+                          until (eq c :eof)
+                          do (write-char c out)))
+      (bt2:timeout () nil))
+    #-allegro
+    (let ((deadline (+ (get-internal-real-time) (* seconds internal-time-units-per-second))))
+      (loop
+        (let ((c (read-char-no-hang stream nil :eof)))
+          (cond ((eq c :eof) (return))
+                (c (write-char c out))
+                ((> (get-internal-real-time) deadline) (return))
+                (t (sleep 0.02))))))
     (get-output-stream-string out)))
 
 (defun developing-guard-probe (headers &key (method "GET"))
