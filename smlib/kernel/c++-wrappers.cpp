@@ -563,7 +563,15 @@
 
   SM_EXPORT SmStatus IwSurface_DropCurve (SmBSplineSurface * a, SmContext & b, SmExtent2d & c, SmBSplineCurve & d,
 					  SmExtent1d & e, double f, double & g, double & h, SmTArray<SmBSplineCurve *> & i) {
-    return a->DropCurve(b, c, d, e, f, g, h, i);}
+    // DropCurve makes a curve only for a curve that drops wholly within
+    // the surface's parameter domain; one that crosses the seam of a
+    // closed surface, or runs off an edge, comes back as success with no
+    // curves.  DropAndTrimCurve makes one curve for each stretch that
+    // lies within the domain, so such a curve is asked for that way.
+    SmStatus status = a->DropCurve(b, c, d, e, f, g, h, i);
+    if (status == SM_SUCCESS && i.GetSize() == 0)
+      status = a->DropAndTrimCurve(b, c, d, e, f, g, h, i);
+    return status;}
 
 
   SM_EXPORT SmStatus IwSurface_CreateParallelProjectionCurves 

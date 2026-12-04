@@ -84,30 +84,63 @@ was the actual dropped-curve.
    surface)
   
   :computed-slots
-  ((native-curve-uv (multiple-value-bind (control-points weights knots degree)
-                        (get-b-spline-curve*-data 
-                         (the geometry-kernel) 
-                         (let ((dropped-curves (drop-curve (the geometry-kernel) (the curve-in) (the surface))))
-                           (if (consp (rest dropped-curves))
-                               (error "Dropping resulted in multiple curve segments. Dropped-curves is not yet implemented.
-Please contact Genworks so we can expedite implementing this and provide a patch.")
-                             (first dropped-curves))))
-                      (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
+  (("List of native curves. The dropped curve in the UV space of the surface, one for each
+stretch of <tt>curve-in</tt> that drops within the surface's parameter domain, in the order
+the geometry kernel gives them. There is one for a curve that drops wholly within the domain,
+and two or more for a curve that crosses the seam of a closed surface or runs off an edge
+and comes back."
+    native-curves-uv
+    (let ((dropped-curves (drop-curve (the geometry-kernel) (the curve-in) (the surface))))
+      (when (null dropped-curves)
+        (error "dropped-curve: no part of the curve-in drops onto the surface."))
+      (mapcar #'(lambda (curve)
+                  (multiple-value-bind (control-points weights knots degree)
+                      (get-b-spline-curve*-data (the geometry-kernel) curve)
+                    (make-b-spline-curve (the geometry-kernel) control-points weights degree knots)))
+              dropped-curves)))
 
-   (built-from (the 3d-curve)))
-  
-  
+   (native-curve-uv (if (consp (rest (the native-curves-uv)))
+                        (error "dropped-curve: the curve-in drops onto the surface in ~a pieces, as a curve does
+which crosses the seam of a closed surface or runs off an edge and comes back, so it has no single
+uv-curve. The pieces are in uv-curves and 3d-curves."
+                               (length (the native-curves-uv)))
+                        (first (the native-curves-uv))))
+
+   (built-from (if (consp (rest (the native-curves-uv)))
+                   (the composed)
+                   (the 3d-curve))))
+
+
   :hidden-objects
   ((uv-curve :type 'curve
              :native-curve (the native-curve-uv))
-   
+
    (3d-curve :type 'b-spline-curve
              :knot-vector (the uv-curve knot-vector)
              :weights (the uv-curve weights)
              :degree (the uv-curve degree)
              :control-points (mapcar #'(lambda(point)
                                          (the surface (point (get-x point) (get-y point))))
-                                     (the uv-curve control-points)))))
+                                     (the uv-curve control-points)))
+
+   ("Sequence of GDL UV curve objects. The pieces of the dropped curve in the UV space of the surface,
+one for each of the <tt>native-curves-uv</tt>."
+    uv-curves :type 'curve
+              :sequence (:size (length (the native-curves-uv)))
+              :native-curve (nth (the-child index) (the native-curves-uv)))
+
+   ("Sequence of GDL curve objects. The pieces of the dropped curve in 3D, one for each of the <tt>uv-curves</tt>."
+    3d-curves :type 'b-spline-curve
+              :sequence (:size (length (the native-curves-uv)))
+              :knot-vector (the (uv-curves (the-child index)) knot-vector)
+              :weights (the (uv-curves (the-child index)) weights)
+              :degree (the (uv-curves (the-child index)) degree)
+              :control-points (mapcar #'(lambda(point)
+                                          (the surface (point (get-x point) (get-y point))))
+                                      (the (uv-curves (the-child index)) control-points)))
+
+   (composed :type 'composed-curve
+             :curves (list-elements (the 3d-curves)))))
 
 
 
