@@ -108,6 +108,24 @@ quick-test:
   script:
     - bash -x ./docker/pipeline-tests
 
+# The MOP kernel's own tests (gendl-mop/tests/run.lisp: smoke.lisp under
+# :mop, map.lisp under each kernel) in the CCL and SBCL images
+# containerize has just built, the test files taken from this checkout.
+# A failed check, an error while loading, or a Lisp that leaves before
+# its verdict fails the job (docker/mop-tests).  About half a minute;
+# after quick-test, so the two never share the runner, and outside
+# stitch-manifests' needs, so a failure here marks the pipeline failed
+# without holding the images back.
+test-mop-kernel:
+  stage: testing
+  needs:
+    - job: quick-test
+      artifacts: false
+  tags:
+    - genworks-builder
+  script:
+    - bash ./docker/mop-tests ccl sbcl
+
 # Gendl on implementations it publishes no image for: the regression
 # suite of quick-test, on Gendl built from this checkout inside the
 # Common Lisp Foundation's image (docker/impl-tests names the image).
