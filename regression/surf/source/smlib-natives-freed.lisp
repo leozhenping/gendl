@@ -70,6 +70,53 @@
 ;;                    a composite curve.  :ok, or the operations that left
 ;;                    arrays behind, each with its counts.
 ;;
+;; The cases of nf-review-checks count the same way, by the calls of the
+;; smlib system's own foreign functions, over operations that until
+;; 2026-12-05 (second round) left a native behind at every call:
+;;
+;;   :uv-domains-deleted  the extent the kernel library allocates to answer a
+;;                    surface's natural parameter domain is deleted as often
+;;                    as it is asked for, while an area is computed, a curve
+;;                    projected and dropped, a surface cut by a plane, its
+;;                    silhouettes made and a face trimmed; -on-error, the
+;;                    same when the plane section's kernel call signals.
+;;   :intersect-test-natives-deleted  asking whether two breps intersect
+;;                    deletes the curves the kernel found and both arrays.
+;;   :curve-arrays-deleted, -on-error  the arrays that only carry curves out
+;;                    of a kernel call are deleted before the caller has its
+;;                    answer, and when the call signals an error.
+;;   :iso-curve-arrays-deleted-as-made  trimming curves to a face deletes its
+;;                    two arrays of curves by the function for such arrays.
+;;   :fillet-array-deleted, -on-error  the array of edge indices a fillet is
+;;                    handed is deleted, the filleted box has the volume it
+;;                    always had, and a fillet that cannot be made signals.
+;;   :brep-solve-natives-deleted  the nearest point of one brep to another is
+;;                    what it was, and the two copies of the breps and every
+;;                    copy of a solution made to find it are deleted.
+;;   :offset-copy-deleted  an offset solid has the volume it always had, and
+;;                    the copy the kernel worked from is deleted.
+;;   :merge-container-copies-nothing  a merge container is made without a
+;;                    copy of a brep on the Lisp side; the kernel entry makes
+;;                    its own.
+;;   :manifold-copies-deleted  a merge made manifold deletes the brep its
+;;                    manifold copy replaces, and a copy that could not be
+;;                    made manifold (the kernel call is made to say so) is
+;;                    deleted.
+;;   :separate-array-deleted  the array the separate operation answers its
+;;                    breps in is deleted once they are read.
+;;   :offset-curve-point-deleted  the plane normal an offset curve is handed.
+;;   :nonrational-stacks-owned  the stacks holding a non-rational
+;;                    approximation's data is given the curve as its owner.
+;;   :answered-curves-freed, :offset-results-freed,
+;;   :bounding-box-extents-freed  what a call answers to its caller, or makes
+;;                    and leaves to a finalizer, is freed once it is garbage:
+;;                    the call is made twenty times, the answers dropped, and
+;;                    the garbage collector run until the frees for half of
+;;                    what was made are in.
+;;   :kept-natives-usable  curves and a solid held throughout all that give
+;;                    the same points and the same bounding box after as
+;;                    before: nothing still in use was freed.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -81,18 +128,36 @@
 ;; smlib-solids-test does; one that is MEANT to have the kernel
 ;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
 ;; and the failed-free cases each stand aside (:ok unasked) where the smlib
-;; system is from before their own counts existed, and the array cases
-;; where it is from before with-native-array.
+;; system is from before their own counts existed, the array cases where it
+;; is from before with-native-array, and the cases of nf-review-checks where
+;; it is from before with-natural-uv-domain and own-native-curves.
 ;;
 
-(defparameter *nf-cases* '(:natives-freed :kept-solid
-                           :stacks-counted-once :stacks-freed-once
-                           :failed-free-others-run :failed-free-reported
-                           :subdivide-array-deleted :subdivide-array-deleted-on-error
-                           :loft-array-deleted :loft-array-deleted-on-error
-                           :planar-face-array-deleted-on-error
-                           :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
-                           :one-call-arrays-deleted))
+(defparameter *nf-review-cases*
+  '(:uv-domains-deleted :uv-domain-deleted-on-error
+    :intersect-test-natives-deleted
+    :curve-arrays-deleted :curve-arrays-deleted-on-error
+    :iso-curve-arrays-deleted-as-made
+    :fillet-array-deleted :fillet-array-deleted-on-error
+    :brep-solve-natives-deleted
+    :offset-copy-deleted
+    :merge-container-copies-nothing :manifold-copies-deleted
+    :separate-array-deleted
+    :offset-curve-point-deleted
+    :nonrational-stacks-owned
+    :answered-curves-freed :offset-results-freed :bounding-box-extents-freed
+    :kept-natives-usable)
+  "The cases of nf-review-checks, in the order it answers them.")
+
+(defparameter *nf-cases* (append '(:natives-freed :kept-solid
+                                   :stacks-counted-once :stacks-freed-once
+                                   :failed-free-others-run :failed-free-reported
+                                   :subdivide-array-deleted :subdivide-array-deleted-on-error
+                                   :loft-array-deleted :loft-array-deleted-on-error
+                                   :planar-face-array-deleted-on-error
+                                   :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
+                                   :one-call-arrays-deleted)
+                                 *nf-review-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -366,6 +431,401 @@ be."
                                                         (list (first sides) (second sides)))))))
                     :ok)))))))
 
+(defun nf-calls (function names &key fail instead)
+  "Three values: a list of how many times each function of the smlib system
+named in NAMES was called while FUNCTION, of no arguments, ran; whether
+FUNCTION ended in an error, which is not passed on; and what FUNCTION
+answered.  FAIL names a function of the smlib system that is to signal an
+error in place of its first call; INSTEAD is a list of such a name and a
+value that function is to answer in place of its first call, as a kernel
+call that reports a failure does.  Neither may be one of NAMES.  Every
+function is put back as it was before this returns."
+  (let* ((counted (mapcar #'nf-symbol names))
+         (special (cond (fail (nf-symbol fail)) (instead (nf-symbol (first instead)))))
+         (wrapped (if special (append counted (list special)) counted))
+         (originals (mapcar #'fdefinition wrapped))
+         (counts (make-list (length counted) :initial-element 0))
+         (done? nil) (signaled? nil) (answer nil))
+    (unwind-protect
+         (progn
+           (loop for symbol in wrapped
+                 for original in originals
+                 for index from 0
+                 do (setf (fdefinition symbol)
+                          (let ((original original) (index index))
+                            (if (< index (length counted))
+                                #'(lambda (&rest arguments)
+                                    (incf (nth index counts))
+                                    (apply original arguments))
+                                #'(lambda (&rest arguments)
+                                    (cond (done? (apply original arguments))
+                                          (fail (setq done? t)
+                                                (error "this call fails, for the test"))
+                                          (t (setq done? t)
+                                             (second instead))))))))
+           (handler-case (setq answer (funcall function))
+             (error () (setq signaled? t))))
+      (mapc #'(lambda (symbol original) (setf (fdefinition symbol) original)) wrapped originals))
+    (values counts signaled? answer)))
+
+(defun nf-balanced (function made deleted &key fail (error? nil) at-least?)
+  ":ok when the smlib function named DELETED was called as often as the one
+named MADE while FUNCTION ran, and that at least once; with AT-LEAST?, at
+least as often, for natives that finalizers delete as well and of which one
+from before may go in the meantime.  ERROR? says whether FUNCTION is to end
+in an error, or :either; FAIL as for nf-calls."
+  ;; frees that finalizers noted before are worked off first
+  (when at-least? (nf-collect))
+  (multiple-value-bind (counts signaled?) (nf-calls function (list made deleted) :fail fail)
+    (destructuring-bind (made deleted) counts
+      (if (and (plusp made)
+               (if at-least? (>= deleted made) (= deleted made))
+               (or (eq error? :either) (eq (not signaled?) (not error?))))
+          :ok
+          (list :made made :deleted deleted :signaled signaled?)))))
+
+(defun nf-offenders (&rest keys-and-judgments)
+  ":ok when every judgment is :ok, else a plist of the ones that are not."
+  (or (loop for (key judged) on keys-and-judgments by #'cddr
+            unless (eq judged :ok) append (list key judged))
+      :ok))
+
+(defun nf-freed-later (function made freed &key (direct 0))
+  ":ok when what FUNCTION, of no arguments, made and dropped is freed once it
+is garbage.  The smlib functions named in the list MADE are counted while
+FUNCTION runs, and the one named FREED from then until the garbage collector
+has been run often enough for it to have been called for half of what was
+made, or for about ten seconds.  DIRECT is how many calls of FREED each
+thing made also costs at once, which are wanted on top.  Frees noted before
+FUNCTION ran are worked off first."
+  (dotimes (n 2) (nf-collect))
+  (let* ((makers (mapcar #'nf-symbol made))
+         (freer (nf-symbol freed))
+         (wrapped (append makers (list freer)))
+         (originals (mapcar #'fdefinition wrapped))
+         (made-count 0) (freed-count 0) (wanted 0))
+    (unwind-protect
+         (progn
+           (mapc #'(lambda (symbol original)
+                     (setf (fdefinition symbol)
+                           (if (eq symbol freer)
+                               #'(lambda (&rest arguments) (incf freed-count) (apply original arguments))
+                               #'(lambda (&rest arguments) (incf made-count) (apply original arguments)))))
+                 wrapped originals)
+           (funcall function)
+           (setq wanted (+ (* direct made-count) (floor made-count 2)))
+           (do ((tries 0 (1+ tries)))
+               ((or (>= freed-count wanted) (>= tries 40)))
+             (nf-collect)))
+      (mapc #'(lambda (symbol original) (setf (fdefinition symbol) original)) wrapped originals))
+    (if (and (plusp made-count) (>= freed-count wanted))
+        :ok
+        (list :made made-count :freed freed-count :wanted wanted))))
+
+(defun nf-review-checks (kernel)
+  "Plist of *nf-review-cases*: natives that an operation makes for one kernel
+call, or answers to its caller, and that until 2026-12-05 nothing gave back."
+  (if (not (let ((with (nf-symbol '#:with-natural-uv-domain))
+                 (own (nf-symbol '#:own-native-curves)))
+             (and with (macro-function with) own (fboundp own))))
+      (loop for key in *nf-review-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                :center (make-point 1 1 1)))
+             (far (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                               :center (make-point 10 0 0)))
+             (rod (make-object 'cylinder-solid :geometry-kernel kernel :radius 3 :length 12))
+             (ball (make-object 'spherical-surface :geometry-kernel kernel :radius 5))
+             (ground (make-object 'planar-surface :geometry-kernel kernel
+                                  :p00 (make-point -5 -5 -1) :p01 (make-point -5 5 -1)
+                                  :p10 (make-point 5 -5 -1) :p11 (make-point 5 5 -1)))
+             (arch (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 0 1)
+                                                      (make-point 2 0 0))))
+             (half-circle (make-object 'arc-curve :geometry-kernel kernel :radius 2
+                                       :start-angle 0 :end-angle pi))
+             (square (list (make-point 0 0 0) (make-point 4 0 0) (make-point 4 4 0) (make-point 0 4 0)
+                           (make-point 0 0 0)))
+             (sheet (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                                 :control-points (list (list (make-point 0 0 0) (make-point 4 0 0))
+                                                       (list (make-point 0 4 0) (make-point 4 4 0)))))
+             (outline (mapcar #'(lambda (from to)
+                                  (make-object 'linear-curve :geometry-kernel kernel :start from :end to))
+                              (butlast square) (rest square)))
+             (up (make-vector 0 0 1))
+             (not-ok (1+ (nf-value '#:iw-ok)))
+             (box-brep (the-object box %native-brep%))
+             (near-brep (the-object near %native-brep%))
+             (rod-brep (the-object rod %native-brep%))
+             (box-face (the-object box (faces 0) %native-face%)))
+        ;; the natives of what the cases work on are made before anything is counted
+        (dolist (curve (cons arch (cons half-circle outline)))
+          (the-object curve native-curve-iw))
+        (the-object half-circle native-curve)
+        (dolist (surface (list ball ground sheet))
+          (the-object surface native-surface-iw))
+        (the-object far %native-brep%)
+        (the-object box edges number-of-elements)
+        (the-object ball brep adaptive-tolerance)
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (plane-section ()
+                   (kernel-call '#:intersect-surface-with-plane ball up (make-point 0 0 1)))
+                 (silhouettes-of (surface eye)
+                   (make-object 'silhouette-curves :geometry-kernel kernel :surface surface
+                                :eye-point-or-vector eye))
+                 (silhouettes ()
+                   (the-object (silhouettes-of ball up) curves-and-uv-curves))
+                 (projected ()
+                   (the-object (make-object 'projected-curve :geometry-kernel kernel :curve-in arch
+                                            :surface ground :projection-vector (make-vector 0 0 -1))
+                               total-length))
+                 (trimmed ()
+                   (the-object (make-object 'trimmed-surface :geometry-kernel kernel
+                                            :basis-surface sheet :island outline)
+                               brep area))
+                 (brep-plane-section ()
+                   (kernel-call '#:brep-planar-section-curves rod-brep (make-point 0 0 0)
+                                (make-vector 0 1 0)))
+                 (face-boundary ()
+                   (kernel-call '#:make-face-boundary-curves box-face))
+                 (merge-container ()
+                   (kernel-call '#:make-merge-container box-brep near-brep 1d-4 1d0))
+                 (domains (function &rest keys)
+                   (apply #'nf-balanced function
+                          '#:iw-surface-get-natural-uv-domain '#:delete-iwextent2d keys))
+                 (arrays (function &rest keys)
+                   (nf-arrays-judged (apply #'nf-array-counts function keys)
+                                     :error? (and (getf keys :fail) t)))
+                 (blended (radius)
+                   (make-object 'blended-solid :geometry-kernel kernel :brep box :default-radius radius))
+                 (middle (curve)
+                   (the-object curve (point (half (+ (the-object curve u1) (the-object curve u2))))))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (many (function)
+                   #'(lambda () (dotimes (n 20) (funcall function)))))
+          (let* ((uv-domains
+                   (nf-offenders
+                    :area (domains #'(lambda ()
+                                       (kernel-call '#:surface-area (the-object ground native-surface-iw)
+                                                    1d-3))
+                                   :error? :either)
+                    :projected-curve (domains #'projected)
+                    :dropped-curve (domains #'(lambda ()
+                                                (the-object (make-object 'dropped-curve
+                                                                         :geometry-kernel kernel
+                                                                         :curve-in arch :surface ground)
+                                                            total-length)))
+                    :plane-section (domains #'plane-section)
+                    :silhouettes (domains #'silhouettes)
+                    :trimmed-face (domains #'trimmed)))
+                 (uv-domain-on-error
+                   (domains #'plane-section :fail '#:iw-surface-create-planar-section-curves :error? t))
+                 (intersect-test
+                   (progn
+                     (nf-collect)
+                     (multiple-value-bind (counts signaled? answer)
+                         (nf-calls #'(lambda () (kernel-call '#:brep-intersect? box-brep near-brep))
+                                   '(#:tarraycurvep-getat #:delete-iwcurve
+                                     #:new-tarraycurvep #:delete-tarraycurvep
+                                     #:new-tarraypoint3d #:delete-tarraypoint3d))
+                       (destructuring-bind (curves curves-deleted curve-arrays curve-arrays-deleted
+                                            point-arrays point-arrays-deleted)
+                           counts
+                         (if (and (not signaled?) (eq answer t)
+                                  (plusp curves) (>= curves-deleted curves)
+                                  (= curve-arrays 1) (>= curve-arrays-deleted 1)
+                                  (= point-arrays 1) (>= point-arrays-deleted 1))
+                             :ok
+                             (list :answer answer :signaled signaled?
+                                   :curves curves :curves-deleted curves-deleted
+                                   :curve-arrays curve-arrays :curve-arrays-deleted curve-arrays-deleted
+                                   :point-arrays point-arrays
+                                   :point-arrays-deleted point-arrays-deleted))))))
+                 (curve-arrays
+                   (nf-offenders :brep-plane-section (arrays #'brep-plane-section)
+                                 :plane-section (arrays #'plane-section)
+                                 :silhouettes (arrays #'silhouettes)
+                                 :face-boundary (arrays #'face-boundary)
+                                 :projected-curve (arrays #'projected)))
+                 (curve-arrays-on-error
+                   (nf-offenders
+                    :brep-plane-section (arrays #'brep-plane-section
+                                                :fail '#:iwbrep-createplanarsectioncurves)
+                    :plane-section (arrays #'plane-section
+                                           :fail '#:iw-surface-create-planar-section-curves)
+                    :silhouettes (arrays #'silhouettes :fail '#:iw-surface-create-silhouette-curves)
+                    :face-boundary (arrays #'face-boundary :fail '#:iwface-createorientedtrimboundary)
+                    :projected-curve (arrays #'projected
+                                             :fail '#:iw-surface-create-parallel-projection-curves)
+                    :trimmed-face (arrays #'trimmed :fail '#:iwbrep-makefacewithcurves)))
+                 (iso-curve-arrays
+                   (let ((seen (silhouettes-of (the-object rod (faces 0)) (make-vector 1 0 0))))
+                     (dolist (curve (list-elements (the-object seen curves)))
+                       (the-object curve native-curve-iw))
+                     (nf-balanced #'(lambda () (the-object seen trimmed-curves-native))
+                                  '#:new-tarraycurvep '#:delete-tarraycurvep)))
+                 (fillet-array
+                   (let* ((volume nil)
+                          (judged (arrays #'(lambda () (setq volume (the-object (blended 0.3) volume))))))
+                     (if (and (eq judged :ok) (close-to? volume 23.34084945431763d0))
+                         :ok
+                         (list :arrays judged :volume volume))))
+                 ;; a radius the box has no room for
+                 (fillet-array-on-error
+                   (nf-arrays-judged (nf-array-counts #'(lambda () (the-object (blended 5) %native-brep%)))
+                                     :error? t))
+                 (brep-solve
+                   (progn
+                     (nf-collect)
+                     (multiple-value-bind (counts signaled? answer)
+                         (nf-calls #'(lambda () (the-object box (brep-solve far :minimize)))
+                                   '(#:iwbrep-copy #:delete-iwbrep
+                                     #:iwsolution-array-getat #:iwsolution-finalize))
+                       (destructuring-bind (copies copies-deleted solutions solutions-deleted) counts
+                         ;; the nearest point of the box to the far one is on its face at x = 1
+                         (if (and (not signaled?) (= copies 2) (>= copies-deleted 2)
+                                  (plusp solutions) (= solutions-deleted solutions)
+                                  (typep answer '(vector * 3)) (close-to? (get-x answer) 1))
+                             :ok
+                             (list :answer answer :signaled signaled?
+                                   :brep-copies copies :deleted copies-deleted
+                                   :solutions solutions :solutions-deleted solutions-deleted))))))
+                 (offset-copy
+                   (progn
+                     (nf-collect)
+                     (multiple-value-bind (counts signaled? answer)
+                         (nf-calls #'(lambda ()
+                                       (the-object (make-object 'offset-solid :geometry-kernel kernel
+                                                                :brep box :distance 0.1)
+                                                   volume))
+                                   '(#:iwbrep-copy #:delete-iwbrep))
+                       (destructuring-bind (copies copies-deleted) counts
+                         (if (and (not signaled?) (= copies 1) (>= copies-deleted 1)
+                                  (close-to? answer 29.486932217280685d0))
+                             :ok
+                             (list :volume answer :signaled signaled?
+                                   :brep-copies copies :deleted copies-deleted))))))
+                 (container nil)
+                 (merge-container-copies
+                   (multiple-value-bind (counts signaled? answer)
+                       (nf-calls #'merge-container '(#:iwbrep-copy #:new-iwmerge))
+                     (setq container answer)
+                     (if (and (not signaled?) (equal counts '(0 1)))
+                         :ok
+                         (list :brep-copies (first counts) :merges (second counts)
+                               :signaled signaled?))))
+                 (manifold-copies
+                   (flet ((refused (function)
+                            (nf-collect)
+                            (multiple-value-bind (counts signaled?)
+                                (nf-calls function '(#:iwbrep-copy #:delete-iwbrep)
+                                          :instead (list '#:iwbrep-make-manifold not-ok))
+                              (if (and (not signaled?) (= (first counts) 1) (>= (second counts) 1))
+                                  :ok
+                                  (list :brep-copies (first counts) :deleted (second counts)
+                                        :signaled signaled?)))))
+                     (nf-offenders
+                      :merge-made-manifold
+                      (nf-balanced #'(lambda ()
+                                       (kernel-call '#:do-boolean-merge-operation container :merge t
+                                                    :make-manifold? t))
+                                   '#:iwbrep-copy '#:delete-iwbrep :at-least? t)
+                      :merge-not-made-manifold
+                      (let ((container (merge-container)))
+                        (refused #'(lambda ()
+                                     (kernel-call '#:do-boolean-merge-operation container :merge t
+                                                  :make-manifold? t))))
+                      :brep-not-made-manifold
+                      (refused #'(lambda () (kernel-call '#:make-brep-manifold box-brep))))))
+                 (separate-array
+                   (multiple-value-bind (counts signaled? answer)
+                       (nf-calls #'(lambda ()
+                                     (kernel-call '#:closed-boolean-separate-operation
+                                                  :first-brep box :other-brep near
+                                                  :approximation-tolerance 1d-4 :angle-tolerance 1d0))
+                                 '(#:delete-tarraybrepp))
+                     (if (and (not signaled?) (equal counts '(1)) (= (length answer) 2))
+                         :ok
+                         (list :arrays-deleted (first counts) :breps (and (listp answer) (length answer))
+                               :signaled signaled?))))
+                 (offset-curve-point
+                   (nf-balanced #'(lambda ()
+                                    (kernel-call '#:make-offset-curve :curve arch
+                                                 :plane-normal (make-vector 0 1 0)
+                                                 :offset-distance 0.1 :tolerance 1d-4))
+                                '#:new-iwpoint3d '#:delete-iwpoint3d :at-least? t))
+                 (nonrational-stacks
+                   (multiple-value-bind (counts signaled? answer)
+                       (nf-calls #'(lambda ()
+                                     (kernel-call '#:rational-to-nonrational half-circle :tolerance 1d-3))
+                                 '(#:add-stacks))
+                     (if (and (not signaled?) answer (equal counts '(1)))
+                         :ok
+                         (list :stacks-given-an-owner (first counts) :signaled signaled?
+                               :answered (and answer t)))))
+                 ;; held while the cases below free what was dropped, and asked again after
+                 (kept-section (make-object 'planar-section-curve :geometry-kernel kernel :surface ball
+                                            :plane-normal up :plane-point (make-point 0 0 1)))
+                 (kept-silhouettes (silhouettes-of ball up))
+                 (kept-crossing (make-object 'brep-intersect :geometry-kernel kernel
+                                             :brep box :other-brep near))
+                 (kept-offset (make-object 'offset-solid :geometry-kernel kernel :brep box :distance 0.1))
+                 (kept-plain (make-object 'non-rational-curve :geometry-kernel kernel
+                                          :curve-in half-circle))
+                 (probe #'(lambda ()
+                            (list (middle kept-section)
+                                  (middle (the-object kept-silhouettes (all-curves 0)))
+                                  (middle (the-object kept-crossing (edges 0)))
+                                  (middle kept-plain)
+                                  (kernel-call '#:brep-calculate-tight-bounding-box
+                                               (the-object kept-offset %native-brep%)))))
+                 (before (funcall probe))
+                 (answered-curves
+                   (nf-offenders
+                    :plane-section (nf-freed-later (many #'plane-section) '(#:tarraycurvep-getat)
+                                                   '#:delete-iwcurve)
+                    :silhouettes (nf-freed-later (many #'silhouettes) '(#:tarraycurvep-getat)
+                                                 '#:delete-iwcurve)
+                    :face-boundary (nf-freed-later (many #'face-boundary) '(#:tarraybsplinecurvep-getat)
+                                                   '#:delete-iwcurve)
+                    :brep-intersection
+                    (nf-freed-later (many #'(lambda () (kernel-call '#:brep-intersect box-brep near-brep)))
+                                    '(#:tarraycurvep-getat) '#:delete-iwcurve)))
+                 ;; each offset also deletes, at once, the copy it worked from
+                 (offset-results
+                   (nf-freed-later (many #'(lambda ()
+                                             (kernel-call '#:make-offset-brep box-brep :distance 0.1
+                                                          :extended-offset-p 0 :self-intersect-p 0)))
+                                   '(#:iwbrep-makeoffsetbrep) '#:delete-iwbrep :direct 1))
+                 (bounding-box-extents
+                   (nf-freed-later (many #'(lambda ()
+                                             (kernel-call '#:brep-calculate-tight-bounding-box box-brep)))
+                                   '(#:new-iwextent3d) '#:delete-iwextent3d))
+                 (after (funcall probe)))
+            (list :uv-domains-deleted uv-domains
+                  :uv-domain-deleted-on-error uv-domain-on-error
+                  :intersect-test-natives-deleted intersect-test
+                  :curve-arrays-deleted curve-arrays
+                  :curve-arrays-deleted-on-error curve-arrays-on-error
+                  :iso-curve-arrays-deleted-as-made iso-curve-arrays
+                  :fillet-array-deleted fillet-array
+                  :fillet-array-deleted-on-error fillet-array-on-error
+                  :brep-solve-natives-deleted brep-solve
+                  :offset-copy-deleted offset-copy
+                  :merge-container-copies-nothing merge-container-copies
+                  :manifold-copies-deleted manifold-copies
+                  :separate-array-deleted separate-array
+                  :offset-curve-point-deleted offset-curve-point
+                  :nonrational-stacks-owned nonrational-stacks
+                  :answered-curves-freed answered-curves
+                  :offset-results-freed offset-results
+                  :bounding-box-extents-freed bounding-box-extents
+                  :kept-natives-usable (if (equalp before after)
+                                           :ok
+                                           (list :before before :after after))))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -403,7 +863,8 @@ be."
                      (list :volume volume :before before-drilled))))
          (nf-stacks-checks)
          (nf-failed-free-checks)
-         (nf-array-checks (the kernel)))))))
+         (nf-array-checks (the kernel))
+         (nf-review-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

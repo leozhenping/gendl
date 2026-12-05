@@ -4,4 +4,17 @@
   :loft-array-deleted :ok :loft-array-deleted-on-error :ok
   :planar-face-array-deleted-on-error :ok
   :brep-parts-arrays-deleted :ok :brep-parts-arrays-deleted-on-error :ok
-  :one-call-arrays-deleted :ok))
+  :one-call-arrays-deleted :ok
+  :uv-domains-deleted :ok :uv-domain-deleted-on-error :ok
+  :intersect-test-natives-deleted :ok
+  :curve-arrays-deleted :ok :curve-arrays-deleted-on-error :ok
+  :iso-curve-arrays-deleted-as-made :ok
+  :fillet-array-deleted :ok :fillet-array-deleted-on-error :ok
+  :brep-solve-natives-deleted :ok
+  :offset-copy-deleted :ok
+  :merge-container-copies-nothing :ok :manifold-copies-deleted :ok
+  :separate-array-deleted :ok
+  :offset-curve-point-deleted :ok
+  :nonrational-stacks-owned :ok
+  :answered-curves-freed :ok :offset-results-freed :ok :bounding-box-extents-freed :ok
+  :kept-natives-usable :ok))
