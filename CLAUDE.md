@@ -1122,8 +1122,11 @@ A sleep of 75 ms or less does not wait on Allegro CL 11.0 (measured
 first thread and in a second one, with `sleep` and with
 `mp:process-sleep`): ten `(sleep 0.075)` in a row take no measurable
 time, ten `(sleep 0.08)` take 0.8 s.  `mp:with-timeout` shows the same
-75 ms, which is why the definition above adds
-`glisp::*deadline-early-seconds*` to its limit.  A loop that polls on a
+75 ms, and a sleep longer than that returns about 75 ms early when
+another thread makes short sleeps in the meantime.  So both Allegro
+definitions add `glisp::*deadline-early-seconds*` (0.08 s) to the
+limit, and with SMP the sleeper never sleeps less than 0.1 s: a limit
+there is up to 0.08 s late and never early.  A loop that polls on a
 sleep that short is a busy loop there: sleep 0.1 s or more, or wait on a
 gate.
 
