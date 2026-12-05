@@ -44,13 +44,29 @@ them (rounded-box, :segments) and VALUE as the user gave it."
   (error "~(~a~): ~(~s~) must be ~?, got ~s." shape input requirement arguments value))
 
 (defun %finite-real-p (value)
-  "True when VALUE is a real number, neither infinite nor NaN.  The range
-test decides it: an infinity is out of range, and a NaN fails every
-comparison, quietly where floating-point traps are masked and with an
-arithmetic-error where they are not (SBCL and CCL by default)."
-  (and (realp value)
-       (handler-case (<= most-negative-double-float value most-positive-double-float)
-         (arithmetic-error () nil))))
+  "True when VALUE is a real number, neither infinite nor NaN.
+A float is asked for its exponent, which the Lisp reads from the float's
+bits without comparing it to anything: for an infinity or a NaN the
+exponent is above that of the largest float of the same kind, or the
+Lisp signals an error, and either way the answer is no.  The range test
+after it is a second look.  Comparing alone does not tell a NaN from a
+number everywhere: with floating-point traps masked, CCL 1.14 on x86-64
+answers that a NaN equals zero, equals itself, and lies between the most
+negative and the most positive float; and on Linux/arm64 a NaN was let
+through as a width and as a radius."
+  (typecase value
+    (rational t)
+    (float
+     (let ((top (cond ((typep value 'double-float) most-positive-double-float)
+                      ((typep value 'single-float) most-positive-single-float)
+                      ((typep value 'short-float) most-positive-short-float)
+                      (t most-positive-long-float))))
+       (handler-case
+           (and (<= (nth-value 1 (integer-decode-float value))
+                    (nth-value 1 (integer-decode-float top)))
+                (<= (- top) value top))
+         (error () nil))))
+    (t nil)))
 
 (defun %require-positive (shape input value &optional hint)
   "VALUE as a double-float, once it is known to be a finite number
