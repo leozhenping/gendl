@@ -1,2 +1,3 @@
 
-((:natives-freed :ok :kept-solid :ok :stacks-counted-once :ok :stacks-freed-once :ok))
+((:natives-freed :ok :kept-solid :ok :stacks-counted-once :ok :stacks-freed-once :ok
+  :failed-free-others-run :ok :failed-free-reported :ok))

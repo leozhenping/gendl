@@ -2157,24 +2157,29 @@ seen.")
 (defun drop-curve-stretch (geometry-kernel iw-surface iw-curve-in start end)
   "List of native uv curves. The kernel library's drop of the stretch from
 parameter START to END of IW-CURVE-IN onto IW-SURFACE, empty when the
-library makes none."
+library makes none.  The native array the library puts the curves in is
+deleted before this returns, by whatever way it returns; the curves are
+not the array's and stay.  Until 2026-12-05 the array was never deleted:
+one leaked for each stretch dropped."
   (let ((iw-extent2d (iw-surface-get-natural-uv-domain iw-surface))
         (iw-extent1d (iw-make-extent1d (to-double-float start) (to-double-float end)))
         (curves-out (make-tarraybsplinecurvep nil)))
-    (uffi:with-foreign-object (max-distance-to-surface :double)
-      (uffi:with-foreign-object (theoretical-deviation :double)
-        (let ((status (iw-surface-drop-curve iw-surface 
-                                             (iw-context geometry-kernel) 
-                                             iw-extent2d
-                                             iw-curve-in
-                                             iw-extent1d
-                                             (to-double-float *drop-curve-tolerance*)
-                                             max-distance-to-surface 
-                                             theoretical-deviation
-                                             curves-out)))
-          (when (/= status iw-ok)
-            (error "drop-curve: IwStatus not OK"))
-          (extract-tarraybsplinecurvep curves-out))))))
+    (unwind-protect
+         (uffi:with-foreign-object (max-distance-to-surface :double)
+           (uffi:with-foreign-object (theoretical-deviation :double)
+             (let ((status (iw-surface-drop-curve iw-surface
+                                                  (iw-context geometry-kernel)
+                                                  iw-extent2d
+                                                  iw-curve-in
+                                                  iw-extent1d
+                                                  (to-double-float *drop-curve-tolerance*)
+                                                  max-distance-to-surface
+                                                  theoretical-deviation
+                                                  curves-out)))
+               (when (/= status iw-ok)
+                 (error "drop-curve: IwStatus not OK"))
+               (extract-tarraybsplinecurvep curves-out))))
+      (delete-tarraybsplinecurvep curves-out))))
 
 (defun drop-curve-seam-stretch (geometry-kernel iw-surface iw-curve-in curve start end
                                 start-at-seam? end-at-seam?)

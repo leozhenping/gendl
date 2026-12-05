@@ -25,6 +25,15 @@
 ;; curves lie on it, climbing from z = 4 to z = 5: one clear of the seam,
 ;; and one across it given in each direction.
 ;;
+;; Each stretch is dropped into a native array of curves that the Lisp
+;; side makes for the library to fill.  Until 2026-12-05 that array was
+;; never deleted.  :stretch-array-deleted counts, around one drop, the
+;; arrays made and the arrays deleted, and wants them equal;
+;; :stretch-array-deleted-on-error wants the same of a drop that is left
+;; by an error after the library has filled the array.  The counting is
+;; done by standing in front of the smlib system's own three array
+;; functions for the length of the drop (dc-array-counts).
+;;
 ;; The answer comes from the kernel library, so the test stands aside
 ;; (:ok unasked) wherever smlib::*dropped-curve-in-pieces?* is not
 ;; defined: a program built on an earlier smlib system.  As in
@@ -37,7 +46,8 @@
     :across-seam-pieces :across-seam-ends :across-seam-meets-at-seam
     :across-seam-backward-pieces :across-seam-backward-ends
     :across-seam-single-uv-curve-refused
-    :across-seam-is-a-curve))
+    :across-seam-is-a-curve
+    :stretch-array-deleted :stretch-array-deleted-on-error))
 
 (defparameter *dc-near* 2d-3
   "How near a dropped piece's end must come to the point it was dropped
@@ -80,6 +90,44 @@ from: twice the tolerance drop-curve asks the kernel for.")
     (if (and (< start-off *dc-near*) (< end-off *dc-near*))
         :ok
         (list :start start :start-off start-off :end end :end-off end-off))))
+
+(defun dc-smlib (name)
+  "The symbol NAME of the smlib package."
+  (find-symbol (string name) (find-package :smlib)))
+
+(defun dc-array-counts (function &key fail-reading?)
+  "List of two numbers: how many native curve arrays the smlib system made
+and how many it deleted while FUNCTION, of no arguments, ran.  With
+FAIL-READING? the first reading of an array's curves signals an error, as a
+drop left half way would.  An error from FUNCTION ends the count and is not
+passed on.  The smlib system's three array functions are put back as they
+were before this returns."
+  (let* ((names (mapcar #'dc-smlib '(#:make-tarraybsplinecurvep #:delete-tarraybsplinecurvep
+                                     #:extract-tarraybsplinecurvep)))
+         (originals (mapcar #'fdefinition names))
+         (made 0) (deleted 0) (failed? nil))
+    (destructuring-bind (make delete extract) originals
+      (unwind-protect
+           (progn
+             (setf (fdefinition (first names))
+                   #'(lambda (&rest arguments) (incf made) (apply make arguments))
+                   (fdefinition (second names))
+                   #'(lambda (&rest arguments) (incf deleted) (apply delete arguments)))
+             (when fail-reading?
+               (setf (fdefinition (third names))
+                     #'(lambda (&rest arguments)
+                         (unless failed?
+                           (setq failed? t)
+                           (error "reading the array fails, for the test"))
+                         (apply extract arguments))))
+             (handler-case (funcall function) (error () nil)))
+        (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals)))
+    (list made deleted)))
+
+(defun dc-arrays-judged (counts)
+  ":ok when COUNTS, from dc-array-counts, shows at least one array made and all deleted."
+  (destructuring-bind (made deleted) counts
+    (if (and (plusp made) (= made deleted)) :ok (list :arrays-made made :deleted deleted))))
 
 (define-object dropped-curve-across-seam-test (base-object)
 
@@ -138,6 +186,19 @@ from: twice the tolerance drop-curve asks the kernel for.")
          (if (and (< (3d-distance start (the-object across start)) *dc-near*)
                   (< (3d-distance end (the-object across end)) *dc-near*))
              :ok
-             (list :start start :end end))))))))
+             (list :start start :end end)))
+       :stretch-array-deleted
+       (dc-arrays-judged
+        (dc-array-counts
+         #'(lambda ()
+             (the-object (dc-dropped kernel (dc-on-wall kernel sixth (* 3 sixth)) wall)
+                         uv-curves number-of-elements))))
+       :stretch-array-deleted-on-error
+       (dc-arrays-judged
+        (dc-array-counts
+         #'(lambda ()
+             (the-object (dc-dropped kernel (dc-on-wall kernel sixth (* 3 sixth)) wall)
+                         uv-curves number-of-elements))
+         :fail-reading? t)))))))
 
 (register-test-definition 'dropped-curve-across-seam-test)

@@ -38,6 +38,12 @@
 ;;                    each owner then had a count of its own.
 ;;   :stacks-freed-once    and it is freed once, when the second owner
 ;;                    lets go, not once for each.
+;;   :failed-free-others-run  of three frees noted, the second signaling
+;;                    an error, the first and the third are done and
+;;                    counted, and nothing is left noted.  Until 2026-12-05
+;;                    the error left the third undone and none counted.
+;;   :failed-free-reported    the failure is counted and reported with a
+;;                    warning, not passed over in silence.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -49,12 +55,13 @@
 ;; system from before the count existed answer :ok for all unasked, as
 ;; smlib-solids-test does; one that is MEANT to have the kernel
 ;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
-;; stand aside (:ok unasked) where the smlib system is from before their
-;; own count existed.
+;; and the failed-free cases each stand aside (:ok unasked) where the smlib
+;; system is from before their own counts existed.
 ;;
 
 (defparameter *nf-cases* '(:natives-freed :kept-solid
-                           :stacks-counted-once :stacks-freed-once))
+                           :stacks-counted-once :stacks-freed-once
+                           :failed-free-others-run :failed-free-reported))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -131,6 +138,45 @@ address that was never a stacks.")
                             (list :freed-by-first freed-by-first :freed-by-both freed-by-both
                                   :left left)))))))))))
 
+(defun nf-failed-free-checks ()
+  "Plist of the two failed-free cases."
+  (if (not (and (nf-symbol '#:*native-free-failures*) (boundp (nf-symbol '#:*native-free-failures*))))
+      (list :failed-free-others-run :ok :failed-free-reported :ok)
+      (let* ((ran nil) (warned nil)
+             (lock (nf-value '#:*pending-frees-lock*))
+             (pending (nf-symbol '#:*pending-frees*))
+             ;; the newest note is worked off first
+             (jobs (list (cons #'(lambda (pointer) (declare (ignore pointer)) (push :first ran)) nil)
+                         (cons #'(lambda (pointer) (declare (ignore pointer))
+                                   (error "this free fails, for the test"))
+                               nil)
+                         (cons #'(lambda (pointer) (declare (ignore pointer)) (push :third ran)) nil)))
+             (freed (nf-freed))
+             (failures (nf-value '#:*native-free-failures*)))
+        (bt:with-lock-held (lock)
+          (dolist (job (reverse jobs)) (push job (symbol-value pending))))
+        ;; A real free that a finalizer noted meanwhile is worked off by the
+        ;; same call, so the counts are held to the three noted here from
+        ;; below and to each other, not to exact figures.
+        (let* ((answer (handler-bind ((warning #'(lambda (condition)
+                                                   (push (format nil "~a" condition) warned)
+                                                   (muffle-warning condition))))
+                         (handler-case (funcall (nf-symbol '#:free-pending-natives))
+                           (error (condition) (list :signaled (format nil "~a" condition))))))
+               (counted (- (nf-freed) freed))
+               (failed (- (nf-value '#:*native-free-failures*) failures))
+               (left (count-if #'(lambda (job) (member job jobs)) (symbol-value pending)))
+               (reported (count-if #'(lambda (text) (search "this free fails" text)) warned)))
+          (list :failed-free-others-run
+                (if (and (equal (reverse ran) '(:first :third))
+                         (integerp answer) (>= answer 2) (= counted answer) (zerop left))
+                    :ok
+                    (list :ran (reverse ran) :answer answer :counted counted :left left))
+                :failed-free-reported
+                (if (and (>= failed 1) (= reported 1))
+                    :ok
+                    (list :failures failed :warnings warned)))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -166,7 +212,8 @@ address that was never a stacks.")
                           (<= (abs (- volume before-drilled)) (* 1d-9 before-drilled)))
                      :ok
                      (list :volume volume :before before-drilled))))
-         (nf-stacks-checks))))))
+         (nf-stacks-checks)
+         (nf-failed-free-checks))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

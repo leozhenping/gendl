@@ -96,6 +96,10 @@ ADDRESS nil for an object that was not a foreign pointer.  Changed only under
 (defvar *natives-freed* 0
   "How many noted native frees free-pending-natives has done in this process.")
 
+(defvar *native-free-failures* 0
+  "How many noted native frees have signaled an error in free-pending-natives
+in this process.  Each was reported with a warning and passed over.")
+
 (defvar *in-kernel?* nil
   "True on a thread while it is inside a kernel call (install-kernel-lock).")
 
@@ -115,7 +119,16 @@ once FOBJECT is garbage.  The finalizer holds FOBJECT's address, never FOBJECT."
 and answer how many were done.  Called at every outermost entry to the kernel;
 a program that has dropped many solids and will not call the kernel again
 soon may call it after a garbage collection.  On Allegro CL this works off
-*smlib-free-queue*, as its finalizer thread does."
+*smlib-free-queue*, as its finalizer thread does.
+
+Each free stands alone.  One that signals an error is reported with a
+warning, counted in *native-free-failures* and passed over (its native
+object is not freed), and the rest are done; the answer and *natives-freed*
+count the frees that were done.  If the call is left before all are tried
+(a handler of that warning that transfers control, an interrupt), the
+frees not yet tried are noted again for the next call.  Until 2026-12-05
+the first error left every later free of the batch undone for good and
+none of the batch counted."
   #+allegro (progn (free-smlib-queue) 0)
   #-allegro
   (let ((count 0))
@@ -123,12 +136,23 @@ soon may call it after a garbage collection.  On Allegro CL this works off
       (let ((jobs (bt:with-lock-held (*pending-frees-lock*)
                     (shiftf *pending-frees* nil))))
         (with-smlib-lock
-          (dolist (job jobs)
-            (funcall (car job)
-                     #-(or cmu lispworks) (and (cdr job) (cffi:make-pointer (cdr job)))
-                     #+(or cmu lispworks) (cdr job))
-            (incf count))
-          (incf *natives-freed* count))))
+          (unwind-protect
+               (do () ((null jobs))
+                 (let ((job (pop jobs)))
+                   (handler-case
+                       (progn
+                         (funcall (car job)
+                                  #-(or cmu lispworks) (and (cdr job) (cffi:make-pointer (cdr job)))
+                                  #+(or cmu lispworks) (cdr job))
+                         (incf count))
+                     (error (condition)
+                       (incf *native-free-failures*)
+                       (warn "A native free signaled an error and was passed over; ~
+                              its native object is not freed: ~a" condition)))))
+            (incf *natives-freed* count)
+            (when jobs
+              (bt:with-lock-held (*pending-frees-lock*)
+                (setq *pending-frees* (append *pending-frees* jobs))))))))
     count))
 
 ;; for foreign pointers with destructor functions
