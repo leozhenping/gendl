@@ -9,8 +9,16 @@
 
 (in-package :geom-base)
 
-;;; Parametric watertight triangle-mesh primitives built on `mesh-solid' for
-;;; furniture, architecture, game environments, and Manifold CSG composition.
+;;; Navarupa (Navarūpa): the nine closed parametric triangle-mesh forms
+;;; (`mesh-solid' subclasses) for furniture, architecture, game environments,
+;;; and Manifold CSG composition.
+
+(export '*navarupa-shapes*)
+
+(defparameter *navarupa-shapes*
+  '(wedge pyramid hemisphere half-cylinder quarter-cylinder
+    capsule tube arch rounded-box)
+  "List of Symbols. The nine closed parametric `mesh-solid` shapes of the Navarupa set.")
 
 (defun %shape-pt (x y z)
   (make-point (float x 1d0) (float y 1d0) (float z 1d0)))

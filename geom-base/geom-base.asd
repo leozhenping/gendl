@@ -67,6 +67,6 @@
   (:file "lenses/source/usdz") (:file "lenses/source/usd")
   (:file "lenses/source/usd-read") (:file "lenses/source/sysml-v2")
   (:file "math/source/polynomial") (:file "mesh/source/mesh-solid")
-  (:file "mesh/source/shapes") (:file "mesh/source/scad-mesh")
+  (:file "mesh/source/navarupa") (:file "mesh/source/scad-mesh")
   (:file "mesh/source/usd-mesh") (:file "zzinit/source/initialize")
   (:file "zzinit/source/zzinit")))
