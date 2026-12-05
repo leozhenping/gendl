@@ -12,6 +12,13 @@
 ;;; Navarupa (Navarūpa): the nine closed parametric faceted triangle-mesh forms
 ;;; (`mesh-solid' subclasses, not exact B-rep solids) for furniture, architectural
 ;;; assemblies, STL/OpenUSD output, and Manifold CSG.
+;;;
+;;; A size must be a finite number greater than zero.  A segment count is an
+;;; integer, or a float with no fraction (24.0 is taken as 24), of at least
+;;; the smallest count that still closes a solid of positive volume; each
+;;; shape's documentation gives its minimum.  A bad input signals an error
+;;; when the mesh is first asked for, in one style:
+;;; "rounded-box: :segments must be an integer >= 1, got 0."
 
 (defparameter *navarupa-shapes*
   '(wedge pyramid hemisphere half-cylinder quarter-cylinder
@@ -30,15 +37,44 @@
   (list (coerce pts-list 'simple-vector)
         (coerce tris-list 'simple-vector)))
 
-(defun %require-positive (shape name value)
-  (unless (and (realp value) (> (float value 1d0) 0d0))
-    (error "~a: ~a must be positive, got ~s." shape name value))
+(defun %input-error (shape input value requirement &rest arguments)
+  "Signal the one error style of the shapes, \"SHAPE: INPUT must be
+REQUIREMENT, got VALUE.\", with SHAPE and INPUT written as a user writes
+them (rounded-box, :segments) and VALUE as the user gave it."
+  (error "~(~a~): ~(~s~) must be ~?, got ~s." shape input requirement arguments value))
+
+(defun %finite-real-p (value)
+  "True when VALUE is a real number, neither infinite nor NaN.  The range
+test decides it: an infinity is out of range, and a NaN fails every
+comparison, quietly where floating-point traps are masked and with an
+arithmetic-error where they are not (SBCL and CCL by default)."
+  (and (realp value)
+       (handler-case (<= most-negative-double-float value most-positive-double-float)
+         (arithmetic-error () nil))))
+
+(defun %require-positive (shape input value &optional hint)
+  "VALUE as a double-float, once it is known to be a finite number
+greater than zero.  HINT, a string, is added to the message."
+  (unless (and (%finite-real-p value) (plusp value))
+    (%input-error shape input value "a positive finite number~@[ (~a)~]" hint))
   (float value 1d0))
 
-(defun %require-min-int (shape name value min-val)
-  (unless (and (integerp value) (>= value min-val))
-    (error "~a: ~a must be an integer >= ~d, got ~s." shape name min-val value))
-  value)
+(defun %require-count (shape input value minimum)
+  "VALUE as an integer, once it is known to be a whole number of at least
+MINIMUM: an integer, or a float with no fraction (24.0 is taken as 24)."
+  (let ((count (cond ((integerp value) value)
+                     ((and (floatp value) (%finite-real-p value) (= value (ffloor value)))
+                      (values (round value))))))
+    (unless (and count (>= count minimum))
+      (%input-error shape input value "an integer >= ~d" minimum))
+    count))
+
+(defun %half (value)
+  "Half of VALUE, for a message: a number of the kind the user gave, and
+where an odd integer gives a ratio, a float of the default format, so
+that it prints as 7.5 under either default."
+  (let ((half (/ value 2)))
+    (if (typep half 'ratio) (coerce half *read-default-float-format*) half)))
 
 (defun %transform-shape-vertices (object local-vertices)
   (let* ((o (the-object object (local-to-global (%shape-pt 0d0 0d0 0d0))))
@@ -141,8 +177,8 @@
 
 (defun %build-hemisphere-mesh (radius u-segments v-segments)
   (let* ((r (%require-positive 'hemisphere :radius radius))
-         (nu (%require-min-int 'hemisphere :u-segments u-segments 3))
-         (nv (%require-min-int 'hemisphere :v-segments v-segments 2))
+         (nu (%require-count 'hemisphere :u-segments u-segments 3))
+         (nv (%require-count 'hemisphere :v-segments v-segments 1))
          (pts (make-array (+ 2 (* nu nv)) :adjustable t :fill-pointer 0))
          (tris (make-array (* nu (* 2 nv)) :adjustable t :fill-pointer 0)))
     (vector-push-extend (%shape-pt 0d0 0d0 0d0) pts)
@@ -175,8 +211,8 @@
   :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed upper hemisphere resting on a flat disk at `z = 0` and rising to `z = +radius`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Hemisphere radius." radius 5)
-   ("Integer. Azimuthal segments around Z." u-segments 24)
-   ("Integer. Latitudinal bands from equator to pole." v-segments 12))
+   ("Integer. Azimuthal segments around Z, at least 3." u-segments 24)
+   ("Integer. Latitudinal bands from equator to pole, at least 1 (one band makes the dome a cone)." v-segments 12))
   :computed-slots
   ((%mesh% (%build-hemisphere-mesh (the radius) (the u-segments) (the v-segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -189,7 +225,7 @@
 (defun %build-half-cylinder-mesh (radius height segments)
   (let* ((r (%require-positive 'half-cylinder :radius radius))
          (hz (* 0.5d0 (%require-positive 'half-cylinder :height height)))
-         (n (%require-min-int 'half-cylinder :segments segments 3))
+         (n (%require-count 'half-cylinder :segments segments 2))
          (pts (make-array (+ 4 (* 2 (1+ n))) :adjustable t :fill-pointer 0))
          (tris (make-array (+ 4 (* 4 n)) :adjustable t :fill-pointer 0))
          (bot-mid 0)
@@ -217,7 +253,7 @@
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
-   ("Integer. Curved-arc facets across 180 degrees." segments 24))
+   ("Integer. Curved-arc facets across 180 degrees, at least 2." segments 24))
   :computed-slots
   ((%mesh% (%build-half-cylinder-mesh (the radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -226,7 +262,7 @@
 (defun %build-quarter-cylinder-mesh (radius height segments)
   (let* ((r (%require-positive 'quarter-cylinder :radius radius))
          (hz (* 0.5d0 (%require-positive 'quarter-cylinder :height height)))
-         (n (%require-min-int 'quarter-cylinder :segments segments 3))
+         (n (%require-count 'quarter-cylinder :segments segments 1))
          (pts (make-array (+ 2 (* 2 (1+ n))) :adjustable t :fill-pointer 0))
          (tris (make-array (+ 4 (* 4 n)) :adjustable t :fill-pointer 0))
          (bot-origin 0)
@@ -254,7 +290,7 @@
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
-   ("Integer. Curved-arc facets across 90 degrees." segments 16))
+   ("Integer. Curved-arc facets across 90 degrees, at least 1 (one facet makes a triangular prism)." segments 16))
   :computed-slots
   ((%mesh% (%build-quarter-cylinder-mesh (the radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -267,11 +303,11 @@
 (defun %build-capsule-mesh (radius height u-segments v-segments)
   (let* ((r (%require-positive 'capsule :radius radius))
          (h (%require-positive 'capsule :height height))
-         (nu (%require-min-int 'capsule :u-segments u-segments 3))
-         (nv (%require-min-int 'capsule :v-segments v-segments 2))
+         (nu (%require-count 'capsule :u-segments u-segments 3))
+         (nv (%require-count 'capsule :v-segments v-segments 1))
          (half-cyl (progn
                      (when (< h (* 2d0 r))
-                       (error "capsule: height (~s) must be >= 2 * radius (~s)." height radius))
+                       (%input-error 'capsule :height height ">= 2 * :radius = ~s" (* 2 radius)))
                      (max 0d0 (- (* 0.5d0 h) r))))
          (split-eq? (> half-cyl 1d-6))
          (rings nil)
@@ -319,8 +355,8 @@
   :input-slots
   (("Number. Cap and cylinder radius." radius 5)
    ("Number. Total height along Z including hemispherical caps." height 20)
-   ("Integer. Segments around Z." u-segments 24)
-   ("Integer. Latitudinal bands per hemisphere." v-segments 12))
+   ("Integer. Segments around Z, at least 3." u-segments 24)
+   ("Integer. Latitudinal bands per hemisphere, at least 1 (one band makes each end a cone)." v-segments 12))
   :computed-slots
   ((%mesh% (%build-capsule-mesh (the radius) (the height) (the u-segments) (the v-segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -334,7 +370,7 @@
   (let* ((ro (%require-positive 'tube :outer-radius outer-radius))
          (ri (%require-positive 'tube :inner-radius inner-radius))
          (hz (* 0.5d0 (%require-positive 'tube :height height)))
-         (n (%require-min-int 'tube :segments segments 3))
+         (n (%require-count 'tube :segments segments 3))
          (pts (make-array (* 4 n) :adjustable t :fill-pointer 0))
          (tris (make-array (* 8 n) :adjustable t :fill-pointer 0))
          (ob 0)
@@ -342,7 +378,7 @@
          (ib (* 2 n))
          (it (* 3 n)))
     (unless (< ri ro)
-      (error "tube: inner-radius (~s) must be < outer-radius (~s)." inner-radius outer-radius))
+      (%input-error 'tube :inner-radius inner-radius "< :outer-radius = ~s" outer-radius))
     (dotimes (i n)
       (let ((theta (/ (* i (* 2d0 pi)) n)))
         (vector-push-extend (%shape-pt (* ro (cos theta)) (* ro (sin theta)) (- hz)) pts)))
@@ -369,7 +405,7 @@
   (("Number. Outer radius." outer-radius 6)
    ("Number. Inner bore radius." inner-radius 4)
    ("Number. Tube height along Z." height 10)
-   ("Integer. Segments around Z." segments 32))
+   ("Integer. Segments around Z, at least 3." segments 32))
   :computed-slots
   ((%mesh% (%build-tube-mesh (the outer-radius) (the inner-radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -384,14 +420,14 @@
          (d (%require-positive 'arch :depth depth))
          (h (%require-positive 'arch :height height))
          (thick (%require-positive 'arch :thickness thickness))
-         (n (%require-min-int 'arch :segments segments 3))
+         (n (%require-count 'arch :segments segments 2))
          (hy (* 0.5d0 d))
          (ro (* 0.5d0 w))
          (ri (progn
                (when (< h ro)
-                 (error "arch: height (~s) must be >= width/2 (~s)." height ro))
+                 (%input-error 'arch :height height ">= :width / 2 = ~s" (%half width)))
                (when (>= thick ro)
-                 (error "arch: thickness (~s) must be < width/2 (~s)." thickness ro))
+                 (%input-error 'arch :thickness thickness "< :width / 2 = ~s" (%half width)))
                (- ro thick)))
          (z-bot (* -0.5d0 h))
          (z0 (- (* 0.5d0 h) ro))
@@ -446,7 +482,7 @@
    ("Number. Extrusion depth along Y." depth 8)
    ("Number. Total height along Z (`>= width/2`)." height 20)
    ("Number. Radial arch wall thickness." thickness 4)
-   ("Integer. Arch segments across 180 degrees." segments 24))
+   ("Integer. Arch segments across 180 degrees, at least 2." segments 24))
   :computed-slots
   ((%mesh% (%build-arch-mesh (the width) (the depth) (the height) (the thickness) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -478,15 +514,17 @@
   (let* ((w (%require-positive 'rounded-box :width width))
          (l (%require-positive 'rounded-box :length length))
          (h (%require-positive 'rounded-box :height height))
-         (r (%require-positive 'rounded-box :fillet-radius fillet-radius))
-         (n (%require-min-int 'rounded-box :segments segments 3))
+         (r (%require-positive 'rounded-box :fillet-radius fillet-radius
+                               "for a box with sharp edges use box"))
+         (n (%require-count 'rounded-box :segments segments 1))
          (hx (* 0.5d0 w))
          (hy (* 0.5d0 l))
          (hz (* 0.5d0 h))
          (m-last (progn
                    (when (>= (* 2d0 r) (min w l h))
-                     (error "rounded-box: 2 * fillet-radius (~s) must be < min(width, length, height) (~s)."
-                            (* 2d0 r) (min w l h)))
+                     (%input-error 'rounded-box :fillet-radius fillet-radius
+                                   "< half the smallest of :width, :length and :height = ~s"
+                                   (%half (min width length height))))
                    (+ (* 2 n) 1)))
          (stride (1+ m-last))
          (ax (%rounded-box-axis hx r n))
@@ -535,7 +573,7 @@
    ("Number. Overall extent along Y." length 10)
    ("Number. Overall extent along Z." height 10)
    ("Number. Corner and edge fillet radius." fillet-radius 1.5)
-   ("Integer. Subdivisions per 90-degree corner/edge octant." segments 4))
+   ("Integer. Subdivisions per 90-degree corner/edge octant, at least 1." segments 4))
   :computed-slots
   ((%mesh% (%build-rounded-box-mesh (the width) (the length) (the height)
                                     (the fillet-radius) (the segments)))

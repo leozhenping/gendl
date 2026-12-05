@@ -190,22 +190,25 @@
                       (navarupa:pyramid :width 10 :length 10 :height 0)
                       (navarupa:hemisphere :radius 0)
                       (navarupa:hemisphere :radius 5 :u-segments 2)
-                      (navarupa:hemisphere :radius 5 :v-segments 1)
+                      (navarupa:hemisphere :radius 5 :v-segments 0)
                       (navarupa:half-cylinder :radius -1 :height 10)
-                      (navarupa:half-cylinder :radius 5 :height 10 :segments 2)
+                      (navarupa:half-cylinder :radius 5 :height 10 :segments 1)
+                      (navarupa:half-cylinder :radius 5 :height 10 :segments 15/2)
                       (navarupa:quarter-cylinder :radius 5 :height 0)
-                      (navarupa:quarter-cylinder :radius 5 :height 10 :segments 2)
+                      (navarupa:quarter-cylinder :radius 5 :height 10 :segments 0)
                       (navarupa:capsule :radius 3 :height 4)
                       (navarupa:capsule :radius 3 :height 10 :u-segments 2)
+                      (navarupa:capsule :radius 3 :height 10 :v-segments 0)
                       (navarupa:tube :outer-radius 4 :inner-radius 4 :height 10)
                       (navarupa:tube :outer-radius 4 :inner-radius 5 :height 10)
                       (navarupa:tube :outer-radius 6 :inner-radius 4 :height 10 :segments 2)
                       (navarupa:arch :width 10 :depth 4 :height 4 :thickness 2)
                       (navarupa:arch :width 10 :depth 4 :height 10 :thickness 5)
-                      (navarupa:arch :width 10 :depth 4 :height 10 :thickness 2 :segments 2)
+                      (navarupa:arch :width 10 :depth 4 :height 10 :thickness 2 :segments 1)
                       (navarupa:rounded-box :width 10 :length 10 :height 10 :fillet-radius 0)
+                      (navarupa:rounded-box :width 10 :length 10 :height 10 :fillet-radius -1)
                       (navarupa:rounded-box :width 10 :length 10 :height 4 :fillet-radius 2)
-                      (navarupa:rounded-box :width 10 :length 10 :height 10 :fillet-radius 1 :segments 2)))
+                      (navarupa:rounded-box :width 10 :length 10 :height 10 :fillet-radius 1 :segments 0)))
              (not-signaled nil))
          (dolist (spec cases)
            (handler-case
@@ -214,6 +217,74 @@
                  (push spec not-signaled))
              (error () nil)))
          (if not-signaled (nreverse not-signaled) :ok))
+
+       :readmitted-inputs
+       ;; Each of these closes a solid of positive volume, and the first six
+       ;; did so at 81f8e6ee (the volumes are what it gave) before 42224ab7
+       ;; refused them; the last four are the smallest counts that close a
+       ;; solid, found by building each shape at every count below.
+       (let ((cases '(((navarupa:rounded-box :segments 1) 928.478091d0)
+                      ((navarupa:rounded-box :segments 2) 941.871252d0)
+                      ((navarupa:half-cylinder :segments 2) 250d0)
+                      ((navarupa:quarter-cylinder :segments 2) 176.776695d0)
+                      ((navarupa:tube :segments 24.0) 621.165708d0)
+                      ((navarupa:hemisphere :u-segments 24.0) 257.711929d0)
+                      ((navarupa:quarter-cylinder :segments 1) 125d0)
+                      ((navarupa:hemisphere :v-segments 1) 129.409523d0)
+                      ((navarupa:capsule :v-segments 1) 1035.276180d0)
+                      ((navarupa:arch :segments 2) 1152d0)))
+             (bad nil))
+         (dolist (case cases)
+           (destructuring-bind (spec volume) case
+             (let ((got (handler-case (let ((obj (apply #'make-object spec)))
+                                        (list (the-object obj closed?) (the-object obj volume)))
+                          (error (e) (list :error (princ-to-string e))))))
+               (unless (and (eq (first got) t) (mesh-test-close? (second got) volume 1d-8))
+                 (push (list spec got volume) bad)))))
+         (if bad (nreverse bad) :ok))
+
+       :messages
+       (let ((cases '(((navarupa:capsule :radius 3 :height 4)
+                       "capsule: :height must be >= 2 * :radius = 6, got 4.")
+                      ((navarupa:rounded-box :segments 0)
+                       "rounded-box: :segments must be an integer >= 1, got 0.")
+                      ((navarupa:rounded-box :fillet-radius 0)
+                       "rounded-box: :fillet-radius must be a positive finite number (for a box with sharp edges use box), got 0.")
+                      ((navarupa:arch :width 15 :height 5)
+                       "arch: :height must be >= :width / 2 = 7.5, got 5.")))
+             (bad nil))
+         (dolist (case cases)
+           (destructuring-bind (spec text) case
+             (let ((got (handler-case (progn (the-object (apply #'make-object spec) vertices) :not-signaled)
+                          (error (e) (princ-to-string e)))))
+               (unless (equal got text)
+                 (push (list spec got) bad)))))
+         (if bad (nreverse bad) :ok))
+
+       :non-finite
+       ;; An infinity or a NaN as a size or a count is refused with the
+       ;; same message as any other bad value, not a floating-point trap.
+       ;; Only where the Lisp offers both values; elsewhere :ok unasked.
+       (let* ((inf #+sbcl sb-ext:double-float-positive-infinity
+                   #+ccl (symbol-value (find-symbol "DOUBLE-FLOAT-POSITIVE-INFINITY" "CCL"))
+                   #-(or sbcl ccl) nil)
+              (nan (when inf
+                     #+sbcl (sb-int:with-float-traps-masked (:invalid) (- inf inf))
+                     #+ccl (let ((mode (ccl:get-fpu-mode)))
+                             (unwind-protect (progn (ccl:set-fpu-mode :invalid nil) (- inf inf))
+                               (apply #'ccl:set-fpu-mode mode)))
+                     #-(or sbcl ccl) nil))
+              (bad nil))
+         (dolist (value (remove nil (list inf (and inf (- inf)) nan)))
+           (dolist (case '((navarupa:wedge :width "wedge: :width must be a positive finite number, got ")
+                           (navarupa:hemisphere :radius "hemisphere: :radius must be a positive finite number, got ")
+                           (navarupa:rounded-box :segments "rounded-box: :segments must be an integer >= 1, got ")))
+             (destructuring-bind (type input prefix) case
+               (let ((got (handler-case (progn (the-object (make-object type input value) vertices) :not-signaled)
+                            (error (e) (princ-to-string e)))))
+                 (unless (and (stringp got) (eql 0 (search prefix got)))
+                   (push (list type input got) bad))))))
+         (if bad (nreverse bad) :ok))
 
        :transform
        (let ((bad nil))
