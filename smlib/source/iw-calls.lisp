@@ -88,6 +88,43 @@
 (uffi:def-foreign-type iw-assertreport '(* void))
 
 
+;;
+;; The lists below are the kernel's own enums (usd-brep: SmFileType and
+;; SmContinuityType in inc/SmTypes.h, SmCurvePropertyType in
+;; inc/SmCurveTypes.h, SmSolverOperationType and SmBooleanOperationType in
+;; inc/SmCoreTypes.h), and a name here has the number of the name it
+;; stands for there.  def-enum counts from 0 as C does, so a list that is
+;; not written with its numbers has the kernel's names in the kernel's
+;; order from the first, with none left out before the last it has; the
+;; kinds of continuity are numbered in the kernel's header and so they
+;; are here.
+;;
+;; Until 2026-12-05 four of the lists lacked names the kernel has, and
+;; every name after a missing one was sent as the number of another:
+;;
+;;   curve property     :iw-cp-point-inversion was 23, which is the
+;;                      kernel's DISTANCE_TO_POINT; it is 25.
+;;   solver operation   3D_SIGNED_DIRECTED_MAXIMIZE and the three kinds of
+;;                      projected intersection were missing: the names from
+;;                      :iw-so-signed-directed-minimize to
+;;                      :iw-so-projected-intersect were one too low, and
+;;                      those from :iw-so-angle-minimize on four too low.
+;;   continuity         the kernel's list starts with UNDEFINED and has the
+;;                      G3 kinds: every name was too low, by one up to
+;;                      :iw-ct-g1-g2 (:iw-ct-c0 was DISCONTINUOUS, so a brep
+;;                      asked of a surface with a crease was one face) and
+;;                      by two to five after it.
+;;   boolean operation  :extract_separate was 7, which is IMPRINT; it is 9.
+;;
+;; The file types were right, and so was boolean-operation, which is no
+;; enum of the kernel: its numbers are the ones the kernel's merge of a
+;; list of breps takes for its operation (SmMerge::merge_breps in
+;; src/SmMerge.cpp: 0 union, 1 intersection, 2 difference, 3 merge), which
+;; are not those of SmBooleanOperationType.  merge-breps looks them up by
+;; name.
+;; smlib-kernel-interface-test (regression/surf/source/) holds every name
+;; here against the kernel's number.
+;;
 (uffi:def-enum iw-file-type
     (:iw-ascii :iw-binary))
 
@@ -96,32 +133,45 @@
      :iw-cp-radius-of-curvature :iw-cp-first-derivative-length
      :iw-cp-parallel-to-vector :iw-cp-silhouette-vector
      :iw-cp-silhouette-point :iw-cp-x-normal
-     :iw-cp-y-normal :iw-cp-z-normal    
+     :iw-cp-y-normal :iw-cp-z-normal
      :iw-cp-xyz-normal :iw-cp-minimize-first-derivative
      :iw-cp-maximize-first-derivative :iw-cp-minimize-radius-of-curvature
      :iw-cp-maximize-radius-of-curvature :iw-cp-plane-classify
      :iw-cp-plane-intersection :iw-cp-minimize-angle-to-plane
      :iw-cp-minimize-directed-angle :iw-cp-minimize-ccw-angle
      :iw-cp-projected-point-minimize :iw-cp-projected-point-maximize
-     :iw-cp-cylinder-intersection :iw-cp-point-inversion))
+     :iw-cp-cylinder-intersection :iw-cp-distance-to-point
+     :iw-cp-tangent-to-circle :iw-cp-point-inversion
+     :iw-cp-maxima-to-line :iw-cp-maxima-to-plane
+     :iw-cp-projected-tangent-through-point))
 
 (uffi:def-enum iw-solver-operation-type
     (:iw-so-intersect :iw-so-intersect-wireframe :iw-so-intersection-test
      :iw-so-minimize :iw-so-maximize :iw-so-normalize :iw-so-at-distance
      :iw-so-find :iw-so-rayfire :iw-so-3d-signed-directed-minimize
+     :iw-so-3d-signed-directed-maximize
      :iw-so-signed-directed-minimize :iw-so-directed-minimize
      :iw-so-directed-maximize :iw-so-projected-minimize
      :iw-so-projected-maximize :iw-so-projected-intersect
+     :iw-so-rotated-projected-intersect :iw-so-perspective-intersect
+     :iw-so-surface-projected-intersect
      :iw-so-angle-minimize :iw-so-signed-angle-minimize
-     :iw-so-projected-tangency :iw-so-signed-pivot-minimize))
+     :iw-so-projected-tangency :iw-so-signed-pivot-minimize
+     :iw-so-projected-tangent-through-point))
 
 
 (uffi:def-enum iw-continuity-type
-    (:iw-ct-discontinuous :iw-ct-c0 :iw-ct-g1 :iw-ct-g1r :iw-ct-g1-g2 :iw-ct-c1 :iw-ct-c1-g2  :iw-ct-c1-c2 :iw-ct-cinfinity))
+    ((:iw-ct-undefined 0) (:iw-ct-discontinuous 1) (:iw-ct-c0 2)
+     (:iw-ct-g1 3) (:iw-ct-g1r 4) (:iw-ct-g1-g2 5) (:iw-ct-g1-g2-g3 6)
+     (:iw-ct-c1 7) (:iw-ct-c1-g2 8) (:iw-ct-c1-g2-g3 9)
+     (:iw-ct-c1-c2 10) (:iw-ct-c1-c2-g3 11) (:iw-ct-c1-c2-c3 12)
+     (:iw-ct-cinfinity 13)))
 
 
-(uffi:def-enum iw-boolean-operation-type (:unknown :union :intersection :difference 
-                                          :exclusive_or :merge :partial_merge :extract_separate))
+(uffi:def-enum iw-boolean-operation-type (:unknown :union :intersection :difference
+                                          :exclusive_or :merge :partial_merge
+                                          :imprint :imprint_classify
+                                          :extract_separate :slice))
 
 (uffi:def-enum boolean-operation (:union :intersection :difference :merge))
 

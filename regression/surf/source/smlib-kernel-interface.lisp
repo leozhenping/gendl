@@ -1,0 +1,250 @@
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :gdl-lift-tests)
+
+;;
+;; What the smlib system tells the kernel in numbers, and what it makes of
+;; the numbers the kernel answers.  The kernel is SMLib from NVIDIA's
+;; open-source usd-brep, and the numbers held here were printed by a
+;; program compiled against that source's headers (2026-12-05).
+;;
+;;   :enum-numbers    every name of an enum of the smlib system
+;;                    (smlib/source/iw-calls.lisp) has the number of the
+;;                    kernel's name it stands for, and the system has no
+;;                    such name that is not listed here.  Until then
+;;                    twenty-one names were another operation's number:
+;;                    one curve property, ten solver operations, all nine
+;;                    kinds of continuity and one boolean operation.
+;;   :other-numbers   the status the kernel answers for success and the
+;;                    numbers of its attributes, which are not enums on the
+;;                    Lisp side (and were right).
+;;   :faces-split-at-creases  a brep asked of a surface is split into
+;;                    faces where the surface is no smoother than the kind
+;;                    of continuity named.  The default and what
+;;                    brep-from-surface asks for is :c0, a crease: a
+;;                    surface of two flat halves at a right angle is two
+;;                    faces, and one that is smooth, or only as smooth as a
+;;                    cubic with a double knot, is one.  Until then :c0
+;;                    reached the kernel as its DISCONTINUOUS and the
+;;                    creased surface came back as one face.
+;;   :curve-split-by-continuity  the pieces of a subdivided-curve for each
+;;                    of the nine kinds of continuity it offers, for a
+;;                    cubic with a corner, a double knot and a single knot:
+;;                    whole for :discontinuous, two pieces up to :g1_g2,
+;;                    three for :c1 and :c1_g2, four for :c1_c2 and
+;;                    :cinfinity.  subdivided-curve asks by the place of
+;;                    the kind in its list, which is the kernel's number
+;;                    only for the first five: until then :c1 answered two
+;;                    pieces and :c1_c2 and :cinfinity three.  A place that
+;;                    is none, and a name the kernel has not, are errors.
+;;
+;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
+;; those of smlib-natives-freed-test are used here).  A process without the
+;; kernel answers :ok for all unasked, one that is meant to have it and
+;; lacks it :kernel-missing, and a program built on an smlib system from
+;; before 2026-12-05's fourth round is not asked.
+;;
+
+(defparameter *ki-enums*
+  '(;; SmFileType (inc/SmTypes.h): SM_ASCII, SM_BINARY.  Two lists of the
+    ;; smlib system name them.
+    ("IW-FILE-TYPE#" ("IW-ASCII" 0) ("IW-BINARY" 1) ("ASCII" 0) ("BINARY" 1))
+    ;; SmCurvePropertyType (inc/SmCurveTypes.h): SM_CP_...
+    ("IW-CURVE-PROPERTY-TYPE#IW-CP-"
+     ("PERPENDICULAR-TO-VECTOR" 0) ("INFLECTION-POINTS" 1) ("RADIUS-OF-CURVATURE" 2)
+     ("FIRST-DERIVATIVE-LENGTH" 3) ("PARALLEL-TO-VECTOR" 4) ("SILHOUETTE-VECTOR" 5)
+     ("SILHOUETTE-POINT" 6) ("X-NORMAL" 7) ("Y-NORMAL" 8) ("Z-NORMAL" 9) ("XYZ-NORMAL" 10)
+     ("MINIMIZE-FIRST-DERIVATIVE" 11) ("MAXIMIZE-FIRST-DERIVATIVE" 12)
+     ("MINIMIZE-RADIUS-OF-CURVATURE" 13) ("MAXIMIZE-RADIUS-OF-CURVATURE" 14)
+     ("PLANE-CLASSIFY" 15) ("PLANE-INTERSECTION" 16) ("MINIMIZE-ANGLE-TO-PLANE" 17)
+     ("MINIMIZE-DIRECTED-ANGLE" 18) ("MINIMIZE-CCW-ANGLE" 19)
+     ("PROJECTED-POINT-MINIMIZE" 20) ("PROJECTED-POINT-MAXIMIZE" 21)
+     ("CYLINDER-INTERSECTION" 22) ("DISTANCE-TO-POINT" 23) ("TANGENT-TO-CIRCLE" 24)
+     ("POINT-INVERSION" 25) ("MAXIMA-TO-LINE" 26) ("MAXIMA-TO-PLANE" 27)
+     ("PROJECTED-TANGENT-THROUGH-POINT" 28))
+    ;; SmSolverOperationType (inc/SmCoreTypes.h): SM_SO_...
+    ("IW-SOLVER-OPERATION-TYPE#IW-SO-"
+     ("INTERSECT" 0) ("INTERSECT-WIREFRAME" 1) ("INTERSECTION-TEST" 2) ("MINIMIZE" 3)
+     ("MAXIMIZE" 4) ("NORMALIZE" 5) ("AT-DISTANCE" 6) ("FIND" 7) ("RAYFIRE" 8)
+     ("3D-SIGNED-DIRECTED-MINIMIZE" 9) ("3D-SIGNED-DIRECTED-MAXIMIZE" 10)
+     ("SIGNED-DIRECTED-MINIMIZE" 11) ("DIRECTED-MINIMIZE" 12) ("DIRECTED-MAXIMIZE" 13)
+     ("PROJECTED-MINIMIZE" 14) ("PROJECTED-MAXIMIZE" 15) ("PROJECTED-INTERSECT" 16)
+     ("ROTATED-PROJECTED-INTERSECT" 17) ("PERSPECTIVE-INTERSECT" 18)
+     ("SURFACE-PROJECTED-INTERSECT" 19) ("ANGLE-MINIMIZE" 20) ("SIGNED-ANGLE-MINIMIZE" 21)
+     ("PROJECTED-TANGENCY" 22) ("SIGNED-PIVOT-MINIMIZE" 23)
+     ("PROJECTED-TANGENT-THROUGH-POINT" 24))
+    ;; SmContinuityType (inc/SmTypes.h): SM_CT_...
+    ("IW-CONTINUITY-TYPE#IW-CT-"
+     ("UNDEFINED" 0) ("DISCONTINUOUS" 1) ("C0" 2) ("G1" 3) ("G1R" 4) ("G1-G2" 5)
+     ("G1-G2-G3" 6) ("C1" 7) ("C1-G2" 8) ("C1-G2-G3" 9) ("C1-C2" 10) ("C1-C2-G3" 11)
+     ("C1-C2-C3" 12) ("CINFINITY" 13))
+    ;; SmBooleanOperationType (inc/SmCoreTypes.h): SM_BO_...
+    ("IW-BOOLEAN-OPERATION-TYPE#"
+     ("UNKNOWN" 0) ("UNION" 1) ("INTERSECTION" 2) ("DIFFERENCE" 3) ("EXCLUSIVE_OR" 4)
+     ("MERGE" 5) ("PARTIAL_MERGE" 6) ("IMPRINT" 7) ("IMPRINT_CLASSIFY" 8)
+     ("EXTRACT_SEPARATE" 9) ("SLICE" 10))
+    ;; no enum of the kernel: the numbers its merge of a list of breps
+    ;; takes for the operation (SmMerge::merge_breps, src/SmMerge.cpp)
+    ("BOOLEAN-OPERATION#" ("UNION" 0) ("INTERSECTION" 1) ("DIFFERENCE" 2) ("MERGE" 3)))
+  "The enums of the smlib system: for each the start of its names, and each
+name's end with the number the kernel has for it.")
+
+(defparameter *ki-attributes*
+  '(:iw-ai-color 100 :iw-ai-mark 101 :iw-ai-offsetmap 102 :iw-ai-generic 103
+    :iw-ai-unknown 104 :iw-ai-surfacemap 105 :iw-ai-tag 106 :iw-ai-fillet-edgemap 107
+    :iw-ai-fillet-vertmap 108 :iw-ai-fillet-regionmap 109 :iw-ai-fillet-edges 110
+    :iw-ai-all-fillet-edges 111 :iw-ai-mass-properties 201 :iw-ai-poly-errorbounds 301
+    :iw-ai-vertex-decimation-values 302 :iw-ai-quadric-vertex-values 303
+    :iw-ai-quadric-edge-values 304 :iw-ai-quadric-vertex-n-values 305
+    :iw-ai-poly-to-euvu 310 :iw-ai-mesh-attribute 311
+    :iw-ai-user-1 10000 :iw-ai-user-2 20000 :iw-ai-user-3 30000)
+  "The smlib system's names for the kernel's attributes, each with the
+kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
+
+(defparameter *ki-cases*
+  '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity)
+  "The cases of smlib-kernel-interface-test, in the order it answers them.")
+
+(defun ki-enum-numbers ()
+  ":ok, or a list of what differs: (name its-number the-kernel's) for a name of
+*ki-enums* that the smlib system has with another number or (:missing) not
+at all, and (name its-number :unlisted) for an enum name of the smlib system
+that *ki-enums* does not hold."
+  (let ((package (find-package :smlib)) (listed nil) (wrong nil))
+    (loop for (start . names) in *ki-enums*
+          do (loop for (end number) in names
+                   do (let* ((name (concatenate 'string start end))
+                             (symbol (find-symbol name package))
+                             (has (if (and symbol (boundp symbol)) (symbol-value symbol) :missing)))
+                        (push name listed)
+                        (unless (eql has number) (push (list name has number) wrong)))))
+    ;; def-enum names its numbers ENUM#NAME
+    (do-symbols (symbol package)
+      (let ((name (symbol-name symbol)))
+        (when (and (eq (symbol-package symbol) package) (find #\# name)
+                   (boundp symbol) (integerp (symbol-value symbol))
+                   (not (member name listed :test #'string=)))
+          (push (list name (symbol-value symbol) :unlisted) wrong))))
+    (if wrong (sort wrong #'string< :key #'first) :ok)))
+
+(defun ki-other-numbers ()
+  (let ((ok (nf-symbol '#:iw-ok))
+        (attribute-type (nf-symbol '#:attribute-type)))
+    (nf-offenders
+     :success (if (and ok (boundp ok) (eql (symbol-value ok) 1000))
+                  :ok
+                  (list :iw-ok (and ok (boundp ok) (symbol-value ok))))
+     :attributes (or (loop for (name number) on *ki-attributes* by #'cddr
+                           for has = (and attribute-type (fboundp attribute-type)
+                                          (ignore-errors (funcall attribute-type name)))
+                           unless (eql has number) collect (list name has number))
+                     :ok))))
+
+(defun ki-pieces (kernel curve continuity-type)
+  "How many curves a subdivided-curve of CURVE has for CONTINUITY-TYPE, or
+:signaled."
+  (handler-case (the-object (make-object 'subdivided-curve :geometry-kernel kernel
+                                         :curve-in curve :continuity-type continuity-type)
+                            curves number-of-elements)
+    (error () :signaled)))
+
+(defun ki-continuity-checks (kernel)
+  "Plist of :faces-split-at-creases and :curve-split-by-continuity."
+  (let* (;; two flat halves that meet at a right angle along x = 1
+         (creased (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                               :control-points (list (list (make-point 0 0 0) (make-point 0 1 0))
+                                                     (list (make-point 1 0 0) (make-point 1 1 0))
+                                                     (list (make-point 1 0 1) (make-point 1 1 1)))))
+         (flat (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                            :control-points (list (list (make-point 0 0 0) (make-point 0 1 0))
+                                                  (list (make-point 1 0 0) (make-point 1 1 0)))))
+         ;; a cubic one way with a double knot in the middle: no crease
+         (double-knot (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 3
+                                   :v-knot-vector '(0 0 0 0 1/2 1/2 1 1 1 1)
+                                   :control-points
+                                   (list (list (make-point 0 0 0) (make-point 0 1 0))
+                                         (list (make-point 1 0 1) (make-point 1 1 1))
+                                         (list (make-point 2 0 -1) (make-point 2 1 -1))
+                                         (list (make-point 3 0 2) (make-point 3 1 2))
+                                         (list (make-point 4 0 0) (make-point 4 1 0))
+                                         (list (make-point 5 0 1) (make-point 5 1 1)))))
+         ;; a cubic with a corner at 1/4 (a triple knot), a double knot at
+         ;; 1/2 and a single one at 3/4
+         (curve (make-object 'b-spline-curve :geometry-kernel kernel :degree 3
+                             :knot-vector '(0 0 0 0 1/4 1/4 1/4 1/2 1/2 3/4 1 1 1 1)
+                             :control-points (list (make-point 0 0 0) (make-point 1 2 0)
+                                                   (make-point 2 -1 1) (make-point 3 3 0)
+                                                   (make-point 4 0 -1) (make-point 5 2 1)
+                                                   (make-point 6 0 0) (make-point 7 2 0)
+                                                   (make-point 8 -1 1) (make-point 9 0 0)))))
+    (labels ((kernel-call (name &rest arguments)
+               (apply (nf-symbol name) kernel arguments))
+             (faces (surface &rest continuity)
+               ;; the faces the kernel makes of SURFACE in a brep of its own
+               (handler-case
+                   (length (apply #'kernel-call '#:make-faces-from-surface
+                                  (kernel-call '#:make-brep :tolerance 1d-5) surface continuity))
+                 (error () :signaled)))
+             (of-brep (surface)
+               (handler-case
+                   (the-object (make-object 'surf::brep-from-surface :geometry-kernel kernel
+                                            :surface surface :sew-and-orient-brep? nil)
+                               faces number-of-elements)
+                 (error () :signaled)))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want)))
+             (refused (continuity-type)
+               (handler-case
+                   (list :answered (length (kernel-call '#:curve-subdivide-at-discontinuities
+                                                        :curve curve :continuity-type continuity-type
+                                                        :continuity-angle 0)))
+                 (error () :ok))))
+      (list :faces-split-at-creases
+            (nf-offenders
+             :creased-by-default (wanted (faces creased) 2)
+             :creased-at-c0 (wanted (faces creased :continuity-type :c0) 2)
+             :creased-at-discontinuous (wanted (faces creased :continuity-type :discontinuous) 1)
+             :flat-at-c0 (wanted (faces flat :continuity-type :c0) 1)
+             :double-knot-at-c0 (wanted (faces double-knot :continuity-type :c0) 1)
+             :double-knot-at-cinfinity (wanted (faces double-knot :continuity-type :cinfinity) 2)
+             :brep-from-creased-surface (wanted (of-brep creased) 2)
+             :brep-from-flat-surface (wanted (of-brep flat) 1))
+            :curve-split-by-continuity
+            (nf-offenders
+             :pieces (wanted (mapcar #'(lambda (continuity-type) (ki-pieces kernel curve continuity-type))
+                                     '(:discontinuous :c0 :g1 :g1r :g1_g2 :c1 :c1_g2 :c1_c2 :cinfinity))
+                             '(1 2 2 2 2 3 3 4 4))
+             ;; the kernel's own names, of which subdivided-curve offers nine
+             :by-name (wanted (mapcar #'(lambda (continuity-type)
+                                          (handler-case
+                                              (length (kernel-call '#:curve-subdivide-at-discontinuities
+                                                                   :curve curve
+                                                                   :continuity-type continuity-type
+                                                                   :continuity-angle 0))
+                                            (error () :signaled)))
+                                      '(:c0 :c1 :c1-c2 :c1-c2-c3))
+                              '(2 3 4 4))
+             :no-such-place (nf-offenders :zero (refused 0) :ten (refused 10))
+             :no-such-name (refused :smooth))))))
+
+(define-object smlib-kernel-interface-test (base-object)
+
+  :computed-slots
+  ((kernel (or (wk-kernel) *geometry-kernel*))
+
+   (regression-test-data
+    (cond ((and (wk-kernel)
+                (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+           (append (list :enum-numbers (ki-enum-numbers)
+                         :other-numbers (ki-other-numbers))
+                   (ki-continuity-checks (the kernel))))
+          (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
+               (loop for key in *ki-cases* append (list key answer))))))))
+
+(register-test-definition 'smlib-kernel-interface-test)

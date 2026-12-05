@@ -877,6 +877,36 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
       (uffi:deref-pointer nurb 'iw-bsplinecurve))))
     
 
+(defparameter *continuity-types-by-place*
+  '(:discontinuous :c0 :g1 :g1r :g1-g2 :c1 :c1-g2 :c1-c2 :cinfinity)
+  "The kinds of continuity the surf system's subdivided-curve offers, in its
+order.  It asks for one by its place in its own list, counted from 1.")
+
+(defun kernel-continuity-type (continuity-type)
+  "The kernel's number, an SmContinuityType, for CONTINUITY-TYPE, which is
+the name of one of the kernel's kinds as a keyword (:c0, :g1-g2 or :g1_g2,
+:c1-c2-g3 ...) or an integer from 1 to 9: the place of a kind in
+*continuity-types-by-place*.
+
+An integer is what subdivided-curve sends, and until 2026-12-05 it was
+handed to the kernel as it came.  A place is the kernel's number only up to
+5, :g1-g2: asked for :c1, :c1_g2, :c1_c2 or :cinfinity, places 6 to 9, the
+kernel was told G1_G2_G3, C1, C1_G2 and C1_G2_G3, where its numbers for the
+four are 7, 8, 10 and 13 (usd-brep, inc/SmTypes.h)."
+  (let* ((name (if (integerp continuity-type)
+                   (or (and (plusp continuity-type)
+                            (nth (1- continuity-type) *continuity-types-by-place*))
+                       (error "~s is not the place of a kind of continuity: the places are 1 to ~d, of ~s."
+                              continuity-type (length *continuity-types-by-place*)
+                              *continuity-types-by-place*))
+                   continuity-type))
+         (symbol (find-symbol (string-append "IW-CONTINUITY-TYPE#IW-CT-"
+                                             (substitute #\- #\_ (string-upcase (string name))))
+                              :smlib)))
+    (if (and symbol (boundp symbol))
+        (symbol-value symbol)
+        (error "~s is not a kind of continuity the kernel has." continuity-type))))
+
 (defmethod curve-subdivide-at-discontinuities ((geometry-kernel geometry-kernel)
                                                &key curve
                                                     continuity-type
@@ -890,7 +920,7 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
     (let ((result
            (iwbsplinecurve-subdivideatdiscontinuity (kernel-native-curve-iw geometry-kernel curve)
                                                     (iw-context geometry-kernel)
-                                                    continuity-type
+                                                    (kernel-continuity-type continuity-type)
                                                     curve-array
                                                     (to-double-float continuity-angle))))
       (unless (= result iw-ok)
@@ -1545,9 +1575,7 @@ answer them (*lamina-edges-unanswered*)."
       (let ((iw-status 
              (iwbrep-createfacesfromsurface 
               brep surface 
-              (symbol-value 
-               (glisp:intern (make-keyword 
-                        (string-append "iw-continuity-type#iw-ct-" (string continuity-type))) :smlib))
+              (kernel-continuity-type continuity-type)
               new-faces)))
         (when (/= iw-status iw-ok)
           (error "iwbrep-createfacesfromsurface: IwStatus not OK"))

@@ -1611,13 +1611,15 @@ left."
                  (failed-boolean
                    (if (not null-pointer)
                        :ok
-                       (let (;; the number of the kernel's slice operation
-                             ;; (usd-brep, inc/SmCoreTypes.h), under a name made
-                             ;; for it and bound only while it is asked for
+                       (let (;; the kernel's slice operation (usd-brep,
+                             ;; inc/SmCoreTypes.h).  An smlib system that
+                             ;; does not name it yet is given the name with
+                             ;; the kernel's number, 10, for as long as it is
+                             ;; asked for; one that does is left as it is
                              (slice (intern "IW-BOOLEAN-OPERATION-TYPE#SLICE" (find-package :smlib))))
                          (nf-offenders
                           :kernel-refuses
-                          (progv (list slice) (list 10)
+                          (progv (if (boundp slice) nil (list slice)) (list 10)
                             (copies-released #'(lambda () (closed-boolean :slice box near))
                                              :error? :either))
                           :first-operation-fails

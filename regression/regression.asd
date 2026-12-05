@@ -80,6 +80,7 @@
   (:file "surf/source/solids-switch")
   (:file "surf/source/smlib-solids")
   (:file "surf/source/smlib-natives-freed")
+  (:file "surf/source/smlib-kernel-interface")
   (:file "surf/source/smlib-input-checks")
   (:file "surf/source/empty-tessellation")
   (:file "surf/source/smlib-sheet-properties")
