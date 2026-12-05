@@ -2803,7 +2803,10 @@ drops ~a of the ~a stretches between the crossings onto it."
                              (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
                              (delete-iwbrep* (tagged-pointer-address res)))))
         
-        ;;(delete-tarraybrepp result-array)
+        ;; The array is the kernel entry's own copy of its list of the
+        ;; breps, made for this caller.  The breps have their finalizers;
+        ;; the array goes back now.  Until 2026-12-05 it never did.
+        (delete-tarraybrepp result-array)
         
         
         
@@ -2911,9 +2914,15 @@ Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream br
           (let ((status (iwbrep-make-manifold  new-brep 
                                                (uffi:make-null-pointer 'iw-tarrayregionp) 1)))
             (if (= status iw-ok)
+                ;; The manifold copy takes the place of the merge's result,
+                ;; which has no finalizer yet and is deleted here; a copy
+                ;; that could not be made manifold is deleted instead.
+                ;; Until 2026-12-05 neither was.
                 (progn (format t "Manifold Success!~%")
-                       (setq brep new-brep))
-                (warn "Bummer! the make-manifold operation failed with code ~a~%" status)))))
+                       (delete-iwbrep* brep)
+                       (setq brep (tag-pointer new-brep 'iw-brep)))
+                (progn (delete-iwbrep* new-brep)
+                       (warn "Bummer! the make-manifold operation failed with code ~a~%" status))))))
       
       
       (when *debug?* (print-variables operation make-manifold? sew-and-orient?))
@@ -2971,7 +2980,10 @@ Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream br
                                   ;;(tagged-pointer-address (the-object obj %native-brep%))
                                   ))))
                  new-brep)
-          (progn (warn "Bummer! the make-manifold operation failed with code ~a~%" status)
+          ;; the copy that could not be made manifold is of no use; until
+          ;; 2026-12-05 it was left
+          (progn (delete-iwbrep* new-brep)
+                 (warn "Bummer! the make-manifold operation failed with code ~a~%" status)
                  brep)))))
 
 

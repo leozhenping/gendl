@@ -745,6 +745,17 @@
 
 
 
+  // After an extract-separate operation the merge holds, beside the breps
+  // that are answered here, one new brep for each connected set of the
+  // other brep's faces.  Nothing answers those and the merge does not
+  // delete them: until 2026-12-05 they were left at every such operation.
+  static void delete_other_separate_breps (SmMerge & merge)
+  {
+    SmTArray<SmBrep*> & others = merge.m_vOneBrepPer_OtherBrepConnectedFaceSet;
+    for (ULONG i = 0; i < others.GetSize(); i++) delete others[i];
+    others.ReSet();
+  }
+
   SM_EXPORT SmTArray<SmBrep*> * Closed_Boolean_Separate (SmContext &c,
 							 SmBrep * brep,
 							 SmBrep * other_brep,
@@ -762,6 +773,8 @@
       {
 	return NULL;
       }
+
+    delete_other_separate_breps(merge);
  
     SmTArray<SmBrep*> * new_array = new(c) SmTArray<SmBrep*>;
     new_array->Copy(merge.m_vOneBrepPer_OrigBrepConnectedFaceSet);
@@ -811,6 +824,7 @@
     if (sErr != SM_SUCCESS) { 
       smos_ErrorMessage(sErr,FILE_NAME,LINE_NUMBER,NULL); 
       return NULL;}
+    delete_other_separate_breps(*merge);
     return &(merge->m_vOneBrepPer_OrigBrepConnectedFaceSet);}
 
 
