@@ -1232,7 +1232,7 @@ If you are interested in this effort we would love to hear from you at open-sour
 (gdl:define-package :glm (:export #:assembly))
 
 (gdl:define-package :navarupa
-  (:documentation "Navarupa: nine closed parametric faceted triangle mesh-solid forms for world-building, furniture, architecture, and Manifold CSG.")
+  (:documentation "Navarupa: nine closed parametric faceted triangle mesh-solid forms (not exact B-rep solids) for furniture, architecture, STL/OpenUSD output, and Manifold CSG.")
   (:export #:wedge
            #:pyramid
            #:hemisphere
