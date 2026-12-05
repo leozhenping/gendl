@@ -27,6 +27,17 @@
   ;; Everywhere else the pointer object is what the foreign calls take.
   #-allegro tagged-pointer)
 
+(defun native-address (pointer)
+  "The address POINTER names, as an integer wherever the Lisp can give one:
+the key to use when native objects are counted or looked up by address.
+tagged-pointer-address will not do for that on the CFFI Lisps, where it
+answers the pointer object itself, and SBCL makes a fresh pointer object
+for each foreign call's result: two of them to one address are not EQL."
+  #+allegro (tagged-pointer-address pointer)
+  #+(or lispworks cmu) pointer
+  #-(or allegro lispworks cmu)
+  (if (cffi:pointerp pointer) (cffi:pointer-address pointer) pointer))
+
 ;;
 ;; Finalization Queue System for SMP Thread Safety
 ;;

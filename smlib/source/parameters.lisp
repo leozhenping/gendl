@@ -95,7 +95,17 @@ On the CFFI Lisps (SBCL, CCL, EGCL) trivial-garbage provides the weakness."
 ;; the surface-path segfault under SMP.  Now
 ;; release-stacks frees it with the last owner.
 ;;
+;; The key is the address as an integer (native-address, acl-compat.lisp),
+;; never the pointer object: on SBCL two pointer objects to one stacks are
+;; not EQL, and a table keyed by them would count each owner under an
+;; entry of its own and free the stacks once for each (2026-12-05).
+;;
 (defparameter *stacks-owners* (make-hash-table :test #'eql))
+
+(defvar *stacks-freed* 0
+  "How many stacks release-stacks has freed in this process, each with its
+last owner.  A test of the owner count looks for this variable and stands
+aside where it is not defined.")
 
 
 (defparameter *attribute-types-hash* 

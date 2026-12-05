@@ -1358,8 +1358,8 @@ clean-stacks, which looked it up there, then leaked the pool."
   (with-smlib-lock
     (let* ((current (gethash object *stacks-hash*))
            (current (if (listp current) current (list current)))
-           (address (tagged-pointer-address stacks)))
-      (unless (member address current :key #'tagged-pointer-address)
+           (address (native-address stacks)))
+      (unless (member address current :key #'native-address)
         (setf (gethash object *stacks-hash*) (if current (cons stacks current) stacks))
         (incf (gethash address *stacks-owners* 0))
         ;; On every Lisp but CMUCL (whose finalizers take no argument).
@@ -1373,11 +1373,12 @@ clean-stacks, which looked it up there, then leaked the pool."
 (defun release-stacks (stacks)
   "Drop one owner of STACKS; free it with the last one."
   (with-smlib-lock
-    (let* ((address (tagged-pointer-address stacks))
+    (let* ((address (native-address stacks))
            (remaining (decf (gethash address *stacks-owners* 1))))
       (when *debug?* (print-variables stacks remaining))
       (when (<= remaining 0)
         (remhash address *stacks-owners*)
+        (incf *stacks-freed*)
         (free-memory stacks)))))
 
 (defun get-stacks (object)

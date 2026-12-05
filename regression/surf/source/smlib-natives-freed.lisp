@@ -30,14 +30,31 @@
 ;;                    the same volume after all that as before: nothing
 ;;                    still in use was freed.
 ;;
+;;   :stacks-counted-once  one stacks registered for two owners through
+;;                    two pointer objects to its address is counted as one
+;;                    stacks with two owners.  SBCL makes a fresh pointer
+;;                    object for each foreign call's result, and until
+;;                    2026-12-05 the owners were counted by pointer object:
+;;                    each owner then had a count of its own.
+;;   :stacks-freed-once    and it is freed once, when the second owner
+;;                    lets go, not once for each.
+;;
+;; The address the stacks cases use is not a stacks and not memory at all;
+;; the two switches that make a free touch the kernel are bound off around
+;; them, and the owners are kept for the life of the process so that no
+;; finalizer ever releases it.
+;;
 ;; A process without the kernel, a Lisp whose frees go another way
 ;; (Allegro CL's finalizer thread), and a program built on an smlib
-;; system from before the count existed answer :ok for both unasked, as
+;; system from before the count existed answer :ok for all unasked, as
 ;; smlib-solids-test does; one that is MEANT to have the kernel
-;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.
+;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
+;; stand aside (:ok unasked) where the smlib system is from before their
+;; own count existed.
 ;;
 
-(defparameter *nf-cases* '(:natives-freed :kept-solid))
+(defparameter *nf-cases* '(:natives-freed :kept-solid
+                           :stacks-counted-once :stacks-freed-once))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -70,6 +87,50 @@
                              :width (+ 1 n) :length 2 :height 3)
                 %native-brep%)))
 
+(defun nf-value (name)
+  "The value of the smlib variable NAME, or nil where there is none."
+  (let ((symbol (nf-symbol name)))
+    (and symbol (boundp symbol) (symbol-value symbol))))
+
+(defvar *nf-stacks-owners* nil
+  "Every owner the stacks check has registered, kept for the life of the
+process: an owner that became garbage would have its finalizer release an
+address that was never a stacks.")
+
+(defun nf-stacks-checks ()
+  "Plist of the two stacks cases."
+  (if (not (and (nf-symbol '#:*stacks-freed*) (boundp (nf-symbol '#:*stacks-freed*))
+                (find-package :cffi)))
+      (list :stacks-counted-once :ok :stacks-freed-once :ok)
+      (let* ((make-pointer (find-symbol (string '#:make-pointer) (find-package :cffi)))
+             ;; above any address a process has, and new for each run
+             (address (+ (expt 2 62) (* 4096 (1+ (length *nf-stacks-owners*)))))
+             (first (funcall make-pointer address))
+             (second (funcall make-pointer address))
+             (first-owner (list :stacks-check address 1))
+             (second-owner (list :stacks-check address 2))
+             (owners (nf-value '#:*stacks-owners*)))
+        (push first-owner *nf-stacks-owners*)
+        (push second-owner *nf-stacks-owners*)
+        (progv (list (nf-symbol '#:*do-n_enurbs?*) (nf-symbol '#:*free-foreign-objects?*))
+            (list nil nil)
+          (let ((freed (nf-value '#:*stacks-freed*)))
+            (funcall (nf-symbol '#:add-stacks) first-owner first)
+            (funcall (nf-symbol '#:add-stacks) second-owner second)
+            (let ((counted (gethash address owners)))
+              (funcall (nf-symbol '#:release-stacks) first)
+              (let ((freed-by-first (- (nf-value '#:*stacks-freed*) freed)))
+                (funcall (nf-symbol '#:release-stacks) second)
+                (let ((freed-by-both (- (nf-value '#:*stacks-freed*) freed))
+                      (left (gethash address owners)))
+                  (list :stacks-counted-once
+                        (if (eql counted 2) :ok (list :owners-counted-at-the-address counted))
+                        :stacks-freed-once
+                        (if (and (= freed-by-first 0) (= freed-by-both 1) (null left))
+                            :ok
+                            (list :freed-by-first freed-by-first :freed-by-both freed-by-both
+                                  :left left)))))))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -91,19 +152,21 @@
           ((or (>= (- (nf-freed) start) (floor *nf-solids* 2)) (>= tries 40)))
         (nf-collect))
       (let ((freed (- (nf-freed) start)))
-        (list :natives-freed
-              (if (>= freed (floor *nf-solids* 2))
-                  :ok
-                  (list :freed freed :of *nf-solids*))
-              :kept-solid
-              ;; asked afresh of the kernel, not read from the slots' caches
-              (let ((volume (the-object (make-object 'subtracted-solid :geometry-kernel (the kernel)
-                                                     :brep (the kept) :other-brep (the pin))
-                                        volume)))
-                (if (and (= (the kept volume) before-volume)
-                         (<= (abs (- volume before-drilled)) (* 1d-9 before-drilled)))
-                    :ok
-                    (list :volume volume :before before-drilled))))))))
+        (append
+         (list :natives-freed
+               (if (>= freed (floor *nf-solids* 2))
+                   :ok
+                   (list :freed freed :of *nf-solids*))
+               :kept-solid
+               ;; asked afresh of the kernel, not read from the slots' caches
+               (let ((volume (the-object (make-object 'subtracted-solid :geometry-kernel (the kernel)
+                                                      :brep (the kept) :other-brep (the pin))
+                                         volume)))
+                 (if (and (= (the kept volume) before-volume)
+                          (<= (abs (- volume before-drilled)) (* 1d-9 before-drilled)))
+                     :ok
+                     (list :volume volume :before before-drilled))))
+         (nf-stacks-checks))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)
