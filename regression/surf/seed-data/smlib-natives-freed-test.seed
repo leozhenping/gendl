@@ -31,4 +31,5 @@
   :kernel-booleans-read :ok
   :failed-boolean-released :ok
   :reduced-curve-stacks :ok
-  :native-read-quiet :ok))
+  :native-read-quiet :ok
+  :failed-native-read-released :ok))

@@ -280,6 +280,32 @@
 ;;                    answers what was printed and the test fails: the
 ;;                    library is to be built again.
 ;;
+;; The case of nf-sixth-round-checks is of what the fifth round listed and
+;; left (2026-12-05, sixth round):
+;;
+;;   :failed-native-read-released  a read of a file of the kernel's own
+;;                    format that fails leaves nothing allocated.  The
+;;                    kernel fills the caller's four arrays as it reads and
+;;                    returns at the first error, so after a bad status
+;;                    they hold what was read before it: curves, surfaces
+;;                    and breps that are the caller's to delete, among
+;;                    places still null.  A file of two curves, two surfaces
+;;                    and three boxes is written, and read from copies cut off
+;;                    at a fiftieth, a fifth, a half and nine tenths of
+;;                    its length, and from a name no file has; what the
+;;                    kernel entry left in the arrays is looked at as it
+;;                    returns, and the deletes are counted.  Each read is
+;;                    to signal, delete each array once and delete every
+;;                    curve, surface and brep that was left, and the cut
+;;                    files between them are to have left some of each
+;;                    (so that the case asks something).  Until then the
+;;                    error was signaled with the arrays and all in them
+;;                    left.  A good read with a brep that cannot be sewn
+;;                    (the sewing entry is made to answer a bad status) is
+;;                    to signal and delete the arrays, which were left
+;;                    until then; and the whole file read after all that
+;;                    is one curve, one surface and three breps.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -295,8 +321,8 @@
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
 ;; nf-ownership-checks and nf-leftover-checks where it is from before
-;; read-tarraypoint3d, and the cases of nf-fifth-round-checks where it is from
-;; before delete-merge-breps-array.
+;; read-tarraypoint3d, and the cases of nf-fifth-round-checks and
+;; nf-sixth-round-checks where it is from before delete-merge-breps-array.
 ;;
 
 (defparameter *nf-review-cases*
@@ -338,6 +364,10 @@
     :native-read-quiet)
   "The cases of nf-fifth-round-checks, in the order it answers them.")
 
+(defparameter *nf-sixth-round-cases*
+  '(:failed-native-read-released)
+  "The cases of nf-sixth-round-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -349,7 +379,8 @@
                                  *nf-review-cases*
                                  *nf-ownership-cases*
                                  *nf-leftover-cases*
-                                 *nf-fifth-round-cases*))
+                                 *nf-fifth-round-cases*
+                                 *nf-sixth-round-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1706,6 +1737,115 @@ left."
                   :reduced-curve-stacks reduced-curve-stacks
                   :native-read-quiet native-read-quiet))))))
 
+(defun nf-cut-file (from to fraction)
+  "Writes the first FRACTION of the bytes of the file FROM to the file TO, and
+answers TO."
+  (with-open-file (in from :element-type '(unsigned-byte 8))
+    (let ((bytes (make-array (floor (* fraction (file-length in))) :element-type '(unsigned-byte 8))))
+      (read-sequence bytes in)
+      (with-open-file (out to :direction :output :if-exists :supersede
+                              :element-type '(unsigned-byte 8))
+        (write-sequence bytes out))
+      to)))
+
+(defun nf-sixth-round-checks (kernel)
+  "Plist of *nf-sixth-round-cases*: what 2026-12-05's fifth round listed and
+left."
+  (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+      (loop for key in *nf-sixth-round-cases* append (list key :ok))
+      (let* ((boxes (loop for center in (list (make-point 0 0 0) (make-point 1 1 1) (make-point -1 1 -1))
+                          collect (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3
+                                               :height 4 :center center)))
+             (curves (loop for degree in '(2 3)
+                           collect (make-object 'b-spline-curve :geometry-kernel kernel :degree degree
+                                                :control-points (list (make-point 0 0 0) (make-point 1 2 1)
+                                                                      (make-point 3 2 -1) (make-point 4 0 2)
+                                                                      (make-point 5 1 0)))))
+             (surfaces (loop for height in '(0 1)
+                             collect (make-object 'b-spline-surface :geometry-kernel kernel
+                                                  :u-degree 1 :v-degree 1
+                                                  :control-points
+                                                  (list (list (make-point 0 0 0) (make-point 0 1 0))
+                                                        (list (make-point 1 0 0) (make-point 1 1 height))
+                                                        (list (make-point 2 0 1) (make-point 2 1 1))))))
+             (file (namestring (glisp:temporary-file :extension "iwp")))
+             (cuts (loop for n from 1 to 4 collect (format nil "~a-cut-~d" file n)))
+             (arrays '(#:delete-tarraycurvep #:delete-tarraysurfacep
+                       #:delete-tarraylong #:delete-tarraybrepp))
+             (entry (nf-symbol '#:iwbrepdata-read-part-from-file))
+             (original (fdefinition entry))
+             ;; the curves, surfaces and breps the kernel entry left in the
+             ;; arrays at each read that failed
+             (left-in-all nil))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (in-array (extract array)
+                   (count-if-not (nf-symbol '#:null-pointer-p) (funcall (nf-symbol extract) array)))
+                 (failed-read (file)
+                   (nf-collect)
+                   (let ((left nil))
+                     (unwind-protect
+                          (progn
+                            (setf (fdefinition entry)
+                                  #'(lambda (context name curves surfaces trees breps format)
+                                      (let ((status (funcall original context name curves surfaces
+                                                             trees breps format)))
+                                        (setq left (list (in-array '#:extract-tarraycurvep curves)
+                                                         (in-array '#:extract-tarraysurfacep surfaces)
+                                                         (in-array '#:extract-tarraybrepp breps)))
+                                        status)))
+                            (multiple-value-bind (counts signaled?)
+                                (nf-calls #'(lambda () (kernel-call '#:read-native-file file :quiet? t))
+                                          (append arrays '(#:delete-iwcurve #:delete-iwsurface
+                                                           #:delete-iwbrep)))
+                              (push left left-in-all)
+                              ;; a finalizer may delete a native of before in
+                              ;; the meantime, so at least what was left
+                              (if (and signaled? left
+                                       (equal (subseq counts 0 4) '(1 1 1 1))
+                                       (every #'>= (subseq counts 4) left))
+                                  :ok
+                                  (list :signaled signaled? :left left :deleted counts))))
+                       (setf (fdefinition entry) original)))))
+          (unwind-protect
+               (progn
+                 (kernel-call '#:write-native-file file :curves curves :surfaces surfaces
+                              :breps boxes :quiet? t)
+                 (loop for cut in cuts
+                       for fraction in '(1/50 1/5 1/2 9/10)
+                       do (nf-cut-file file cut fraction))
+                 (list
+                  :failed-native-read-released
+                  (nf-offenders
+                   :no-such-file (failed-read (format nil "~a-not-there" file))
+                   :cut-at-a-fiftieth (failed-read (first cuts))
+                   :cut-at-a-fifth (failed-read (second cuts))
+                   :cut-at-a-half (failed-read (third cuts))
+                   :cut-at-nine-tenths (failed-read (fourth cuts))
+                   ;; between them the cut files leave some of each kind
+                   :something-was-left
+                   (let ((totals (reduce #'(lambda (a b) (mapcar #'+ a b)) (remove nil left-in-all)
+                                         :initial-value '(0 0 0))))
+                     (if (every #'plusp totals) :ok (list :curves-surfaces-breps-left totals)))
+                   :brep-not-sewn
+                   (multiple-value-bind (counts signaled?)
+                       (nf-calls #'(lambda ()
+                                     (kernel-call '#:read-native-file file :quiet? t
+                                                  :sew-and-shrink-breps? t))
+                                 arrays
+                                 :instead (list '#:iwbrep-sew-and-orient 1001))
+                     (if (and signaled? (equal counts '(1 1 1 1)))
+                         :ok
+                         (list :signaled signaled? :arrays-deleted counts)))
+                   :read-after
+                   (let* ((read (handler-case (kernel-call '#:read-native-file file :quiet? t)
+                                  (error () nil)))
+                          (got (list (length (getf read :curves)) (length (getf read :surfaces))
+                                     (length (getf read :breps)))))
+                     (if (equal got '(2 2 3)) :ok (list :curves-surfaces-breps got))))))
+            (dolist (name (cons file cuts))
+              (when (probe-file name) (delete-file name))))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1747,7 +1887,8 @@ left."
          (nf-review-checks (the kernel))
          (nf-ownership-checks (the kernel))
          (nf-leftover-checks (the kernel))
-         (nf-fifth-round-checks (the kernel)))))))
+         (nf-fifth-round-checks (the kernel))
+         (nf-sixth-round-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)
