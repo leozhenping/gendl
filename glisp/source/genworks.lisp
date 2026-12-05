@@ -1022,8 +1022,9 @@ to cl+ssl as the TLS hostname (SNI and certificate host check)."
   ((mark :initarg :mark :reader deadline-reached-mark)))
 
 ;; On the Lisps whose own form holds an interrupt (without-interrupts)
-;; this is the definition as it has been since 2026-11.
-#+(or sbcl ccl allegro)
+;; this is the definition as it has been since 2026-11.  Allegro CL
+;; without SMP has its own, below.
+#+(or sbcl ccl (and allegro smp))
 (defun call-with-deadline (seconds function)
   "Value of FUNCTION, a function of no arguments, called in this thread.
 Signals bt2:timeout, a serious-condition, in this thread if FUNCTION has
@@ -1065,6 +1066,54 @@ later.
             (loop repeat 200 until delivered? do (sleep 0.01))
             (when (bt2:thread-alive-p sleeper)
               (ignore-errors (bt2:destroy-thread sleeper))))))))
+
+;; Allegro CL without SMP runs one thread at a time and changes threads
+;; only when the running one waits or its time slice (two seconds) is
+;; up.  There a sleep of 75 ms or less returns at once and is no wait: a
+;; body that naps that way in a loop was never set aside, the timer
+;; thread of the definition above never ran, and a one-second limit
+;; never fired: the body ran its six seconds out.  A one-second limit on
+;; a body that only computes fired after four (Allegro CL 11.0,
+;; 2026-12-05).  The Lisp's own mp:with-timeout needs no second thread:
+;; it fires on both bodies, in the thread a Lisp starts in and in any
+;; other.  With SMP the definition above holds its limit on both, and is
+;; the one in use.
+;;
+;; mp:with-timeout stands back from a stretch in without-interrupts as
+;; the interrupt did.  It does not stand back from a cleanup form: one
+;; that takes time is cut short when the limit comes due in it, as it is
+;; on SBCL and on Allegro CL with SMP.  The release of a slot's claim in
+;; base, a compare-and-swap in a cleanup form, was not cut once by
+;; 12,000 limits that fired on a loop of claims and releases.
+
+#+(and allegro (not smp))
+(defparameter *deadline-early-seconds* 0.08
+  "Seconds added to a time limit before Allegro CL's mp:with-timeout is
+given it.  Without SMP that form fires as soon as its thread waits with
+75 ms or less of the time left (measured on Allegro CL 11.0: 73 to 76 ms
+before the time, never more), and at once, whatever its body does, when
+the whole time is 75 ms or less: a limit of 50 ms cut a body that does
+nothing, every time.")
+
+#+(and allegro (not smp))
+(defun call-with-deadline (seconds function)
+  "Value of FUNCTION, a function of no arguments, called in this thread.
+Signals bt2:timeout, a serious-condition, in this thread if FUNCTION has
+not returned within SECONDS.  However FUNCTION is left -- a return, an
+error, a throw -- no timer is left behind to interrupt this thread
+later.
+
+This is the definition for Allegro CL without SMP, on the Lisp's own
+mp:with-timeout; it starts no thread.  FUNCTION is left by a throw,
+which no handler inside it sees, and bt2:timeout is signaled when its
+cleanup forms have run.  The limit is never early: see
+*deadline-early-seconds*.
+
+:arguments (seconds \"Number\"
+            function \"Function of no arguments\")"
+  (mp:with-timeout ((+ seconds *deadline-early-seconds*)
+                    (error 'bt2:timeout :length seconds))
+    (funcall function)))
 
 (defvar *deadline-resend-seconds* 60
   "How long, in seconds, a time limit that keeps standing back from a
