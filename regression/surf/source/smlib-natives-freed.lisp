@@ -117,6 +117,19 @@
 ;;                    the same points and the same bounding box after as
 ;;                    before: nothing still in use was freed.
 ;;
+;; The cases of nf-ownership-checks are of natives that were answered to a
+;; caller, or left to an owner, that could not keep them alive or give them
+;; back (2026-12-05, third round):
+;;
+;;   :intersection-points-copied  the points at which two breps touch are
+;;                    answered as 3D points, and the native array they were
+;;                    read from is deleted before the caller has them.  Until
+;;                    then they were pointers into that array, which a
+;;                    finalizer deleted while they were still held: read
+;;                    after a garbage collection, they gave whatever the
+;;                    freed memory had been used for since.  The points of a
+;;                    brep-intersect object are at those places.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -129,8 +142,9 @@
 ;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
 ;; and the failed-free cases each stand aside (:ok unasked) where the smlib
 ;; system is from before their own counts existed, the array cases where it
-;; is from before with-native-array, and the cases of nf-review-checks where
-;; it is from before with-natural-uv-domain and own-native-curves.
+;; is from before with-native-array, the cases of nf-review-checks where it is
+;; from before with-natural-uv-domain and own-native-curves, and the cases of
+;; nf-ownership-checks where it is from before read-tarraypoint3d.
 ;;
 
 (defparameter *nf-review-cases*
@@ -149,6 +163,10 @@
     :kept-natives-usable)
   "The cases of nf-review-checks, in the order it answers them.")
 
+(defparameter *nf-ownership-cases*
+  '(:intersection-points-copied)
+  "The cases of nf-ownership-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -157,7 +175,8 @@
                                    :planar-face-array-deleted-on-error
                                    :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
                                    :one-call-arrays-deleted)
-                                 *nf-review-cases*))
+                                 *nf-review-cases*
+                                 *nf-ownership-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -826,6 +845,57 @@ call, or answers to its caller, and that until 2026-12-05 nothing gave back."
                                            :ok
                                            (list :before before :after after))))))))
 
+(defun nf-ownership-checks (kernel)
+  "Plist of *nf-ownership-cases*: natives that until 2026-12-05 were answered
+to a caller, or left to an owner, that could not keep them alive or give them
+back."
+  (if (not (let ((read (nf-symbol '#:read-tarraypoint3d))) (and read (fboundp read))))
+      (loop for key in *nf-ownership-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             ;; touches the box at one corner of each, at (1 1.5 2), and nowhere else
+             (corner (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                  :center (make-point 2 3 4)))
+             (box-brep (the-object box %native-brep%))
+             (corner-brep (the-object corner %native-brep%)))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (3d-point? (object)
+                   (and (typep object '(vector * 3)) (every #'numberp object)))
+                 (at-corner? (point)
+                   (and (3d-point? point) (close-to? (get-x point) 1) (close-to? (get-y point) 1.5)
+                        (close-to? (get-z point) 2))))
+          (let* ((intersection-points
+                   (progn
+                     (nf-collect)
+                     (multiple-value-bind (counts signaled? answer)
+                         (nf-calls #'(lambda ()
+                                       (multiple-value-list
+                                        (kernel-call '#:brep-intersect box-brep corner-brep)))
+                                   '(#:new-tarraypoint3d #:delete-tarraypoint3d))
+                       (let* ((points (second answer))
+                              (copies? (and points (every #'3d-point? points)))
+                              ;; a pointer into an array that may be gone is not read
+                              (crossing (and copies?
+                                             (make-object 'brep-intersect :geometry-kernel kernel
+                                                          :brep box :other-brep corner)))
+                              (centers (and crossing
+                                            (mapcar #'(lambda (point) (the-object point center))
+                                                    (list-elements (the-object crossing points))))))
+                         (if (and (not signaled?) (= (first counts) 1) (>= (second counts) 1)
+                                  copies? (every #'at-corner? points)
+                                  centers (every #'at-corner? centers))
+                             :ok
+                             (list :signaled signaled?
+                                   :point-arrays-made (first counts) :deleted-in-the-call (second counts)
+                                   :points (length points)
+                                   :answered-as (cond ((null points) nil)
+                                                      (copies? :3d-points)
+                                                      (t :pointers-into-the-array))
+                                   :object-points-at centers)))))))
+            (list :intersection-points-copied intersection-points))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -864,7 +934,8 @@ call, or answers to its caller, and that until 2026-12-05 nothing gave back."
          (nf-stacks-checks)
          (nf-failed-free-checks)
          (nf-array-checks (the kernel))
-         (nf-review-checks (the kernel)))))))
+         (nf-review-checks (the kernel))
+         (nf-ownership-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

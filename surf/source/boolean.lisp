@@ -583,10 +583,7 @@ Defaults to nil which makes them display as children."
             (points :type 'point
                     :hidden? (the hide-points?)
                     :sequence (:size (length (second (the edges-and-points))))
-                    ;;
-                    ;; FLAG -- when is this really needed?
-                    ;;
-                    :pseudo-inputs (%native-edge%)
-                    :%native-edge% (nth (the-child index) 
-                                        (second (the edges-and-points))))))
+                    ;; the kernel answers 3D points; each is one point's place
+                    :center (nth (the-child index) 
+                                 (second (the edges-and-points))))))
 

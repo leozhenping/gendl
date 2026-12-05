@@ -17,4 +17,5 @@
   :offset-curve-point-deleted :ok
   :nonrational-stacks-owned :ok
   :answered-curves-freed :ok :offset-results-freed :ok :bounding-box-extents-freed :ok
-  :kept-natives-usable :ok))
+  :kept-natives-usable :ok
+  :intersection-points-copied :ok))
