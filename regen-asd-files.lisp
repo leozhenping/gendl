@@ -35,7 +35,7 @@ you should not be regenerating .asd files there anyway -- pass
       glisp:*gendl-source-home*
       (error "Could not determine the gendl source directory.~%~
               Pass it explicitly, e.g.~%~
-              ~2t(regen-asd-files :gendl-dir \"/projects/gendl/\")~%")))
+              ~2t(regen-asd-files :gendl-dir \"/path/to/gendl/\")~%")))
 
 (defun gendl-asd-directories (&key (gendl-dir (gendl-source-directory))
                                    (exclude *regen-exclude-patterns*))
