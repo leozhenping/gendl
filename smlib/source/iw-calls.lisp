@@ -237,8 +237,12 @@
 (uffi:def-function ("IwExtent3d_finalize" delete-iwextent3d) ((a iw-extent3d)) :returning x-void)
 (uffi:def-function ("IwExtent3d_getMax" iw-extent3d_getMax) ((a iw-extent3d)) :returning iw-point3d)
 (uffi:def-function ("IwExtent3d_getMin" iw-extent3d_getMin) ((a iw-extent3d)) :returning iw-point3d)
+;; The C function takes three doubles, a place along each of the extent's
+;; sides from 0 to 1, and answers a new point that is the caller's to
+;; delete.  Two were declared until 2026-12-05, which left the third to
+;; whatever its register held.  Nothing calls this.
 (uffi:def-function ("IwExtent3d_Evaluate" iw-extent3d-evaluate) 
-    ((extent iw-extent3d) (u :double) (v :double)) :returning iw-point3d)
+    ((extent iw-extent3d) (x :double) (y :double) (z :double)) :returning iw-point3d)
 
 
 ;;;iwpoint2d

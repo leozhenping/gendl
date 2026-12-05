@@ -61,6 +61,12 @@
 ;;                    answered success for a file it could not open: this
 ;;                    case needs a kernel library built from that round's
 ;;                    wrapper or later, which opens the file itself.
+;;   :extent-evaluated  the kernel entry that answers a point of a box by
+;;                    its place along each side takes the three places the
+;;                    C function takes: of a box from the origin to (2 4 8),
+;;                    the point at a quarter, a half and three quarters is
+;;                    (1/2 2 6).  Until then two places were declared, and
+;;                    nothing calls it.
 ;;
 ;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
 ;; those of smlib-natives-freed-test are used here).  A process without the
@@ -127,7 +133,7 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
 
 (defparameter *ki-cases*
   '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity
-    :boolean-answers-read :failed-stl-write-signaled)
+    :boolean-answers-read :failed-stl-write-signaled :extent-evaluated)
   "The cases of smlib-kernel-interface-test, in the order it answers them.")
 
 (defun ki-enum-numbers ()
@@ -324,6 +330,25 @@ that *ki-enums* does not hold."
         (dolist (name (list file binary-file))
           (when (probe-file name) (delete-file name)))))))
 
+(defun ki-extent-check ()
+  "Plist of :extent-evaluated."
+  (flet ((smlib-call (name &rest arguments)
+           (apply (nf-symbol name) arguments)))
+    (list :extent-evaluated
+          (handler-case
+              (let* ((extent (smlib-call '#:iw-make-extent3d
+                                         (smlib-call '#:iw-make-point3d 0d0 0d0 0d0)
+                                         (smlib-call '#:iw-make-point3d 2d0 4d0 8d0)))
+                     (point (smlib-call '#:iw-extent3d-evaluate extent 0.25d0 0.5d0 0.75d0))
+                     (got (unwind-protect (list (smlib-call '#:iwpoint3d-index point 0)
+                                                (smlib-call '#:iwpoint3d-index point 1)
+                                                (smlib-call '#:iwpoint3d-index point 2))
+                            (smlib-call '#:delete-iwpoint3d point))))
+                (if (every #'(lambda (has want) (< (abs (- has want)) 1d-12)) got '(0.5d0 2d0 6d0))
+                    :ok
+                    (list :got got :wanted '(0.5d0 2d0 6d0))))
+            (error () :signaled)))))
+
 (define-object smlib-kernel-interface-test (base-object)
 
   :computed-slots
@@ -335,7 +360,8 @@ that *ki-enums* does not hold."
            (append (list :enum-numbers (ki-enum-numbers)
                          :other-numbers (ki-other-numbers))
                    (ki-continuity-checks (the kernel))
-                   (ki-answer-checks (the kernel))))
+                   (ki-answer-checks (the kernel))
+                   (ki-extent-check)))
           (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
                (loop for key in *ki-cases* append (list key answer))))))))
 

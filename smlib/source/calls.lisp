@@ -187,8 +187,15 @@
 (uffi:def-function ("N_CrvCopy" u_curcop) ((a (* nurbs-curve)) (b (* nurbs-curve)) (c (* stacks))) :returning flag)
 
 
+;; The kernel's routine takes ten arguments (usd-brep, inc/NL_SrfAdv.h and
+;; src/NL_SrfAdv.cpp): after the direction flag comes a tolerance, a double,
+;; which says how far the curves may be from the compatible curves made of
+;; them (0.0 when that is not known).  Until 2026-12-05 nine were declared
+;; here, without it: a call would have left the tolerance to whatever the
+;; first floating-point argument register held.  Nothing calls this.
 (uffi:def-function ("N_CreateSkinSrf" n_ascgsk)
-    ((a (* (* nurbs-curve))) (b index) (c flag) (d flag) (e x-degree) (f flag) (g (* nurbs-surface)) (h (* stacks)) (i (* stacks))) :returning flag)
+    ((a (* (* nurbs-curve))) (b index) (c flag) (d flag) (e x-degree) (f flag) (knot-tolerance c-real)
+     (g (* nurbs-surface)) (h (* stacks)) (i (* stacks))) :returning flag)
 
 
 (uffi:def-function ("N_CreateRuledSrfFromBoundaryCrvs" n_cmsrul) ((a (* nurbs-curve)) (b (* nurbs-curve)) (c flag) (d (* nurbs-surface)) (e (* stacks)))
