@@ -2,4 +2,6 @@
   :failed-free-others-run :ok :failed-free-reported :ok
   :subdivide-array-deleted :ok :subdivide-array-deleted-on-error :ok
   :loft-array-deleted :ok :loft-array-deleted-on-error :ok
-  :planar-face-array-deleted-on-error :ok))
+  :planar-face-array-deleted-on-error :ok
+  :brep-parts-arrays-deleted :ok :brep-parts-arrays-deleted-on-error :ok
+  :one-call-arrays-deleted :ok))

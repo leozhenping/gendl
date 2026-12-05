@@ -58,6 +58,17 @@
 ;;   :planar-face-array-deleted-on-error  the same when the call signals
 ;;                    an error: the reading of the pieces, the loft's kernel
 ;;                    call and the planar face's are each made to signal one.
+;;   :brep-parts-arrays-deleted  the same count over the seven functions
+;;                    that read a brep's faces, edges, vertices, regions and
+;;                    shells, a region's shells and an edge's faces, each of
+;;                    which left its array behind at every call until
+;;                    2026-12-05; -on-error, the same with the reading of the
+;;                    faces made to signal.
+;;   :one-call-arrays-deleted  and over four more operations that make an
+;;                    array for one kernel call: a linear sweep, the copy of
+;;                    a face to a brep of its own, an approximated curve and
+;;                    a composite curve.  :ok, or the operations that left
+;;                    arrays behind, each with its counts.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -79,7 +90,9 @@
                            :failed-free-others-run :failed-free-reported
                            :subdivide-array-deleted :subdivide-array-deleted-on-error
                            :loft-array-deleted :loft-array-deleted-on-error
-                           :planar-face-array-deleted-on-error))
+                           :planar-face-array-deleted-on-error
+                           :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
+                           :one-call-arrays-deleted))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -253,7 +266,9 @@ be."
   (if (not (let ((with (nf-symbol '#:with-native-array))) (and with (macro-function with))))
       (list :subdivide-array-deleted :ok :subdivide-array-deleted-on-error :ok
             :loft-array-deleted :ok :loft-array-deleted-on-error :ok
-            :planar-face-array-deleted-on-error :ok)
+            :planar-face-array-deleted-on-error :ok
+            :brep-parts-arrays-deleted :ok :brep-parts-arrays-deleted-on-error :ok
+            :one-call-arrays-deleted :ok)
       (let* ((corners (list (make-point 0 0 0) (make-point 1 0 0) (make-point 1 1 0) (make-point 0 1 0)))
              (cornered (make-object 'b-spline-curve :geometry-kernel kernel
                                     :degree 1 :control-points corners))
@@ -266,9 +281,14 @@ be."
                                 (make-object 'linear-curve :geometry-kernel kernel :start from :end to))
                             (list (first corners) (second corners) (third corners))
                             (list (second corners) (third corners) (first corners))))
-             (brep (funcall (nf-symbol '#:make-brep) kernel)))
+             (brep (funcall (nf-symbol '#:make-brep) kernel))
+             (outline (make-object 'b-spline-curve :geometry-kernel kernel :degree 1
+                                   :control-points (append corners (list (first corners)))))
+             (box (the-object (make-object 'box-solid :geometry-kernel kernel
+                                           :width 2 :length 3 :height 4)
+                              %native-brep%)))
         ;; the curves' own native data is made before anything is counted
-        (dolist (curve (cons cornered (append arches sides)))
+        (dolist (curve (cons cornered (cons outline (append arches sides))))
           (the-object curve native-curve-iw))
         (flet ((subdivide ()
                  (the-object (make-object 'subdivided-curve :geometry-kernel kernel
@@ -283,7 +303,20 @@ be."
                (planar-face ()
                  (funcall (nf-symbol '#:create-planar-face) kernel brep
                           (mapcar #'(lambda (curve) (the-object curve native-curve-iw)) sides)
-                          1.0d-3)))
+                          1.0d-3))
+               (kernel-call (name &rest arguments)
+                 (apply (nf-symbol name) kernel arguments)))
+          (flet ((brep-parts ()
+                   (let ((regions (kernel-call '#:get-regions-from-brep box))
+                         (edges (kernel-call '#:get-edges-from-brep box)))
+                     (kernel-call '#:get-faces-from-brep box)
+                     (kernel-call '#:get-vertices-from-brep box)
+                     (kernel-call '#:get-shells-from-brep box)
+                     (kernel-call '#:get-shells-from-region (first (last regions)))
+                     (kernel-call '#:get-faces-from-edge (first edges))))
+                 (one-call (key function)
+                   (let ((judged (nf-arrays-judged (nf-array-counts function))))
+                     (unless (eq judged :ok) (list key judged)))))
           (list :subdivide-array-deleted
                 (nf-arrays-judged (nf-array-counts #'subdivide))
                 :subdivide-array-deleted-on-error
@@ -299,7 +332,39 @@ be."
                 :planar-face-array-deleted-on-error
                 (nf-arrays-judged (nf-array-counts #'planar-face
                                                    :fail '#:iwbrep-createplanarfacewith3dcurves)
-                                  :error? t))))))
+                                  :error? t)
+                :brep-parts-arrays-deleted
+                (nf-arrays-judged (nf-array-counts #'brep-parts))
+                :brep-parts-arrays-deleted-on-error
+                (nf-arrays-judged (nf-array-counts #'brep-parts :fail '#:extract-tarrayfacep)
+                                  :error? t)
+                :one-call-arrays-deleted
+                (or (append
+                     (one-call :linear-sweep
+                               #'(lambda ()
+                                   (the-object (make-object 'extruded-solid :geometry-kernel kernel
+                                                            :profile outline
+                                                            :axis-vector (make-vector 0 0 1) :distance 4)
+                                               %native-brep%)))
+                     (one-call :copied-face
+                               #'(lambda ()
+                                   (kernel-call '#:copy-face-to-new-brep box
+                                                (first (kernel-call '#:get-faces-from-brep box)))))
+                     (one-call :approximated-curve
+                               #'(lambda ()
+                                   (the-object (make-object 'approximated-curve :geometry-kernel kernel
+                                                            :curve-in (first arches) :tolerance 0.01)
+                                               native-curve-iw)))
+                     ;; the kernel deletes the curves it joins, so it is handed
+                     ;; copies nothing else frees, as extruded-solid hands its
+                     ;; profile to the sweep; the curve it answers is left
+                     (one-call :composite-curve
+                               #'(lambda ()
+                                   (kernel-call '#:build-composite-curve
+                                                (mapcar #'(lambda (side)
+                                                            (the-object side (copy-new :finalize? nil)))
+                                                        (list (first sides) (second sides)))))))
+                    :ok)))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

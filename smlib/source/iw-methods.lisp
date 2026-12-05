@@ -29,6 +29,12 @@
 ;; the array: the curves, faces and the like that its elements point to are
 ;; not touched.  It is not for an array the kernel is handed to keep.
 ;;
+;; Some kernel calls take over what the elements point to: the linear sweep
+;; keeps the curves it is handed in the new edges, and the composite curve
+;; deletes the curves it joins.  That is between the caller and the call,
+;; whatever becomes of the array: such a call is handed copies nothing else
+;; frees, made with (copy-new :finalize? nil).
+;;
 (defmacro with-native-array ((variable make delete) &body body)
   "Runs BODY with VARIABLE bound to the native array the form MAKE answers,
 and calls the function named DELETE on that array when BODY is left, however
@@ -384,27 +390,29 @@ with a kernel in it makes a new one at startup (initialize does)."
 
 (defmethod make-degenerate-curve ((geometry-kernel geometry-kernel) &key degree point)
   
-  (let ((point (iw-make-point3d (get-x point) (get-y point) (get-z point)))
-        (bspline (uffi:allocate-foreign-object '(* iw-bsplinecurve))))
-    
+  ;; The cell the new curve's address is written to goes back when this
+  ;; returns; from allocate-foreign-object, until 2026-12-05, it never did.
+  (let ((point (iw-make-point3d (get-x point) (get-y point) (get-z point))))
+   (uffi:with-foreign-object (bspline '(* iw-bsplinecurve))
+
     (setf (uffi:deref-pointer bspline '(* iw-bsplinecurve))
       (uffi:make-null-pointer 'iw-bsplinecurve))
-    
-    
+
+
     (let ((status (iwbsplinecurve-createdegeneratecurve (iw-context geometry-kernel)
 							degree point bspline)))
-      
+
       (when (not (= status iw-ok))
         (error "iwbsplinecurve-createdegeneratecurve: Status Not OK~%"))
-      
+
       ;;(delete-iwpoint3d point)
-      
+
       (let ((bspline (tag-pointer (uffi:deref-pointer bspline '(* iw-bsplinecurve))
                                   'iw-bsplinecurve)))
-        
+
         (finalize bspline #'(lambda(obj) (delete-iwbsplinecurve obj)))
-        
-        bspline))))
+
+        bspline)))))
 
 
 ;;
@@ -414,29 +422,37 @@ with a kernel in it makes a new one at startup (initialize does)."
 ;;
 (defmethod make-cardinal-spline ((geometry-kernel geometry-kernel)
                                      &key control-points tension-params periodic? (parameterization :uniform))
-      (let ((points (make-tarraypoint3d (mapcar #'(lambda(point)
-                                                    (iw-make-point3d (get-x point)
-                                                                     (get-y point)
-                                                                     (get-z point)))
-						control-points)))
-            (periodic? (if periodic? 1 0))
-            (tension-params (or tension-params (make-list (length control-points) :initial-element 0.0)))
-            (bspline (uffi:allocate-foreign-object '(* iw-bsplinecurve))))
-    
-	(unless (and (every #'numberp tension-params) (= (length tension-params) (length control-points)))
-	  (error "Tension-params must be all numbers and same length as control-points.~%"))
-    
-	(setf (uffi:deref-pointer bspline '(* iw-bsplinecurve)) (uffi:make-null-pointer 'iw-bsplinecurve))
-	(setq tension-params (tag-pointer (make-tarraydouble (mapcar #'to-double-float tension-params)) 'tarraydouble))
-	(let ((status (iwbsplinecurve-createcardinalspline
-		       (iw-context geometry-kernel)
-		       points tension-params periodic? bspline
-		       (ecase parameterization (:uniform 0) ((:chord-length :chordal) 1) (:centripetal 2)))))
-      
-	  (when (not (= status iw-ok)) (error "iwbsplinecurve-createcardinalspline: Status Not OK~%"))
-	  (delete-tarraypoint3d points) (delete-tarraylong tension-params)
-	  (let ((bspline (tag-pointer (uffi:deref-pointer bspline '(* iw-bsplinecurve)) 'iw-bsplinecurve)))
-            (finalize bspline #'(lambda(obj) (delete-iwbsplinecurve obj))) bspline))))
+  ;;
+  ;; The two arrays carry the points and the tensions to the one call and
+  ;; go back on the way out, by an error too; so does the cell the new
+  ;; curve's address is written to.  Until 2026-12-05 the arrays went back
+  ;; only when the call succeeded, the array of doubles through the deleter
+  ;; of an array of longs, and the cell never.
+  ;;
+  (let ((periodic? (if periodic? 1 0))
+        (tension-params (or tension-params (make-list (length control-points) :initial-element 0.0))))
+
+    (unless (and (every #'numberp tension-params) (= (length tension-params) (length control-points)))
+      (error "Tension-params must be all numbers and same length as control-points.~%"))
+
+    (with-native-array (points (make-tarraypoint3d (mapcar #'(lambda(point)
+                                                               (iw-make-point3d (get-x point)
+                                                                                (get-y point)
+                                                                                (get-z point)))
+                                                           control-points))
+                               delete-tarraypoint3d)
+      (with-native-array (tensions (make-tarraydouble (mapcar #'to-double-float tension-params))
+                                   delete-tarraydouble)
+        (uffi:with-foreign-object (bspline '(* iw-bsplinecurve))
+          (setf (uffi:deref-pointer bspline '(* iw-bsplinecurve)) (uffi:make-null-pointer 'iw-bsplinecurve))
+          (let ((status (iwbsplinecurve-createcardinalspline
+                         (iw-context geometry-kernel)
+                         points (tag-pointer tensions 'tarraydouble) periodic? bspline
+                         (ecase parameterization (:uniform 0) ((:chord-length :chordal) 1) (:centripetal 2)))))
+
+            (when (not (= status iw-ok)) (error "iwbsplinecurve-createcardinalspline: Status Not OK~%"))
+            (let ((bspline (tag-pointer (uffi:deref-pointer bspline '(* iw-bsplinecurve)) 'iw-bsplinecurve)))
+              (finalize bspline #'(lambda(obj) (delete-iwbsplinecurve obj))) bspline)))))))
 
 
 
@@ -558,7 +574,8 @@ with a kernel in it makes a new one at startup (initialize does)."
 
 
 (defmethod iw-copy-surface (iw-surface)
-  (let ((new-surface (uffi:allocate-foreign-object '(* iw-surface))))
+  ;; the cell goes back when this returns (never, until 2026-12-05)
+  (uffi:with-foreign-object (new-surface '(* iw-surface))
     (let ((status (iwsurface-copy iw-surface (iw-context *smlib-geometry-kernel*)  new-surface)))
       (when (/= status iw-ok)
         (error "iw-surface-copy: IwStatus not OK"))
@@ -794,8 +811,15 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
 
 
 (defmethod build-composite-curve ((geometry-kernel geometry-kernel) curves)
-  (let ((curve-array (make-tarraycompositecurvep (mapsend curves :native-curve-iw))))
-    
+  ;; The kernel makes one new curve of the curves the array names and
+  ;; DELETES those curves before it returns (the composite it builds of
+  ;; them owns its segments, and is destroyed inside the call).  So CURVES
+  ;; are objects whose native curves nothing else frees, copies made with
+  ;; (copy-new :finalize? nil); one with a finalizer of its own would be
+  ;; freed twice.  The array is not kept, and goes back here.
+  (with-native-array (curve-array (make-tarraycompositecurvep (mapsend curves :native-curve-iw))
+                                  delete-tarraycompositecurvep)
+
     (new-iwcompositecurve (iw-context geometry-kernel) curve-array)
     
     #+nil
@@ -852,8 +876,9 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                                     &key curve tolerance pinned-parameters
                                          create-analytics? match-parameterization?)
 
-  (let ((break-parameters (make-tarraydouble pinned-parameters)))
-    
+  ;; the kernel entry copies the parameters out of the array
+  (with-native-array (break-parameters (make-tarraydouble pinned-parameters) delete-tarraydouble)
+
     (uffi:with-foreign-objects ((achieved-tolerance :double))
       
       (let ((new-b-spline-curve
@@ -1198,13 +1223,16 @@ this to be a warning instead of an error.~%"))))))
 
 
 (defmethod copy-face-to-new-brep ((geometry-kernel geometry-kernel) brep face)
-  (let ((new-brep (make-brep geometry-kernel))
-        (face-array (make-tarrayfacep (list face)))
-        (new-face-array (make-tarrayfacep)))
-    (iwbrep-copyfaces brep new-brep face-array new-face-array)
-    
-    (finalize new-face-array #'(lambda(res)
-                                 (delete-tarrayfacep (tagged-pointer-address res))))
+  ;;
+  ;; One array names the face to copy and the other receives the copy's
+  ;; address, which nothing here reads: both go back when the call is done.
+  ;; Until 2026-12-05 the first never did, and the second was left to a
+  ;; finalizer on a pointer nothing kept.
+  ;;
+  (let ((new-brep (make-brep geometry-kernel)))
+    (with-native-array (face-array (make-tarrayfacep (list face)) delete-tarrayfacep)
+      (with-native-array (new-face-array (make-tarrayfacep) delete-tarrayfacep)
+        (iwbrep-copyfaces brep new-brep face-array new-face-array)))
     new-brep))
 
 
@@ -1548,12 +1576,18 @@ this to be a warning instead of an error.~%"))))))
 
 
 ;;
+;; Each of the seven functions below has the kernel fill a native array
+;; with the addresses of a brep's (a region's, an edge's) parts and reads
+;; them into a list.  The parts stay the brep's; the array goes back here.
+;; Until 2026-12-05 it never did: one array for every time a brep was asked
+;; its faces, edges, vertices, regions or shells.
+;;
 ;;FLAG in a while, revisit whether these checks need to stay.
 ;;FLAG and maybe conditionalize them. 
 ;;
 (defmethod get-faces-from-brep ((geometry-kernel geometry-kernel) brep)
   (assert (not (null-pointer-p brep)))
-  (let ((faces (make-tarrayfacep)))
+  (with-native-array (faces (make-tarrayfacep) delete-tarrayfacep)
     (iw-brep-get-faces brep faces)
     (let ((candidates (extract-tarrayfacep faces)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1561,7 +1595,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-edges-from-brep ((geometry-kernel geometry-kernel) brep)
   (assert (not (null-pointer-p brep)))
-  (let ((edges (make-tarrayedgep))) 
+  (with-native-array (edges (make-tarrayedgep) delete-tarrayedgep)
     (iw-brep-get-edges brep edges)
     (let ((candidates (extract-tarrayedgep edges)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1569,7 +1603,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-vertices-from-brep ((geometry-kernel geometry-kernel) brep)
   (assert (not (null-pointer-p brep)))
-  (let ((vertices (make-tarrayvertexp))) 
+  (with-native-array (vertices (make-tarrayvertexp) delete-tarrayvertexp)
     (iw-brep-get-vertices brep vertices)
     (let ((candidates (extract-tarrayvertexp vertices)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1577,7 +1611,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-regions-from-brep ((geometry-kernel geometry-kernel) brep)
   (assert (not (null-pointer-p brep)))
-  (let ((regions (make-tarrayregionp))) 
+  (with-native-array (regions (make-tarrayregionp) delete-tarrayregionp)
     (iw-brep-get-regions brep regions)
     (let ((candidates (extract-tarrayregionp regions)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1585,7 +1619,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-shells-from-brep ((geometry-kernel geometry-kernel) brep)
   (assert (not (null-pointer-p brep)))
-  (let ((shells (make-tarrayshellp))) 
+  (with-native-array (shells (make-tarrayshellp) delete-tarrayshellp)
     (iw-brep-get-shells brep shells)
     (let ((candidates (extract-tarrayshellp shells)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1593,7 +1627,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-shells-from-region ((geometry-kernel geometry-kernel) region)
   (assert (not (null-pointer-p region)))
-  (let ((shells (make-tarrayshellp))) 
+  (with-native-array (shells (make-tarrayshellp) delete-tarrayshellp)
     (iw-region-get-shells region shells)
     (let ((candidates (extract-tarrayshellp shells)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1615,7 +1649,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-faces-from-edge ((geometry-kernel geometry-kernel) edge)
   (assert (not (null-pointer-p edge)))
-  (let ((face-array (make-tarrayfacep)))
+  (with-native-array (face-array (make-tarrayfacep) delete-tarrayfacep)
     (iw-edge-get-faces edge face-array)
     (let ((candidates (extract-tarrayfacep face-array)))
       (mapc #'(lambda(candidate)(assert (not (null-pointer-p candidate))))
@@ -1677,10 +1711,12 @@ this to be a warning instead of an error.~%"))))))
 
 
 (defmethod add-linear-sweep-primitive ((geometry-kernel geometry-kernel) brep curve-list axis-vector distance)
-  (let ((curves (make-tarraycurvep (mapsend curve-list :native-curve-iw)))
-        (x (get-x axis-vector)) (y (get-y axis-vector)) (z (get-z axis-vector))
+  ;; The sweep takes the curves; the array that names them stays ours and
+  ;; goes back here.
+  (let ((x (get-x axis-vector)) (y (get-y axis-vector)) (z (get-z axis-vector))
         (distance (to-double-float distance)))
-    (progn ;;bt:with-lock-held (*smlib-lock*)
+    (with-native-array (curves (make-tarraycurvep (mapsend curve-list :native-curve-iw))
+                               delete-tarraycurvep)
       (iw-brep-add-linear-sweep-primitive brep curves x y z distance))))
 
 
@@ -2774,10 +2810,12 @@ drops ~a of the ~a stretches between the crossings onto it."
                 
         (other-brep (iwbrep-copy (iw-context geometry-kernel) (the-object other-brep %native-brep%)))
         
-        (result-array (make-tarraybrepp)))
-    
-    
-    
+        ;; the kernel entry answers an array of its own; until 2026-12-05 one
+        ;; was made here first, replaced by that answer and never given back
+        (result-array nil))
+
+
+
     (setq result-array (closed-boolean-separate (iw-context geometry-kernel)
                                                 first-brep
                                                 other-brep
