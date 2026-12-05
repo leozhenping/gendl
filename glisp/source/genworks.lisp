@@ -1024,6 +1024,27 @@ to cl+ssl as the TLS hostname (SNI and certificate host check)."
 ;; On the Lisps whose own form holds an interrupt (without-interrupts)
 ;; this is the definition as it has been since 2026-11.  Allegro CL
 ;; without SMP has its own, below.
+;;
+;; On Allegro CL 11.0 a sleep of 75 ms or less returns at once, and a
+;; longer one returns about 75 ms early when another thread makes short
+;; sleeps in the meantime (measured).  With SMP a limit of 75 ms or less
+;; therefore fired the moment it was set, cutting a 20 ms body under a
+;; 50 ms limit every time, and a longer limit on a body that naps 10 ms
+;; at a time came due 75 ms early.  So on Allegro CL the
+;; sleeper sleeps *deadline-early-seconds* longer than the limit and
+;; never less than 0.1 s: the limit is late by that much at most, and
+;; never early.  The wait for an interrupt on its way is in steps of
+;; 0.1 s there for the same reason.
+
+#+allegro
+(defparameter *deadline-early-seconds* 0.08
+  "Seconds added to a time limit on Allegro CL before its sleep or its
+mp:with-timeout is given it.  A timer there fires as soon as a thread
+waits with 75 ms or less of the time left (measured on Allegro CL 11.0:
+73 to 76 ms before the time, never more), and at once, whatever its body
+does, when the whole time is 75 ms or less: without SMP a limit of 50 ms
+on mp:with-timeout cut a body that does nothing, every time.")
+
 #+(or sbcl ccl (and allegro smp))
 (defun call-with-deadline (seconds function)
   "Value of FUNCTION, a function of no arguments, called in this thread.
@@ -1042,7 +1063,8 @@ later.
          (sleeper
            (bt2:make-thread
             #'(lambda ()
-                (sleep seconds)
+                (sleep #-allegro seconds
+                       #+allegro (max 0.1 (+ seconds *deadline-early-seconds*)))
                 (bt2:with-lock-held (lock)
                   (when (eq state :running)
                     (setq state :fired)
@@ -1063,7 +1085,8 @@ later.
         (if fired?
             ;; the interrupt is on its way: let it land here, where it
             ;; finds no handler, and not on whatever this thread does next
-            (loop repeat 200 until delivered? do (sleep 0.01))
+            (loop repeat #-allegro 200 #+allegro 20 until delivered?
+                  do (sleep #-allegro 0.01 #+allegro 0.1))
             (when (bt2:thread-alive-p sleeper)
               (ignore-errors (bt2:destroy-thread sleeper))))))))
 
@@ -1085,15 +1108,6 @@ later.
 ;; on SBCL and on Allegro CL with SMP.  The release of a slot's claim in
 ;; base, a compare-and-swap in a cleanup form, was not cut once by
 ;; 12,000 limits that fired on a loop of claims and releases.
-
-#+(and allegro (not smp))
-(defparameter *deadline-early-seconds* 0.08
-  "Seconds added to a time limit before Allegro CL's mp:with-timeout is
-given it.  Without SMP that form fires as soon as its thread waits with
-75 ms or less of the time left (measured on Allegro CL 11.0: 73 to 76 ms
-before the time, never more), and at once, whatever its body does, when
-the whole time is 75 ms or less: a limit of 50 ms cut a body that does
-nothing, every time.")
 
 #+(and allegro (not smp))
 (defun call-with-deadline (seconds function)
