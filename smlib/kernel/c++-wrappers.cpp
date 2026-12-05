@@ -963,13 +963,18 @@
       sBoolTree.Add(0-(lOperation+1)); // Convert to different form of Boolean numbering
     }
 
+    // Each brep's tolerances are validated, and widened where its own gaps
+    // exceed them, before the boolean.  The call works on the one brep it
+    // is made on, and the kernel's own merge makes it on each of its two
+    // operands in turn (SmMerge::ManifoldBoolean in usd-brep's SmMerge.cpp,
+    // under SM_DEBUG_CODE).  Until 2026-12-05 this loop made it once for
+    // every brep, but each time on the same one, the first of the caller's
+    // array, and on no other.
     for (i=0; i< lCount; i++)
       {
 	SmBoolean updated_p;
 	double maxedgegap, maxvertexgap, maxvertexfacegap;
-	sOrderedBreps.GetLast()->ValidateAndUpdateTolerances(FALSE, updated_p, maxedgegap, maxvertexgap, maxvertexfacegap);
-
-
+	sOrderedBreps[i]->ValidateAndUpdateTolerances(FALSE, updated_p, maxedgegap, maxvertexgap, maxvertexfacegap);
       }
 
 
