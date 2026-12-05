@@ -94,6 +94,7 @@
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
   (:file "threads/source/class-cache-race")
+  (:file "threads/source/deadline-short-naps")
   (:file "threads/source/kb-thread-safety-harness")
   (:file "threads/source/kb-thread-safety")
   (:file "threads/source/kb-throughput-ab")
