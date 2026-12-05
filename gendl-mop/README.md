@@ -207,8 +207,16 @@ Deliberate differences from the classic kernel:
   since two slots may default from each other there, a special variable
   sending the second pass the other way; here that is circular.
 - A demand for a cell another thread is computing waits for that
-  thread's value.  Until 2026-12-04 it was signalled as circular.  That
-  is all the thread safety there is: see "What is not there yet".
+  thread's value.  Until 2026-12-04 it was signalled as circular.
+- A cell is computed by one thread at a time (2026-12-05).  Every
+  change of a cell is made holding one lock, `*cells-lock*`: making it,
+  taking it to compute it, giving it its value, setting it,
+  invalidating it, adding a dependency edge (cells.lisp, "Cells and
+  threads").  A read takes no lock: the value sits in the cell's state
+  together with the word that says it is a value, so one read has both.
+  A value whose cell was invalidated or set while it was being computed
+  is not kept as the cell's; the demand asks again.  That is what there
+  is: see "What is not there yet".
 - `update!` keeps a set value and invalidates its dependents; the
   classic kernel unbinds it and sets it again from the root's version
   tree.  The observable result is the same; there is no version tree
@@ -436,10 +444,18 @@ In the order it would be worth doing:
    class and the message chain identity.
 7. Threads: the classic kernel's structural thread safety
    (compute-once claims and an append-only notify log) has no
-   counterpart; cells are plain structures.  One case is handled: a
-   second thread that asks for a cell while the first computes it
-   waits.  Two threads that ask for an unbound cell in the same instant
-   may both compute it, and the tables are not guarded.
+   counterpart; cells are plain structures whose changes are made under
+   one lock for the image.  Handled: a second thread that asks for a
+   cell while the first computes it waits, and of several that ask for
+   a cell with no value in the same instant one computes it.  Not
+   guarded: a `:cached` function's table, a class's table of instances
+   and of messages, a sequence's elements; a redefinition beside
+   running demands; and two threads each computing a cell the other
+   needs wait for each other for good.  The lock and the synchronized
+   table of cells cost time on every demand that computes (about twice
+   the time on SBCL for a slot that adds two numbers); a lock for each
+   object, or a compare-and-swap claim as in the classic kernel, would
+   cost less.
 8. Specs over lisply: `ensure-object` takes plain lists, so an agent
    can define, read back, diff and amend object types over
    `lisp_eval`; a JSON spelling of a spec is a small step.

@@ -19,30 +19,6 @@
 (defparameter *smlib-dlock* (bt:make-lock "smlib finalizer lock"))
 
 ;;
-;; IwBrep_SewAndOrient is the one kernel entry gendl calls as a bare
-;; function rather than through a geometry-kernel method (step-reader,
-;; iges-reader, sewn-solid and brep-from-surface call it from a slot),
-;; so the :around lock that serialize-kernel-access installs never
-;; covered it.  The finalizer thread freeing the previous reader's C++
-;; objects under the lock while a request thread sewed the next brep
-;; outside it corrupted the malloc heap -- "double free or corruption
-;; (!prev)" in the STEP round trip under SMP, one run in three.  The
-;; raw entry is %iwbrep-sew-and-orient
-;; (iw-calls.lisp); this is the one callers get.
-;;
-(defun iwbrep-sew-and-orient (brep)
-  (with-smlib-lock
-    (let ((status (%iwbrep-sew-and-orient brep)))
-      (when (eql status iw-ok) (correct-inside-out-brep brep))
-      status)))
-
-(defun iwbrep-sew-and-orient-with-tolerance (brep tolerance)
-  (with-smlib-lock
-    (let ((status (%iwbrep-sew-and-orient-with-tolerance brep tolerance)))
-      (when (eql status iw-ok) (correct-inside-out-brep brep))
-      status)))
-
-;;
 ;; A sewn solid that comes out inside out (2026-12-04).
 ;;
 ;; Sewing leaves a closed solid with two regions: its material and the
@@ -116,6 +92,30 @@ the kernel lock held."
                          (t (warn "A sewn solid has a negative volume and could not be ~
                                    turned right side out (status ~a)." status)
                             nil))))))))))
+
+;;
+;; IwBrep_SewAndOrient is the one kernel entry gendl calls as a bare
+;; function rather than through a geometry-kernel method (step-reader,
+;; iges-reader, sewn-solid and brep-from-surface call it from a slot),
+;; so the :around lock that serialize-kernel-access installs never
+;; covered it.  The finalizer thread freeing the previous reader's C++
+;; objects under the lock while a request thread sewed the next brep
+;; outside it corrupted the malloc heap -- "double free or corruption
+;; (!prev)" in the STEP round trip under SMP, one run in three.  The
+;; raw entry is %iwbrep-sew-and-orient
+;; (iw-calls.lisp); this is the one callers get.
+;;
+(defun iwbrep-sew-and-orient (brep)
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient brep)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
+
+(defun iwbrep-sew-and-orient-with-tolerance (brep tolerance)
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient-with-tolerance brep tolerance)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
 
 
 (defparameter *suppress-gc-hooks?* nil)
@@ -2157,24 +2157,29 @@ seen.")
 (defun drop-curve-stretch (geometry-kernel iw-surface iw-curve-in start end)
   "List of native uv curves. The kernel library's drop of the stretch from
 parameter START to END of IW-CURVE-IN onto IW-SURFACE, empty when the
-library makes none."
+library makes none.  The native array the library puts the curves in is
+deleted before this returns, by whatever way it returns; the curves are
+not the array's and stay.  Until 2026-12-05 the array was never deleted:
+one leaked for each stretch dropped."
   (let ((iw-extent2d (iw-surface-get-natural-uv-domain iw-surface))
         (iw-extent1d (iw-make-extent1d (to-double-float start) (to-double-float end)))
         (curves-out (make-tarraybsplinecurvep nil)))
-    (uffi:with-foreign-object (max-distance-to-surface :double)
-      (uffi:with-foreign-object (theoretical-deviation :double)
-        (let ((status (iw-surface-drop-curve iw-surface 
-                                             (iw-context geometry-kernel) 
-                                             iw-extent2d
-                                             iw-curve-in
-                                             iw-extent1d
-                                             (to-double-float *drop-curve-tolerance*)
-                                             max-distance-to-surface 
-                                             theoretical-deviation
-                                             curves-out)))
-          (when (/= status iw-ok)
-            (error "drop-curve: IwStatus not OK"))
-          (extract-tarraybsplinecurvep curves-out))))))
+    (unwind-protect
+         (uffi:with-foreign-object (max-distance-to-surface :double)
+           (uffi:with-foreign-object (theoretical-deviation :double)
+             (let ((status (iw-surface-drop-curve iw-surface
+                                                  (iw-context geometry-kernel)
+                                                  iw-extent2d
+                                                  iw-curve-in
+                                                  iw-extent1d
+                                                  (to-double-float *drop-curve-tolerance*)
+                                                  max-distance-to-surface
+                                                  theoretical-deviation
+                                                  curves-out)))
+               (when (/= status iw-ok)
+                 (error "drop-curve: IwStatus not OK"))
+               (extract-tarraybsplinecurvep curves-out))))
+      (delete-tarraybsplinecurvep curves-out))))
 
 (defun drop-curve-seam-stretch (geometry-kernel iw-surface iw-curve-in curve start end
                                 start-at-seam? end-at-seam?)
@@ -2233,6 +2238,21 @@ parameter are within TOLERANCE of each other all along the other one."
                              u-min u-max)
                 (list (list 1 (- v-max v-min))))))))
 
+(defun drop-curve-bisect-seam (geometry-kernel curve surface index before after from to)
+  "Cons of two parameters of CURVE between BEFORE and AFTER, next to each
+other in floating point, the closest point on SURFACE of the first having
+its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
+  (do ((before (to-double-float before)) (after (to-double-float after)))
+      ((let ((middle (/ (+ before after) 2)))
+         (or (<= middle before) (>= middle after)))
+       (cons before after))
+    (let* ((middle (/ (+ before after) 2))
+           (uv (drop-curve-closest-uv geometry-kernel curve surface middle))
+           (value (nth index uv)))
+      (if (and uv (< (abs (- value from)) (abs (- value to))))
+          (setq before middle)
+          (setq after middle)))))
+
 (defun drop-curve-seam-crossings (geometry-kernel curve surface)
   "List of (before . after), one for each place where the closest points of
 CURVE on SURFACE cross a seam of the surface, in the order of the curve's
@@ -2259,20 +2279,41 @@ floating point, whose closest points lie on the two sides of the seam."
                         (butlast parameters) (rest parameters) (butlast uvs) (rest uvs))
                 #'< :key #'first))))))
 
-(defun drop-curve-bisect-seam (geometry-kernel curve surface index before after from to)
-  "Cons of two parameters of CURVE between BEFORE and AFTER, next to each
-other in floating point, the closest point on SURFACE of the first having
-its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
-  (do ((before (to-double-float before)) (after (to-double-float after)))
-      ((let ((middle (/ (+ before after) 2)))
-         (or (<= middle before) (>= middle after)))
-       (cons before after))
-    (let* ((middle (/ (+ before after) 2))
-           (uv (drop-curve-closest-uv geometry-kernel curve surface middle))
-           (value (nth index uv)))
-      (if (and uv (< (abs (- value from)) (abs (- value to))))
-          (setq before middle)
-          (setq after middle)))))
+(defun drop-curve-negligible-stretch? (curve start end)
+  "True when CURVE, from parameter START to END, stays within
+*drop-curve-tolerance* of its point at START."
+  (let ((from (the-object curve (point start))))
+    (every #'(lambda (fraction)
+               (<= (3d-distance from (the-object curve (point (+ start (* fraction (- end start))))))
+                   *drop-curve-tolerance*))
+           '(1/4 1/2 3/4 1))))
+
+(defun drop-curve-stretches (curve u1 u2 crossings)
+  "List of (start end start-at-seam? end-at-seam?), one for each stretch of
+CURVE that drop-curve drops by itself: from U1 to the first of CROSSINGS (as
+drop-curve-seam-crossings lists them), between each two, and from the last
+to U2, the four values being drop-curve-seam-stretch's last four arguments.
+
+A stretch over which the curve moves no further than *drop-curve-tolerance*
+is left out.  A curve that passes over the corner of a surface closed in
+both directions (a torus) crosses both seams at one place, and the two
+crossings, found one seam at a time, have between them a stretch some 1e-8
+of the parameter range long, or none, or less than none when they overlap;
+a crossing right at an end of the curve leaves the same between it and that
+end.  The kernel library makes nothing of such a stretch, and until
+2026-12-05 the whole drop was then an error.  What is left out is shorter
+than the gap drop-curve already allows at a seam.  When every stretch is
+that short, all are kept."
+  (let* ((at-seam (make-list (length crossings) :initial-element t))
+         (stretches (mapcar #'list
+                            (cons u1 (mapcar #'rest crossings))
+                            (append (mapcar #'first crossings) (list u2))
+                            (cons nil at-seam)
+                            (append at-seam (list nil)))))
+    (or (remove-if #'(lambda (stretch)
+                       (drop-curve-negligible-stretch? curve (first stretch) (second stretch)))
+                   stretches)
+        stretches)))
 
 ;;
 ;; A curve that crosses the seam of a closed surface is dropped by the
@@ -2294,16 +2335,12 @@ its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
     (if whole
         whole
         (let* ((crossings (drop-curve-seam-crossings geometry-kernel curve-in surface))
-               ;; one stretch up to each crossing and one after the last
-               (at-seam (make-list (length crossings) :initial-element t))
                (pieces (when crossings
-                         (mapcar #'(lambda (start end start-at-seam? end-at-seam?)
-                                     (drop-curve-seam-stretch geometry-kernel iw-surface iw-curve-in curve-in
-                                                              start end start-at-seam? end-at-seam?))
-                                 (cons u1 (mapcar #'rest crossings))
-                                 (append (mapcar #'first crossings) (list u2))
-                                 (cons nil at-seam)
-                                 (append at-seam (list nil))))))
+                         (mapcar #'(lambda (stretch)
+                                     (destructuring-bind (start end start-at-seam? end-at-seam?) stretch
+                                       (drop-curve-seam-stretch geometry-kernel iw-surface iw-curve-in curve-in
+                                                                start end start-at-seam? end-at-seam?)))
+                                 (drop-curve-stretches curve-in u1 u2 crossings)))))
           (cond ((null crossings)
                  (error "drop-curve: the geometry kernel drops no part of ~s onto ~s." curve-in surface))
                 ((some #'null pieces)

@@ -568,6 +568,60 @@ with whether the chain is complete; or what happened instead."
   (loop repeat 2000 until *slow-started?* do (sleep 0.01))
   (check (list (funcall ask) (bt:join-thread thread) *slow-count*) '(42 42 1)))
 
+;; eight threads asking one new object for one message at the same
+;; moment: one of them computes it and the others get its value.  Until
+;; 2026-12-05 a thread looked whether the cell was free and then took it,
+;; with nothing between, and several could each find it free and compute
+;; it; they could also each make a cell of their own for the message.
+;; A hundred rounds asking the slot itself, a hundred asking a slot that
+;; reads it.
+(defparameter *race-count* 0)
+(defparameter *race-count-lock* (bt:make-lock "race count"))
+(defparameter *race-go?* nil)
+(define-object race-thing ()
+  :computed-slots ((raced (progn (bt:with-lock-held (*race-count-lock*) (incf *race-count*))
+                                 (sleep 0.002)
+                                 42))
+                   (above (+ 1 (the raced)))))
+
+(defun race-round (threads message)
+  "A new race-thing asked MESSAGE by THREADS threads let go together: the
+distinct answers, and how many times its slot raced was computed."
+  (let ((object (make-object 'race-thing)))
+    (setq *race-count* 0 *race-go?* nil)
+    (let ((askers (mapcar (lambda (n)
+                            (declare (ignore n))
+                            (bt:make-thread
+                             (lambda ()
+                               (loop until *race-go?* do (bt:thread-yield))
+                               (handler-case (send object message)
+                                 (error (c) (princ-to-string c))))))
+                          (make-list threads))))
+      (setq *race-go?* t)
+      (list (remove-duplicates (mapcar #'bt:join-thread askers) :test #'equal)
+            *race-count*))))
+
+(check (remove-duplicates (loop repeat 100 collect (race-round 8 :raced)) :test #'equal)
+       '(((42) 1)))
+(check (remove-duplicates (loop repeat 100 collect (race-round 8 :above)) :test #'equal)
+       '(((43) 1)))
+
+;; a slot set while a thread is computing it: the set stands, and the
+;; thread that was computing answers from the value set.  Until 2026-12-05
+;; the value it had computed went over the one set.
+(defparameter *set-started?* nil)
+(define-object race-set ()
+  :input-slots ((slow (progn (setq *set-started?* t) (sleep 0.3) :computed) :settable))
+  :computed-slots ((above (list (the slow)))))
+(let* ((object (make-object 'race-set))
+       (thread (bt:make-thread (lambda ()
+                                 (handler-case (the-object object above)
+                                   (error (c) (princ-to-string c)))))))
+  (loop repeat 2000 until *set-started?* do (sleep 0.01))
+  (the-object object (set-slot! :slow :set))
+  (check (list (bt:join-thread thread) (the-object object slow) (the-object object above))
+         '((:set) :set (:set))))
+
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (when (plusp *failures*)
   (error "~d of ~d checks failed" *failures* *checks*))

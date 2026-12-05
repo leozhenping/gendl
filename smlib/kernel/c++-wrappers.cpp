@@ -1854,6 +1854,9 @@
 						     mass,
 						     moments);
     if (result != SM_SUCCESS) return result;
+    // The kernel answers eight moment vectors, of which the first four are
+    // added to below.  An answer with fewer is not one to index into.
+    if (moments.GetSize() < 4) return SM_ERR;
 
     // With those defaults the kernel measures the faces between a solid
     // and the space outside it, and nothing of a face with the same
@@ -1881,18 +1884,14 @@
 						    estimated_area, 0.0,
 						    face_area, face_volume, face_moments);
 	if (result != SM_SUCCESS) return result;
+	if (face_moments.GetSize() < 4) return SM_ERR;
 	area += face_area;
 	for (ULONG k = 0; k < 4; k++) moments[k] = moments[k] + face_moments[k];
       }
 
-    moments[0].Dump();
-    moments[1].Dump();
-    moments[2].Dump();
-    moments[3].Dump();
-    moments[4].Dump();
-    moments[5].Dump();
-    moments[6].Dump();
-    moments[7].Dump();
+    // The kernel's own dump of each moment vector, as before, for as many
+    // as there are (eight from the kernel).
+    for (ULONG k = 0; k < moments.GetSize() && k < 8; k++) moments[k].Dump();
 
 
     return result;

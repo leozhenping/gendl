@@ -163,7 +163,13 @@ every :objects and :hidden-objects message of theirs."
 ;;; ensure-object appends gmop-object the same way.
 
 (defclass gmop-object ()
-  ((%cells% :initform (make-hash-table :test 'eq) :reader %cells)
+  (;; read by any thread with no lock while another, holding the cells'
+   ;; lock, adds a cell: synchronized on the Lisps whose plain tables do
+   ;; not allow that
+   (%cells% :initform (make-hash-table :test 'eq
+                                       #+(or sbcl egcl ecl dotcl) :synchronized
+                                       #+(or sbcl egcl ecl dotcl) t)
+            :reader %cells)
    (%parent% :initarg :parent :initform nil :accessor %parent)
    (%name% :initarg :name :initform nil :accessor %name)
    (%index% :initarg :index :initform nil :accessor %index)
@@ -185,8 +191,15 @@ every :objects and :hidden-objects message of theirs."
           (t (format stream " ~a~@[[~a]~]" (%name object) (%index object))))))
 
 (defun instance-cell (object name)
-  (or (gethash name (%cells object))
-      (setf (gethash name (%cells object)) (%make-cell object name))))
+  "OBJECT's cell for the message NAME, made when first asked for.  Made
+holding the cells' lock, after a second look: two threads that both find
+none must come away with the same cell, or each would compute into its
+own and one of the two, with its dependency edges, would be lost."
+  (let ((cells (%cells object)))
+    (or (gethash name cells)
+        (with-cells-lock
+          (or (gethash name cells)
+              (setf (gethash name cells) (%make-cell object name)))))))
 
 ;;; (slot-value obj 'gdl-acc::foo) == (the foo); (setf slot-value) == set-slot!;
 ;;; slot-boundp == "has a value memoized"; slot-makunbound == restore-slot-default!.
