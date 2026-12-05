@@ -43,7 +43,8 @@
 ;; check found, and so are operands of more than
 ;; *mesh-boolean-max-triangles* triangles together.
 
-(defparameter *mesh-boolean-engine* nil
+;; defvar: loading this file again over an image that has an engine keeps it.
+(defvar *mesh-boolean-engine* nil
   "Function Designator or NIL. Mesh boolean engine callback, or `nil` when no engine is loaded. Called with an operation (`:union`, `:difference`, or `:intersection`) and a list of operands (each a list of `(vertices . triangles)` conses), returning `(values vertices triangles)`. Called with `:probe` and `nil` to test availability.")
 
 (defparameter *mesh-boolean-max-triangles* 400000
