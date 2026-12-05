@@ -152,6 +152,10 @@ extern "C" {
     SmSurfaceTessDriver sSrfTess(max_chord_height, max_angle_degrees, max_3d_edge, min_3d_edge, 
 				 min_edge_ratio_uv, max_aspect_ratio);
 
+    // The copy is not deleted here, and must not be: the tessellator keeps
+    // the brep it is handed, splits its edges and deletes it when it is
+    // itself destroyed, at the end of this function.  A delete here would
+    // be a second one.
     SmBrep *pCopy = new (*context) SmBrep(*brep);
     SmBoolean rbFailedFaces = FALSE;
     SmTess sTess(*context, sCrvTess, sSrfTess);
