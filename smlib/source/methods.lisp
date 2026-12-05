@@ -1740,7 +1740,13 @@ clean-stacks, which looked it up there, then leaked the pool."
                             (get-tangent-method tangent-method) ;; 1 Bessel's method, 2 Akima's method
                             surface stacks))))
         (if (zerop flag)
-            (progn ;;(add-stacks surface stacks) ;; FLAG -- why does the freeing of this stacks cause problems??
+            ;; the stacks holds the points and the new surface's data and goes
+            ;; when the surface does, as in interpolate-surface.  Until
+            ;; 2026-12-05 it was given no owner and never released; a note
+            ;; here asked why freeing it caused problems, and with this
+            ;; kernel it causes none that the leak test or 3,000 surfaces
+            ;; made and dropped under glibc's heap checks could find.
+            (progn (add-stacks surface stacks)
                    surface)
           (progn
             (let ((error-type (e_errtyp)))

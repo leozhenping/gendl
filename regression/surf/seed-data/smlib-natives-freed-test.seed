@@ -20,4 +20,5 @@
   :kept-natives-usable :ok
   :intersection-points-copied :ok
   :new-curve-stacks-owned :ok
-  :input-stacks-released :ok))
+  :input-stacks-released :ok
+  :c11-surface-stacks-owned :ok))

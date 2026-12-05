@@ -143,6 +143,13 @@
 ;;                    and the one the parameters along a loft's spine were
 ;;                    put in.  An extended curve and a spine loft held
 ;;                    through garbage collections give the same points after.
+;;   :c11-surface-stacks-owned  the stacks of a C11 bicubic surface fitted to
+;;                    points is given the surface as its owner: none is left
+;;                    without one, the stacks of twenty such surfaces dropped
+;;                    are freed, and one held meanwhile gives the same points.
+;;
+;; What these cases hold is asked for its points through the NLib data the
+;; stacks holds, not through an object that may have copied it.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -180,7 +187,8 @@
 (defparameter *nf-ownership-cases*
   '(:intersection-points-copied
     :new-curve-stacks-owned
-    :input-stacks-released)
+    :input-stacks-released
+    :c11-surface-stacks-owned)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -919,7 +927,10 @@ back."
                                                                     (make-point 2 y 0))))
                              (list 0 1 2 3)))
              (spine (make-object 'linear-curve :geometry-kernel kernel
-                                 :start (make-point 1 0 0) :end (make-point 1 3 0))))
+                                 :start (make-point 1 0 0) :end (make-point 1 3 0)))
+             (grid (loop for y from 0 to 4
+                         collect (loop for x from 0 to 4
+                                       collect (make-point x y (* 0.2 (sin x) (cos y)))))))
         ;; the natives of what the cases work on are made before anything is counted
         (dolist (curve (cons half-circle (cons spine arches)))
           (the-object curve native-curve)
@@ -948,8 +959,13 @@ back."
                  (collect ()
                    (dotimes (n 3) (nf-collect)))
                  (middle (native-curve)
-                   (let ((curve (make-object 'curve :geometry-kernel kernel :native-curve native-curve)))
-                     (the-object curve (point (half (+ (the-object curve u1) (the-object curve u2)))))))
+                   (multiple-value-bind (from to) (kernel-call '#:get-curve-parameter-bounds native-curve)
+                     (kernel-call '#:%get-point-on-curve native-curve (half (+ from to)))))
+                 (on-surface (native-surface)
+                   (list (kernel-call '#:%get-point-on-surface native-surface 0.5 0.5)
+                         (kernel-call '#:%get-point-on-surface native-surface 0.25 0.75)))
+                 (c11-surface ()
+                   (kernel-call '#:interpolate-c11-surface grid))
                  (many (function)
                    #'(lambda () (dotimes (n 20) (funcall function)))))
           (let* ((intersection-points
@@ -998,7 +1014,8 @@ back."
                    (let* ((kept-curve (extended))
                           (kept-loft (spine-loft))
                           (probe #'(lambda ()
-                                     (list (middle kept-curve) (the-object kept-loft (point 0.5 0.5)))))
+                                     (list (middle kept-curve)
+                                           (on-surface (the-object kept-loft native-surface)))))
                           (before (funcall probe))
                           (judged (nf-offenders
                                    :extended-curve (stacks #'extended)
@@ -1007,10 +1024,22 @@ back."
                           (after (progn (collect) (funcall probe))))
                      (cond ((not (eq judged :ok)) judged)
                            ((equalp before after) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (c11-stacks
+                   (let* ((kept (c11-surface))
+                          (before (on-surface kept))
+                          (judged (nf-offenders
+                                   :made (stacks #'c11-surface)
+                                   :freed (nf-freed-later (many #'c11-surface) '(#:n_fitslb)
+                                                          '#:n_enurbs)))
+                          (after (progn (collect) (on-surface kept))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((and (every #'3d-point? before) (equalp before after)) :ok)
                            (t (list :kept-before before :after after))))))
             (list :intersection-points-copied intersection-points
                   :new-curve-stacks-owned new-curve-stacks
-                  :input-stacks-released input-stacks))))))
+                  :input-stacks-released input-stacks
+                  :c11-surface-stacks-owned c11-stacks))))))
 
 (define-object smlib-natives-freed-test (base-object)
 
