@@ -1482,6 +1482,7 @@
 
     if (SM_SUCCESS != brep->Transform(sRef))
      {
+       delete brep;  // the copy made above, until 2026-12-05 left behind
        return(0);
      }
     return(brep);
@@ -1499,13 +1500,16 @@
     sRef.SetCanonical(SmVector3d(x, y, z), SmVector3d(xx, xy, xz), SmVector3d(yx, yy, yz));
     SmVector3d scale(sx, sy, sz);
     
+    // a failure deletes the copy made above, until 2026-12-05 left behind
     if (SM_SUCCESS != brep->TurnToNURBS())
       {
+	delete brep;
 	return(0);
       }
     
     if (SM_SUCCESS != brep->Transform(sRef, &scale))
      {
+       delete brep;
        return(0);
      }
     return(brep);
