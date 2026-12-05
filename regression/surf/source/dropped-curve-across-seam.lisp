@@ -25,6 +25,20 @@
 ;; curves lie on it, climbing from z = 4 to z = 5: one clear of the seam,
 ;; and one across it given in each direction.
 ;;
+;; A surface closed in both directions has two seams, and they meet.  The
+;; second surface is a torus about the z axis, of radius 10 to the middle
+;; of a tube of radius 3; its seams are the circle the tube's section
+;; starts from, in the plane z = 0 on the outside, and the section itself
+;; at y = 0, x > 0, and they meet at (13 0 0).  The curves lie half a unit
+;; outside the tube, so the library's own breaking at the seam does not
+;; see them and the Lisp side breaks them where their closest points on
+;; the torus cross a seam.  One crosses both seams at the meeting point,
+;; one crosses them 1e-7 radian apart: either way there are two crossings
+;; with next to nothing of the curve between them, which the library drops
+;; nothing of, and until 2026-12-05 the whole drop was then an error.  It
+;; is now two pieces that meet at the corner.  A third curve crosses the
+;; two seams well apart and is three pieces, as it was.
+;;
 ;; Each stretch is dropped into a native array of curves that the Lisp
 ;; side makes for the library to fill.  Until 2026-12-05 that array was
 ;; never deleted.  :stretch-array-deleted counts, around one drop, the
@@ -47,7 +61,9 @@
     :across-seam-backward-pieces :across-seam-backward-ends
     :across-seam-single-uv-curve-refused
     :across-seam-is-a-curve
-    :stretch-array-deleted :stretch-array-deleted-on-error))
+    :stretch-array-deleted :stretch-array-deleted-on-error
+    :torus-corner-pieces :torus-corner-ends :torus-corner-meets-at-corner
+    :torus-near-corner-pieces :torus-seams-apart-pieces))
 
 (defparameter *dc-near* 2d-3
   "How near a dropped piece's end must come to the point it was dropped
@@ -90,6 +106,36 @@ from: twice the tolerance drop-curve asks the kernel for.")
     (if (and (< start-off *dc-near*) (< end-off *dc-near*))
         :ok
         (list :start start :start-off start-off :end end :end-off end-off))))
+
+(defun dc-torus (kernel)
+  (make-object 'revolved-surface :geometry-kernel kernel
+               :curve (make-object 'arc-curve :geometry-kernel kernel
+                                   :center (make-point 10 0 0) :radius 3
+                                   :orientation (alignment :top (make-vector 0 -1 0)
+                                                           :right (make-vector 1 0 0)))
+               :axis-point (make-point 0 0 0)
+               :axis-vector (make-vector 0 0 1)))
+
+(defun dc-torus-point (around about tube)
+  "The point at the angle AROUND the z axis and the angle ABOUT the tube's
+middle circle, TUBE from that circle."
+  (let ((out (+ 10 (* tube (cos about)))))
+    (make-point (* out (cos around)) (* out (sin around)) (* tube (sin about)))))
+
+(defun dc-off-torus (kernel around-1 about-1 around-2 about-2)
+  "A curve half a unit outside the torus, from one pair of angles to the other."
+  (make-object 'fitted-curve :geometry-kernel kernel
+               :points (mapcar #'(lambda (n)
+                                   (let ((fraction (/ n 8)))
+                                     (dc-torus-point (+ around-1 (* fraction (- around-2 around-1)))
+                                                     (+ about-1 (* fraction (- about-2 about-1)))
+                                                     3.5)))
+                               (list-of-numbers 0 8))))
+
+(defun dc-pieces-or-error (dropped want)
+  "As dc-count, an error's report in place of the count."
+  (handler-case (dc-count dropped want)
+    (error (condition) (format nil "~a" condition))))
 
 (defun dc-smlib (name)
   "The symbol NAME of the smlib package."
@@ -149,7 +195,9 @@ were before this returns."
            (backward (dc-on-wall kernel sixth (- sixth)))
            (clear-dropped (dc-dropped kernel clear wall))
            (across-dropped (dc-dropped kernel across wall))
-           (backward-dropped (dc-dropped kernel backward wall)))
+           (backward-dropped (dc-dropped kernel backward wall))
+           (torus (dc-torus kernel))
+           (corner-dropped (dc-dropped kernel (dc-off-torus kernel -0.3 -0.3 0.3 0.3) torus)))
       (list
        :clear-of-seam-pieces (dc-count clear-dropped 1)
        :clear-of-seam-ends (let ((start (the-object clear-dropped start)) (end (the-object clear-dropped end)))
@@ -199,6 +247,31 @@ were before this returns."
          #'(lambda ()
              (the-object (dc-dropped kernel (dc-on-wall kernel sixth (* 3 sixth)) wall)
                          uv-curves number-of-elements))
-         :fail-reading? t)))))))
+         :fail-reading? t))
+       :torus-corner-pieces (dc-pieces-or-error corner-dropped 2)
+       ;; the first piece starts and the last ends at the points of the torus under the curve's ends
+       :torus-corner-ends
+       (handler-case
+           (let* ((pieces (list-elements (the-object corner-dropped 3d-curves)))
+                  (start-off (3d-distance (the-object (first pieces) start) (dc-torus-point -0.3 -0.3 3)))
+                  (end-off (3d-distance (the-object (first (last pieces)) end) (dc-torus-point 0.3 0.3 3))))
+             (if (and (< start-off *dc-near*) (< end-off *dc-near*))
+                 :ok
+                 (list :start-off start-off :end-off end-off)))
+         (error (condition) (format nil "~a" condition)))
+       :torus-corner-meets-at-corner
+       (handler-case
+           (let* ((corner (make-point 13 0 0))
+                  (leaves-off (3d-distance (the-object corner-dropped (3d-curves 0) end) corner))
+                  (returns-off (3d-distance (the-object corner-dropped (3d-curves 1) start) corner)))
+             (if (and (< leaves-off *dc-near*) (< returns-off *dc-near*))
+                 :ok
+                 (list :leaves-off leaves-off :returns-off returns-off)))
+         (error (condition) (format nil "~a" condition)))
+       :torus-near-corner-pieces
+       (dc-pieces-or-error (dc-dropped kernel (dc-off-torus kernel -0.3 (+ -0.3 1d-7) 0.3 (+ 0.3 1d-7)) torus)
+                           2)
+       :torus-seams-apart-pieces
+       (dc-pieces-or-error (dc-dropped kernel (dc-off-torus kernel -0.3 -0.1 0.3 0.5) torus) 3))))))
 
 (register-test-definition 'dropped-curve-across-seam-test)

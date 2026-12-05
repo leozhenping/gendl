@@ -2279,6 +2279,42 @@ its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
           (setq before middle)
           (setq after middle)))))
 
+(defun drop-curve-negligible-stretch? (curve start end)
+  "True when CURVE, from parameter START to END, stays within
+*drop-curve-tolerance* of its point at START."
+  (let ((from (the-object curve (point start))))
+    (every #'(lambda (fraction)
+               (<= (3d-distance from (the-object curve (point (+ start (* fraction (- end start))))))
+                   *drop-curve-tolerance*))
+           '(1/4 1/2 3/4 1))))
+
+(defun drop-curve-stretches (curve u1 u2 crossings)
+  "List of (start end start-at-seam? end-at-seam?), one for each stretch of
+CURVE that drop-curve drops by itself: from U1 to the first of CROSSINGS (as
+drop-curve-seam-crossings lists them), between each two, and from the last
+to U2, the four values being drop-curve-seam-stretch's last four arguments.
+
+A stretch over which the curve moves no further than *drop-curve-tolerance*
+is left out.  A curve that passes over the corner of a surface closed in
+both directions (a torus) crosses both seams at one place, and the two
+crossings, found one seam at a time, have between them a stretch some 1e-8
+of the parameter range long, or none, or less than none when they overlap;
+a crossing right at an end of the curve leaves the same between it and that
+end.  The kernel library makes nothing of such a stretch, and until
+2026-12-05 the whole drop was then an error.  What is left out is shorter
+than the gap drop-curve already allows at a seam.  When every stretch is
+that short, all are kept."
+  (let* ((at-seam (make-list (length crossings) :initial-element t))
+         (stretches (mapcar #'list
+                            (cons u1 (mapcar #'rest crossings))
+                            (append (mapcar #'first crossings) (list u2))
+                            (cons nil at-seam)
+                            (append at-seam (list nil)))))
+    (or (remove-if #'(lambda (stretch)
+                       (drop-curve-negligible-stretch? curve (first stretch) (second stretch)))
+                   stretches)
+        stretches)))
+
 ;;
 ;; A curve that crosses the seam of a closed surface is dropped by the
 ;; library's DropAndTrimCurve (the wrapper falls back on it when DropCurve
@@ -2299,16 +2335,12 @@ its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
     (if whole
         whole
         (let* ((crossings (drop-curve-seam-crossings geometry-kernel curve-in surface))
-               ;; one stretch up to each crossing and one after the last
-               (at-seam (make-list (length crossings) :initial-element t))
                (pieces (when crossings
-                         (mapcar #'(lambda (start end start-at-seam? end-at-seam?)
-                                     (drop-curve-seam-stretch geometry-kernel iw-surface iw-curve-in curve-in
-                                                              start end start-at-seam? end-at-seam?))
-                                 (cons u1 (mapcar #'rest crossings))
-                                 (append (mapcar #'first crossings) (list u2))
-                                 (cons nil at-seam)
-                                 (append at-seam (list nil))))))
+                         (mapcar #'(lambda (stretch)
+                                     (destructuring-bind (start end start-at-seam? end-at-seam?) stretch
+                                       (drop-curve-seam-stretch geometry-kernel iw-surface iw-curve-in curve-in
+                                                                start end start-at-seam? end-at-seam?)))
+                                 (drop-curve-stretches curve-in u1 u2 crossings)))))
           (cond ((null crossings)
                  (error "drop-curve: the geometry kernel drops no part of ~s onto ~s." curve-in surface))
                 ((some #'null pieces)

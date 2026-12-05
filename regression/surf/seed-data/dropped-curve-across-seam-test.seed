@@ -4,4 +4,6 @@
   :across-seam-backward-pieces :ok :across-seam-backward-ends :ok
   :across-seam-single-uv-curve-refused :ok
   :across-seam-is-a-curve :ok
-  :stretch-array-deleted :ok :stretch-array-deleted-on-error :ok))
+  :stretch-array-deleted :ok :stretch-array-deleted-on-error :ok
+  :torus-corner-pieces :ok :torus-corner-ends :ok :torus-corner-meets-at-corner :ok
+  :torus-near-corner-pieces :ok :torus-seams-apart-pieces :ok))
