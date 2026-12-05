@@ -643,24 +643,28 @@ with a kernel in it makes a new one at startup (initialize does)."
 
 
 (defmethod curve-on-plane? ((geometry-kernel geometry-kernel) curve plane-point plane-normal &key distance-tolerance)
-  (uffi:with-foreign-objects ((result 'c-boolean) (max-distance-from-plane :double))
+  (uffi:with-foreign-objects ((result 'sm-boolean) (max-distance-from-plane :double))
     (let ((plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
           (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal))))
       (let ((status (iwcurve-on-plane? (kernel-native-curve-iw geometry-kernel curve) plane-point plane-normal 
 				       (to-double-float distance-tolerance) result max-distance-from-plane)))
         (when (/= status iw-ok) (error "iwcurve-on-plane?: IwStatus not OK"))
-        (let ((result (uffi:deref-pointer result 'c-boolean)) (max-distance-from-plane 
+        (let ((result (uffi:deref-pointer result 'sm-boolean)) (max-distance-from-plane 
 							       (uffi:deref-pointer max-distance-from-plane :double)))
-          (values (not (null-pointer-p result)) max-distance-from-plane))))))
+          ;; the kernel's answer is a number, 0 for a curve that is not on
+          ;; the plane.  Until 2026-12-05 it was asked whether it was a null
+          ;; pointer, which on the CFFI Lisps no number is, so that every
+          ;; curve was answered to be on every plane.
+          (values (not (zerop result)) max-distance-from-plane))))))
 
 (defmethod get-curve-dropped-point ((geometry-kernel geometry-kernel) curve point &key distance-tolerance)
-  (uffi:with-foreign-objects ((dropped-parameter :double) (success 'c-boolean) (distance-to-curve :double))
+  (uffi:with-foreign-objects ((dropped-parameter :double) (success 'sm-boolean) (distance-to-curve :double))
     (let ((point3d (iw-make-point3d (get-x point) (get-y point) (get-z point))))
       (let ((status (iwcurve-get-dropped-point (kernel-native-curve-iw geometry-kernel curve) point3d 
 					       (to-double-float distance-tolerance)
                                                dropped-parameter success distance-to-curve)))
         (when (/= status iw-ok) (error "get-curve-dropped-point: IwStatus not OK")))
-      (let ((success (uffi:deref-pointer success 'c-boolean))
+      (let ((success (uffi:deref-pointer success 'sm-boolean))
             (dropped-parameter (uffi:deref-pointer dropped-parameter :double))
             (distance-to-curve (uffi:deref-pointer distance-to-curve :double)))
         (when (not (zerop success)) (values dropped-parameter distance-to-curve))))))
@@ -1154,7 +1158,7 @@ You may be able to specify :error-on-invalid? nil into the failing operation, to
 this to be a warning instead of an error.~%"))))))
 
 (defmethod brep-validate-and-update-tolerances ((geometry-kernel geometry-kernel) native-brep)
-  (uffi:with-foreign-objects ((rbTolerancesViolatedOrUpdated 'c-boolean)
+  (uffi:with-foreign-objects ((rbTolerancesViolatedOrUpdated 'sm-boolean)
                               (rdMaxEdgeUVTrimCurveGap :double)
                               (rdMaxVertexEdgeGap :double)
                               (rdMaxVertexFaceGap :double))
@@ -1167,7 +1171,7 @@ this to be a warning instead of an error.~%"))))))
       (setq new-brep (tag-pointer new-brep 'iw-brep))
       (finalize new-brep #'(lambda(brep) (delete-iwbrep* brep)))
       (values new-brep
-              (uffi:deref-pointer rbTolerancesViolatedOrUpdated  'c-boolean)
+              (uffi:deref-pointer rbTolerancesViolatedOrUpdated  'sm-boolean)
               (uffi:deref-pointer rdMaxEdgeUVTrimCurveGap :double)
               (uffi:deref-pointer rdMaxVertexEdgeGap :double)
               (uffi:deref-pointer rdMaxVertexFaceGap :double)))))
@@ -1448,10 +1452,10 @@ kernel library does not answer the count.")
 edges it has (none when it is closed); and whether any face failed to
 tessellate.  The second and third are nil with a kernel library that does not
 answer them (*lamina-edges-unanswered*)."
-  (uffi:with-foreign-objects ((rbFailedFaces 'c-boolean) (rlNumLamina :unsigned-long))
+  (uffi:with-foreign-objects ((rbFailedFaces 'sm-boolean) (rlNumLamina :unsigned-long))
 
-    ;; the kernel writes an int where c-boolean has room for a long
-    (setf (uffi:deref-pointer rbFailedFaces 'c-boolean) 0
+    ;; a kernel library that does not answer them writes neither
+    (setf (uffi:deref-pointer rbFailedFaces 'sm-boolean) 0
           (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*)
 
     (let ((result (brep-to-poly-brep-conversion 
@@ -1471,8 +1475,7 @@ answer them (*lamina-edges-unanswered*)."
              (answered? (/= (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*))
              (lamina-edges (and answered? (uffi:deref-pointer rlNumLamina :unsigned-long)))
              (failed-faces? (and answered?
-                                 (not (zerop (ldb (byte 32 0)
-                                                  (uffi:deref-pointer rbFailedFaces 'c-boolean)))))))
+                                 (not (zerop (uffi:deref-pointer rbFailedFaces 'sm-boolean))))))
         (when *debug?* (print-variables lamina-edges failed-faces?))
         (cond ((delete-iwpolybrep-present?)
                (finalize result #'(lambda (poly-brep) (delete-iwpolybrep poly-brep))))
@@ -2831,53 +2834,70 @@ drops ~a of the ~a stretches between the crossings onto it."
                                                    &allow-other-keys)
   
   (declare (ignore manifold?))
-  
-  (let ((first-brep (iwbrep-copy (iw-context geometry-kernel) (the-object first-brep %native-brep%)))
-                
-        (other-brep (iwbrep-copy (iw-context geometry-kernel) (the-object other-brep %native-brep%)))
-        
+
+  ;;
+  ;; The kernel entry is handed a copy of each brep.  When it succeeds the
+  ;; kernel has deleted both; when it fails it has deleted neither (see
+  ;; closed-boolean-operation), and they are deleted here.  Until 2026-12-05
+  ;; a failure left both allocated.
+  ;;
+  (let (;; asked for before anything is copied: an object that is no brep
+        ;; signals its error here
+        (natives (list (the-object first-brep %native-brep%) (the-object other-brep %native-brep%)))
+        (copies nil)
+        (in-kernel? nil)
         ;; the kernel entry answers an array of its own; until 2026-12-05 one
         ;; was made here first, replaced by that answer and never given back
         (result-array nil))
 
+    (unwind-protect
+         (progn
+           (dolist (native natives)
+             (setq copies (nconc copies (list (iwbrep-copy (iw-context geometry-kernel) native)))))
 
-
-    (setq result-array (closed-boolean-separate (iw-context geometry-kernel)
-                                                first-brep
-                                                other-brep
-                                                approximation-tolerance
-                                                angle-tolerance))
+           (setq in-kernel? t)
+           (setq result-array (closed-boolean-separate (iw-context geometry-kernel)
+                                                       (first copies)
+                                                       (second copies)
+                                                       approximation-tolerance
+                                                       angle-tolerance))
+           (setq in-kernel? nil)
     
-    
-    ;;(setq *result* result-array) (break)
-    
-    (if (null-pointer-p result-array)
-        (error "Bummer! The extract-separate operation failed.~%")
-      (let ((breps (mapcar #'(lambda(address)
-                               (tag-pointer address 'iw-brep))
-                           (extract-tarraybrepp (tag-pointer  result-array 'iw-tarraybrepp)))))
+           (if (null-pointer-p result-array)
+               (error "Bummer! The extract-separate operation failed.~%")
+               (let ((breps (progn
+                              ;; the kernel has deleted both copies
+                              (setq copies nil)
+                              (mapcar #'(lambda(address)
+                                          (tag-pointer address 'iw-brep))
+                                      (extract-tarraybrepp (tag-pointer  result-array 'iw-tarraybrepp))))))
         
-        (dolist (brep breps)  
+                 (dolist (brep breps)  
           
-          (when sew-and-orient?
-            (iwbrep-sew-and-orient brep)
-            (iwbrep-shrink-geometry brep))
-          (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
-            (iwaobject-addlong brep (iw-context geometry-kernel) brep-id))
+                   (when sew-and-orient?
+                     (iwbrep-sew-and-orient brep)
+                     (iwbrep-shrink-geometry brep))
+                   (let ((brep-id (read-from-string (subseq (string (gensym)) 1))))
+                     (iwaobject-addlong brep (iw-context geometry-kernel) brep-id))
           
 
-          (finalize brep #'(lambda(res)
-                             (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
-                             (delete-iwbrep* (tagged-pointer-address res)))))
+                   (finalize brep #'(lambda(res)
+                                      (when *debug?* (format t "Deleting merged b-rep ~a.~%" res))
+                                      (delete-iwbrep* (tagged-pointer-address res)))))
         
-        ;; The array is the kernel entry's own copy of its list of the
-        ;; breps, made for this caller.  The breps have their finalizers;
-        ;; the array goes back now.  Until 2026-12-05 it never did.
-        (delete-tarraybrepp result-array)
+                 ;; The array is the kernel entry's own copy of its list of the
+                 ;; breps, made for this caller.  The breps have their finalizers;
+                 ;; the array goes back now.  Until 2026-12-05 it never did.
+                 (delete-tarraybrepp result-array)
         
-        
-        
-        breps))))
+                 breps)))
+
+      ;; A call that was left with the kernel still in it (an error signaled
+      ;; from inside the kernel) leaves the copies in a state nothing is
+      ;; known of: those are left alone.
+      (unless in-kernel?
+        (dolist (copy copies)
+          (delete-iwbrep* copy))))))
 
                 
 
@@ -2895,45 +2915,65 @@ drops ~a of the ~a stretches between the crossings onto it."
   
   (declare (ignore sew-and-orient? manifold?))
 
-  
+  ;;
+  ;; A copy is made of every brep, and the first is combined with each of
+  ;; the others in turn.  An operation that succeeds answers its first
+  ;; operand, changed in place, and the kernel has deleted the second.  One
+  ;; that fails has deleted neither: SmMerge::ManifoldBoolean (usd-brep,
+  ;; SmMerge.cpp) deletes its other brep as the last thing it does before
+  ;; it answers success, and returns from every error before that.  So when
+  ;; an operation fails, or an error is signaled anywhere else on the way,
+  ;; the copies no operation has consumed are deleted here: the two
+  ;; operands, and the copies not reached yet.  Until 2026-12-05 they were
+  ;; all left allocated, as the one copy made was when a later object
+  ;; turned out to be no brep; and with no brep to combine the first with,
+  ;; the copy of the first was left and nil was answered or finalized.
+  ;;
+  (unless rest-breps
+    (error "closed-boolean-operation needs a brep to combine the first with, and was given none."))
 
-  (progn ;;bt:with-lock-held (*smlib-lock*)
-  
-    (let ((operation (symbol-value (glisp:intern (make-keyword (string-append "iw-boolean-operation-type#" 
+  (let ((operation (symbol-value (glisp:intern (make-keyword (string-append "iw-boolean-operation-type#" 
 									      (string operation))) :smlib)))
-	  (first-brep (iwbrep-copy (iw-context geometry-kernel) (the-object first-brep %native-brep%)))
-                
-	  (rest-breps (mapcar #'(lambda(brep) (iwbrep-copy (iw-context geometry-kernel) brep))
-			      (mapsend rest-breps :%native-brep%)))
-	  result-brep)
-    
-      (dolist (other-brep rest-breps)
+        ;; asked for before anything is copied: an object that is no brep
+        ;; signals its error here
+        (natives (cons (the-object first-brep %native-brep%) (mapsend rest-breps :%native-brep%)))
+        ;; the copies no operation has consumed, the result so far first
+        (copies nil)
+        (in-kernel? nil))
 
-	(setq result-brep (closed-boolean (iw-context geometry-kernel)
-					  operation
-					  first-brep
-					  other-brep
-					  approximation-tolerance
-					  angle-tolerance))
-      
-	(when (null-pointer-p result-brep)
-	  (error "Bummer, the boolean operation failed.~%"))
-      
-	(setq first-brep result-brep))
+    (unwind-protect
+         (progn
+           (dolist (native natives)
+             (setq copies (nconc copies (list (iwbrep-copy (iw-context geometry-kernel) native)))))
 
-    
-      (setq result-brep (tag-pointer result-brep 'iw-brep))
-      
-      (finalize result-brep #'(lambda(res)
-				(when *debug?* (format t "Deleting boolean result ~a.~%" res))
-				(delete-iwbrep*  res)))
-      
-      #+nil
-      (finalize result-brep #'(lambda(res)
-				(when *debug?* (format t "Deleting boolean result ~a.~%" res))
-				(delete-iwbrep (tagged-pointer-address res))))
-    
-      result-brep)))
+           (loop while (rest copies)
+                 do (setq in-kernel? t)
+                    (let ((result (closed-boolean (iw-context geometry-kernel)
+                                                  operation
+                                                  (first copies)
+                                                  (second copies)
+                                                  approximation-tolerance
+                                                  angle-tolerance)))
+                      (setq in-kernel? nil)
+
+                      (when (null-pointer-p result)
+                        (error "Bummer, the boolean operation failed.~%"))
+
+                      (setq copies (cons result (cddr copies)))))
+
+           (let ((result-brep (tag-pointer (first copies) 'iw-brep)))
+             ;; the result is its finalizer's from here
+             (setq copies nil)
+             (finalize result-brep #'(lambda(res)
+                                       (when *debug?* (format t "Deleting boolean result ~a.~%" res))
+                                       (delete-iwbrep*  res)))
+             result-brep))
+
+      ;; A call that was left with the kernel still in it (an error signaled
+      ;; from inside the kernel) leaves its two operands in a state nothing
+      ;; is known of: those are left alone, and the copies after them go.
+      (dolist (copy (if in-kernel? (cddr copies) copies))
+        (delete-iwbrep* copy)))))
 
 
 

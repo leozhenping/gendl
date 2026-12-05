@@ -199,8 +199,11 @@ extern "C" {
 							   )
 
   {
-    SmBoolean xrbFailedFaces;
-    ULONG xrlNumLamina;
+    // The kernel can answer success with no poly brep (it takes every face
+    // to be hidden then) before it has counted the lamina edges, so the
+    // count starts out as an answer.
+    SmBoolean xrbFailedFaces = FALSE;
+    ULONG xrlNumLamina = 0;
     
     // SmPolyBrep *polybrep = pBrep->new(crContext) SmPolyBrep(SM_EFF_ZERO);
     SmPolyBrep *polybrep = NULL;
@@ -208,6 +211,13 @@ extern "C" {
     SmStatus result = pBrep->ConvertToPolyBrep
       (polybrep, xrbFailedFaces, xrlNumLamina, dCHTol, dCrvTessAngle, dSrfTessAngle, dMax3DEdge,
        dMaxAspect, FALSE, bSmoothResults);
+
+    // Nothing is left to delete when the conversion fails: the kernel sets
+    // the pointer it is handed to null first and to the poly brep last, when
+    // nothing can fail any more, and until then the poly brep belongs to its
+    // tessellator, which deletes it when the conversion returns
+    // (SmBrep::ConvertToPolyBrep in usd-brep's SmBrep.cpp, SmTess::~SmTess in
+    // SmTess.cpp).
     if (result != SM_SUCCESS)
       return NULL;
 

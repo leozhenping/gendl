@@ -210,6 +210,76 @@
 ;;                    An smlib system from before the count was answered is
 ;;                    judged by the output alone.
 ;;
+;; The cases of nf-fifth-round-checks are of what the fourth round listed
+;; and left (2026-12-05, fifth round):
+;;
+;;   :kernel-booleans-read  an answer the kernel writes as an SmBoolean, an
+;;                    int, to a variable it is handed is read as that int.
+;;                    The variable was made and read as a long, twice as
+;;                    wide, and the half the kernel never wrote decided the
+;;                    answer.  Asked for: whether the tolerances of a box
+;;                    were updated when they were validated (0 or 1, and the
+;;                    tolerances-updated? of a validated-solid, which
+;;                    signaled an error at any other number); whether a
+;;                    curve is on a plane, for one that is and one that is
+;;                    not (until then every curve was answered to be on
+;;                    every plane: the number was asked whether it was a
+;;                    null pointer); and whether a point was dropped on a
+;;                    curve (a failed drop was answered as a success at
+;;                    parameter 0.0 wherever the unwritten half was not
+;;                    zero).  Each answer is held against the int that the
+;;                    kernel entry left in the variable (nf-int-written),
+;;                    and before each the stack such variables are made on
+;;                    is filled with ones (nf-dirty-foreign-stack), so that
+;;                    what the kernel does not write is not zero by luck.
+;;   :failed-boolean-released  the boolean of a solid with others
+;;                    (closed-boolean-operation, which united-solid,
+;;                    subtracted-solid and intersected-solid are made with)
+;;                    and the separating one (closed-boolean-separate-operation)
+;;                    make a copy of each brep for the kernel, and when an
+;;                    operation fails the kernel has deleted none of them.
+;;                    The copies made and the breps deleted are counted: when
+;;                    the kernel refuses the operation (a slice by a solid,
+;;                    which it has only for a sheet; were it to make one,
+;;                    nothing is asked), when its entry is made to answer
+;;                    that the first operation failed, or the second (the
+;;                    first having deleted one copy itself), when the
+;;                    separating entry is, when a later object is no brep
+;;                    (nothing is copied before that is known), and with no
+;;                    brep to combine the first with (an error before
+;;                    anything is made).  Until then every copy the kernel
+;;                    had not deleted was left.  A union, a difference and an
+;;                    intersection asked for after all that are what they
+;;                    always were.
+;;   :reduced-curve-stacks  reduce-curve-degree makes one stacks, for the
+;;                    curve it answers, which that curve then owns and
+;;                    which is freed when no curve is answered.  Until
+;;                    then it also handed the kernel entry the stacks of
+;;                    the curve it was given.  For a curve that owns none
+;;                    (one the kernel made of a brep's edge) it made one
+;;                    more, which nothing ever freed.  For a curve that
+;;                    owns more than one (a fitted curve of degree 4) it
+;;                    handed the entry a list where a pointer is wanted:
+;;                    an error of type, signaled after the new curve's
+;;                    stacks was made and before anything owned it.  The
+;;                    stacks made and left are counted for both curves
+;;                    (nf-stacks-counts), and the Beziers of the fitted
+;;                    curve, which are found through a reduction, are
+;;                    asked for.
+;;   :native-read-quiet  reading a file of the kernel's own format with
+;;                    :quiet? t writes nothing on the C standard output.
+;;                    Until then the kernel library printed the file's
+;;                    name at every read ("Input file is: ..."), which no
+;;                    caller could stop.  A box is written, read back
+;;                    while what is written to file descriptor 1 is caught
+;;                    (nf-c-output), and must come back as one brep.
+;;                    Where the output cannot be caught the case answers
+;;                    :ok on the brep alone.  Nothing tells a kernel
+;;                    library built before then from one built since but
+;;                    the line itself, so with such a library the case
+;;                    answers what was printed and the test fails: the
+;;                    library is to be built again.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -225,7 +295,8 @@
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
 ;; nf-ownership-checks and nf-leftover-checks where it is from before
-;; read-tarraypoint3d.
+;; read-tarraypoint3d, and the cases of nf-fifth-round-checks where it is from
+;; before delete-merge-breps-array.
 ;;
 
 (defparameter *nf-review-cases*
@@ -260,6 +331,13 @@
     :poly-brep-quiet)
   "The cases of nf-leftover-checks, in the order it answers them.")
 
+(defparameter *nf-fifth-round-cases*
+  '(:kernel-booleans-read
+    :failed-boolean-released
+    :reduced-curve-stacks
+    :native-read-quiet)
+  "The cases of nf-fifth-round-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -270,7 +348,8 @@
                                    :one-call-arrays-deleted)
                                  *nf-review-cases*
                                  *nf-ownership-cases*
-                                 *nf-leftover-cases*))
+                                 *nf-leftover-cases*
+                                 *nf-fifth-round-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1367,6 +1446,264 @@ left undone."
                   :failed-merge-released failed-merge
                   :poly-brep-quiet poly-brep-quiet))))))
 
+(defun nf-dirty-foreign-stack ()
+  "Fills 64 kilobytes of the stack that foreign variables are made on with
+bytes of all ones, where CFFI is there to do it with, and gives them back: a
+variable made there afterwards starts out as all ones and not, as it does in
+a process that has made few of them, as whatever was there.  That is in no
+way a promise of the Lisp's, only what SBCL does; where it does something
+else the variable starts as it would have."
+  (let ((cffi (find-package :cffi)))
+    (when cffi
+      (eval `(,(find-symbol (string '#:with-foreign-object) cffi) (bytes :unsigned-char 65536)
+               (dotimes (n 65536)
+                 (setf (,(find-symbol (string '#:mem-aref) cffi) bytes :unsigned-char n) 255))))
+      t)))
+
+(defun nf-int-written (function name position)
+  "Two values: what FUNCTION, of no arguments, answered, as the list of its
+values, or :signaled when it ended in an error; and the C int found, each
+time the smlib function named NAME returned meanwhile, in the variable it
+had been handed the address of as its argument number POSITION, counted from
+0, the newest first.  NAME is put back as it was before this returns."
+  (let* ((symbol (nf-symbol name))
+         (original (fdefinition symbol))
+         (read (find-symbol (string '#:mem-ref) (find-package :cffi)))
+         (written nil) (answer nil))
+    (unwind-protect
+         (progn
+           (setf (fdefinition symbol)
+                 #'(lambda (&rest arguments)
+                     (multiple-value-prog1 (apply original arguments)
+                       (push (funcall read (nth position arguments) :int) written))))
+           (setq answer (handler-case (multiple-value-list (funcall function))
+                          (error () :signaled))))
+      (setf (fdefinition symbol) original))
+    (values answer written)))
+
+(defun nf-fifth-round-checks (kernel)
+  "Plist of *nf-fifth-round-cases*: what 2026-12-05's fourth round listed and
+left."
+  (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+      (loop for key in *nf-fifth-round-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (box-brep (the-object box %native-brep%))
+             ;; in the plane z = 0, and not in it
+             (flat (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 2 0)
+                                                      (make-point 3 2 0) (make-point 4 0 0))))
+             (bent (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 2 1)
+                                                      (make-point 3 2 -1) (make-point 4 0 2))))
+             (origin (make-point 0 0 0))
+             (up (make-vector 0 0 1))
+             (near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                :center (make-point 1 1 1)))
+             (third (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                 :center (make-point -1 1 -1)))
+             ;; of degree 4, so that its native curve owns more than one stacks
+             (fitted (make-object 'fitted-curve :geometry-kernel kernel :degree 4
+                                  :points (list (make-point 0 0 0) (make-point 1 2 0)
+                                                (make-point 2 3 1) (make-point 3 2 0)
+                                                (make-point 4 0 0) (make-point 5 -1 1)
+                                                (make-point 6 0 0))))
+             (tolerances (let ((united (make-object 'united-solid :geometry-kernel kernel
+                                                    :brep box :other-brep near)))
+                           (list :approximation-tolerance (the-object united approximation-tolerance)
+                                 :angle-tolerance (the-object united angle-tolerance))))
+             (null-pointer (and (find-package :cffi)
+                                (funcall (find-symbol (string '#:null-pointer) (find-package :cffi))))))
+        ;; the natives of what the cases work on are made before anything is counted
+        (dolist (curve (list flat bent))
+          (the-object curve native-curve-iw))
+        (dolist (solid (list near third))
+          (the-object solid %native-brep%))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (on-plane (curve wanted)
+                   (nf-dirty-foreign-stack)
+                   (multiple-value-bind (answer written)
+                       (nf-int-written #'(lambda ()
+                                           (kernel-call '#:curve-on-plane? curve origin up
+                                                        :distance-tolerance 1d-6))
+                                       '#:iwcurve-on-plane? 4)
+                     (if (and (listp answer) (eq (first answer) wanted)
+                              (eql (first written) (if wanted 1 0)))
+                         :ok
+                         (list :answered (if (listp answer) (first answer) answer)
+                               :kernel-wrote (first written)))))
+                 (dropped (point tolerance)
+                   (nf-dirty-foreign-stack)
+                   (multiple-value-bind (answer written)
+                       (nf-int-written #'(lambda ()
+                                           (kernel-call '#:get-curve-dropped-point flat point
+                                                        :distance-tolerance tolerance))
+                                       '#:iwcurve-get-dropped-point 4)
+                     (if (and (listp answer) (integerp (first written))
+                              (eq (null (first answer)) (zerop (first written))))
+                         :ok
+                         (list :answered answer :kernel-wrote (first written)))))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (closed-boolean (operation first &rest others)
+                   (apply #'kernel-call '#:closed-boolean-operation
+                          :first-brep first :rest-breps others :operation operation tolerances))
+                 (failing-from (count function)
+                   ;; the kernel entry answers that it failed, and is not
+                   ;; called, from its call number COUNT on
+                   (let* ((entry (nf-symbol '#:closed-boolean))
+                          (original (fdefinition entry))
+                          (calls 0))
+                     (unwind-protect
+                          (progn
+                            (setf (fdefinition entry)
+                                  #'(lambda (&rest arguments)
+                                      (if (>= (incf calls) count)
+                                          null-pointer
+                                          (apply original arguments))))
+                            (funcall function))
+                       (setf (fdefinition entry) original))))
+                 (copies-released (function &key (at-least 0) (error? t))
+                   ;; :ok when FUNCTION ended in an error and at least as
+                   ;; many breps were deleted meanwhile as copies were
+                   ;; made, less the ones the kernel itself deleted
+                   (nf-collect)
+                   (multiple-value-bind (counts signaled?)
+                       (nf-calls function '(#:iwbrep-copy #:delete-iwbrep))
+                     (destructuring-bind (copies deleted) counts
+                       (cond ((and (not signaled?) (eq error? :either)) :ok)
+                             ((and signaled? (>= copies at-least) (>= deleted (- copies at-least))) :ok)
+                             (t (list :signaled signaled? :copies copies :deleted deleted)))))))
+          (let* ((kernel-booleans
+                   (if (not (find-package :cffi))
+                       :ok
+                       (nf-offenders
+                        :tolerances-updated
+                        (progn
+                          (nf-dirty-foreign-stack)
+                          (multiple-value-bind (answer written)
+                              (nf-int-written #'(lambda ()
+                                                  (kernel-call '#:brep-validate-and-update-tolerances
+                                                               box-brep))
+                                              '#:iwbrep-validate-and-update-tolerances 2)
+                            (if (and (listp answer) (member (second answer) '(0 1))
+                                     (eql (second answer) (first written)))
+                                :ok
+                                (list :answered (if (listp answer) (second answer) answer)
+                                      :kernel-wrote (first written)))))
+                        :validated-solid
+                        (progn
+                          (nf-dirty-foreign-stack)
+                          (let ((updated? (handler-case
+                                              (the-object (make-object 'validated-solid
+                                                                       :geometry-kernel kernel :brep box)
+                                                          tolerances-updated?)
+                                            (error () :signaled))))
+                            (if (member updated? '(nil t))
+                                :ok
+                                (list :tolerances-updated? updated?))))
+                        :curve-on-plane (on-plane flat t)
+                        :curve-off-plane (on-plane bent nil)
+                        ;; the kernel is not held to which drop succeeds,
+                        ;; only the answer to what the kernel said
+                        :dropped-point-below (dropped (make-point 2 1 0) 10.0)
+                        :dropped-point-far (dropped (make-point 2 50 0) 0.001))))
+                 (failed-boolean
+                   (if (not null-pointer)
+                       :ok
+                       (let (;; the number of the kernel's slice operation
+                             ;; (usd-brep, inc/SmCoreTypes.h), under a name made
+                             ;; for it and bound only while it is asked for
+                             (slice (intern "IW-BOOLEAN-OPERATION-TYPE#SLICE" (find-package :smlib))))
+                         (nf-offenders
+                          :kernel-refuses
+                          (progv (list slice) (list 10)
+                            (copies-released #'(lambda () (closed-boolean :slice box near))
+                                             :error? :either))
+                          :first-operation-fails
+                          (copies-released #'(lambda ()
+                                               (failing-from 1 #'(lambda ()
+                                                                   (closed-boolean :union box near third)))))
+                          ;; the first operation deletes one copy itself
+                          :second-operation-fails
+                          (copies-released #'(lambda ()
+                                               (failing-from 2 #'(lambda ()
+                                                                   (closed-boolean :union box near third))))
+                                           :at-least 1)
+                          :separate-fails
+                          (progn
+                            (nf-collect)
+                            (multiple-value-bind (counts signaled?)
+                                (nf-calls #'(lambda ()
+                                              (apply #'kernel-call '#:closed-boolean-separate-operation
+                                                     :first-brep box :other-brep near tolerances))
+                                          '(#:iwbrep-copy #:delete-iwbrep)
+                                          :instead (list '#:closed-boolean-separate null-pointer))
+                              (destructuring-bind (copies deleted) counts
+                                (if (and signaled? (= copies 2) (>= deleted 2))
+                                    :ok
+                                    (list :signaled signaled? :copies copies :deleted deleted)))))
+                          :not-a-brep
+                          (copies-released #'(lambda () (closed-boolean :union box near flat)))
+                          :no-other-breps
+                          (copies-released #'(lambda () (closed-boolean :union box)))
+                          :booleans-after
+                          (let ((union (the-object (make-object 'united-solid :geometry-kernel kernel
+                                                                :brep box :other-brep (list near third))
+                                                   volume))
+                                (difference (the-object (make-object 'subtracted-solid
+                                                                     :geometry-kernel kernel
+                                                                     :brep box :other-brep (list near third))
+                                                        volume))
+                                (intersection (the-object (make-object 'intersected-solid
+                                                                       :geometry-kernel kernel
+                                                                       :brep box :other-brep near)
+                                                          volume)))
+                            (if (and (close-to? union 60) (close-to? difference 12)
+                                     (close-to? intersection 6))
+                                :ok
+                                (list :union union :difference difference
+                                      :intersection intersection)))))))
+                 (reduced-curve-stacks
+                   (let (;; a curve the kernel makes of a brep's edge owns no stacks
+                         (edge-native (kernel-call '#:kernel-native-curve
+                                                   (the-object box (edges 0))))
+                         (fitted-native (the-object fitted native-curve)))
+                     (nf-offenders
+                      :curve-owning-none
+                      (nf-stacks-judged
+                       (nf-stacks-counts #'(lambda ()
+                                             (kernel-call '#:reduce-curve-degree edge-native 1d-2))))
+                      :curve-owning-several
+                      (nf-stacks-judged
+                       (nf-stacks-counts #'(lambda ()
+                                             (kernel-call '#:reduce-curve-degree fitted-native 1d-3))))
+                      :beziers-of-such-a-curve
+                      (let ((beziers (handler-case (the-object fitted native-beziers)
+                                       (error () :signaled))))
+                        (if (and (typep beziers 'sequence) (plusp (length beziers)))
+                            :ok
+                            (list :native-beziers beziers))))))
+                 (native-read-quiet
+                   (let ((file (namestring (glisp:temporary-file :extension "iwp")))
+                         (read nil))
+                     (unwind-protect
+                          (progn
+                            (kernel-call '#:write-native-file file :breps (list box) :quiet? t)
+                            (let* ((text (nf-c-output
+                                          #'(lambda ()
+                                              (setq read (kernel-call '#:read-native-file file
+                                                                      :quiet? t)))))
+                                   (breps (length (getf read :breps))))
+                              (cond ((/= breps 1) (list :breps-read breps))
+                                    ((plusp (length text)) (list :printed text))
+                                    (t :ok))))
+                       (when (probe-file file) (delete-file file))))))
+            (list :kernel-booleans-read kernel-booleans
+                  :failed-boolean-released failed-boolean
+                  :reduced-curve-stacks reduced-curve-stacks
+                  :native-read-quiet native-read-quiet))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1407,7 +1744,8 @@ left undone."
          (nf-array-checks (the kernel))
          (nf-review-checks (the kernel))
          (nf-ownership-checks (the kernel))
-         (nf-leftover-checks (the kernel)))))))
+         (nf-leftover-checks (the kernel))
+         (nf-fifth-round-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

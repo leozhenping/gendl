@@ -27,4 +27,8 @@
   :reduced-curve-beziers :ok
   :mesh-arrays-deleted :ok
   :failed-merge-released :ok
-  :poly-brep-quiet :ok))
+  :poly-brep-quiet :ok
+  :kernel-booleans-read :ok
+  :failed-boolean-released :ok
+  :reduced-curve-stacks :ok
+  :native-read-quiet :ok))
