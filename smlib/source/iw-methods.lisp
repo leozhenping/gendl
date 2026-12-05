@@ -1075,7 +1075,29 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
 
 ;;IwBrep
 
+(defun delete-merge-breps-array (array)
+  "Deletes the native array of brep copies that merge-breps made for its
+kernel call, and first every copy still in it.  The kernel entry empties the
+array, so a copy is still in it only when the entry was never reached."
+  (dolist (brep (extract-tarraybrepp array))
+    (delete-iwbrep* brep))
+  (delete-tarraybrepp array))
+
 (defmethod merge-breps ((geometry-kernel geometry-kernel) &key breps operation)
+  ;;
+  ;; The kernel entry takes over the copies it is handed, whatever it
+  ;; answers: on success one of them is the result and it has deleted the
+  ;; others; when an operation fails it deletes them all (a kernel library
+  ;; built before 2026-12-05 leaves them allocated then).  The array that
+  ;; carries them is made for the one call and goes back however the call
+  ;; is left, with any copy still in it, which is every copy made when an
+  ;; error is signaled before the kernel has them.  Until 2026-12-05 the
+  ;; error for a failed operation was signaled with the array still
+  ;; allocated, and a list of no breps went to the kernel, which read
+  ;; before the start of the empty array.
+  ;;
+  (unless breps
+    (error "merge-breps needs at least one brep, and was given none."))
   (let ((brep-dummy (make-brep geometry-kernel))
         (operation-num (symbol-value
                         (glisp:intern (concatenate 'string
@@ -1083,23 +1105,18 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                                              "#"
                                              (symbol-name operation)) :smlib))))
 
-    (let ((native-breps 
-           ;;(mapcar #'(lambda(brep) (the-object brep %native-brep%)) breps)
-           (mapcar #'(lambda(brep) (brep-copy geometry-kernel brep))
-                   breps)))
-    
-      (let ((native-breps-array (make-tarraybrepp native-breps)))
-        (let ((brep (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
-                                 'iw-brep)))
-          
-          (when (null-pointer-p brep)
-            (error "iwbrep-merge-breps failed for ~s~%" (mapsend breps :root-path)))
-          
-          (finalize brep #'(lambda(obj) (delete-iwbrep* obj)))
-          
-          (delete-tarraybrepp native-breps-array)
-            
-          brep)))))
+    (let ((brep (with-native-array (native-breps-array (make-tarraybrepp) delete-merge-breps-array)
+                  (dolist (brep breps)
+                    (tarraybrepp-add native-breps-array (brep-copy geometry-kernel brep)))
+                  (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
+                               'iw-brep))))
+
+      (when (null-pointer-p brep)
+        (error "iwbrep-merge-breps failed for ~s~%" (mapsend breps :root-path)))
+
+      (finalize brep #'(lambda(obj) (delete-iwbrep* obj)))
+
+      brep)))
 
 
 
@@ -1407,12 +1424,36 @@ A library built before the entry was added has not."
 
 (defvar *poly-brep-kept-warned?* nil)
 
+;;
+;; The conversion counts the lamina edges of the poly brep it makes (a
+;; closed one has none) and says whether any face failed to tessellate.
+;; Until 2026-12-05 the kernel library printed both on the C standard
+;; output at every conversion, where a program could not read them and
+;; could not stop them, and never wrote them to the two variables it is
+;; passed for them.  It now writes them there and prints nothing;
+;; make-poly-brep answers them as its second and third values and prints
+;; them when *debug?* is on.  A library built before then leaves the
+;; variables as they were: the count is set to this value before the call,
+;; and one that is still this value afterwards was not answered.
+;;
+(defparameter *lamina-edges-unanswered* #xFFFFFFFF
+  "What make-poly-brep sets the count of lamina edges to before the kernel
+call: a count no poly brep has.  Still there afterwards, it says that the
+kernel library does not answer the count.")
+
 (defmethod make-poly-brep ((geometry-kernel geometry-kernel) brep
                            &key (dCHTol 0.0) (dCrvTessAngle 0.0) (dSrfTessAngle 0.0) (dMax3DEdge 0.0)
                                 (dMaxAspect 0.0)  (bSmoothResults 1))
-  
+  "Three values: the native poly brep made of the native BREP; how many lamina
+edges it has (none when it is closed); and whether any face failed to
+tessellate.  The second and third are nil with a kernel library that does not
+answer them (*lamina-edges-unanswered*)."
   (uffi:with-foreign-objects ((rbFailedFaces 'c-boolean) (rlNumLamina :unsigned-long))
-    
+
+    ;; the kernel writes an int where c-boolean has room for a long
+    (setf (uffi:deref-pointer rbFailedFaces 'c-boolean) 0
+          (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*)
+
     (let ((result (brep-to-poly-brep-conversion 
                    ;;(iw-context geometry-kernel)
                    brep 
@@ -1426,7 +1467,13 @@ A library built before the entry was added has not."
                    rlNumLamina)))
       
       (when (null-pointer-p result) (error "IwPolyBrep creation failed~%"))
-      (let ((result (tag-pointer result 'iw-poly-brep)))
+      (let* ((result (tag-pointer result 'iw-poly-brep))
+             (answered? (/= (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*))
+             (lamina-edges (and answered? (uffi:deref-pointer rlNumLamina :unsigned-long)))
+             (failed-faces? (and answered?
+                                 (not (zerop (ldb (byte 32 0)
+                                                  (uffi:deref-pointer rbFailedFaces 'c-boolean)))))))
+        (when *debug?* (print-variables lamina-edges failed-faces?))
         (cond ((delete-iwpolybrep-present?)
                (finalize result #'(lambda (poly-brep) (delete-iwpolybrep poly-brep))))
               ((not *poly-brep-kept-warned?*)
@@ -1434,7 +1481,7 @@ A library built before the entry was added has not."
                (warn "The memory of a poly brep is not given back: this kernel library ~
                       cannot do that; one built from the current smlib/kernel can.  ~
                       (Said once.)")))
-        result))))
+        (values result lamina-edges failed-faces?)))))
 
 
 
@@ -1447,47 +1494,38 @@ A library built before the entry was added has not."
       (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
   
 (defmethod poly-brep-get-brep-mesh ((geometry-kernel geometry-kernel) native-poly-brep)
-  (let ((vertex-counts (make-tarrayulong))
-        (vertex-indices (make-tarrayulong))
-        (normal-indices (make-tarrayulong))
-        (3d-points (make-tarraypoint3d))
-        (surface-normals (make-tarraypoint3d))
-        (brep-faces (make-tarrayfacep)))
-    
-    (when *debug?* 
-      (print-variables vertex-counts vertex-indices normal-indices 3d-points surface-normals brep-faces))
-    
-    (let ((status (iwpolybrep-get-brep-mesh native-poly-brep 
-                                            vertex-counts 
-                                            vertex-indices 
-                                            normal-indices 
-                                            3d-points 
-                                            surface-normals 
-                                            brep-faces
-                                            )))
-      
-      (when *debug?* (print-variables status))
-      
-      (let ((lvertex-counts (extract-tarrayulong vertex-counts))
-            (lvertex-indices (extract-tarrayulong vertex-indices))
-            (lnormal-indices (extract-tarrayulong normal-indices))
-            (l3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points)))
-            (lsurface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals)))
-            (lbrep-faces (extract-tarrayfacep brep-faces)))
-        
-        (delete-tarrayulong vertex-counts)
-        (delete-tarrayulong vertex-indices)
-        (delete-tarrayulong normal-indices)
-        (delete-tarraypoint3d 3d-points)
-        (delete-tarraypoint3d surface-normals)
-        (delete-tarrayfacep brep-faces)
-                
-        (list :vertex-counts lvertex-counts
-              :vertex-indices lvertex-indices
-              :normal-indices lnormal-indices
-              :3d-points l3d-points
-              :surface-normals lsurface-normals
-              :brep-faces lbrep-faces)))))
+  ;;
+  ;; Six arrays receive the mesh and are read into lists; each goes back
+  ;; when its reading is done, by an error too.  Until 2026-12-05 a read
+  ;; that signaled left all six behind.
+  ;;
+  (with-native-array (vertex-counts (make-tarrayulong) delete-tarrayulong)
+    (with-native-array (vertex-indices (make-tarrayulong) delete-tarrayulong)
+      (with-native-array (normal-indices (make-tarrayulong) delete-tarrayulong)
+        (with-native-array (3d-points (make-tarraypoint3d) delete-tarraypoint3d)
+          (with-native-array (surface-normals (make-tarraypoint3d) delete-tarraypoint3d)
+            (with-native-array (brep-faces (make-tarrayfacep) delete-tarrayfacep)
+
+              (when *debug?*
+                (print-variables vertex-counts vertex-indices normal-indices 3d-points surface-normals brep-faces))
+
+              (let ((status (iwpolybrep-get-brep-mesh native-poly-brep
+                                                      vertex-counts
+                                                      vertex-indices
+                                                      normal-indices
+                                                      3d-points
+                                                      surface-normals
+                                                      brep-faces
+                                                      )))
+
+                (when *debug?* (print-variables status))
+
+                (list :vertex-counts (extract-tarrayulong vertex-counts)
+                      :vertex-indices (extract-tarrayulong vertex-indices)
+                      :normal-indices (extract-tarrayulong normal-indices)
+                      :3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points))
+                      :surface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals))
+                      :brep-faces (extract-tarrayfacep brep-faces))))))))))
 
 (defmethod make-faces-from-surface ((geometry-kernel geometry-kernel) brep surface 
                                     &key (continuity-type :c0) end-caps?)

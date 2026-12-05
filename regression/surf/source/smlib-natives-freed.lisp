@@ -162,6 +162,54 @@
 ;; What these cases hold is asked for its points through the NLib data the
 ;; stacks holds, not through an object that may have copied it.
 ;;
+;; The cases of nf-leftover-checks are of what the rounds before left
+;; (2026-12-05, fourth round):
+;;
+;;   :reduced-curve-beziers  a quartic curve that is a cubic with its degree
+;;                    raised is answered as one cubic Bezier with the cubic's
+;;                    four control points: the degree reduction succeeds, and
+;;                    the stacks of the reduced curve, which that curve owns,
+;;                    is left to it.  Of the stacks made meanwhile each is
+;;                    given an owner or freed, and those of twenty reduced
+;;                    curves dropped are freed.  Until then the Beziers of
+;;                    every such curve signaled an undefined function,
+;;                    clean-stacks, where the reduced curve's stacks was to be
+;;                    released.
+;;   :mesh-arrays-deleted  the six native arrays a poly brep's mesh is read
+;;                    through are deleted before the caller has the mesh, and
+;;                    when the reading of the first of them signals an error.
+;;                    Until then such an error left all six behind.
+;;   :failed-merge-released  a boolean of a list of breps (merge-breps, which
+;;                    boolean-tree is made with) that fails gives back the
+;;                    native array its copies of the breps went to the kernel
+;;                    in: when the kernel refuses the operation (it is handed
+;;                    the number of no operation), when its boolean fails (the
+;;                    union of a box and one a billionth of a unit thin, which
+;;                    this kernel cannot make; were it to make it, the array
+;;                    is to be deleted all the same), and when an object in
+;;                    the list is no brep, where the copies already made are
+;;                    deleted with it.  A list of no breps signals an error
+;;                    before anything is made.  Until then the array was left
+;;                    at each failure, the copies made before an object that
+;;                    was no brep were left, and the empty list went to the
+;;                    kernel, which read before the start of the empty array.
+;;                    A union and an intersection asked for after all that are
+;;                    what they always were.  What the kernel library itself
+;;                    then deletes cannot be counted from here.
+;;   :poly-brep-quiet  making a poly brep writes nothing on the C standard
+;;                    output, and answers the count of its lamina edges as a
+;;                    second value: none, for a box.  Until then the kernel
+;;                    library printed that count and whether faces had failed
+;;                    at every conversion ("0 Lamina Edges, 0 Failed Faces.")
+;;                    and handed neither back.  What is written is caught by
+;;                    pointing file descriptor 1 at a file for the length of
+;;                    the call (nf-c-output).  With a kernel library built
+;;                    before then, which still prints and answers no count
+;;                    (the second value is nil), the case stands aside, :ok
+;;                    unasked, as it does where the output cannot be caught.
+;;                    An smlib system from before the count was answered is
+;;                    judged by the output alone.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -176,7 +224,8 @@
 ;; system is from before their own counts existed, the array cases where it
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
-;; nf-ownership-checks where it is from before read-tarraypoint3d.
+;; nf-ownership-checks and nf-leftover-checks where it is from before
+;; read-tarraypoint3d.
 ;;
 
 (defparameter *nf-review-cases*
@@ -204,6 +253,13 @@
     :poly-breps-freed)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
+(defparameter *nf-leftover-cases*
+  '(:reduced-curve-beziers
+    :mesh-arrays-deleted
+    :failed-merge-released
+    :poly-brep-quiet)
+  "The cases of nf-leftover-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -213,7 +269,8 @@
                                    :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
                                    :one-call-arrays-deleted)
                                  *nf-review-cases*
-                                 *nf-ownership-cases*))
+                                 *nf-ownership-cases*
+                                 *nf-leftover-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1122,6 +1179,194 @@ back."
                   :subsurface-stacks-owned subsurface-stacks
                   :poly-breps-freed poly-breps))))))
 
+(defun nf-c-call (name &rest types-and-arguments)
+  "Calls the C function NAME through CFFI, which is looked for when this is
+called and not when it is read: TYPES-AND-ARGUMENTS as for cffi:foreign-funcall,
+the type of the answer last."
+  (eval (list* (find-symbol (string '#:foreign-funcall) (find-package :cffi))
+               name types-and-arguments)))
+
+(defun nf-c-output (function)
+  "The text written to file descriptor 1, the C standard output, while
+FUNCTION, of no arguments, ran, as one string; or nil where it cannot be
+caught (no CFFI, or a C library without dup, dup2, creat, close and fflush).
+The descriptor is pointed at a file for the length of the call and put back
+however the call is left.  Both the Lisp's and C's buffers are flushed before
+and C's after, so that what is caught is what was written meanwhile."
+  (let ((cffi (find-package :cffi)))
+    (when (and cffi
+               (let ((find (find-symbol (string '#:foreign-symbol-pointer) cffi)))
+                 (and find (fboundp find)
+                      (every #'(lambda (name) (ignore-errors (funcall find name)))
+                             '("dup" "dup2" "creat" "close" "fflush")))))
+      (let* ((file (merge-pathnames (format nil "nf-c-output-~a-~a.txt" (get-universal-time)
+                                            (random 1000000))
+                                    (glisp:temporary-folder)))
+             (null-pointer (funcall (find-symbol (string '#:null-pointer) cffi)))
+             (kept nil) (text nil))
+        (finish-output *standard-output*)
+        (nf-c-call "fflush" :pointer null-pointer :int)
+        (setq kept (nf-c-call "dup" :int 1 :int))
+        (when (>= kept 0)
+          (let ((descriptor (nf-c-call "creat" :string (namestring file) :int #o600 :int)))
+            (if (< descriptor 0)
+                (nf-c-call "close" :int kept :int)
+                (unwind-protect
+                     (progn
+                       (nf-c-call "dup2" :int descriptor :int 1 :int)
+                       (nf-c-call "close" :int descriptor :int)
+                       (unwind-protect (funcall function)
+                         (finish-output *standard-output*)
+                         (nf-c-call "fflush" :pointer null-pointer :int)
+                         (nf-c-call "dup2" :int kept :int 1 :int)
+                         (nf-c-call "close" :int kept :int))
+                       (setq text (with-open-file (in file :external-format :latin-1)
+                                    (let* ((characters (make-string (file-length in)))
+                                           (end (read-sequence characters in)))
+                                      (subseq characters 0 end)))))
+                  (ignore-errors (delete-file file))))))
+        text))))
+
+(defun nf-leftover-checks (kernel)
+  "Plist of *nf-leftover-cases*: what the rounds before 2026-12-05's fourth
+left undone."
+  (if (not (let ((read (nf-symbol '#:read-tarraypoint3d))) (and read (fboundp read))))
+      (loop for key in *nf-leftover-cases* append (list key :ok))
+      (let* ((cubic (list (make-point 0 0 0) (make-point 1 2 0) (make-point 3 2 0) (make-point 4 0 0)))
+             ;; the cubic on those four points, written as a quartic
+             (raised (destructuring-bind (p0 p1 p2 p3) cubic
+                       (flet ((mix (a share-a b share-b)
+                                (add-vectors (scalar*vector share-a a) (scalar*vector share-b b))))
+                         (make-object 'b-spline-curve :geometry-kernel kernel :degree 4
+                                      :control-points (list p0 (mix p0 1/4 p1 3/4) (mix p1 1/2 p2 1/2)
+                                                            (mix p2 3/4 p3 1/4) p3)))))
+             (raised-native (the-object raised native-curve))
+             (box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (box-brep (the-object box %native-brep%)))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (stacks (function)
+                   (nf-stacks-judged (nf-stacks-counts function)))
+                 (beziers (&rest keys)
+                   (apply #'kernel-call '#:nurbs-to-beziers raised-native nil 3 :inherited nil raised nil
+                          keys))
+                 (many (function)
+                   #'(lambda () (dotimes (n 20) (funcall function))))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (merge-breps (operation &rest solids)
+                   (kernel-call '#:merge-breps :breps solids :operation operation))
+                 (tree-volume (operation &rest solids)
+                   (the-object (make-object 'surf::boolean-tree :geometry-kernel kernel
+                                            :breps solids :operation operation)
+                               volume)))
+          (let* ((reduced-curve-beziers
+                   (let* ((answered (handler-case (the-object raised native-beziers)
+                                      (error (condition)
+                                        (list :signaled (remove #\Newline (format nil "~a" condition))))))
+                          (points (and (vectorp answered) (= (length answered) 1) (aref answered 0))))
+                     (cond ((not (vectorp answered)) answered)
+                           ((not (and (= (length points) 4)
+                                      (every #'(lambda (point wanted)
+                                                 (coincident-point? point wanted :tolerance 1d-6))
+                                             points cubic)))
+                            (list :beziers (length answered) :control-points points))
+                           (t (nf-offenders
+                               :stacks (stacks #'beziers)
+                               ;; each call frees the Beziers' own stacks at once
+                               :freed (nf-freed-later (many #'(lambda () (beziers :control-points-only? t)))
+                                                      '(#:n_toocdr) '#:n_enurbs :direct 1))))))
+                 (mesh-arrays
+                   (let* ((poly-brep (kernel-call '#:make-poly-brep box-brep
+                                                  :dCHTol 0.1 :dCrvTessAngle 15.0 :dSrfTessAngle 15.0))
+                          (mesh #'(lambda () (kernel-call '#:poly-brep-get-brep-mesh poly-brep))))
+                     (nf-offenders
+                      :read (nf-arrays-judged (nf-array-counts mesh))
+                      :read-that-signals
+                      (nf-arrays-judged (nf-array-counts mesh :fail '#:extract-tarrayulong)
+                                        :error? t))))
+                 (failed-merge
+                   (let* ((near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                             :center (make-point 1 1 1)))
+                          (third (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                              :center (make-point -1 1 -1)))
+                          (thin (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3
+                                             :height 1d-9))
+                          ;; the number of no operation the kernel knows, under a name
+                          ;; made for it and bound only while it is asked for
+                          (no-operation (intern "BOOLEAN-OPERATION#NO-SUCH-OPERATION"
+                                                (find-package :smlib)))
+                          (null-pointer (funcall (find-symbol (string '#:null-pointer)
+                                                              (find-package :cffi)))))
+                     (dolist (solid (list near third thin))
+                       (the-object solid %native-brep%))
+                     (nf-collect)
+                     (nf-offenders
+                      :operation-refused
+                      (progv (list no-operation) (list 1000)
+                        (nf-arrays-judged
+                         (nf-array-counts #'(lambda () (merge-breps :no-such-operation box near third)))
+                         :error? t))
+                      :boolean-failed
+                      (destructuring-bind (made deleted signaled?)
+                          (nf-array-counts #'(lambda () (merge-breps :union box thin)))
+                        (if (and (= made 1) (= deleted 1))
+                            :ok
+                            (list :arrays-made made :deleted deleted :signaled signaled?)))
+                      :not-a-brep
+                      (multiple-value-bind (counts signaled?)
+                          (nf-calls #'(lambda () (merge-breps :union box near raised))
+                                    '(#:iwbrep-copy #:delete-iwbrep
+                                      #:new-tarraybrepp #:delete-tarraybrepp))
+                        (destructuring-bind (copies copies-deleted arrays arrays-deleted) counts
+                          (if (and signaled? (= copies 2) (>= copies-deleted 2)
+                                   (= arrays arrays-deleted))
+                              :ok
+                              (list :signaled signaled? :copies copies :deleted copies-deleted
+                                    :arrays arrays :arrays-deleted arrays-deleted))))
+                      ;; the kernel entry is not to be reached: were it, it is
+                      ;; made to answer that it failed, and is not called
+                      :no-breps
+                      (multiple-value-bind (counts signaled?)
+                          (nf-calls #'(lambda () (merge-breps :union)) '(#:new-tarraybrepp)
+                                    :instead (list '#:iwbrep-merge-breps null-pointer))
+                        (if (and signaled? (equal counts '(0)))
+                            :ok
+                            (list :signaled signaled? :arrays-made (first counts))))
+                      :booleans-after
+                      (let ((union (tree-volume :union box near third))
+                            (intersection (tree-volume :intersection box near)))
+                        (if (and (close-to? union 60) (close-to? intersection 6))
+                            :ok
+                            (list :union union :intersection intersection))))))
+                 (poly-brep-quiet
+                   (let* ((answered nil)
+                          (written (nf-c-output
+                                    #'(lambda ()
+                                        (setq answered
+                                              (multiple-value-list
+                                               (kernel-call '#:make-poly-brep box-brep
+                                                            :dCHTol 0.1 :dCrvTessAngle 15.0
+                                                            :dSrfTessAngle 15.0))))))
+                          (lamina-edges (second answered))
+                          ;; an smlib system that asks the library for the count
+                          (asks? (nf-symbol '#:*lamina-edges-unanswered*)))
+                     (cond ((null written) :ok)
+                           ;; a kernel library from before it answered the count
+                           ((and asks? (null lamina-edges)) :ok)
+                           ;; an smlib system from before it asked is judged
+                           ;; by the output alone
+                           ((and (not (search "Lamina" written))
+                                 (or (not asks?) (eql lamina-edges 0)))
+                            :ok)
+                           (t (list :lamina-edges-answered lamina-edges
+                                    :written (string-trim '(#\Newline #\Space)
+                                                          (subseq written 0 (min 60 (length written))))))))))
+            (list :reduced-curve-beziers reduced-curve-beziers
+                  :mesh-arrays-deleted mesh-arrays
+                  :failed-merge-released failed-merge
+                  :poly-brep-quiet poly-brep-quiet))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1161,7 +1406,8 @@ back."
          (nf-failed-free-checks)
          (nf-array-checks (the kernel))
          (nf-review-checks (the kernel))
-         (nf-ownership-checks (the kernel)))))))
+         (nf-ownership-checks (the kernel))
+         (nf-leftover-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

@@ -539,7 +539,14 @@ The Nlib error was: `(~a) ~a.'~%"
           (unless fail
             (when (and *debug-rational?* (not fail)) (format t "~&We have reduced a non-rational curve from degree ~a to 3
 with a maximum error of ~a...~%~%" (the-object container degree) *maximum-error*))
-            (return-from nurbs-to-beziers (prog1 (nonrational-beziers reduced-curve) (clean-stacks reduced-curve))))))
+            ;; Each reduced curve owns the stacks its data is in
+            ;; (reduce-curve-degree, add-stacks) and that stacks is freed
+            ;; when the curve is garbage; the Beziers are made in a stacks of
+            ;; their own.  So there is nothing to release here.  Until
+            ;; 2026-12-05 this called clean-stacks, a function that no longer
+            ;; existed, and every non-rational curve of degree above 3 that
+            ;; could be reduced to a cubic signaled an undefined function.
+            (return-from nurbs-to-beziers (nonrational-beziers reduced-curve)))))
 
       
       (if (or rational? (/= degree 3))
