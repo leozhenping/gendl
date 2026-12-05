@@ -896,13 +896,17 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                               &key curve plane-normal offset-distance tolerance)
   (let ((context (iw-context geometry-kernel))
         (dimension 3) (interval (iw-make-extent1d (the-object curve u1) (the-object curve u2)))
+        ;; the kernel entry reads the normal and keeps nothing of it: it is
+        ;; deleted when the call is done.  Until 2026-12-05 it never was.
         (plane-normal (new-iwpoint3d (get-x plane-normal)(get-y plane-normal)(get-z plane-normal)))
         (offset-distance (to-double-float offset-distance))
         (tolerance (to-double-float tolerance)))
 
     (let ((result 
-           (iwoffsetcurve-iwoffsetcurve context dimension (kernel-native-curve-iw geometry-kernel curve)
-                                        interval plane-normal offset-distance tolerance)))
+           (unwind-protect
+                (iwoffsetcurve-iwoffsetcurve context dimension (kernel-native-curve-iw geometry-kernel curve)
+                                             interval plane-normal offset-distance tolerance)
+             (delete-iwpoint3d plane-normal))))
       (when (null-pointer-p result) (error "iwoffsetcurve failed."))
       (setq result (tag-pointer result 'iw-curve))
       (finalize result #'(lambda(res)
