@@ -402,9 +402,12 @@ with a kernel in it makes a new one at startup (initialize does)."
     (when (null-pointer-p extent)
       (error "IwExtent2d allocation failed"))
     (let ((result (tag-pointer extent 'iw-extent2d)))
+      ;; the finalizer is handed the pointer to free.  Until 2026-12-05 it
+      ;; freed RESULT instead, so held it, and what a finalizer holds is
+      ;; never garbage: the extent was never freed.
       (finalize result #'(lambda(res)
                            (when *debug?* (format t "Deleting extent2d ~a.~%" res))
-                           (delete-iwextent2d result)))
+                           (delete-iwextent2d res)))
       result)))
 
 ;;IwExtent3d
@@ -413,9 +416,11 @@ with a kernel in it makes a new one at startup (initialize does)."
     (when (null-pointer-p extent)
       (error "IwExtent3d allocation failed"))
     (let ((result (tag-pointer extent 'iw-extent3d)))
+      ;; as for the 2D extent above: one extent leaked for every tight
+      ;; bounding box computed
       (finalize result #'(lambda(res)
                            (when *debug?* (format t "Deleting extent3d ~a.~%" res))
-                           (delete-iwextent3d result)))
+                           (delete-iwextent3d res)))
       result)))
 
 
