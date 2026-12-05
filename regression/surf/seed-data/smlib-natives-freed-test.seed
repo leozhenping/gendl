@@ -29,4 +29,5 @@
   :failed-merge-released :ok
   :poly-brep-quiet :ok
   :kernel-booleans-read :ok
-  :failed-boolean-released :ok))
+  :failed-boolean-released :ok
+  :reduced-curve-stacks :ok))

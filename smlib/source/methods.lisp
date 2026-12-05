@@ -472,20 +472,31 @@ The Nlib error was: `(~a) ~a.'~%"
   (uffi:with-foreign-objects ((rfl :short)
                               (mtol :double))
     (let* ((reduced-curve (make-nurbs-curve))
-           (stacks1 (or (get-stacks native-curve) (make-nlib-stacks)))
-           (stacks2 (make-nlib-stacks))
+           ;; The one stacks of the call, which the new curve's data goes in
+           ;; and which goes with that curve or is freed.  The kernel entry
+           ;; takes two, one for each curve, and uses the given curve's only
+           ;; when the two curves are one and the degree is reduced in place
+           ;; (N_CrvReduceDegreeOnce in usd-brep's NL_CrvTool.cpp).  Here they
+           ;; never are one, and the entry is handed the new curve's stacks
+           ;; for both, as the kernel's own caller of it does
+           ;; (SmBSplineCurve::DegreeReduction).  Until 2026-12-05 the first
+           ;; was whatever the given curve owned: a list, where a pointer is
+           ;; wanted, when it owned more than one stacks, so that the call
+           ;; signaled a type error; and when it owned none, a new stacks
+           ;; that nothing ever freed.
+           (stacks (make-nlib-stacks))
            (flag (uffi:with-cast-pointer (n native-curve 'nurbs-curve)
-                   (n_toocdr n (to-double-float tolerance) rfl reduced-curve mtol stacks1 stacks2))))
+                   (n_toocdr n (to-double-float tolerance) rfl reduced-curve mtol stacks stacks))))
       (if (zerop flag)
           (if (not (zerop (uffi:deref-pointer rfl :short)))
-              (progn (add-stacks reduced-curve stacks2)
+              (progn (add-stacks reduced-curve stacks)
                      (setq *maximum-error* (uffi:deref-pointer mtol :double))
                      reduced-curve)
             (progn 
-              (free-stacks stacks2)
+              (free-stacks stacks)
               nil))
         (let ((error-type (e_errtyp)))
-          (free-stacks stacks2)
+          (free-stacks stacks)
           (error "Failed to reduce curve with routine n_toocdr.~% The Nlib error was: `(~a) ~a.'~%"
                  error-type (error-string error-type)))))))
 

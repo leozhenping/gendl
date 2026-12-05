@@ -251,6 +251,21 @@
 ;;                    had not deleted was left.  A union, a difference and an
 ;;                    intersection asked for after all that are what they
 ;;                    always were.
+;;   :reduced-curve-stacks  reduce-curve-degree makes one stacks, for the
+;;                    curve it answers, which that curve then owns and
+;;                    which is freed when no curve is answered.  Until
+;;                    then it also handed the kernel entry the stacks of
+;;                    the curve it was given.  For a curve that owns none
+;;                    (one the kernel made of a brep's edge) it made one
+;;                    more, which nothing ever freed.  For a curve that
+;;                    owns more than one (a fitted curve of degree 4) it
+;;                    handed the entry a list where a pointer is wanted:
+;;                    an error of type, signaled after the new curve's
+;;                    stacks was made and before anything owned it.  The
+;;                    stacks made and left are counted for both curves
+;;                    (nf-stacks-counts), and the Beziers of the fitted
+;;                    curve, which are found through a reduction, are
+;;                    asked for.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -305,7 +320,8 @@
 
 (defparameter *nf-fifth-round-cases*
   '(:kernel-booleans-read
-    :failed-boolean-released)
+    :failed-boolean-released
+    :reduced-curve-stacks)
   "The cases of nf-fifth-round-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1471,6 +1487,12 @@ left."
                                 :center (make-point 1 1 1)))
              (third (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
                                  :center (make-point -1 1 -1)))
+             ;; of degree 4, so that its native curve owns more than one stacks
+             (fitted (make-object 'fitted-curve :geometry-kernel kernel :degree 4
+                                  :points (list (make-point 0 0 0) (make-point 1 2 0)
+                                                (make-point 2 3 1) (make-point 3 2 0)
+                                                (make-point 4 0 0) (make-point 5 -1 1)
+                                                (make-point 6 0 0))))
              (tolerances (let ((united (make-object 'united-solid :geometry-kernel kernel
                                                     :brep box :other-brep near)))
                            (list :approximation-tolerance (the-object united approximation-tolerance)
@@ -1627,9 +1649,30 @@ left."
                                      (close-to? intersection 6))
                                 :ok
                                 (list :union union :difference difference
-                                      :intersection intersection))))))))
+                                      :intersection intersection)))))))
+                 (reduced-curve-stacks
+                   (let (;; a curve the kernel makes of a brep's edge owns no stacks
+                         (edge-native (kernel-call '#:kernel-native-curve
+                                                   (the-object box (edges 0))))
+                         (fitted-native (the-object fitted native-curve)))
+                     (nf-offenders
+                      :curve-owning-none
+                      (nf-stacks-judged
+                       (nf-stacks-counts #'(lambda ()
+                                             (kernel-call '#:reduce-curve-degree edge-native 1d-2))))
+                      :curve-owning-several
+                      (nf-stacks-judged
+                       (nf-stacks-counts #'(lambda ()
+                                             (kernel-call '#:reduce-curve-degree fitted-native 1d-3))))
+                      :beziers-of-such-a-curve
+                      (let ((beziers (handler-case (the-object fitted native-beziers)
+                                       (error () :signaled))))
+                        (if (and (typep beziers 'sequence) (plusp (length beziers)))
+                            :ok
+                            (list :native-beziers beziers)))))))
             (list :kernel-booleans-read kernel-booleans
-                  :failed-boolean-released failed-boolean))))))
+                  :failed-boolean-released failed-boolean
+                  :reduced-curve-stacks reduced-curve-stacks))))))
 
 (define-object smlib-natives-freed-test (base-object)
 
