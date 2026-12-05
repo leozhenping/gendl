@@ -2188,15 +2188,19 @@ moment near zero."
   
   (let ((result 
          (tag-pointer 
-          (iw-brep-fillet 
-           (iw-context geometry-kernel) 
-           (the-object brep %native-brep%) (to-double-float default-radius)
-           (let ((edge-indices (or (mapcar #'(lambda(edge) (the-object edge index))
+          ;; the kernel entry reads the edge indices and keeps nothing of
+          ;; them: their array is deleted when the call is done.  Until
+          ;; 2026-12-05 it never was.
+          (with-native-array (edge-indices
+                              (make-tarrayulong
+                               (or (mapcar #'(lambda(edge) (the-object edge index))
                                            (getf specs :edges))
-                                   (list-of-numbers 0 (1- (the-object brep edges number-of-elements))))))
-                                               
-                                               
-             (make-tarrayulong edge-indices)))
+                                   (list-of-numbers 0 (1- (the-object brep edges number-of-elements)))))
+                              delete-tarrayulong)
+            (iw-brep-fillet 
+             (iw-context geometry-kernel) 
+             (the-object brep %native-brep%) (to-double-float default-radius)
+             edge-indices))
           'iw-brep)))
     
     (when (null-pointer-p (tagged-pointer-address result))

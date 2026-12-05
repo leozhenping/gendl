@@ -1133,9 +1133,17 @@
   }
 
 
-  SM_EXPORT SmBrep * IwBrep_Fillet (SmContext & crContext, SmBrep * brep_in, double dBallRadius, SmTArray<ULONG> sEdge_indices) {
+  // The edge indices come by reference: the caller passes the address of an
+  // array that stays its own to delete.  Until 2026-12-05 the parameter was
+  // declared as an array by value, and the call worked only where the
+  // calling convention passes such an object by its address.
+  SM_EXPORT SmBrep * IwBrep_Fillet (SmContext & crContext, SmBrep * brep_in, double dBallRadius, const SmTArray<ULONG> & sEdge_indices) {
 
     SmBrep * pBrep = new (crContext) SmBrep(*brep_in);
+    // Deletes the copy when the filleting fails; until 2026-12-05 a failure
+    // left it.  Declared before the executive's guard, so that the
+    // executive, which works on the copy, is deleted first.
+    SmObjDelete sCleanBrep(pBrep);
     
     double tol1 = 30.0*SM_PI/180.0;
     double tol2 = 2.0*SM_PI/180.0;
@@ -1200,7 +1208,9 @@
     SmBoolean bNormalsOutward = TRUE;
     SmBoolean rbMaybeNotClosedSolid = TRUE;         
     pBrep->OrientTrimmedSurfaces(bNormalsOutward, rbMaybeNotClosedSolid, FALSE);
-    
+
+    // the result is the caller's
+    sCleanBrep.Clear();
     return (pBrep);
   }
   
