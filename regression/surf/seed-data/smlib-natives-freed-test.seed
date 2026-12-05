@@ -23,4 +23,5 @@
   :input-stacks-released :ok
   :c11-surface-stacks-owned :ok
   :subsurface-stacks-owned :ok
-  :poly-breps-freed :ok))
+  :poly-breps-freed :ok
+  :reduced-curve-beziers :ok))

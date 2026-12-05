@@ -162,6 +162,20 @@
 ;; What these cases hold is asked for its points through the NLib data the
 ;; stacks holds, not through an object that may have copied it.
 ;;
+;; The cases of nf-leftover-checks are of what the rounds before left
+;; (2026-12-05, fourth round):
+;;
+;;   :reduced-curve-beziers  a quartic curve that is a cubic with its degree
+;;                    raised is answered as one cubic Bezier with the cubic's
+;;                    four control points: the degree reduction succeeds, and
+;;                    the stacks of the reduced curve, which that curve owns,
+;;                    is left to it.  Of the stacks made meanwhile each is
+;;                    given an owner or freed, and those of twenty reduced
+;;                    curves dropped are freed.  Until then the Beziers of
+;;                    every such curve signaled an undefined function,
+;;                    clean-stacks, where the reduced curve's stacks was to be
+;;                    released.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -176,7 +190,8 @@
 ;; system is from before their own counts existed, the array cases where it
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
-;; nf-ownership-checks where it is from before read-tarraypoint3d.
+;; nf-ownership-checks and nf-leftover-checks where it is from before
+;; read-tarraypoint3d.
 ;;
 
 (defparameter *nf-review-cases*
@@ -204,6 +219,10 @@
     :poly-breps-freed)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
+(defparameter *nf-leftover-cases*
+  '(:reduced-curve-beziers)
+  "The cases of nf-leftover-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -213,7 +232,8 @@
                                    :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
                                    :one-call-arrays-deleted)
                                  *nf-review-cases*
-                                 *nf-ownership-cases*))
+                                 *nf-ownership-cases*
+                                 *nf-leftover-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1122,6 +1142,47 @@ back."
                   :subsurface-stacks-owned subsurface-stacks
                   :poly-breps-freed poly-breps))))))
 
+(defun nf-leftover-checks (kernel)
+  "Plist of *nf-leftover-cases*: what the rounds before 2026-12-05's fourth
+left undone."
+  (if (not (let ((read (nf-symbol '#:read-tarraypoint3d))) (and read (fboundp read))))
+      (loop for key in *nf-leftover-cases* append (list key :ok))
+      (let* ((cubic (list (make-point 0 0 0) (make-point 1 2 0) (make-point 3 2 0) (make-point 4 0 0)))
+             ;; the cubic on those four points, written as a quartic
+             (raised (destructuring-bind (p0 p1 p2 p3) cubic
+                       (flet ((mix (a share-a b share-b)
+                                (add-vectors (scalar*vector share-a a) (scalar*vector share-b b))))
+                         (make-object 'b-spline-curve :geometry-kernel kernel :degree 4
+                                      :control-points (list p0 (mix p0 1/4 p1 3/4) (mix p1 1/2 p2 1/2)
+                                                            (mix p2 3/4 p3 1/4) p3)))))
+             (raised-native (the-object raised native-curve)))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (stacks (function)
+                   (nf-stacks-judged (nf-stacks-counts function)))
+                 (beziers (&rest keys)
+                   (apply #'kernel-call '#:nurbs-to-beziers raised-native nil 3 :inherited nil raised nil
+                          keys))
+                 (many (function)
+                   #'(lambda () (dotimes (n 20) (funcall function)))))
+          (let* ((reduced-curve-beziers
+                   (let* ((answered (handler-case (the-object raised native-beziers)
+                                      (error (condition)
+                                        (list :signaled (remove #\Newline (format nil "~a" condition))))))
+                          (points (and (vectorp answered) (= (length answered) 1) (aref answered 0))))
+                     (cond ((not (vectorp answered)) answered)
+                           ((not (and (= (length points) 4)
+                                      (every #'(lambda (point wanted)
+                                                 (coincident-point? point wanted :tolerance 1d-6))
+                                             points cubic)))
+                            (list :beziers (length answered) :control-points points))
+                           (t (nf-offenders
+                               :stacks (stacks #'beziers)
+                               ;; each call frees the Beziers' own stacks at once
+                               :freed (nf-freed-later (many #'(lambda () (beziers :control-points-only? t)))
+                                                      '(#:n_toocdr) '#:n_enurbs :direct 1)))))))
+            (list :reduced-curve-beziers reduced-curve-beziers))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1161,7 +1222,8 @@ back."
          (nf-failed-free-checks)
          (nf-array-checks (the kernel))
          (nf-review-checks (the kernel))
-         (nf-ownership-checks (the kernel)))))))
+         (nf-ownership-checks (the kernel))
+         (nf-leftover-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)
