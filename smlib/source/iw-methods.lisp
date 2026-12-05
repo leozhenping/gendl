@@ -2482,51 +2482,36 @@ drops ~a of the ~a stretches between the crossings onto it."
 
 (defmethod global-brep-brep-solve ((geometry-kernel geometry-kernel) brep 
                                    &key other-brep operation-type (distance-tolerance *3d-tolerance-default*))
-  (let (;;(brep (the-object brep %native-brep%))
-        ;;(other-brep (the-object other-brep %native-brep%))
-	
-	(brep (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%)))
-        (other-brep (iwbrep-copy (iw-context geometry-kernel) (the-object other-brep %native-brep%)))
-	
-
-        (operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
+  ;;
+  ;; The kernel entry is handed copies of the two breps, which it neither
+  ;; keeps nor deletes, and each solution read from the array it fills is a
+  ;; copy made for this caller.  The point is read from the first solution
+  ;; while the copies of the breps are still there; then the solutions and
+  ;; the copies are deleted, however this is left.  Until 2026-12-05 none of
+  ;; them ever was.
+  ;;
+  (let ((operation-type (symbol-value (glisp:intern (make-keyword (string-append "iw-solver-operation-type#iw-so-" 
                                                                            (string operation-type))) :smlib)))
         (solutions (iw-make-solutions-array (iw-context geometry-kernel) 10)))
-    
-    (let ((status (iwbrep-global-brep-solve brep other-brep operation-type 
-                                            distance-tolerance solutions)))
-      (when (/= status iw-ok) (error "iwbrep-global-brep-solve: IwStatus not OK"))
-      
-      
-      (let ((try (extract-iw-solution-array solutions)))
-        
-        (let ((solution (first try)))
-
-	  
-          ;;(uffi:with-foreign-objects 
-	   #+nil ((result-point 'iw-point3d)
-		  (result-param 'iw-point3d))
-	   
-	   (let ((result-point (iw-make-point3d 0.0 0.0 0.0))
-		 (result-param (iw-make-point3d 0.0 0.0 0.0)))
-                                     
-            (let ((status (iwsolution-getpoint solution result-point result-param)))
-              (unless (= status iw-ok)
-                (error "Brep-brep solve failed.~%"))
-              
-              (let ((point (iw-point3d-to-gdl result-point))
-                    (params (iw-point3d-to-gdl result-param)))
-
-		;;(mapcar #'delete-iwpoint3d (list result-point result-param))
-                
-                ;;
-                ;; FLAG -- shouldn't be needed because the whole array gets finalized. 
-                ;;
-                #+nil
-                (dolist (solution try)
-                  (iwsolution-finalize solution))
-                
-                (values point params)))))))))
+    (with-native-object (brep (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%))
+                              delete-iwbrep*)
+      (with-native-object (other-brep (iwbrep-copy (iw-context geometry-kernel)
+                                                   (the-object other-brep %native-brep%))
+                                      delete-iwbrep*)
+        (let ((status (iwbrep-global-brep-solve brep other-brep operation-type 
+                                                distance-tolerance solutions)))
+          (when (/= status iw-ok) (error "iwbrep-global-brep-solve: IwStatus not OK"))
+          (let ((try (extract-iw-solution-array solutions)))
+            (unwind-protect
+                 (let ((solution (first try))
+                       (result-point (iw-make-point3d 0.0 0.0 0.0))
+                       (result-param (iw-make-point3d 0.0 0.0 0.0)))
+                   (let ((status (iwsolution-getpoint solution result-point result-param)))
+                     (unless (= status iw-ok)
+                       (error "Brep-brep solve failed.~%"))
+                     (values (iw-point3d-to-gdl result-point)
+                             (iw-point3d-to-gdl result-param))))
+              (mapc #'iwsolution-finalize try))))))))
 
 
 

@@ -888,7 +888,11 @@
 					     SmBrep * other_brep,
 					     SmSolverOperationType operation,
 					     double distance_tolerance,
-					     SmSolutionArray solutions)
+					     // by reference: the caller passes the address of
+					     // the array it reads the solutions from.  Declared
+					     // by value until 2026-12-05, as IwBrep_Fillet's
+					     // edge indices were.
+					     SmSolutionArray & solutions)
 
   {
     double dBestAnswer = SM_BIG_DOUBLE;
