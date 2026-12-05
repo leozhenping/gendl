@@ -1152,43 +1152,35 @@ this to be a warning instead of an error.~%"))))))
                                        &key
                                        (tolerance *3d-approximation-tolerance-default*)
                                        (angle-tolerance-radians *angle-tolerance-radians-default*))
-  (let ((3d-curves (make-tarraycurvep))
-        (uv-curves (make-tarraycurvep))
-        (faces (make-tarrayfacep))
-        (plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
+  (let ((plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
         (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal))))
-    (let ((status (iwbrep-createplanarsectioncurves native-brep
-                                                    (iw-context geometry-kernel)
-                                                    plane-point
-                                                    plane-normal
-                                                    tolerance
-                                                    angle-tolerance-radians
-                                                    3d-curves
-                                                    uv-curves
-                                                    faces
-                                                    1)))
-      (when (/= status iw-ok)
-        (error "brep-planar-section-curves failed.~%"))
+    ;; The three arrays only carry the answer and are deleted once it is
+    ;; read, or when the call fails.  Until 2026-12-05 each was left to a
+    ;; finalizer, registered only after a call that succeeded.
+    (with-native-array (3d-curves (make-tarraycurvep) delete-tarraycurvep)
+      (with-native-array (uv-curves (make-tarraycurvep) delete-tarraycurvep)
+        (with-native-array (faces (make-tarrayfacep) delete-tarrayfacep)
+          (let ((status (iwbrep-createplanarsectioncurves native-brep
+                                                          (iw-context geometry-kernel)
+                                                          plane-point
+                                                          plane-normal
+                                                          tolerance
+                                                          angle-tolerance-radians
+                                                          3d-curves
+                                                          uv-curves
+                                                          faces
+                                                          1)))
+            (when (/= status iw-ok)
+              (error "brep-planar-section-curves failed.~%"))
 
-      
-      (finalize 3d-curves #'(lambda(obj) (delete-tarraycurvep obj)))
-      (finalize uv-curves #'(lambda(obj) (delete-tarraycurvep obj)))
-      (finalize faces #'(lambda(obj) (delete-tarrayfacep obj)))
-
-      ;; The curves are ours to delete (the faces belong to the brep):
-      ;; each rides its own wrapper, finalized as project-curve does
-      ;; its results.  Until 2026-09-23 only the arrays were freed and
-      ;; every section leaked its curves (~100 KB per five-curve
-      ;; section of a cylinder).
-      (flet ((owned (curves)
-               (mapcar #'(lambda (curve)
-                           (let ((curve (tag-pointer curve 'iw-curve)))
-                             (finalize curve #'(lambda (obj) (delete-iwcurve obj)))
-                             curve))
-                       (extract-tarraycurvep curves))))
-        (values (owned 3d-curves)
-                (owned uv-curves)
-                (extract-tarrayfacep faces))))))
+            ;; The curves are ours to delete (the faces belong to the brep):
+            ;; each rides its own wrapper, finalized as project-curve does
+            ;; its results.  Until 2026-09-23 only the arrays were freed and
+            ;; every section leaked its curves (~100 KB per five-curve
+            ;; section of a cylinder).
+            (values (own-native-curves (extract-tarraycurvep 3d-curves))
+                    (own-native-curves (extract-tarraycurvep uv-curves))
+                    (extract-tarrayfacep faces))))))))
                                                     
                                                     
         
@@ -1198,30 +1190,27 @@ this to be a warning instead of an error.~%"))))))
                            &key (tolerance *3d-approximation-tolerance-default*)
                            (angle-tolerance 
                             (radians-to-degrees *angle-tolerance-radians-default*)))
-  (let ((curves (tag-pointer (make-tarraycurvep) 'tarraycurvep))
-        (points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
-    
-    (let ((status (iwbrep-brep-intersect brep (iw-context geometry-kernel) other-brep 
-                                         (to-double-float tolerance)
-                                         (to-double-float angle-tolerance)
-                                         curves points)))
-      (when (/= status iw-ok)
-        (error "iwbrep-brep-intersect failed.~%"))
-      
-      
-      (finalize curves #'(lambda(obj)
-                           (when *iw-debug?*
-                             (format t "Deleting 3d-curves from brep-intersect~%"))
-                           (delete-tarraycurvep obj)))
-      
-      (finalize points #'(lambda(obj)
-                           (when *iw-debug?*
-                             (format t "Deleting points from brep-intersect~%"))
-                           (delete-tarraypoint3d obj)))
-                             
-      
-      (values (extract-tarraycurvep curves)
-              (extract-tarraypoint3d points)))))
+  ;;
+  ;; The curves are the caller's: each is answered with a finalizer that
+  ;; deletes it, and their array is deleted once it is read.  Until
+  ;; 2026-12-05 nothing deleted the curves.  The points answered are
+  ;; pointers INTO the array of points, so that array is left to a finalizer
+  ;; of its own, registered before the call so that a failure leaves nothing.
+  ;;
+  (let ((points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
+    (finalize points #'(lambda(obj)
+                         (when *iw-debug?*
+                           (format t "Deleting points from brep-intersect~%"))
+                         (delete-tarraypoint3d obj)))
+    (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
+      (let ((status (iwbrep-brep-intersect brep (iw-context geometry-kernel) other-brep 
+                                           (to-double-float tolerance)
+                                           (to-double-float angle-tolerance)
+                                           curves points)))
+        (when (/= status iw-ok)
+          (error "iwbrep-brep-intersect failed.~%"))
+        (values (own-native-curves (extract-tarraycurvep curves))
+                (extract-tarraypoint3d points))))))
 
 
 (defmethod brep-intersect? ((geometry-kernel geometry-kernel) 
@@ -1230,29 +1219,21 @@ this to be a warning instead of an error.~%"))))))
                                  (angle-tolerance 
                                   (radians-to-degrees *angle-tolerance-radians-default*)))
   ;;
-  ;;FLAG -- update C function to stack-allocate the curves and points so we don't have to do it here,
-  ;;        since we don't need them back anyway.
+  ;; The kernel entry stops at the first curve or point it finds and leaves
+  ;; it in one of the two arrays.  Only whether there was one is wanted:
+  ;; the curves are deleted here, then both arrays, before this answers.
+  ;; Until 2026-12-05 the arrays were left to finalizers and the curves in
+  ;; them were never deleted.
   ;;
-  (let ((curves (tag-pointer (make-tarraycurvep) 'tarraycurvep))
-        (points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
-    
-    (let ((result (iwbrep-brep-intersect?  brep (iw-context geometry-kernel) other-brep 
-                                           (to-double-float tolerance)
-                                           (to-double-float angle-tolerance)
-                                           curves points)))
-
-      
-      (finalize curves #'(lambda(obj)
-                           (when *iw-debug?*
-                             (format t "Deleting 3d-curves from brep-intersect~%"))
-                           (delete-tarraycurvep obj)))
-      
-      (finalize points #'(lambda(obj)
-                           (when *iw-debug?*
-                             (format t "Deleting points from brep-intersect~%"))
-                           (delete-tarraypoint3d obj)))
-                             
-      (ecase result (0 nil) (1 t)))))
+  (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
+    (with-native-array (points (make-tarraypoint3d) delete-tarraypoint3d)
+      (let ((result (unwind-protect
+                         (iwbrep-brep-intersect? brep (iw-context geometry-kernel) other-brep 
+                                                 (to-double-float tolerance)
+                                                 (to-double-float angle-tolerance)
+                                                 curves points)
+                      (mapc #'delete-iwcurve (extract-tarraycurvep curves)))))
+        (ecase result (0 nil) (1 t))))))
 
 
 
@@ -1946,42 +1927,36 @@ for this variable and stands aside where it is not defined.")
 ;;IwFace
 (defmethod make-trimmed-iso-curves ((geometry-kernel geometry-kernel) face tolerance curves-3d curves-uv)
   (declare (ignore curves-uv tolerance))
-  (let ((3d-curves (make-tarraycurvep curves-3d))
-        
-        (uv-curves (uffi:make-null-pointer 'void))
-                
-        (tolerance (uffi:make-null-pointer :double)) ;;NULL pointer for now
-        (result-3d-curves (make-tarraycurvep nil))
-        
-        (result-uv-curves (uffi:make-null-pointer 'void))
-                
-        )
-    (let ((status 
-           (iwface-createcurvesbytrimming face 
-                                          (iw-context geometry-kernel) 
-                                          tolerance 3d-curves uv-curves 
-                                          result-3d-curves result-uv-curves 0)))
-      (when (/= status iw-ok)
-        (warn "iw-face-createcurvesbytrimming: IwStatus not OK"))
-      
-      (let ((result (mapcar #'(lambda(curve)
-                                (tag-pointer curve 'iw-curve))
-                            (extract-tarraycurvep result-3d-curves))))
-        
-        (mapc #'(lambda(curve)
-                  (finalize curve #'(lambda(cur)
-                                      (when  *debug?* (format t "Deleting iso trim iwcurve ~a.~%" cur))
-                                      (delete-iwcurve cur)))) result)
-        
-        
-        (delete-tarraybsplinecurvep 3d-curves) (delete-tarraybsplinecurvep result-3d-curves)
-        
-        ;;
-        ;; FLAG -- consider OPTIONALLY computing & returning the uv curves and make 
-        ;;    them available in the GDL face object as well.
-        ;;
-        
-        result))))
+  ;;
+  ;; Both arrays are arrays of curves and are deleted as such when the call
+  ;; is done, however it ends.  Until 2026-12-05 they were deleted, after a
+  ;; call that returned, by the function for an array of B-spline curves.
+  ;; The curves to trim stay their owner's; the trimmed ones are new.
+  ;;
+  (with-native-array (3d-curves (make-tarraycurvep curves-3d) delete-tarraycurvep)
+    (with-native-array (result-3d-curves (make-tarraycurvep nil) delete-tarraycurvep)
+      (let ((uv-curves (uffi:make-null-pointer 'void))
+            (tolerance (uffi:make-null-pointer :double)) ;;NULL pointer for now
+            (result-uv-curves (uffi:make-null-pointer 'void)))
+        (let ((status 
+               (iwface-createcurvesbytrimming face 
+                                              (iw-context geometry-kernel) 
+                                              tolerance 3d-curves uv-curves 
+                                              result-3d-curves result-uv-curves 0)))
+          (when (/= status iw-ok)
+            (warn "iw-face-createcurvesbytrimming: IwStatus not OK"))
+          ;;
+          ;; FLAG -- consider OPTIONALLY computing & returning the uv curves and make 
+          ;;    them available in the GDL face object as well.
+          ;;
+          (let ((result (mapcar #'(lambda(curve)
+                                    (tag-pointer curve 'iw-curve))
+                                (extract-tarraycurvep result-3d-curves))))
+            (mapc #'(lambda(curve)
+                      (finalize curve #'(lambda(cur)
+                                          (when  *debug?* (format t "Deleting iso trim iwcurve ~a.~%" cur))
+                                          (delete-iwcurve cur)))) result)
+            result))))))
 
 (defmethod extract-face-island-curves ((geometry-kernel geometry-kernel) face)
   (let ((result-loops (make-tarrayulong nil))
@@ -2027,20 +2002,21 @@ for this variable and stands aside where it is not defined.")
 
 
 (defmethod make-face-boundary-curves ((geometry-kernel geometry-kernel) face)
-  (let ((result-loops (make-tarrayulong nil))
-        (result-3d-curves (make-tarraybsplinecurvep nil)))
-    (let ((status (iwface-createorientedtrimboundary face (iw-context geometry-kernel) 0 0 
-						     result-loops result-3d-curves)))
-      (when (/= status iw-ok)
-        (error "iwface-createorientedtrimboundary: IwStatus not OK"))
-      (let ((result (mapcar #'(lambda(curve)
-                                (tag-pointer curve 'iw-curve)
-                                (finalize curve #'(lambda(cur)
-                                                    (when  *debug?* (format t "Deleting face hole iwcurve ~a.~%" cur))
-                                                    (delete-iwcurve cur)))) 
-			    (extract-tarraybsplinecurvep result-3d-curves))))
-        (delete-tarraybsplinecurvep result-3d-curves)
-        result))))
+  ;;
+  ;; Both arrays go back when the call is done, however it ends, and each
+  ;; curve is answered with a finalizer that deletes it.  Until 2026-12-05
+  ;; the array of loop sizes was never deleted, the array of curves only
+  ;; after a call that succeeded, and what was answered was whatever the
+  ;; registering of each finalizer answered: a list of nils on the Lisps
+  ;; where that is nil, with the curves left for nothing to delete.
+  ;;
+  (with-native-array (result-loops (make-tarrayulong nil) delete-tarrayulong)
+    (with-native-array (result-3d-curves (make-tarraybsplinecurvep nil) delete-tarraybsplinecurvep)
+      (let ((status (iwface-createorientedtrimboundary face (iw-context geometry-kernel) 0 0 
+                                                       result-loops result-3d-curves)))
+        (when (/= status iw-ok)
+          (error "iwface-createorientedtrimboundary: IwStatus not OK"))
+        (own-native-curves (extract-tarraybsplinecurvep result-3d-curves))))))
 
 
 (defun face-estimated-area (geometry-kernel face)
