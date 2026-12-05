@@ -1117,18 +1117,24 @@ the limit comes due in it (measured): do not count on a slow cleanup
 form finishing under a limit.  The regression test is
 `deadline-short-naps`.
 
-A sleep of 75 ms or less does not wait on Allegro CL 11.0 (measured
-2026-12-05 in the Linux x86-64 images, with and without SMP, in the
-first thread and in a second one, with `sleep` and with
-`mp:process-sleep`): ten `(sleep 0.075)` in a row take no measurable
-time, ten `(sleep 0.08)` take 0.8 s.  `mp:with-timeout` shows the same
-75 ms, and a sleep longer than that returns about 75 ms early when
-another thread makes short sleeps in the meantime.  So both Allegro
-definitions add `glisp::*deadline-early-seconds*` (0.08 s) to the
-limit, and with SMP the sleeper never sleeps less than 0.1 s: a limit
-there is up to 0.08 s late and never early.  A loop that polls on a
-sleep that short is a busy loop there: sleep 0.1 s or more, or wait on a
-gate.
+A sleep of 75 ms or less does not wait on Allegro CL as shipped.  That
+is documented behavior, not a fault: Franz's multiprocessing document
+(section "cl:sleep and minimum sleeping time") gives the minimum
+effective sleep as an internal setting, initially 75 ms, read with
+`(sys::thread-control :clock-event-delta)`, settable from 0 to 75 and
+not kept by `dumplisp`.  Measured 2026-12-05 on Allegro CL 11.0 in the
+Linux x86-64 images, with and without SMP, in the first thread and in a
+second one, with `sleep` and with `mp:process-sleep`: at the shipped 75,
+ten `(sleep 0.075)` in a row take no measurable time and ten
+`(sleep 0.08)` take 0.8 s; with the setting at 0, ten `(sleep 0.01)`
+take 0.1 s.  `mp:with-timeout` shows the same 75 ms, and a sleep longer
+than that returns about 75 ms early when another thread makes short
+sleeps in the meantime.  Gendl leaves the setting alone.  So both
+Allegro definitions add `glisp::*deadline-early-seconds*` (0.08 s) to
+the limit, and with SMP the sleeper never sleeps less than 0.1 s: a
+limit there is up to 0.08 s late and never early.  A loop that polls on
+a sleep that short is a busy loop there: sleep 0.1 s or more, or wait on
+a gate.
 
 The other two timeout forms in the images do NOT have the fault
 (audited 2026-10-14, a body left by an error then a 2.5 s sleep on all
