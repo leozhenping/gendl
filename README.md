@@ -56,7 +56,10 @@ for creating your own custom web-based user interfaces.
 Gendl ships with a full set of wireframe 3D and 2D geometry primitives
 along with output *lenses* for standard browser-based viewing and
 exchange formats: PDF, SVG, X3D, PNG and DXF, STL for 3D printing,
-OpenSCAD, and OpenUSD (`.usda` and `.usdz`).
+OpenSCAD, and OpenUSD (`.usda` and `.usdz`).  IGES and STEP are not
+among them: those translators are not part of open-source Gendl (see
+[Geometry kernels](#geometry-kernels-exact-solids-and-mesh-booleans)
+below).
 
 Surfaces and solids come in three layers, described under
 [Geometry kernels](#geometry-kernels-exact-solids-and-mesh-booleans)
