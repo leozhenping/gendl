@@ -151,6 +151,13 @@
 ;;                    given the new surface as their owner, not the surface
 ;;                    it is cut from, which until then gained five for every
 ;;                    subsurface and kept them for as long as it lived.
+;;   :poly-breps-freed  the poly breps of a solid, twenty made and dropped, are
+;;                    given back once they are garbage, and one held meanwhile
+;;                    gives the same mesh after as before.  Until then none
+;;                    ever was.  That takes an entry of the kernel library
+;;                    that one built before 2026-12-05 does not have: with
+;;                    such a library (smlib::delete-iwpolybrep-present? answers
+;;                    nil) the case stands aside, :ok unasked.
 ;;
 ;; What these cases hold is asked for its points through the NLib data the
 ;; stacks holds, not through an object that may have copied it.
@@ -193,7 +200,8 @@
     :new-curve-stacks-owned
     :input-stacks-released
     :c11-surface-stacks-owned
-    :subsurface-stacks-owned)
+    :subsurface-stacks-owned
+    :poly-breps-freed)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -995,6 +1003,12 @@ back."
                  (stacks-owned-by (object)
                    (let ((owned (funcall (nf-symbol '#:get-stacks) object)))
                      (if (listp owned) (length owned) 1)))
+                 (poly-brep ()
+                   (kernel-call '#:make-poly-brep box-brep
+                                :dCHTol 0.1 :dCrvTessAngle 15.0 :dSrfTessAngle 15.0))
+                 (mesh (native-poly-brep)
+                   (let ((data (kernel-call '#:poly-brep-get-brep-mesh native-poly-brep)))
+                     (list (getf data :3d-points) (getf data :vertex-counts) (getf data :vertex-indices))))
                  (many (function)
                    #'(lambda () (dotimes (n 20) (funcall function)))))
           (let* ((intersection-points
@@ -1080,12 +1094,33 @@ back."
                           (after (progn (collect) (on-surface kept))))
                      (cond ((not (eq judged :ok)) judged)
                            ((and (every #'3d-point? before) (equalp before after)) :ok)
-                           (t (list :kept-before before :after after))))))
+                           (t (list :kept-before before :after after)))))
+                 (poly-breps
+                   (let ((present? (nf-symbol '#:delete-iwpolybrep-present?)))
+                     (cond ((not (and present? (fboundp present?)))
+                            ;; an smlib system with nothing to give a poly brep back with
+                            (let ((made (first (nf-calls (many #'poly-brep)
+                                                         '(#:brep-to-poly-brep-conversion)))))
+                              (list :made made :freed 0 :wanted (floor made 2))))
+                           ;; a kernel library from before the entry
+                           ((not (funcall present?)) :ok)
+                           (t (let* ((kept (poly-brep))
+                                     (before (mesh kept))
+                                     (judged (nf-freed-later (many #'poly-brep)
+                                                             '(#:brep-to-poly-brep-conversion)
+                                                             '#:delete-iwpolybrep))
+                                     (after (progn (collect) (mesh kept))))
+                                (cond ((not (eq judged :ok)) judged)
+                                      ((and (first before) (every #'3d-point? (first before))
+                                            (equalp before after))
+                                       :ok)
+                                      (t (list :kept-before before :after after)))))))))
             (list :intersection-points-copied intersection-points
                   :new-curve-stacks-owned new-curve-stacks
                   :input-stacks-released input-stacks
                   :c11-surface-stacks-owned c11-stacks
-                  :subsurface-stacks-owned subsurface-stacks))))))
+                  :subsurface-stacks-owned subsurface-stacks
+                  :poly-breps-freed poly-breps))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

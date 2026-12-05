@@ -1391,8 +1391,22 @@ this to be a warning instead of an error.~%"))))))
 ;;
 
 ;;
-;; FLAG -- take care of finalization
+;; A poly brep is the caller's own: the kernel makes it from a copy of the
+;; brep and keeps nothing of it.  It is given back once the pointer
+;; make-poly-brep answers is garbage.  Until 2026-12-05 it never was: the
+;; finalizer only said that it ought to be.  That needs an entry of the
+;; kernel library that one built before then does not have.
 ;;
+(defun delete-iwpolybrep-present? ()
+  "True when the kernel's library has the entry that gives a poly brep back.
+A library built before the entry was added has not."
+  #+allegro (not (null (ignore-errors (ff:get-entry-point "IwPolyBrep_finalize"))))
+  #+(or lispworks cmu) nil
+  #-(or allegro lispworks cmu)
+  (not (null (ignore-errors (cffi:foreign-symbol-pointer "IwPolyBrep_finalize")))))
+
+(defvar *poly-brep-kept-warned?* nil)
+
 (defmethod make-poly-brep ((geometry-kernel geometry-kernel) brep
                            &key (dCHTol 0.0) (dCrvTessAngle 0.0) (dSrfTessAngle 0.0) (dMax3DEdge 0.0)
                                 (dMaxAspect 0.0)  (bSmoothResults 1))
@@ -1412,13 +1426,14 @@ this to be a warning instead of an error.~%"))))))
                    rlNumLamina)))
       
       (when (null-pointer-p result) (error "IwPolyBrep creation failed~%"))
-      (let ;;((result (tag-pointer result 'iw-poly-brep)))
-          ((result result))
-        
-        
-        (finalize result #'(lambda(res)
-                             (format t "Need to Delete the PolyBrep ~a.~%" res)))
-        
+      (let ((result (tag-pointer result 'iw-poly-brep)))
+        (cond ((delete-iwpolybrep-present?)
+               (finalize result #'(lambda (poly-brep) (delete-iwpolybrep poly-brep))))
+              ((not *poly-brep-kept-warned?*)
+               (setq *poly-brep-kept-warned?* t)
+               (warn "The memory of a poly brep is not given back: this kernel library ~
+                      cannot do that; one built from the current smlib/kernel can.  ~
+                      (Said once.)")))
         result))))
 
 

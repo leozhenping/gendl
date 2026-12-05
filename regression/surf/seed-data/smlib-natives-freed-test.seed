@@ -22,4 +22,5 @@
   :new-curve-stacks-owned :ok
   :input-stacks-released :ok
   :c11-surface-stacks-owned :ok
-  :subsurface-stacks-owned :ok))
+  :subsurface-stacks-owned :ok
+  :poly-breps-freed :ok))
