@@ -1,2 +1,3 @@
 ((:enum-numbers :ok :other-numbers :ok
-  :faces-split-at-creases :ok :curve-split-by-continuity :ok))
+  :faces-split-at-creases :ok :curve-split-by-continuity :ok
+  :boolean-answers-read :ok :failed-stl-write-signaled :ok))

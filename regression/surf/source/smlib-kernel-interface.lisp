@@ -43,6 +43,24 @@
 ;;                    only for the first five: until then :c1 answered two
 ;;                    pieces and :c1_c2 and :cinfinity three.  A place that
 ;;                    is none, and a name the kernel has not, are errors.
+;;   :boolean-answers-read  the three kernel entries that answer a boolean
+;;                    (a brep is valid, two breps intersect, a region is
+;;                    void) answer the kernel's SmBoolean, an int that is
+;;                    true when it is not zero.  A box is valid and has one
+;;                    filled region, and two boxes intersect or do not; and
+;;                    with each entry made to answer 2 in place of its
+;;                    first call, the brep is valid, the boxes that are
+;;                    apart intersect and the box has no filled region.
+;;                    Until 2026-12-05's sixth round the first two were
+;;                    compared with 1, and a 2 was an error.
+;;   :failed-stl-write-signaled  a poly brep written as an STL file that
+;;                    cannot be opened is an error, as is any status of the
+;;                    kernel entry that is not success; a file that can be
+;;                    written is written, as text and binary.  Until then
+;;                    the entry's status was not looked at, and the kernel
+;;                    answered success for a file it could not open: this
+;;                    case needs a kernel library built from that round's
+;;                    wrapper or later, which opens the file itself.
 ;;
 ;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
 ;; those of smlib-natives-freed-test are used here).  A process without the
@@ -108,7 +126,8 @@ name's end with the number the kernel has for it.")
 kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
 
 (defparameter *ki-cases*
-  '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity)
+  '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity
+    :boolean-answers-read :failed-stl-write-signaled)
   "The cases of smlib-kernel-interface-test, in the order it answers them.")
 
 (defun ki-enum-numbers ()
@@ -233,6 +252,78 @@ that *ki-enums* does not hold."
              :no-such-place (nf-offenders :zero (refused 0) :ten (refused 10))
              :no-such-name (refused :smooth))))))
 
+(defun ki-answer-checks (kernel)
+  "Plist of :boolean-answers-read and :failed-stl-write-signaled."
+  (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+         (near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                            :center (make-point 1 1 1)))
+         (far (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                           :center (make-point 20 30 40)))
+         (file (namestring (glisp:temporary-file :extension "stl")))
+         (binary-file (format nil "~a-binary" file))
+         (nowhere (format nil "~a-no-such-directory/box.stl" file)))
+    (labels ((kernel-call (name &rest arguments)
+               (apply (nf-symbol name) kernel arguments))
+             (answered (function &optional entry value)
+               ;; what FUNCTION answers, or :signaled; with ENTRY, while the
+               ;; kernel entry of that name answers VALUE for its first call
+               (multiple-value-bind (counts signaled? answer)
+                   (nf-calls function nil :instead (and entry (list entry value)))
+                 (declare (ignore counts))
+                 (if signaled? :signaled answer)))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want)))
+             (valid? () (kernel-call '#:brep-assert-valid (the-object box %native-brep%)))
+             (intersect? (other)
+               (kernel-call '#:brep-intersect? (the-object box %native-brep%)
+                            (the-object other %native-brep%)))
+             (filled () (length (kernel-call '#:get-filled-regions box)))
+             (written (file format)
+               ;; :ok when the box was written to FILE without an error
+               (let ((ended (answered #'(lambda ()
+                                          (the-object box (write-stl-file file :format format))
+                                          :returned)))
+                     (size (and (probe-file file)
+                                (with-open-file (in file :element-type '(unsigned-byte 8))
+                                  (file-length in)))))
+                 (if (and (eq ended :returned) size (plusp size))
+                     :ok
+                     (list :ended ended :bytes size)))))
+      (unwind-protect
+           (list :boolean-answers-read
+                 (nf-offenders
+                  :valid (wanted (answered #'valid?) t)
+                  :valid-when-two (wanted (answered #'valid? '#:iwbrep-assert-valid 2) t)
+                  :not-valid-when-zero (wanted (answered #'valid? '#:iwbrep-assert-valid 0) :signaled)
+                  :intersecting (wanted (answered #'(lambda () (intersect? near))) t)
+                  :apart (wanted (answered #'(lambda () (intersect? far))) nil)
+                  :intersecting-when-two
+                  (wanted (answered #'(lambda () (intersect? far)) '#:iwbrep-brep-intersect? 2) t)
+                  :filled-regions (wanted (answered #'filled) 1)
+                  :void-when-two (wanted (answered #'filled '#:iw-region-is-void 2) 0))
+                 :failed-stl-write-signaled
+                 (nf-offenders
+                  :text-written (written file :ascii)
+                  :binary-written (written binary-file :binary)
+                  :bad-status
+                  (wanted (answered #'(lambda ()
+                                        (the-object box (write-stl-file file))
+                                        :returned)
+                                    '#:iwpolybrep-write-to-stl-file 1001)
+                          :signaled)
+                  :no-such-directory
+                  (nf-offenders
+                   :text (wanted (answered #'(lambda ()
+                                               (the-object box (write-stl-file nowhere))
+                                               :returned))
+                                 :signaled)
+                   :binary (wanted (answered #'(lambda ()
+                                                 (the-object box (write-stl-file nowhere :format :binary))
+                                                 :returned))
+                                   :signaled))))
+        (dolist (name (list file binary-file))
+          (when (probe-file name) (delete-file name)))))))
+
 (define-object smlib-kernel-interface-test (base-object)
 
   :computed-slots
@@ -243,7 +334,8 @@ that *ki-enums* does not hold."
                 (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
            (append (list :enum-numbers (ki-enum-numbers)
                          :other-numbers (ki-other-numbers))
-                   (ki-continuity-checks (the kernel))))
+                   (ki-continuity-checks (the kernel))
+                   (ki-answer-checks (the kernel))))
           (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
                (loop for key in *ki-cases* append (list key answer))))))))
 

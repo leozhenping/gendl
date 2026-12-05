@@ -67,6 +67,13 @@
 ;; first and read through a mask): what was read then had four bytes the
 ;; kernel had never written, and whatever was in memory there decided the
 ;; answer.
+;;
+;; An entry that returns an SmBoolean is declared as returning this type
+;; too, and its answer is true when it is not zero, as in C.  The three
+;; there are (IwBrep_BrepIntersect_or_not, IwBrep_AssertValid and
+;; IwRegion_IsVoid) were declared c-boolean until 2026-12-05's sixth round:
+;; eight bytes were read of a register of which the callee is only bound to
+;; set four.
 (uffi:def-foreign-type sm-boolean :int)
 (uffi:def-foreign-type iw-face '(* void))
 (uffi:def-foreign-type iw-shell '(* void))
@@ -500,7 +507,8 @@
 										      (vmin (* :double))
 										      (umax (* :double))
 										      (vmax (* :double)))
-  :returning iw-status)
+  ;; the C function is void (declared as answering a status until 2026-12-05)
+  :returning x-void)
 
 
 
@@ -663,13 +671,13 @@
      (angle-tolerance :double)
      (curves iw-tarraycurvep)
      (points iw-tarraypoint3d))
-  :returning c-boolean)
+  :returning sm-boolean)
 
 
 
 (uffi:def-function ("IwBrep_Copy" iwbrep-copy) ((context iw-context) (brep iw-brep)) :returning iw-brep)
 
-(uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning c-boolean)
+(uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning sm-boolean)
  
 (uffi:def-function ("IwBrep_AssertValid2" iwbrep-assert-valid2) ((brep iw-brep) (ass-array (* iw-assertarray)))
   :returning c-boolean)
@@ -703,8 +711,13 @@
   :returning x-void)
 
 
+;; Answers the kernel's status, and a bad one as well when the file could
+;; not be opened or not all of it could be written (the kernel's own entry
+;; that takes a file name answers success for those; see the wrapper in
+;; kernel/tesselation.cpp).  Declared without an answer until 2026-12-05.
 (uffi:def-function ("IwPolyBrep_WriteToSTLFile" iwpolybrep-write-to-stl-file) 
-    ((poly-brep iw-poly-brep) (file-name :cstring) (format iw-file-type)))
+    ((poly-brep iw-poly-brep) (file-name :cstring) (format iw-file-type))
+  :returning iw-status)
 
 
 (uffi:def-function ("IwPolyBrep_OutputBrepMesh" iwpolybrep-get-brep-mesh)
@@ -768,7 +781,7 @@
 (uffi:def-function ("IwBrep_GetRegions" iw-brep-get-regions) ((brep iw-brep) (regions iw-tarrayregionp)) :returning x-void)
 (uffi:def-function ("IwBrep_GetShells" iw-brep-get-shells) ((brep iw-brep) (shells iw-tarrayshellp)) :returning x-void)
 (uffi:def-function ("IwRegion_GetShells" iw-region-get-shells) ((region iw-region) (shells iw-tarrayshellp)) :returning x-void)
-(uffi:def-function ("IwRegion_IsVoid" iw-region-is-void) ((region iw-region)) :returning c-boolean)
+(uffi:def-function ("IwRegion_IsVoid" iw-region-is-void) ((region iw-region)) :returning sm-boolean)
 
 
 (uffi:def-function ("IwBrep_Fillet" iw-brep-fillet) 
@@ -977,7 +990,8 @@
 (uffi:def-function ("IwTArrayIwOrientationType_IwTArrayIwOrientationType" new-tarrayorientationtype) ((c iw-context)) :returning iw-tarrayorientationtype)
 (uffi:def-function ("IwTArrayIwOrientationType_finalize" delete-tarrayorientationtype) ((a iw-tarrayorientationtype)) :returning x-void)
 (uffi:def-function ("IwTArrayIwOrientationType_GetSize" tarrayorientationtype-getsize) ((a iw-tarrayorientationtype)) :returning :unsigned-long)
-(uffi:def-function ("IwTArrayIwOrientationType_GetAt" tarrayorientationtype-getat) ((a iw-tarrayorientationtype) (i :unsigned-long)) :returning :unsigned-long)
+;; returns an SmOrientType, an enum of four bytes (declared :unsigned-long until 2026-12-05)
+(uffi:def-function ("IwTArrayIwOrientationType_GetAt" tarrayorientationtype-getat) ((a iw-tarrayorientationtype) (i :unsigned-long)) :returning :int)
 (uffi:def-function ("IwTArrayIwOrientationType_Add" tarrayorientationtype-add) ((a iw-tarrayorientationtype) (d :unsigned-long)) :returning :unsigned-long)
 
 ;;tarraypoint3d

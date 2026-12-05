@@ -1180,7 +1180,8 @@ array, so a copy is still in it only when the entry was never reached."
 
 (defmethod brep-assert-valid ((geometry-kernel geometry-kernel) native-brep &key warn?)
   (progn ;;bt:with-lock-held (*smlib-lock*)
-    (let ((valid? (= (iwbrep-assert-valid native-brep) 1)))
+    ;; an SmBoolean: true when not zero
+    (let ((valid? (not (zerop (iwbrep-assert-valid native-brep)))))
       (if valid? t 
 	  (if warn? (warn "Brep failed validation test, please check tolerances and upstream geometry.~%")
 	      (error "Brep failed validation test, please check tolerances and upstream geometry.
@@ -1298,7 +1299,8 @@ this to be a warning instead of an error.~%"))))))
                                                  (to-double-float angle-tolerance)
                                                  curves points)
                       (mapc #'delete-iwcurve (extract-tarraycurvep curves)))))
-        (ecase result (0 nil) (1 t))))))
+        ;; an SmBoolean: true when not zero
+        (not (zerop result))))))
 
 
 
@@ -1357,7 +1359,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-filled-regions ((geometry-kernel geometry-kernel) brep)
   (remove nil (mapcar #'(lambda (r)
-                          (when (equal 0 (iw-region-is-void r))
+                          (when (zerop (iw-region-is-void r))
                             r))
                       (get-non-infinite-regions geometry-kernel brep))))
 
@@ -1523,8 +1525,13 @@ answer them (*lamina-edges-unanswered*)."
   (let ((format (ecase format 
                   (:ascii iw-file-type#iw-ascii)
                   (:binary iw-file-type#iw-binary))))
-    (uffi:with-cstring (cfile-name file-name)
-      (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
+    ;; Until 2026-12-05 the status was not looked at, and a file that could
+    ;; not be opened or not written whole was no error.
+    (let ((status (uffi:with-cstring (cfile-name file-name)
+                    (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
+      (when (/= status iw-ok)
+        (error "poly-brep-write-to-stl-file: IwStatus not OK (~a) for ~a" status file-name))
+      (values))))
   
 (defmethod poly-brep-get-brep-mesh ((geometry-kernel geometry-kernel) native-poly-brep)
   ;;
