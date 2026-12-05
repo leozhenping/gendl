@@ -24,4 +24,5 @@
   :c11-surface-stacks-owned :ok
   :subsurface-stacks-owned :ok
   :poly-breps-freed :ok
-  :reduced-curve-beziers :ok))
+  :reduced-curve-beziers :ok
+  :mesh-arrays-deleted :ok))

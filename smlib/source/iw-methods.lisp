@@ -1447,47 +1447,38 @@ A library built before the entry was added has not."
       (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
   
 (defmethod poly-brep-get-brep-mesh ((geometry-kernel geometry-kernel) native-poly-brep)
-  (let ((vertex-counts (make-tarrayulong))
-        (vertex-indices (make-tarrayulong))
-        (normal-indices (make-tarrayulong))
-        (3d-points (make-tarraypoint3d))
-        (surface-normals (make-tarraypoint3d))
-        (brep-faces (make-tarrayfacep)))
-    
-    (when *debug?* 
-      (print-variables vertex-counts vertex-indices normal-indices 3d-points surface-normals brep-faces))
-    
-    (let ((status (iwpolybrep-get-brep-mesh native-poly-brep 
-                                            vertex-counts 
-                                            vertex-indices 
-                                            normal-indices 
-                                            3d-points 
-                                            surface-normals 
-                                            brep-faces
-                                            )))
-      
-      (when *debug?* (print-variables status))
-      
-      (let ((lvertex-counts (extract-tarrayulong vertex-counts))
-            (lvertex-indices (extract-tarrayulong vertex-indices))
-            (lnormal-indices (extract-tarrayulong normal-indices))
-            (l3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points)))
-            (lsurface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals)))
-            (lbrep-faces (extract-tarrayfacep brep-faces)))
-        
-        (delete-tarrayulong vertex-counts)
-        (delete-tarrayulong vertex-indices)
-        (delete-tarrayulong normal-indices)
-        (delete-tarraypoint3d 3d-points)
-        (delete-tarraypoint3d surface-normals)
-        (delete-tarrayfacep brep-faces)
-                
-        (list :vertex-counts lvertex-counts
-              :vertex-indices lvertex-indices
-              :normal-indices lnormal-indices
-              :3d-points l3d-points
-              :surface-normals lsurface-normals
-              :brep-faces lbrep-faces)))))
+  ;;
+  ;; Six arrays receive the mesh and are read into lists; each goes back
+  ;; when its reading is done, by an error too.  Until 2026-12-05 a read
+  ;; that signaled left all six behind.
+  ;;
+  (with-native-array (vertex-counts (make-tarrayulong) delete-tarrayulong)
+    (with-native-array (vertex-indices (make-tarrayulong) delete-tarrayulong)
+      (with-native-array (normal-indices (make-tarrayulong) delete-tarrayulong)
+        (with-native-array (3d-points (make-tarraypoint3d) delete-tarraypoint3d)
+          (with-native-array (surface-normals (make-tarraypoint3d) delete-tarraypoint3d)
+            (with-native-array (brep-faces (make-tarrayfacep) delete-tarrayfacep)
+
+              (when *debug?*
+                (print-variables vertex-counts vertex-indices normal-indices 3d-points surface-normals brep-faces))
+
+              (let ((status (iwpolybrep-get-brep-mesh native-poly-brep
+                                                      vertex-counts
+                                                      vertex-indices
+                                                      normal-indices
+                                                      3d-points
+                                                      surface-normals
+                                                      brep-faces
+                                                      )))
+
+                (when *debug?* (print-variables status))
+
+                (list :vertex-counts (extract-tarrayulong vertex-counts)
+                      :vertex-indices (extract-tarrayulong vertex-indices)
+                      :normal-indices (extract-tarrayulong normal-indices)
+                      :3d-points (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d 3d-points))
+                      :surface-normals (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d surface-normals))
+                      :brep-faces (extract-tarrayfacep brep-faces))))))))))
 
 (defmethod make-faces-from-surface ((geometry-kernel geometry-kernel) brep surface 
                                     &key (continuity-type :c0) end-caps?)

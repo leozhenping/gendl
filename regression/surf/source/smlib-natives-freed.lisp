@@ -175,6 +175,10 @@
 ;;                    every such curve signaled an undefined function,
 ;;                    clean-stacks, where the reduced curve's stacks was to be
 ;;                    released.
+;;   :mesh-arrays-deleted  the six native arrays a poly brep's mesh is read
+;;                    through are deleted before the caller has the mesh, and
+;;                    when the reading of the first of them signals an error.
+;;                    Until then such an error left all six behind.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -220,7 +224,8 @@
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-leftover-cases*
-  '(:reduced-curve-beziers)
+  '(:reduced-curve-beziers
+    :mesh-arrays-deleted)
   "The cases of nf-leftover-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1155,7 +1160,9 @@ left undone."
                          (make-object 'b-spline-curve :geometry-kernel kernel :degree 4
                                       :control-points (list p0 (mix p0 1/4 p1 3/4) (mix p1 1/2 p2 1/2)
                                                             (mix p2 3/4 p3 1/4) p3)))))
-             (raised-native (the-object raised native-curve)))
+             (raised-native (the-object raised native-curve))
+             (box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (box-brep (the-object box %native-brep%)))
         (labels ((kernel-call (name &rest arguments)
                    (apply (nf-symbol name) kernel arguments))
                  (stacks (function)
@@ -1180,8 +1187,18 @@ left undone."
                                :stacks (stacks #'beziers)
                                ;; each call frees the Beziers' own stacks at once
                                :freed (nf-freed-later (many #'(lambda () (beziers :control-points-only? t)))
-                                                      '(#:n_toocdr) '#:n_enurbs :direct 1)))))))
-            (list :reduced-curve-beziers reduced-curve-beziers))))))
+                                                      '(#:n_toocdr) '#:n_enurbs :direct 1))))))
+                 (mesh-arrays
+                   (let* ((poly-brep (kernel-call '#:make-poly-brep box-brep
+                                                  :dCHTol 0.1 :dCrvTessAngle 15.0 :dSrfTessAngle 15.0))
+                          (mesh #'(lambda () (kernel-call '#:poly-brep-get-brep-mesh poly-brep))))
+                     (nf-offenders
+                      :read (nf-arrays-judged (nf-array-counts mesh))
+                      :read-that-signals
+                      (nf-arrays-judged (nf-array-counts mesh :fail '#:extract-tarrayulong)
+                                        :error? t)))))
+            (list :reduced-curve-beziers reduced-curve-beziers
+                  :mesh-arrays-deleted mesh-arrays))))))
 
 (define-object smlib-natives-freed-test (base-object)
 
