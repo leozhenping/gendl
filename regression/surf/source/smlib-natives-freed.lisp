@@ -45,6 +45,20 @@
 ;;   :failed-free-reported    the failure is counted and reported with a
 ;;                    warning, not passed over in silence.
 ;;
+;;   :subdivide-array-deleted, :loft-array-deleted  a native array made to
+;;                    carry curves to one kernel call, or to hold its
+;;                    results until they are read, is deleted before the
+;;                    call's caller has its answer: the smlib system's
+;;                    new-tarray... functions are called as often as its
+;;                    delete-tarray... functions while a curve is divided at
+;;                    its corners and while a surface is lofted.  Until
+;;                    2026-12-05 neither array was ever deleted, and the loft
+;;                    made a second one, of rail parameters it then ignored.
+;;   :subdivide-array-deleted-on-error, :loft-array-deleted-on-error,
+;;   :planar-face-array-deleted-on-error  the same when the call signals
+;;                    an error: the reading of the pieces, the loft's kernel
+;;                    call and the planar face's are each made to signal one.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -56,12 +70,16 @@
 ;; smlib-solids-test does; one that is MEANT to have the kernel
 ;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
 ;; and the failed-free cases each stand aside (:ok unasked) where the smlib
-;; system is from before their own counts existed.
+;; system is from before their own counts existed, and the array cases
+;; where it is from before with-native-array.
 ;;
 
 (defparameter *nf-cases* '(:natives-freed :kept-solid
                            :stacks-counted-once :stacks-freed-once
-                           :failed-free-others-run :failed-free-reported))
+                           :failed-free-others-run :failed-free-reported
+                           :subdivide-array-deleted :subdivide-array-deleted-on-error
+                           :loft-array-deleted :loft-array-deleted-on-error
+                           :planar-face-array-deleted-on-error))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -177,6 +195,112 @@ address that was never a stacks.")
                     :ok
                     (list :failures failed :warnings warned)))))))
 
+(defun nf-array-functions (prefix)
+  "The smlib system's own functions whose names begin with PREFIX."
+  (let ((package (find-package :smlib)) (prefix (string prefix)) (names nil))
+    (do-symbols (symbol package names)
+      (let ((name (symbol-name symbol)))
+        (when (and (eq (symbol-package symbol) package)
+                   (fboundp symbol)
+                   (not (macro-function symbol))
+                   (> (length name) (length prefix))
+                   (string= prefix name :end2 (length prefix)))
+          (pushnew symbol names))))))
+
+(defun nf-array-counts (function &key fail)
+  "List of three: how many native arrays the smlib system made and how many
+it deleted while FUNCTION, of no arguments, ran (calls of its new-tarray...
+and of its delete-tarray... foreign functions), and whether FUNCTION ended in
+an error, which is not passed on.  FAIL names a function of the smlib system
+that is to signal an error in place of its first call, as a kernel call that
+fails would.  Every function is put back as it was before this returns."
+  (let* ((makers (nf-array-functions '#:new-tarray))
+         (deleters (nf-array-functions '#:delete-tarray))
+         (failing (and fail (nf-symbol fail)))
+         (names (append makers deleters (and failing (list failing))))
+         (originals (mapcar #'fdefinition names))
+         (made 0) (deleted 0) (failed? nil) (signaled? nil))
+    (unwind-protect
+         (progn
+           (mapc #'(lambda (name original)
+                     (setf (fdefinition name)
+                           (cond ((eq name failing)
+                                  #'(lambda (&rest arguments)
+                                      (unless failed?
+                                        (setq failed? t)
+                                        (error "this call fails, for the test"))
+                                      (apply original arguments)))
+                                 ((member name makers)
+                                  #'(lambda (&rest arguments) (incf made) (apply original arguments)))
+                                 (t
+                                  #'(lambda (&rest arguments) (incf deleted) (apply original arguments))))))
+                 names originals)
+           (handler-case (funcall function) (error () (setq signaled? t))))
+      (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals))
+    (list made deleted signaled?)))
+
+(defun nf-arrays-judged (counts &key error?)
+  ":ok when COUNTS, from nf-array-counts, shows at least one array made and
+every one deleted, and an error signaled exactly when ERROR? says one was to
+be."
+  (destructuring-bind (made deleted signaled?) counts
+    (if (and (plusp made) (= made deleted) (eq (not signaled?) (not error?)))
+        :ok
+        (list :arrays-made made :deleted deleted :signaled signaled?))))
+
+(defun nf-array-checks (kernel)
+  "Plist of the native array cases."
+  (if (not (let ((with (nf-symbol '#:with-native-array))) (and with (macro-function with))))
+      (list :subdivide-array-deleted :ok :subdivide-array-deleted-on-error :ok
+            :loft-array-deleted :ok :loft-array-deleted-on-error :ok
+            :planar-face-array-deleted-on-error :ok)
+      (let* ((corners (list (make-point 0 0 0) (make-point 1 0 0) (make-point 1 1 0) (make-point 0 1 0)))
+             (cornered (make-object 'b-spline-curve :geometry-kernel kernel
+                                    :degree 1 :control-points corners))
+             (arches (mapcar #'(lambda (y)
+                                 (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                              :control-points (list (make-point 0 y 0) (make-point 1 y 1)
+                                                                    (make-point 2 y 0))))
+                             (list 0 1 2)))
+             (sides (mapcar #'(lambda (from to)
+                                (make-object 'linear-curve :geometry-kernel kernel :start from :end to))
+                            (list (first corners) (second corners) (third corners))
+                            (list (second corners) (third corners) (first corners))))
+             (brep (funcall (nf-symbol '#:make-brep) kernel)))
+        ;; the curves' own native data is made before anything is counted
+        (dolist (curve (cons cornered (append arches sides)))
+          (the-object curve native-curve-iw))
+        (flet ((subdivide ()
+                 (the-object (make-object 'subdivided-curve :geometry-kernel kernel
+                                          :curve-in cornered :continuity-type :c0)
+                             native-curves))
+               ;; the rail parameters are the ones the loft made an array of and ignored
+               (loft ()
+                 (the-object (make-object 'lofted-surface :geometry-kernel kernel :curves arches
+                                          :rail-1-params (list 0.0 0.5 1.0))
+                             native-surface-iw))
+               ;; the call is made to fail, so the curves stay their objects'
+               (planar-face ()
+                 (funcall (nf-symbol '#:create-planar-face) kernel brep
+                          (mapcar #'(lambda (curve) (the-object curve native-curve-iw)) sides)
+                          1.0d-3)))
+          (list :subdivide-array-deleted
+                (nf-arrays-judged (nf-array-counts #'subdivide))
+                :subdivide-array-deleted-on-error
+                (nf-arrays-judged (nf-array-counts #'subdivide :fail '#:extract-tarraybsplinecurvep)
+                                  :error? t)
+                :loft-array-deleted
+                (nf-arrays-judged (nf-array-counts #'loft))
+                :loft-array-deleted-on-error
+                (nf-arrays-judged (nf-array-counts #'loft :fail '#:iwsplinesurface_createskinnedsurface)
+                                  :error? t)
+                ;; only the error: the library built here has no entry for a
+                ;; planar face of 3D curves, so the call can do nothing else
+                :planar-face-array-deleted-on-error
+                (nf-arrays-judged (nf-array-counts #'planar-face
+                                                   :fail '#:iwbrep-createplanarfacewith3dcurves)
+                                  :error? t))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -213,7 +337,8 @@ address that was never a stacks.")
                      :ok
                      (list :volume volume :before before-drilled))))
          (nf-stacks-checks)
-         (nf-failed-free-checks))))))
+         (nf-failed-free-checks)
+         (nf-array-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

@@ -19,6 +19,25 @@
 (defparameter *smlib-dlock* (bt:make-lock "smlib finalizer lock"))
 
 ;;
+;; A native array made for one kernel call (2026-12-05).
+;;
+;; The make-tarray... functions answer an array the kernel library
+;; allocated, and nothing gives it back but the matching delete-tarray...
+;; function.  An array that only carries arguments to a call, or holds a
+;; call's results until they are read into a list, is made with this macro,
+;; so that it goes back on the way out, by an error too.  What is deleted is
+;; the array: the curves, faces and the like that its elements point to are
+;; not touched.  It is not for an array the kernel is handed to keep.
+;;
+(defmacro with-native-array ((variable make delete) &body body)
+  "Runs BODY with VARIABLE bound to the native array the form MAKE answers,
+and calls the function named DELETE on that array when BODY is left, however
+it is left."
+  `(let ((,variable ,make))
+     (unwind-protect (progn ,@body)
+       (,delete ,variable))))
+
+;;
 ;; A sewn solid that comes out inside out (2026-12-04).
 ;;
 ;; Sewing leaves a closed solid with two regions: its material and the
@@ -792,10 +811,11 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                                                     continuity-angle)
   
   ;;
-  ;; FLAG -- add self and do finalization of the curve array
+  ;; The array holds the pieces until they are read into a list.  The
+  ;; pieces are the caller's; the array goes back here.
   ;;
-  (let ((curve-array (make-tarraybsplinecurvep)))
-    (let ((result 
+  (with-native-array (curve-array (make-tarraybsplinecurvep) delete-tarraybsplinecurvep)
+    (let ((result
            (iwbsplinecurve-subdivideatdiscontinuity (kernel-native-curve-iw geometry-kernel curve)
                                                     (iw-context geometry-kernel)
                                                     continuity-type
@@ -902,26 +922,33 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                                rail-1-params
                                rail-1-is-spine?)
   
-  (declare (ignore rail-2 rail-1-is-spine?))
-  
-  (when *debug?* 
+  ;;
+  ;; rail-1-params is accepted and not used: the kernel entry called below
+  ;; takes no rail parameters.  Until 2026-12-05 a native array was made of
+  ;; them all the same, handed to nothing and never given back.
+  ;;
+  (declare (ignore rail-2 rail-1-is-spine? rail-1-params))
+
+  (when *debug?*
     (print-variables v-degree tolerance))
-  
+
   (setq tolerance (to-double-float tolerance))
-  
-  (let ((context (iw-context geometry-kernel))
-        (curve-array (make-tarraybsplinecurvep 
-                      (mapcar #'(lambda(curve)
-                                  (kernel-native-curve-iw geometry-kernel curve)) 
-                              curves))))
-    
-    (let ((result 
-           (let ((rail-1-params (if rail-1-params (make-tarraydouble rail-1-params)
-                                    (tagged-pointer-address (uffi:make-null-pointer 'void)))))
 
-	     (declare (ignore rail-1-params))
+  (let ((context (iw-context geometry-kernel)))
 
-	     (iwsplinesurface_createskinnedsurface context 
+    ;;
+    ;; The kernel reads the section curves from the array and keeps neither
+    ;; it nor them: the surface is made of new data.
+    ;;
+    (with-native-array (curve-array (make-tarraybsplinecurvep
+                                     (mapcar #'(lambda(curve)
+                                                 (kernel-native-curve-iw geometry-kernel curve))
+                                             curves))
+                                    delete-tarraybsplinecurvep)
+     (let ((result
+            (progn
+
+	     (iwsplinesurface_createskinnedsurface context
 						   curve-array 
 						   (if synchronized? 1 0)
                                                     
@@ -964,9 +991,9 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
         (finalize result #'(lambda(res)
                              (when *debug?* (format t "Deleting b-spline-surface ~a.~%" res))
                              (delete-iwbsplinesurface* res))))
-      result)))
+      result))))
 
-    
+
 
 
 
@@ -1417,16 +1444,22 @@ this to be a warning instead of an error.~%"))))))
 
 
 (defmethod create-planar-face ((geometry-kernel geometry-kernel) brep curves-3d tolerance)
+  ;;
+  ;; The kernel takes the curves for the new face's edges and reads them
+  ;; from the array, which stays ours: it goes back here, and so does the
+  ;; cell the new face's address is written to (never freed until
+  ;; 2026-12-05, nor the array).
+  ;;
   (let ((region (iw-brep-getinfiniteregion brep)))
-      (let ((3d-curves-tarry (make-tarraybsplinecurvep curves-3d))
-            (new-face (uffi:allocate-foreign-object '(* iw-face))))
-
+    (with-native-array (3d-curves-tarry (make-tarraybsplinecurvep curves-3d)
+                                        delete-tarraybsplinecurvep)
+      (uffi:with-foreign-object (new-face '(* iw-face))
         (let ((status (iwbrep-createplanarfacewith3dcurves
                        brep region 3d-curves-tarry (to-double-float tolerance) new-face)))
           (when (/= status iw-ok)
             (error "iw-brep-makefacewithcurves: IwStatus not OK"))
           (let ((result (uffi:deref-pointer new-face '(* iw-face))))
-            (tag-pointer result 'iw-face))))))
+            (tag-pointer result 'iw-face)))))))
 
 
 #+nil
@@ -3212,20 +3245,20 @@ Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream br
   
   (setq tolerance (to-double-float tolerance))
   
-  (let ((context (iw-context geometry-kernel))
-        (curve-array (make-tarraybsplinecurvep (mapcar #'(lambda(curve)
-                                                           (kernel-native-curve-iw geometry-kernel curve)) 
-                                                       curves))))
-    
-    
-    (let ((result 
+  (let ((context (iw-context geometry-kernel)))
+   (with-native-array (curve-array (make-tarraybsplinecurvep (mapcar #'(lambda(curve)
+                                                                         (kernel-native-curve-iw geometry-kernel curve))
+                                                                     curves))
+                                   delete-tarraybsplinecurvep)
+
+    (let ((result
            (cond ((and rail-1 rail-2)
                   (progn
-                 
+
                     (when (null rail-1-params) (error "rail-1-params must be given.~%"))
-                 
-                    (let ((rail-1-params (make-tarraydouble rail-1-params)))
-                      (iwsplinesurface_createskinnedsurface3 context 
+
+                    (with-native-array (rail-1-params (make-tarraydouble rail-1-params) delete-tarraydouble)
+                      (iwsplinesurface_createskinnedsurface3 context
                                                              curve-array 
                                                              (if synchronized? 1 0)
                                                           
@@ -3270,5 +3303,5 @@ Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream br
       (finalize result #'(lambda(res)
                            (when *debug?* (format t "Deleting b-spline-surface ~a.~%" res))
                            (delete-iwbsplinesurface res)))
-      result)))
+      result))))
 
