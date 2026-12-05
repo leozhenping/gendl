@@ -1,0 +1,151 @@
+;;;; -*- coding: utf-8 -*-
+;; Copyright © 2026 Genworks International
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU Affero General Public License as
+;; published by the Free Software Foundation, either version 3 of the
+;; License, or (at your option) any later version.  Distributed WITHOUT
+;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+(in-package :gdl-lift-tests)
+
+;;; Regression tests for the nine Navarupa parametric faceted triangle
+;;; `mesh-solid' shapes in the `:navarupa' package (`geom-base/mesh/source/
+;;; navarupa.lisp').  Self-judging cases return :ok or a diagnostic list.
+
+(defun navarupa-test-solid-ok? (obj expected-vol &optional (tol 0.03d0))
+  (let* ((chk (the-object obj check))
+         (vol (the-object obj volume))
+         (area (the-object obj surface-area)))
+    (if (and (the-object obj closed?)
+             (= (the-object obj shell-count) 1)
+             (zerop (getf chk :open-edges))
+             (zerop (getf chk :non-manifold-edges))
+             (> vol 0d0)
+             (> area 0d0)
+             (or (null expected-vol)
+                 (mesh-test-close? vol expected-vol tol)))
+        :ok
+        (list :wrong (the-object obj closed?) chk vol area))))
+
+(define-object navarupa-test ()
+
+  :computed-slots
+  ((regression-test-data
+    (let ((rot-45 #2A((0.7071067811865476d0 -0.7071067811865476d0 0d0)
+                      (0.7071067811865476d0  0.7071067811865476d0 0d0)
+                      (0d0 0d0 1d0)))
+          (specs `((navarupa:wedge :width 10 :length 8 :height 6)
+                   (navarupa:pyramid :width 10 :length 8 :height 9)
+                   (navarupa:hemisphere :radius 5)
+                   (navarupa:half-cylinder :radius 5 :height 12)
+                   (navarupa:quarter-cylinder :radius 5 :height 12)
+                   (navarupa:capsule :radius 3 :height 14)
+                   (navarupa:tube :outer-radius 6 :inner-radius 4 :height 10)
+                   (navarupa:arch :width 20 :depth 6 :height 18 :thickness 3)
+                   (navarupa:rounded-box :width 12 :length 10 :height 8 :fillet-radius 1.5))))
+      (list
+       :exports
+       (let ((exported? (and (= (length navarupa:*navarupa-shapes*) 9)
+                             (every (lambda (sym)
+                                      (eq (nth-value 1 (find-symbol (symbol-name sym) :navarupa))
+                                          :external))
+                                    navarupa:*navarupa-shapes*)))
+             (clean-ns? (every (lambda (name)
+                                 (and (null (eq (nth-value 1 (find-symbol name :geom-base)) :external))
+                                      (null (eq (nth-value 1 (find-symbol name :gdl-user)) :external))))
+                               '("WEDGE" "PYRAMID" "HEMISPHERE" "HALF-CYLINDER"
+                                 "QUARTER-CYLINDER" "CAPSULE" "TUBE" "ARCH" "ROUNDED-BOX"))))
+         (if (and exported? clean-ns?) :ok (list :wrong exported? clean-ns?)))
+
+       :wedge
+       (navarupa-test-solid-ok? (make-object 'navarupa:wedge :width 10 :length 8 :height 6) 240d0 1d-9)
+
+       :pyramid
+       (navarupa-test-solid-ok? (make-object 'navarupa:pyramid :width 10 :length 8 :height 9) 240d0 1d-9)
+
+       :hemisphere
+       (navarupa-test-solid-ok? (make-object 'navarupa:hemisphere :radius 5)
+                                (* (/ 2d0 3d0) *mesh-test-pi* 125d0) 0.03d0)
+
+       :half-cylinder
+       (navarupa-test-solid-ok? (make-object 'navarupa:half-cylinder :radius 5 :height 12)
+                                (* 0.5d0 *mesh-test-pi* 25d0 12d0) 0.01d0)
+
+       :quarter-cylinder
+       (navarupa-test-solid-ok? (make-object 'navarupa:quarter-cylinder :radius 5 :height 12)
+                                (* 0.25d0 *mesh-test-pi* 25d0 12d0) 0.01d0)
+
+       :capsule
+       (navarupa-test-solid-ok? (make-object 'navarupa:capsule :radius 3 :height 14)
+                                (+ (* *mesh-test-pi* 9d0 8d0)
+                                   (* (/ 4d0 3d0) *mesh-test-pi* 27d0))
+                                0.03d0)
+
+       :tube
+       (navarupa-test-solid-ok? (make-object 'navarupa:tube :outer-radius 6 :inner-radius 4 :height 10)
+                                (* *mesh-test-pi* (- 36d0 16d0) 10d0) 0.015d0)
+
+       :arch
+       (navarupa-test-solid-ok? (make-object 'navarupa:arch :width 20 :depth 6 :height 18 :thickness 3) nil)
+
+       :rounded-box
+       (navarupa-test-solid-ok? (make-object 'navarupa:rounded-box :width 12 :length 10 :height 8 :fillet-radius 1.5)
+                                nil)
+
+       :transform
+       (let ((bad nil))
+         (dolist (spec specs)
+           (destructuring-bind (cls &rest args) spec
+             (let* ((base (apply #'make-object cls args))
+                    (moved (apply #'make-object cls
+                                  :center (make-point 100 50 -25)
+                                  :orientation rot-45
+                                  args))
+                    (bb (the-object moved bounding-box)))
+               (unless (and (the-object moved closed?)
+                            (mesh-test-close? (the-object moved volume) (the-object base volume) 1d-4)
+                            (> (get-x (first bb)) 50d0))
+                 (push (list cls (the-object moved closed?) (the-object moved volume) (first bb)) bad)))))
+         (if bad (nreverse bad) :ok))
+
+       :usd-and-stl
+       (let ((bad nil))
+         (dolist (obj (list (make-object 'navarupa:arch :width 20 :depth 6 :height 18 :thickness 3)
+                            (make-object 'navarupa:rounded-box :width 12 :length 10 :height 8 :fillet-radius 1.5)))
+           (let* ((usd (usd-string obj))
+                  (stl (stl-octets (list obj)))
+                  (report (stl-check (read-stl stl))))
+             (unless (and (search "#usda 1.0" usd)
+                          (> (length stl) 84)
+                          (= (getf report :closed-shells) 1)
+                          (zerop (getf report :open-edges))
+                          (mesh-test-close? (getf report :volume) (the-object obj volume) 1d-5))
+               (push (list (type-of obj) (length stl) report) bad))))
+         (if bad (nreverse bad) :ok))
+
+       :boolean-union
+       (mesh-test-with-engine
+         (let* ((arch1 (make-object 'navarupa:arch :width 20 :depth 6 :height 18 :thickness 3))
+                (base1 (make-object 'navarupa:rounded-box :width 24 :length 10 :height 4 :fillet-radius 0.8
+                                    :center (make-point 0 0 -10)))
+                (u (make-object 'united-mesh :mesh arch1 :other-mesh base1)))
+           (if (and (the-object u closed?)
+                    (zerop (getf (the-object u check) :open-edges))
+                    (> (the-object u volume) (the-object arch1 volume)))
+               :ok
+               (list :wrong (the-object u closed?) (the-object u volume)))))
+
+       :boolean-difference
+       (mesh-test-with-engine
+         (let* ((tube1 (make-object 'navarupa:tube :outer-radius 4 :inner-radius 2 :height 12))
+                (cap1 (make-object 'navarupa:capsule :radius 2.5 :height 14 :center (make-point 3 0 0)))
+                (s (make-object 'subtracted-mesh :mesh tube1 :other-mesh cap1)))
+           (if (and (the-object s closed?)
+                    (zerop (getf (the-object s check) :open-edges))
+                    (> (the-object s volume) 0d0)
+                    (< (the-object s volume) (the-object tube1 volume)))
+               :ok
+               (list :wrong (the-object s closed?) (the-object s volume))))))))))
+
+(register-test-definition 'navarupa-test)

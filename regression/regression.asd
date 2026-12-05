@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261204" :depends-on
+ :serial t :version "20261205" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -33,6 +33,7 @@
   (:file "geom-base/source/general-note")
   (:file "geom-base/source/hidden-line")
   (:file "geom-base/source/mesh-booleans")
+  (:file "geom-base/source/navarupa")
   (:file "geom-base/source/off-axis-vectors")
   (:file "geom-base/source/scad-writer")
   (:file "geom-base/source/shared-face-table")

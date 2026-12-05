@@ -7,13 +7,11 @@
 ;; License, or (at your option) any later version.  Distributed WITHOUT
 ;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
-(in-package :geom-base)
+(in-package :navarupa)
 
-;;; Navarupa (Navarūpa): the nine closed parametric triangle-mesh forms
-;;; (`mesh-solid' subclasses) for furniture, architecture, game environments,
-;;; and Manifold CSG composition.
-
-(export '*navarupa-shapes*)
+;;; Navarupa (Navarūpa): the nine closed parametric faceted triangle-mesh forms
+;;; (`mesh-solid' subclasses, not exact NURBS/B-rep solids) for world-building,
+;;; furniture, architecture, WebXR scenes, STL/OpenUSD output, and Manifold CSG.
 
 (defparameter *navarupa-shapes*
   '(wedge pyramid hemisphere half-cylinder quarter-cylinder
@@ -61,7 +59,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object wedge (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed right-triangular prism centered at origin, with full `:height` at the rear (`-y`) sloping linearly to the front bottom edge (`+y`, `-height/2`).")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed right-triangular prism centered at origin, with full `:height` at the rear (`-y`) sloping linearly to the front bottom edge (`+y`, `-height/2`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Extent along X." width 10)
    ("Number. Extent along Y." length 10)
@@ -89,7 +87,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object pyramid (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed rectangular-base pyramid centered at origin from `z = -height/2` to its apex at `(0, 0, +height/2)`.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed rectangular-base pyramid centered at origin from `z = -height/2` to its apex at `(0, 0, +height/2)`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Base extent along X." width 10)
    ("Number. Base extent along Y." length 10)
@@ -136,7 +134,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object hemisphere (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed upper hemisphere resting on a flat disk at `z = 0` and rising to `z = +radius`.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed upper hemisphere resting on a flat disk at `z = 0` and rising to `z = +radius`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Hemisphere radius." radius 5)
    ("Integer. Azimuthal segments around Z." u-segments 24)
@@ -177,7 +175,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object half-cylinder (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed semicircular half-cylinder centered along Z (`z in [-height/2, +height/2]`) occupying the `y >= 0` half-space with a flat face on `y = 0`.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed semicircular half-cylinder centered along Z (`z in [-height/2, +height/2]`) occupying the `y >= 0` half-space with a flat face on `y = 0`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
@@ -214,7 +212,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object quarter-cylinder (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed 90-degree quarter-cylinder wedge centered along Z (`z in [-height/2, +height/2]`) occupying the `x >= 0, y >= 0` quadrant.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed 90-degree quarter-cylinder wedge centered along Z (`z in [-height/2, +height/2]`) occupying the `x >= 0, y >= 0` quadrant, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
@@ -276,7 +274,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object capsule (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed pill/capsule solid centered at origin along Z with total end-to-end `:height` (`>= 2 * radius`) and spherical end caps of `:radius`.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed pill/capsule solid centered at origin along Z with total end-to-end `:height` (`>= 2 * radius`) and spherical end caps of `:radius`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cap and cylinder radius." radius 5)
    ("Number. Total height along Z including hemispherical caps." height 20)
@@ -323,7 +321,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object tube (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed hollow annular cylinder centered at origin along Z (`inner-radius < outer-radius`).")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed hollow annular cylinder centered at origin along Z (`inner-radius < outer-radius`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Outer radius." outer-radius 6)
    ("Number. Inner bore radius." inner-radius 4)
@@ -393,7 +391,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object arch (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed semicircular archway extruded along Y (`depth`), spanning `:width` along X with vertical legs rising to a semicircular crown of `:thickness`.")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed semicircular archway extruded along Y (`depth`), spanning `:width` along X with vertical legs rising to a semicircular crown of `:thickness`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Overall arch span along X." width 20)
    ("Number. Extrusion depth along Y." depth 8)
@@ -472,7 +470,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object rounded-box (mesh-solid)
-  :documentation (:description "Mesh Solid. Closed filleted/rounded rectangular box centered at origin with sphere-swept corners and edges of `:fillet-radius` (`< min(width, length, height)/2`).")
+  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed filleted/rounded rectangular box centered at origin with sphere-swept corners and edges of `:fillet-radius` (`< min(width, length, height)/2`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Overall extent along X." width 10)
    ("Number. Overall extent along Y." length 10)
