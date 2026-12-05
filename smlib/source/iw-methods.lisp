@@ -19,30 +19,6 @@
 (defparameter *smlib-dlock* (bt:make-lock "smlib finalizer lock"))
 
 ;;
-;; IwBrep_SewAndOrient is the one kernel entry gendl calls as a bare
-;; function rather than through a geometry-kernel method (step-reader,
-;; iges-reader, sewn-solid and brep-from-surface call it from a slot),
-;; so the :around lock that serialize-kernel-access installs never
-;; covered it.  The finalizer thread freeing the previous reader's C++
-;; objects under the lock while a request thread sewed the next brep
-;; outside it corrupted the malloc heap -- "double free or corruption
-;; (!prev)" in the STEP round trip under SMP, one run in three.  The
-;; raw entry is %iwbrep-sew-and-orient
-;; (iw-calls.lisp); this is the one callers get.
-;;
-(defun iwbrep-sew-and-orient (brep)
-  (with-smlib-lock
-    (let ((status (%iwbrep-sew-and-orient brep)))
-      (when (eql status iw-ok) (correct-inside-out-brep brep))
-      status)))
-
-(defun iwbrep-sew-and-orient-with-tolerance (brep tolerance)
-  (with-smlib-lock
-    (let ((status (%iwbrep-sew-and-orient-with-tolerance brep tolerance)))
-      (when (eql status iw-ok) (correct-inside-out-brep brep))
-      status)))
-
-;;
 ;; A sewn solid that comes out inside out (2026-12-04).
 ;;
 ;; Sewing leaves a closed solid with two regions: its material and the
@@ -116,6 +92,30 @@ the kernel lock held."
                          (t (warn "A sewn solid has a negative volume and could not be ~
                                    turned right side out (status ~a)." status)
                             nil))))))))))
+
+;;
+;; IwBrep_SewAndOrient is the one kernel entry gendl calls as a bare
+;; function rather than through a geometry-kernel method (step-reader,
+;; iges-reader, sewn-solid and brep-from-surface call it from a slot),
+;; so the :around lock that serialize-kernel-access installs never
+;; covered it.  The finalizer thread freeing the previous reader's C++
+;; objects under the lock while a request thread sewed the next brep
+;; outside it corrupted the malloc heap -- "double free or corruption
+;; (!prev)" in the STEP round trip under SMP, one run in three.  The
+;; raw entry is %iwbrep-sew-and-orient
+;; (iw-calls.lisp); this is the one callers get.
+;;
+(defun iwbrep-sew-and-orient (brep)
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient brep)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
+
+(defun iwbrep-sew-and-orient-with-tolerance (brep tolerance)
+  (with-smlib-lock
+    (let ((status (%iwbrep-sew-and-orient-with-tolerance brep tolerance)))
+      (when (eql status iw-ok) (correct-inside-out-brep brep))
+      status)))
 
 
 (defparameter *suppress-gc-hooks?* nil)
@@ -2238,6 +2238,21 @@ parameter are within TOLERANCE of each other all along the other one."
                              u-min u-max)
                 (list (list 1 (- v-max v-min))))))))
 
+(defun drop-curve-bisect-seam (geometry-kernel curve surface index before after from to)
+  "Cons of two parameters of CURVE between BEFORE and AFTER, next to each
+other in floating point, the closest point on SURFACE of the first having
+its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
+  (do ((before (to-double-float before)) (after (to-double-float after)))
+      ((let ((middle (/ (+ before after) 2)))
+         (or (<= middle before) (>= middle after)))
+       (cons before after))
+    (let* ((middle (/ (+ before after) 2))
+           (uv (drop-curve-closest-uv geometry-kernel curve surface middle))
+           (value (nth index uv)))
+      (if (and uv (< (abs (- value from)) (abs (- value to))))
+          (setq before middle)
+          (setq after middle)))))
+
 (defun drop-curve-seam-crossings (geometry-kernel curve surface)
   "List of (before . after), one for each place where the closest points of
 CURVE on SURFACE cross a seam of the surface, in the order of the curve's
@@ -2263,21 +2278,6 @@ floating point, whose closest points lie on the two sides of the seam."
                                     closed))
                         (butlast parameters) (rest parameters) (butlast uvs) (rest uvs))
                 #'< :key #'first))))))
-
-(defun drop-curve-bisect-seam (geometry-kernel curve surface index before after from to)
-  "Cons of two parameters of CURVE between BEFORE and AFTER, next to each
-other in floating point, the closest point on SURFACE of the first having
-its INDEX-th surface parameter nearer FROM, and of the second nearer TO."
-  (do ((before (to-double-float before)) (after (to-double-float after)))
-      ((let ((middle (/ (+ before after) 2)))
-         (or (<= middle before) (>= middle after)))
-       (cons before after))
-    (let* ((middle (/ (+ before after) 2))
-           (uv (drop-curve-closest-uv geometry-kernel curve surface middle))
-           (value (nth index uv)))
-      (if (and uv (< (abs (- value from)) (abs (- value to))))
-          (setq before middle)
-          (setq after middle)))))
 
 (defun drop-curve-negligible-stretch? (curve start end)
   "True when CURVE, from parameter START to END, stays within
