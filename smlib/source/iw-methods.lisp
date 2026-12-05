@@ -1145,8 +1145,11 @@ this to be a warning instead of an error.~%"))))))
       (iwbrep-validate-and-update-tolerances new-brep 0 rbTolerancesViolatedOrUpdated
                                              rdMaxEdgeUVTrimCurveGap rdMaxVertexEdgeGap
                                              rdMaxVertexFaceGap)
+      ;; the finalizer goes on the tagged pointer that is answered, as
+      ;; everywhere else; until 2026-12-05 it went on the untagged one
+      (setq new-brep (tag-pointer new-brep 'iw-brep))
       (finalize new-brep #'(lambda(brep) (delete-iwbrep* brep)))
-      (values (tag-pointer new-brep 'iw-brep)
+      (values new-brep
               (uffi:deref-pointer rbTolerancesViolatedOrUpdated  'c-boolean)
               (uffi:deref-pointer rdMaxEdgeUVTrimCurveGap :double)
               (uffi:deref-pointer rdMaxVertexEdgeGap :double)
