@@ -1,1 +1,1 @@
-("mesh-solid" "scad-mesh" "usd-mesh")
+("mesh-solid" "shapes" "scad-mesh" "usd-mesh")

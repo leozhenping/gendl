@@ -6,7 +6,7 @@
  "The Gendl™ Wireframe Geometry" :author "Genworks International"
  :homepage "https://genworks.com/reference/" :license
  "Affero Gnu Public License (http://www.gnu.org/licenses/)" :serial t
- :version "20261203" :depends-on
+ :version "20261205" :depends-on
  (:base :cl-pdf :cl-typesetting :cl-who :alexandria :flexi-streams
   :bordeaux-threads)
  :around-compile "gendl-asdf:around-compile" :components
@@ -67,5 +67,6 @@
   (:file "lenses/source/usdz") (:file "lenses/source/usd")
   (:file "lenses/source/usd-read") (:file "lenses/source/sysml-v2")
   (:file "math/source/polynomial") (:file "mesh/source/mesh-solid")
-  (:file "mesh/source/scad-mesh") (:file "mesh/source/usd-mesh")
-  (:file "zzinit/source/initialize") (:file "zzinit/source/zzinit")))
+  (:file "mesh/source/shapes") (:file "mesh/source/scad-mesh")
+  (:file "mesh/source/usd-mesh") (:file "zzinit/source/initialize")
+  (:file "zzinit/source/zzinit")))
