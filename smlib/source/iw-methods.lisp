@@ -1424,12 +1424,36 @@ A library built before the entry was added has not."
 
 (defvar *poly-brep-kept-warned?* nil)
 
+;;
+;; The conversion counts the lamina edges of the poly brep it makes (a
+;; closed one has none) and says whether any face failed to tessellate.
+;; Until 2026-12-05 the kernel library printed both on the C standard
+;; output at every conversion, where a program could not read them and
+;; could not stop them, and never wrote them to the two variables it is
+;; passed for them.  It now writes them there and prints nothing;
+;; make-poly-brep answers them as its second and third values and prints
+;; them when *debug?* is on.  A library built before then leaves the
+;; variables as they were: the count is set to this value before the call,
+;; and one that is still this value afterwards was not answered.
+;;
+(defparameter *lamina-edges-unanswered* #xFFFFFFFF
+  "What make-poly-brep sets the count of lamina edges to before the kernel
+call: a count no poly brep has.  Still there afterwards, it says that the
+kernel library does not answer the count.")
+
 (defmethod make-poly-brep ((geometry-kernel geometry-kernel) brep
                            &key (dCHTol 0.0) (dCrvTessAngle 0.0) (dSrfTessAngle 0.0) (dMax3DEdge 0.0)
                                 (dMaxAspect 0.0)  (bSmoothResults 1))
-  
+  "Three values: the native poly brep made of the native BREP; how many lamina
+edges it has (none when it is closed); and whether any face failed to
+tessellate.  The second and third are nil with a kernel library that does not
+answer them (*lamina-edges-unanswered*)."
   (uffi:with-foreign-objects ((rbFailedFaces 'c-boolean) (rlNumLamina :unsigned-long))
-    
+
+    ;; the kernel writes an int where c-boolean has room for a long
+    (setf (uffi:deref-pointer rbFailedFaces 'c-boolean) 0
+          (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*)
+
     (let ((result (brep-to-poly-brep-conversion 
                    ;;(iw-context geometry-kernel)
                    brep 
@@ -1443,7 +1467,13 @@ A library built before the entry was added has not."
                    rlNumLamina)))
       
       (when (null-pointer-p result) (error "IwPolyBrep creation failed~%"))
-      (let ((result (tag-pointer result 'iw-poly-brep)))
+      (let* ((result (tag-pointer result 'iw-poly-brep))
+             (answered? (/= (uffi:deref-pointer rlNumLamina :unsigned-long) *lamina-edges-unanswered*))
+             (lamina-edges (and answered? (uffi:deref-pointer rlNumLamina :unsigned-long)))
+             (failed-faces? (and answered?
+                                 (not (zerop (ldb (byte 32 0)
+                                                  (uffi:deref-pointer rbFailedFaces 'c-boolean)))))))
+        (when *debug?* (print-variables lamina-edges failed-faces?))
         (cond ((delete-iwpolybrep-present?)
                (finalize result #'(lambda (poly-brep) (delete-iwpolybrep poly-brep))))
               ((not *poly-brep-kept-warned?*)
@@ -1451,7 +1481,7 @@ A library built before the entry was added has not."
                (warn "The memory of a poly brep is not given back: this kernel library ~
                       cannot do that; one built from the current smlib/kernel can.  ~
                       (Said once.)")))
-        result))))
+        (values result lamina-edges failed-faces?)))))
 
 
 

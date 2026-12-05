@@ -26,4 +26,5 @@
   :poly-breps-freed :ok
   :reduced-curve-beziers :ok
   :mesh-arrays-deleted :ok
-  :failed-merge-released :ok))
+  :failed-merge-released :ok
+  :poly-brep-quiet :ok))

@@ -196,6 +196,19 @@
 ;;                    A union and an intersection asked for after all that are
 ;;                    what they always were.  What the kernel library itself
 ;;                    then deletes cannot be counted from here.
+;;   :poly-brep-quiet  making a poly brep writes nothing on the C standard
+;;                    output, and answers the count of its lamina edges as a
+;;                    second value: none, for a box.  Until then the kernel
+;;                    library printed that count and whether faces had failed
+;;                    at every conversion ("0 Lamina Edges, 0 Failed Faces.")
+;;                    and handed neither back.  What is written is caught by
+;;                    pointing file descriptor 1 at a file for the length of
+;;                    the call (nf-c-output).  With a kernel library built
+;;                    before then, which still prints and answers no count
+;;                    (the second value is nil), the case stands aside, :ok
+;;                    unasked, as it does where the output cannot be caught.
+;;                    An smlib system from before the count was answered is
+;;                    judged by the output alone.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -243,7 +256,8 @@
 (defparameter *nf-leftover-cases*
   '(:reduced-curve-beziers
     :mesh-arrays-deleted
-    :failed-merge-released)
+    :failed-merge-released
+    :poly-brep-quiet)
   "The cases of nf-leftover-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1165,6 +1179,54 @@ back."
                   :subsurface-stacks-owned subsurface-stacks
                   :poly-breps-freed poly-breps))))))
 
+(defun nf-c-call (name &rest types-and-arguments)
+  "Calls the C function NAME through CFFI, which is looked for when this is
+called and not when it is read: TYPES-AND-ARGUMENTS as for cffi:foreign-funcall,
+the type of the answer last."
+  (eval (list* (find-symbol (string '#:foreign-funcall) (find-package :cffi))
+               name types-and-arguments)))
+
+(defun nf-c-output (function)
+  "The text written to file descriptor 1, the C standard output, while
+FUNCTION, of no arguments, ran, as one string; or nil where it cannot be
+caught (no CFFI, or a C library without dup, dup2, creat, close and fflush).
+The descriptor is pointed at a file for the length of the call and put back
+however the call is left.  Both the Lisp's and C's buffers are flushed before
+and C's after, so that what is caught is what was written meanwhile."
+  (let ((cffi (find-package :cffi)))
+    (when (and cffi
+               (let ((find (find-symbol (string '#:foreign-symbol-pointer) cffi)))
+                 (and find (fboundp find)
+                      (every #'(lambda (name) (ignore-errors (funcall find name)))
+                             '("dup" "dup2" "creat" "close" "fflush")))))
+      (let* ((file (merge-pathnames (format nil "nf-c-output-~a-~a.txt" (get-universal-time)
+                                            (random 1000000))
+                                    (glisp:temporary-folder)))
+             (null-pointer (funcall (find-symbol (string '#:null-pointer) cffi)))
+             (kept nil) (text nil))
+        (finish-output *standard-output*)
+        (nf-c-call "fflush" :pointer null-pointer :int)
+        (setq kept (nf-c-call "dup" :int 1 :int))
+        (when (>= kept 0)
+          (let ((descriptor (nf-c-call "creat" :string (namestring file) :int #o600 :int)))
+            (if (< descriptor 0)
+                (nf-c-call "close" :int kept :int)
+                (unwind-protect
+                     (progn
+                       (nf-c-call "dup2" :int descriptor :int 1 :int)
+                       (nf-c-call "close" :int descriptor :int)
+                       (unwind-protect (funcall function)
+                         (finish-output *standard-output*)
+                         (nf-c-call "fflush" :pointer null-pointer :int)
+                         (nf-c-call "dup2" :int kept :int 1 :int)
+                         (nf-c-call "close" :int kept :int))
+                       (setq text (with-open-file (in file :external-format :latin-1)
+                                    (let* ((characters (make-string (file-length in)))
+                                           (end (read-sequence characters in)))
+                                      (subseq characters 0 end)))))
+                  (ignore-errors (delete-file file))))))
+        text))))
+
 (defun nf-leftover-checks (kernel)
   "Plist of *nf-leftover-cases*: what the rounds before 2026-12-05's fourth
 left undone."
@@ -1276,10 +1338,34 @@ left undone."
                             (intersection (tree-volume :intersection box near)))
                         (if (and (close-to? union 60) (close-to? intersection 6))
                             :ok
-                            (list :union union :intersection intersection)))))))
+                            (list :union union :intersection intersection))))))
+                 (poly-brep-quiet
+                   (let* ((answered nil)
+                          (written (nf-c-output
+                                    #'(lambda ()
+                                        (setq answered
+                                              (multiple-value-list
+                                               (kernel-call '#:make-poly-brep box-brep
+                                                            :dCHTol 0.1 :dCrvTessAngle 15.0
+                                                            :dSrfTessAngle 15.0))))))
+                          (lamina-edges (second answered))
+                          ;; an smlib system that asks the library for the count
+                          (asks? (nf-symbol '#:*lamina-edges-unanswered*)))
+                     (cond ((null written) :ok)
+                           ;; a kernel library from before it answered the count
+                           ((and asks? (null lamina-edges)) :ok)
+                           ;; an smlib system from before it asked is judged
+                           ;; by the output alone
+                           ((and (not (search "Lamina" written))
+                                 (or (not asks?) (eql lamina-edges 0)))
+                            :ok)
+                           (t (list :lamina-edges-answered lamina-edges
+                                    :written (string-trim '(#\Newline #\Space)
+                                                          (subseq written 0 (min 60 (length written))))))))))
             (list :reduced-curve-beziers reduced-curve-beziers
                   :mesh-arrays-deleted mesh-arrays
-                  :failed-merge-released failed-merge))))))
+                  :failed-merge-released failed-merge
+                  :poly-brep-quiet poly-brep-quiet))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

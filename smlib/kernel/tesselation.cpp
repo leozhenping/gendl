@@ -210,10 +210,14 @@ extern "C" {
        dMaxAspect, FALSE, bSmoothResults);
     if (result != SM_SUCCESS)
       return NULL;
-    {
-      printf("%ld Lamina Edges, %d Failed Faces.\n", xrlNumLamina, xrbFailedFaces);
-      return polybrep;
-    }
+
+    // The two counts go back through the variables the caller passes for
+    // them.  Until 2026-12-05 those were never written, and the counts were
+    // printed on the C standard output at every conversion instead.
+    if (rbFailedFaces != NULL) *rbFailedFaces = xrbFailedFaces;
+    if (rlNumLamina != NULL) *rlNumLamina = xrlNumLamina;
+
+    return polybrep;
   }
 
   // Gives back a poly brep that Brep_Brep_to_PolyBrep_Conversion answered.
