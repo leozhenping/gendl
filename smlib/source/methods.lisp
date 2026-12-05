@@ -1161,18 +1161,26 @@ with tolerance of ~a...~%~%" tolerance))
                                   (uffi:make-null-pointer 'void-function)
                                   (uffi:make-null-pointer 'void-function)
                                   stacks)))
+              ;; The five stacks belong to the NEW surface and go when it is
+              ;; garbage.  Until 2026-12-05 they were given to SURFACE, the
+              ;; object the new one is cut from: every subsurface made of
+              ;; it added five that stayed for as long as it lived, and
+              ;; were freed under the subsurfaces when it went.
               (if (zerop flag)
-                  (progn (add-stacks surface stacks)
+                  (progn (add-stacks new-surface stacks)
                          ;;
                          ;; FLAG -- probably can free all these next ones immediately
                          ;; 
-                         (add-stacks surface top-bottom-curve-stacks)
-                         (add-stacks surface left-right-curve-stacks)
-                         (add-stacks surface top-bottom-uv-curve-stacks)
-                         (add-stacks surface left-right-uv-curve-stacks)
+                         (add-stacks new-surface top-bottom-curve-stacks)
+                         (add-stacks new-surface left-right-curve-stacks)
+                         (add-stacks new-surface top-bottom-uv-curve-stacks)
+                         (add-stacks new-surface left-right-uv-curve-stacks)
                          new-surface)
                   
                 (let ((error-type (e_errtyp)))
+                  (dolist (stacks (list stacks top-bottom-curve-stacks left-right-curve-stacks
+                                        top-bottom-uv-curve-stacks left-right-uv-curve-stacks))
+                    (free-stacks stacks))
                   (error "Failed to make subsurface with routine n_appsbs.~% The Nlib error was: `(~a) ~a.'~%"
                          error-type (error-string error-type)))))))))))
   

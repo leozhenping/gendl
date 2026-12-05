@@ -147,6 +147,10 @@
 ;;                    points is given the surface as its owner: none is left
 ;;                    without one, the stacks of twenty such surfaces dropped
 ;;                    are freed, and one held meanwhile gives the same points.
+;;   :subsurface-stacks-owned  the stacks of an approximated subsurface are
+;;                    given the new surface as their owner, not the surface
+;;                    it is cut from, which until then gained five for every
+;;                    subsurface and kept them for as long as it lived.
 ;;
 ;; What these cases hold is asked for its points through the NLib data the
 ;; stacks holds, not through an object that may have copied it.
@@ -188,7 +192,8 @@
   '(:intersection-points-copied
     :new-curve-stacks-owned
     :input-stacks-released
-    :c11-surface-stacks-owned)
+    :c11-surface-stacks-owned
+    :subsurface-stacks-owned)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -930,11 +935,30 @@ back."
                                  :start (make-point 1 0 0) :end (make-point 1 3 0)))
              (grid (loop for y from 0 to 4
                          collect (loop for x from 0 to 4
-                                       collect (make-point x y (* 0.2 (sin x) (cos y)))))))
+                                       collect (make-point x y (* 0.2 (sin x) (cos y))))))
+             (sheet (make-object 'fitted-surface :geometry-kernel kernel :points grid))
+             ;; top, bottom, left and right of a square above the sheet, dropped on it
+             (dropped (mapcar #'(lambda (from to)
+                                  (make-object 'dropped-curve :geometry-kernel kernel :surface sheet
+                                               :curve-in (make-object 'linear-curve :geometry-kernel kernel
+                                                                      :start from :end to)))
+                              (list (make-point 1 3 1) (make-point 1 1 1) (make-point 1 1 1) (make-point 3 1 1))
+                              (list (make-point 3 3 1) (make-point 3 1 1) (make-point 1 3 1) (make-point 3 3 1))))
+             (subsurface-arguments
+               (append (list :surface sheet)
+                       (mapcan #'(lambda (key uv-key curve)
+                                   (list key curve uv-key (the-object curve uv-curve)))
+                               (list :curve-top :curve-bottom :curve-left :curve-right)
+                               (list :curve-top-uv :curve-bottom-uv :curve-left-uv :curve-right-uv)
+                               dropped))))
         ;; the natives of what the cases work on are made before anything is counted
         (dolist (curve (cons half-circle (cons spine arches)))
           (the-object curve native-curve)
           (the-object curve native-curve-iw))
+        (the-object sheet native-surface)
+        (dolist (curve dropped)
+          (the-object curve native-curve)
+          (the-object curve uv-curve native-curve))
         (labels ((kernel-call (name &rest arguments)
                    (apply (nf-symbol name) kernel arguments))
                  (close-to? (number wanted)
@@ -966,6 +990,11 @@ back."
                          (kernel-call '#:%get-point-on-surface native-surface 0.25 0.75)))
                  (c11-surface ()
                    (kernel-call '#:interpolate-c11-surface grid))
+                 (subsurface ()
+                   (apply (nf-symbol '#:make-approximated-subsurface) kernel subsurface-arguments))
+                 (stacks-owned-by (object)
+                   (let ((owned (funcall (nf-symbol '#:get-stacks) object)))
+                     (if (listp owned) (length owned) 1)))
                  (many (function)
                    #'(lambda () (dotimes (n 20) (funcall function)))))
           (let* ((intersection-points
@@ -1035,11 +1064,28 @@ back."
                           (after (progn (collect) (on-surface kept))))
                      (cond ((not (eq judged :ok)) judged)
                            ((and (every #'3d-point? before) (equalp before after)) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (subsurface-stacks
+                   (let* ((owned-by-sheet (stacks-owned-by sheet))
+                          (kept (subsurface))
+                          (before (on-surface kept))
+                          (judged (nf-offenders
+                                   :new-surface
+                                   (let ((owned (stacks-owned-by kept)))
+                                     (if (= owned 5) :ok (list :stacks-the-new-surface-owns owned)))
+                                   :surface-cut-from
+                                   (let ((gained (- (stacks-owned-by sheet) owned-by-sheet)))
+                                     (if (zerop gained) :ok (list :stacks-it-gained gained)))
+                                   :freed (nf-freed-later (many #'subsurface) '(#:n_inurbs) '#:n_enurbs)))
+                          (after (progn (collect) (on-surface kept))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((and (every #'3d-point? before) (equalp before after)) :ok)
                            (t (list :kept-before before :after after))))))
             (list :intersection-points-copied intersection-points
                   :new-curve-stacks-owned new-curve-stacks
                   :input-stacks-released input-stacks
-                  :c11-surface-stacks-owned c11-stacks))))))
+                  :c11-surface-stacks-owned c11-stacks
+                  :subsurface-stacks-owned subsurface-stacks))))))
 
 (define-object smlib-natives-freed-test (base-object)
 
