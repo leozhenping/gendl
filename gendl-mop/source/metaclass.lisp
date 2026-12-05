@@ -56,6 +56,14 @@
 
 (defclass message-direct-slot-definition (message-spec standard-direct-slot-definition) ())
 
+;;; A clause's documentation string reaches the spec's own slot through
+;;; the :documentation initarg, which the standard slot definition takes
+;;; too.  Some implementations keep that initarg for themselves and do
+;;; not pass it on to a subclass's slots, leaving the spec's own slot
+;;; empty; the standard reader still has the string there.
+(defmethod spec-documentation :around ((spec message-direct-slot-definition))
+  (or (call-next-method) (documentation spec t)))
+
 (defclass message-effective-slot-definition (standard-effective-slot-definition)
   ((chain :initform nil :accessor message-chain
           :documentation "The direct specs for this message, most specific first.")))
