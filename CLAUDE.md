@@ -1101,6 +1101,32 @@ is stopped however the body ends, and it interrupts nothing once the
 body has ended.  They signal `bt2:timeout`, a serious-condition, not an
 error: handle it by name.
 
+On Allegro CL without SMP the two names have a definition of their own
+(2026-12-05): the limit is the Lisp's `mp:with-timeout`, and no sleeper
+thread is started.  That engine changes threads only when the running
+one waits, so a sleeper could not cut a body that only computes until it
+next waited (a 1 s limit cut one at 4 s) and never cut a body that naps
+in a loop of short sleeps.  What differs for a caller there: the body is
+left by a throw, which no handler inside it sees, and `bt2:timeout` is
+signaled once its cleanup forms have run.  On the thread definition
+(SBCL, Clozure CL, Allegro CL with SMP) the condition is signaled inside
+the body, so a body that handles `condition` or `serious-condition`
+swallows the limit (measured on Allegro CL with SMP).  On Allegro CL,
+with SMP and without, a cleanup form that takes time is cut short when
+the limit comes due in it (measured): do not count on a slow cleanup
+form finishing under a limit.  The regression test is
+`deadline-short-naps`.
+
+A sleep of 75 ms or less does not wait on Allegro CL 11.0 (measured
+2026-12-05 in the Linux x86-64 images, with and without SMP, in the
+first thread and in a second one, with `sleep` and with
+`mp:process-sleep`): ten `(sleep 0.075)` in a row take no measurable
+time, ten `(sleep 0.08)` take 0.8 s.  `mp:with-timeout` shows the same
+75 ms, which is why the definition above adds
+`glisp::*deadline-early-seconds*` to its limit.  A loop that polls on a
+sleep that short is a busy loop there: sleep 0.1 s or more, or wait on a
+gate.
+
 The other two timeout forms in the images do NOT have the fault
 (audited 2026-10-14, a body left by an error then a 2.5 s sleep on all
 three rooms: nothing interrupted): Franz's `mp:with-timeout` on Allegro
