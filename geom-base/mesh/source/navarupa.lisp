@@ -10,8 +10,15 @@
 (in-package :navarupa)
 
 ;;; Navarupa (Navarūpa): the nine closed parametric faceted triangle-mesh forms
-;;; (`mesh-solid' subclasses, not exact NURBS/B-rep solids) for world-building,
-;;; furniture, architecture, WebXR scenes, STL/OpenUSD output, and Manifold CSG.
+;;; (`mesh-solid' subclasses, not exact B-rep solids) for furniture, architectural
+;;; assemblies, STL/OpenUSD output, and Manifold CSG.
+;;;
+;;; A size must be a finite number greater than zero.  A segment count is an
+;;; integer, or a float with no fraction (24.0 is taken as 24), of at least
+;;; the smallest count that still closes a solid of positive volume; each
+;;; shape's documentation gives its minimum.  A bad input signals an error
+;;; when the mesh is first asked for, in one style:
+;;; "rounded-box: :segments must be an integer >= 1, got 0."
 
 (defparameter *navarupa-shapes*
   '(wedge pyramid hemisphere half-cylinder quarter-cylinder
@@ -30,21 +37,88 @@
   (list (coerce pts-list 'simple-vector)
         (coerce tris-list 'simple-vector)))
 
+(defun %input-error (shape input value requirement &rest arguments)
+  "Signal the one error style of the shapes, \"SHAPE: INPUT must be
+REQUIREMENT, got VALUE.\", with SHAPE and INPUT written as a user writes
+them (rounded-box, :segments) and VALUE as the user gave it."
+  (error "~(~a~): ~(~s~) must be ~?, got ~s." shape input requirement arguments value))
+
+(defun %finite-real-p (value)
+  "True when VALUE is a real number, neither infinite nor NaN.  The range
+test decides it: an infinity is out of range, and a NaN fails every
+comparison, quietly where floating-point traps are masked and with an
+arithmetic-error where they are not (SBCL and CCL by default)."
+  (and (realp value)
+       (handler-case (<= most-negative-double-float value most-positive-double-float)
+         (arithmetic-error () nil))))
+
+(defun %require-positive (shape input value &optional hint)
+  "VALUE as a double-float, once it is known to be a finite number
+greater than zero.  HINT, a string, is added to the message."
+  (unless (and (%finite-real-p value) (plusp value))
+    (%input-error shape input value "a positive finite number~@[ (~a)~]" hint))
+  (float value 1d0))
+
+(defun %require-count (shape input value minimum)
+  "VALUE as an integer, once it is known to be a whole number of at least
+MINIMUM: an integer, or a float with no fraction (24.0 is taken as 24)."
+  (let ((count (cond ((integerp value) value)
+                     ((and (floatp value) (%finite-real-p value) (= value (ffloor value)))
+                      (values (round value))))))
+    (unless (and count (>= count minimum))
+      (%input-error shape input value "an integer >= ~d" minimum))
+    count))
+
+(defun %half (value)
+  "Half of VALUE, for a message: a number of the kind the user gave, and
+where an odd integer gives a ratio, a float of the default format, so
+that it prints as 7.5 under either default."
+  (let ((half (/ value 2)))
+    (if (typep half 'ratio) (coerce half *read-default-float-format*) half)))
+
 (defun %transform-shape-vertices (object local-vertices)
-  (let* ((n (length local-vertices))
-         (out (make-array n)))
-    (dotimes (i n out)
-      (let ((p (aref local-vertices i)))
-        (setf (aref out i) (the-object object (local-to-global p)))))))
+  (let* ((o (the-object object (local-to-global (%shape-pt 0d0 0d0 0d0))))
+         (px (the-object object (local-to-global (%shape-pt 1d0 0d0 0d0))))
+         (py (the-object object (local-to-global (%shape-pt 0d0 1d0 0d0))))
+         (pz (the-object object (local-to-global (%shape-pt 0d0 0d0 1d0))))
+         (ox (float (get-x o) 1d0))
+         (oy (float (get-y o) 1d0))
+         (oz (float (get-z o) 1d0))
+         (uxx (- (float (get-x px) 1d0) ox))
+         (uxy (- (float (get-y px) 1d0) oy))
+         (uxz (- (float (get-z px) 1d0) oz))
+         (vyx (- (float (get-x py) 1d0) ox))
+         (vyy (- (float (get-y py) 1d0) oy))
+         (vyz (- (float (get-z py) 1d0) oz))
+         (wzx (- (float (get-x pz) 1d0) ox))
+         (wzy (- (float (get-y pz) 1d0) oy))
+         (wzz (- (float (get-z pz) 1d0) oz)))
+    (if (<= (max (abs ox) (abs oy) (abs oz)
+                 (abs (- uxx 1d0)) (abs uxy) (abs uxz)
+                 (abs vyx) (abs (- vyy 1d0)) (abs vyz)
+                 (abs wzx) (abs wzy) (abs (- wzz 1d0)))
+            1d-12)
+        local-vertices
+        (let* ((n (length local-vertices))
+               (out (make-array n)))
+          (dotimes (i n out)
+            (let* ((p (aref local-vertices i))
+                   (x (float (get-x p) 1d0))
+                   (y (float (get-y p) 1d0))
+                   (z (float (get-z p) 1d0)))
+              (setf (aref out i)
+                    (%shape-pt (+ ox (* x uxx) (* y vyx) (* z wzx))
+                               (+ oy (* x uxy) (* y vyy) (* z wzy))
+                               (+ oz (* x uxz) (* y vyz) (* z wzz))))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; 1. Wedge (Right-Triangular Prism)
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-wedge-mesh (width length height)
-  (let* ((hx (* 0.5d0 (float width 1d0)))
-         (hy (* 0.5d0 (float length 1d0)))
-         (hz (* 0.5d0 (float height 1d0)))
+  (let* ((hx (* 0.5d0 (%require-positive 'wedge :width width)))
+         (hy (* 0.5d0 (%require-positive 'wedge :length length)))
+         (hz (* 0.5d0 (%require-positive 'wedge :height height)))
          (pts (list (%shape-pt (- hx) (- hy) (- hz))
                     (%shape-pt (+ hx) (- hy) (- hz))
                     (%shape-pt (+ hx) (+ hy) (- hz))
@@ -59,7 +133,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object wedge (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed right-triangular prism centered at origin, with full `:height` at the rear (`-y`) sloping linearly to the front bottom edge (`+y`, `-height/2`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed right-triangular prism centered at origin, with full `:height` at the front (`-y`) sloping linearly to the rear bottom edge (`+y`, `-height/2`), suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Extent along X." width 10)
    ("Number. Extent along Y." length 10)
@@ -74,9 +148,9 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-pyramid-mesh (width length height)
-  (let* ((hx (* 0.5d0 (float width 1d0)))
-         (hy (* 0.5d0 (float length 1d0)))
-         (hz (* 0.5d0 (float height 1d0)))
+  (let* ((hx (* 0.5d0 (%require-positive 'pyramid :width width)))
+         (hy (* 0.5d0 (%require-positive 'pyramid :length length)))
+         (hz (* 0.5d0 (%require-positive 'pyramid :height height)))
          (pts (list (%shape-pt (- hx) (- hy) (- hz))
                     (%shape-pt (+ hx) (- hy) (- hz))
                     (%shape-pt (+ hx) (+ hy) (- hz))
@@ -87,7 +161,7 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object pyramid (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed rectangular-base pyramid centered at origin from `z = -height/2` to its apex at `(0, 0, +height/2)`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed rectangular-base pyramid centered at origin from `z = -height/2` to its apex at `(0, 0, +height/2)`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Base extent along X." width 10)
    ("Number. Base extent along Y." length 10)
@@ -102,9 +176,9 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-hemisphere-mesh (radius u-segments v-segments)
-  (let* ((r (max 1d-4 (float radius 1d0)))
-         (nu (max 3 (truncate u-segments)))
-         (nv (max 2 (truncate v-segments)))
+  (let* ((r (%require-positive 'hemisphere :radius radius))
+         (nu (%require-count 'hemisphere :u-segments u-segments 3))
+         (nv (%require-count 'hemisphere :v-segments v-segments 1))
          (pts (make-array (+ 2 (* nu nv)) :adjustable t :fill-pointer 0))
          (tris (make-array (* nu (* 2 nv)) :adjustable t :fill-pointer 0)))
     (vector-push-extend (%shape-pt 0d0 0d0 0d0) pts)
@@ -134,11 +208,11 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object hemisphere (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed upper hemisphere resting on a flat disk at `z = 0` and rising to `z = +radius`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed upper hemisphere resting on a flat disk at `z = 0` and rising to `z = +radius`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Hemisphere radius." radius 5)
-   ("Integer. Azimuthal segments around Z." u-segments 24)
-   ("Integer. Latitudinal bands from equator to pole." v-segments 12))
+   ("Integer. Azimuthal segments around Z, at least 3." u-segments 24)
+   ("Integer. Latitudinal bands from equator to pole, at least 1 (one band makes the dome a cone)." v-segments 12))
   :computed-slots
   ((%mesh% (%build-hemisphere-mesh (the radius) (the u-segments) (the v-segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -149,9 +223,9 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-half-cylinder-mesh (radius height segments)
-  (let* ((r (max 1d-4 (float radius 1d0)))
-         (hz (* 0.5d0 (max 1d-4 (float height 1d0))))
-         (n (max 2 (truncate segments)))
+  (let* ((r (%require-positive 'half-cylinder :radius radius))
+         (hz (* 0.5d0 (%require-positive 'half-cylinder :height height)))
+         (n (%require-count 'half-cylinder :segments segments 2))
          (pts (make-array (+ 4 (* 2 (1+ n))) :adjustable t :fill-pointer 0))
          (tris (make-array (+ 4 (* 4 n)) :adjustable t :fill-pointer 0))
          (bot-mid 0)
@@ -175,20 +249,20 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object half-cylinder (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed semicircular half-cylinder centered along Z (`z in [-height/2, +height/2]`) occupying the `y >= 0` half-space with a flat face on `y = 0`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed semicircular half-cylinder centered along Z (`z in [-height/2, +height/2]`) occupying the `y >= 0` half-space with a flat face on `y = 0`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
-   ("Integer. Curved-arc facets across 180 degrees." segments 24))
+   ("Integer. Curved-arc facets across 180 degrees, at least 2." segments 24))
   :computed-slots
   ((%mesh% (%build-half-cylinder-mesh (the radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
    (triangles (second (the %mesh%)))))
 
 (defun %build-quarter-cylinder-mesh (radius height segments)
-  (let* ((r (max 1d-4 (float radius 1d0)))
-         (hz (* 0.5d0 (max 1d-4 (float height 1d0))))
-         (n (max 2 (truncate segments)))
+  (let* ((r (%require-positive 'quarter-cylinder :radius radius))
+         (hz (* 0.5d0 (%require-positive 'quarter-cylinder :height height)))
+         (n (%require-count 'quarter-cylinder :segments segments 1))
          (pts (make-array (+ 2 (* 2 (1+ n))) :adjustable t :fill-pointer 0))
          (tris (make-array (+ 4 (* 4 n)) :adjustable t :fill-pointer 0))
          (bot-origin 0)
@@ -212,11 +286,11 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object quarter-cylinder (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed 90-degree quarter-cylinder wedge centered along Z (`z in [-height/2, +height/2]`) occupying the `x >= 0, y >= 0` quadrant, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed 90-degree quarter-cylinder wedge centered along Z (`z in [-height/2, +height/2]`) occupying the `x >= 0, y >= 0` quadrant, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cylinder radius." radius 5)
    ("Number. Cylinder height along Z." height 10)
-   ("Integer. Curved-arc facets across 90 degrees." segments 16))
+   ("Integer. Curved-arc facets across 90 degrees, at least 1 (one facet makes a triangular prism)." segments 16))
   :computed-slots
   ((%mesh% (%build-quarter-cylinder-mesh (the radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -227,12 +301,15 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-capsule-mesh (radius height u-segments v-segments)
-  (let* ((r (max 1d-4 (float radius 1d0)))
-         (h (max (* 2d0 r) (float height 1d0)))
-         (half-cyl (max 0d0 (- (* 0.5d0 h) r)))
+  (let* ((r (%require-positive 'capsule :radius radius))
+         (h (%require-positive 'capsule :height height))
+         (nu (%require-count 'capsule :u-segments u-segments 3))
+         (nv (%require-count 'capsule :v-segments v-segments 1))
+         (half-cyl (progn
+                     (when (< h (* 2d0 r))
+                       (%input-error 'capsule :height height ">= 2 * :radius = ~s" (* 2 radius)))
+                     (max 0d0 (- (* 0.5d0 h) r))))
          (split-eq? (> half-cyl 1d-6))
-         (nu (max 3 (truncate u-segments)))
-         (nv (max 2 (truncate v-segments)))
          (rings nil)
          (pts (make-array (+ 2 (* nu (+ (* 2 nv) 2))) :adjustable t :fill-pointer 0))
          (tris (make-array (* 4 nu (+ nv 1)) :adjustable t :fill-pointer 0)))
@@ -274,12 +351,12 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object capsule (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed pill/capsule solid centered at origin along Z with total end-to-end `:height` (`>= 2 * radius`) and spherical end caps of `:radius`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed pill/capsule solid centered at origin along Z with total end-to-end `:height` (`>= 2 * radius`) and spherical end caps of `:radius`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Cap and cylinder radius." radius 5)
    ("Number. Total height along Z including hemispherical caps." height 20)
-   ("Integer. Segments around Z." u-segments 24)
-   ("Integer. Latitudinal bands per hemisphere." v-segments 12))
+   ("Integer. Segments around Z, at least 3." u-segments 24)
+   ("Integer. Latitudinal bands per hemisphere, at least 1 (one band makes each end a cone)." v-segments 12))
   :computed-slots
   ((%mesh% (%build-capsule-mesh (the radius) (the height) (the u-segments) (the v-segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -290,16 +367,18 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-tube-mesh (outer-radius inner-radius height segments)
-  (let* ((ro (max 2d-4 (float outer-radius 1d0)))
-         (ri (min (max 1d-4 (float inner-radius 1d0)) (- ro 1d-4)))
-         (hz (* 0.5d0 (max 1d-4 (float height 1d0))))
-         (n (max 3 (truncate segments)))
+  (let* ((ro (%require-positive 'tube :outer-radius outer-radius))
+         (ri (%require-positive 'tube :inner-radius inner-radius))
+         (hz (* 0.5d0 (%require-positive 'tube :height height)))
+         (n (%require-count 'tube :segments segments 3))
          (pts (make-array (* 4 n) :adjustable t :fill-pointer 0))
          (tris (make-array (* 8 n) :adjustable t :fill-pointer 0))
          (ob 0)
          (ot n)
          (ib (* 2 n))
          (it (* 3 n)))
+    (unless (< ri ro)
+      (%input-error 'tube :inner-radius inner-radius "< :outer-radius = ~s" outer-radius))
     (dotimes (i n)
       (let ((theta (/ (* i (* 2d0 pi)) n)))
         (vector-push-extend (%shape-pt (* ro (cos theta)) (* ro (sin theta)) (- hz)) pts)))
@@ -321,12 +400,12 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object tube (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed hollow annular cylinder centered at origin along Z (`inner-radius < outer-radius`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed hollow annular cylinder centered at origin along Z (`inner-radius < outer-radius`), suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Outer radius." outer-radius 6)
    ("Number. Inner bore radius." inner-radius 4)
    ("Number. Tube height along Z." height 10)
-   ("Integer. Segments around Z." segments 32))
+   ("Integer. Segments around Z, at least 3." segments 32))
   :computed-slots
   ((%mesh% (%build-tube-mesh (the outer-radius) (the inner-radius) (the height) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -337,16 +416,22 @@
 ;;; ---------------------------------------------------------------------------
 
 (defun %build-arch-mesh (width depth height thickness segments)
-  (let* ((w (max 2d-3 (float width 1d0)))
-         (d (max 1d-4 (float depth 1d0)))
+  (let* ((w (%require-positive 'arch :width width))
+         (d (%require-positive 'arch :depth depth))
+         (h (%require-positive 'arch :height height))
+         (thick (%require-positive 'arch :thickness thickness))
+         (n (%require-count 'arch :segments segments 2))
          (hy (* 0.5d0 d))
          (ro (* 0.5d0 w))
-         (h (max ro (float height 1d0)))
+         (ri (progn
+               (when (< h ro)
+                 (%input-error 'arch :height height ">= :width / 2 = ~s" (%half width)))
+               (when (>= thick ro)
+                 (%input-error 'arch :thickness thickness "< :width / 2 = ~s" (%half width)))
+               (- ro thick)))
          (z-bot (* -0.5d0 h))
          (z0 (- (* 0.5d0 h) ro))
          (has-legs? (> (- z0 z-bot) 1d-6))
-         (ri (max (* 0.01d0 ro) (min (- ro (* 0.01d0 ro)) (- ro (float thickness 1d0)))))
-         (n (max 4 (truncate segments)))
          (pts (make-array (+ 8 (* 4 (1+ n))) :adjustable t :fill-pointer 0))
          (tris (make-array (+ 24 (* 8 n)) :adjustable t :fill-pointer 0))
          (of 0)
@@ -391,13 +476,13 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object arch (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed semicircular archway extruded along Y (`depth`), spanning `:width` along X with vertical legs rising to a semicircular crown of `:thickness`, suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed semicircular archway extruded along Y (`depth`), spanning `:width` along X with vertical legs rising to a semicircular crown of `:thickness`, suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Overall arch span along X." width 20)
    ("Number. Extrusion depth along Y." depth 8)
    ("Number. Total height along Z (`>= width/2`)." height 20)
    ("Number. Radial arch wall thickness." thickness 4)
-   ("Integer. Arch segments across 180 degrees." segments 24))
+   ("Integer. Arch segments across 180 degrees, at least 2." segments 24))
   :computed-slots
   ((%mesh% (%build-arch-mesh (the width) (the depth) (the height) (the thickness) (the segments)))
    (vertices (%transform-shape-vertices self (first (the %mesh%))))
@@ -422,22 +507,34 @@
               (aref dirs (- m 1 k)) (- d))))
     (cons cores dirs)))
 
+(defun %rounded-box-weld-key (ix iy iz stride)
+  (+ ix (* stride (+ iy (* stride iz)))))
+
 (defun %build-rounded-box-mesh (width length height fillet-radius segments)
-  (let* ((hx (* 0.5d0 (max 1d-3 (float width 1d0))))
-         (hy (* 0.5d0 (max 1d-3 (float length 1d0))))
-         (hz (* 0.5d0 (max 1d-3 (float height 1d0))))
-         (r (min (max 1d-4 (float fillet-radius 1d0))
-                 (* 0.499d0 (min width length height))))
-         (n (max 1 (truncate segments)))
-         (m-last (+ (* 2 n) 1))
+  (let* ((w (%require-positive 'rounded-box :width width))
+         (l (%require-positive 'rounded-box :length length))
+         (h (%require-positive 'rounded-box :height height))
+         (r (%require-positive 'rounded-box :fillet-radius fillet-radius
+                               "for a box with sharp edges use box"))
+         (n (%require-count 'rounded-box :segments segments 1))
+         (hx (* 0.5d0 w))
+         (hy (* 0.5d0 l))
+         (hz (* 0.5d0 h))
+         (m-last (progn
+                   (when (>= (* 2d0 r) (min w l h))
+                     (%input-error 'rounded-box :fillet-radius fillet-radius
+                                   "< half the smallest of :width, :length and :height = ~s"
+                                   (%half (min width length height))))
+                   (+ (* 2 n) 1)))
+         (stride (1+ m-last))
          (ax (%rounded-box-axis hx r n))
          (ay (%rounded-box-axis hy r n))
          (az (%rounded-box-axis hz r n))
-         (vtab (make-hash-table :test #'equal))
-         (pts (make-array (* 6 (1+ m-last) (1+ m-last)) :adjustable t :fill-pointer 0))
+         (vtab (make-hash-table :test #'eql))
+         (pts (make-array (+ 8 (* 6 stride stride)) :adjustable t :fill-pointer 0))
          (tris (make-array (* 12 m-last m-last) :adjustable t :fill-pointer 0)))
     (flet ((vid (ix iy iz)
-             (let ((key (logior ix (ash iy 8) (ash iz 16))))
+             (let ((key (%rounded-box-weld-key ix iy iz stride)))
                (or (gethash key vtab)
                    (let* ((dx (aref (cdr ax) ix))
                           (dy (aref (cdr ay) iy))
@@ -470,13 +567,13 @@
     (%finalize-shape-mesh pts tris)))
 
 (define-object rounded-box (mesh-solid)
-  :documentation (:description "Faceted Triangle Mesh Solid (not an exact NURBS/B-rep solid). Closed filleted/rounded rectangular box centered at origin with sphere-swept corners and edges of `:fillet-radius` (`< min(width, length, height)/2`), suitable for real-time/WebXR scenes, STL/OpenUSD export, and Manifold mesh booleans.")
+  :documentation (:description "Faceted triangle mesh solid (not an exact B-rep solid). Closed filleted/rounded rectangular box centered at origin with sphere-swept corners and edges of `:fillet-radius` (`< min(width, length, height)/2`), suitable for faceted geometry, STL/OpenUSD export, and Manifold mesh booleans.")
   :input-slots
   (("Number. Overall extent along X." width 10)
    ("Number. Overall extent along Y." length 10)
    ("Number. Overall extent along Z." height 10)
    ("Number. Corner and edge fillet radius." fillet-radius 1.5)
-   ("Integer. Subdivisions per 90-degree corner/edge octant." segments 4))
+   ("Integer. Subdivisions per 90-degree corner/edge octant, at least 1." segments 4))
   :computed-slots
   ((%mesh% (%build-rounded-box-mesh (the width) (the length) (the height)
                                     (the fillet-radius) (the segments)))

@@ -70,10 +70,21 @@
 (defun mesh-data-volume (vertices triangles)
   "The volume enclosed by TRIANGLES over VERTICES, positive when they
 face outward."
+  ;; Six times the volume is the sum over the triangles of p . (q x r),
+  ;; written out here in the order dot-vectors and cross-vectors take, so
+  ;; the sum is the same to the last bit, without a list and a vector
+  ;; consed for every triangle (on a mesh of 800,000 triangles that cost
+  ;; CCL over a second).
   (let ((six-volumes 0d0))
     (map nil #'(lambda (triangle)
-                 (destructuring-bind (p q r) (mesh-triangle-points vertices triangle)
-                   (incf six-volumes (dot-vectors p (cross-vectors q r)))))
+                 (destructuring-bind (i j k) triangle
+                   (let ((p (aref vertices i))
+                         (q (aref vertices j))
+                         (r (aref vertices k)))
+                     (incf six-volumes
+                           (+ (* (get-x p) (- (* (get-y q) (get-z r)) (* (get-y r) (get-z q))))
+                              (* (get-y p) (- (* (get-x r) (get-z q)) (* (get-x q) (get-z r))))
+                              (* (get-z p) (- (* (get-x q) (get-y r)) (* (get-x r) (get-y q)))))))))
          triangles)
     (/ six-volumes 6)))
 
