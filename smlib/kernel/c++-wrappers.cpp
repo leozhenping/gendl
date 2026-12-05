@@ -781,9 +781,9 @@
   }
 
 
-  //SM_EXPORT void IwMerge_finalize(SmMerge *b) {delete b;}
-
-  SM_EXPORT void IwMerge_finalize(SmMerge *b) {b->~SmMerge();}
+  // Until 2026-12-05 this ran the destructor and left the block, which
+  // IwMerge_IwMerge takes from the context's allocator, allocated.
+  SM_EXPORT void IwMerge_finalize(SmMerge *b) {delete b;}
 
   SM_EXPORT SmStatus IwMerge_ManifoldBoolean (SmMerge * merge, SmBooleanOperationType operation, SmBrep *& brep) {
     return merge->ManifoldBoolean(operation, brep);}

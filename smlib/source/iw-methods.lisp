@@ -2912,26 +2912,21 @@ drops ~a of the ~a stretches between the crossings onto it."
 (defmethod make-merge-container ((geometry-kernel geometry-kernel) 
                                  brep
                                  other-brep approximation-tolerance angle-tolerance)
-  
-  
-  (progn ;;bt:with-lock-held (*smlib-lock*)
-    (let ((merge (new-iwmerge (iw-context geometry-kernel)
-			      (iwbrep-copy (iw-context geometry-kernel) brep)
-			      ;;brep
-			      other-brep (to-double-float approximation-tolerance)
-			      (to-double-float angle-tolerance))))
-      (when (null-pointer-p merge)
-	(error "IwMerge allocation failed"))
-    
-    
-      (let ((result (tag-pointer merge 'iw-merge)))
-      
-
-	(finalize result #'(lambda(res) (when *debug?* (format t "Deleting merge ~a.~%" res)) 
-				  (delete-iwmerge res)))
-      
-      
-	result))))
+  ;;
+  ;; The kernel entry copies both breps for the merge to work on.  Until
+  ;; 2026-12-05 it was handed a copy of BREP made here, which it copied in
+  ;; its turn and which nothing ever deleted.
+  ;;
+  (let ((merge (new-iwmerge (iw-context geometry-kernel)
+                            brep
+                            other-brep (to-double-float approximation-tolerance)
+                            (to-double-float angle-tolerance))))
+    (when (null-pointer-p merge)
+      (error "IwMerge allocation failed"))
+    (let ((result (tag-pointer merge 'iw-merge)))
+      (finalize result #'(lambda(res) (when *debug?* (format t "Deleting merge ~a.~%" res)) 
+                                 (delete-iwmerge res)))
+      result)))
 
 
 ;;#+nil
