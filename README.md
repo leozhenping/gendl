@@ -55,13 +55,24 @@ for creating your own custom web-based user interfaces.
 
 Gendl ships with a full set of wireframe 3D and 2D geometry primitives
 along with output *lenses* for standard browser-based viewing and
-exchange formats such as PDF, SVG, X3D, PNG, as well as DXF.
+exchange formats: PDF, SVG, X3D, PNG and DXF, STL for 3D printing,
+OpenSCAD, and OpenUSD (`.usda` and `.usdz`).
 
-Optionally there is available a set of surface- and solid-modeling
-primitives which currently depend on SMLib, a commercial geometry
-kernel available from Solid Modeling Solutions, Inc. SMLib enables the
-use of standard CAD data exchange formats such as Iges, STEP, and STL
-(for 3D printing). 
+Surfaces and solids come in three layers, described under
+[Geometry kernels](#geometry-kernels-exact-solids-and-mesh-booleans)
+below:
+
+- **NURBS curves and surfaces** in portable Common Lisp, with no
+  native library (the `batten-kernel` system).
+- **Booleans on closed meshes**, through the open-source Manifold
+  library (the `manifold-mesh` system).
+- **Exact solids**: B-rep solids, exact booleans and fillets, through
+  the `smlib` system, which is built on NVIDIA's open-source usd-brep
+  and its SMLib geometry kernel.
+
+The Gendl Docker images include all three.  IGES and STEP translators
+are not part of open-source Gendl; they come with the commercial
+Genworks® GDL product.
 
 
 ### Basic Requirements:
@@ -177,6 +188,13 @@ loading Glime and Gendl into an emacs environment.
  the bundled Quicklisp tree beside this one (`GENDL_QUICKLISP_DIR`), and
  `GENDL_IMAGE_PUSH=false` builds without pushing.
 
+ The images also carry two native libraries, each compiled from source
+ in the image's build stage from a pinned release whose archive is
+ checked against a recorded SHA-256: the geometry kernel library of the
+ `smlib` system (built on NVIDIA's open-source usd-brep) and Manifold
+ (for the mesh booleans).  See
+ [Geometry kernels](#geometry-kernels-exact-solids-and-mesh-booleans).
+
 
   Here are instructions which assume you have emacs but not yet Slime:
 
@@ -241,7 +259,7 @@ implemented with files in the folder `gendl/base/`. This includes the
 compiler/expanders for `define-object` and related macros as well as
 core primitives such as `vanilla-mixin`.
 
-Including the base, there are eight modules supported with Gendl:
+Including the base, these are the main modules of Gendl:
 
 
 * `:base` - (gendl/base/) Gendl language kernel for compiling
@@ -253,7 +271,14 @@ Including the base, there are eight modules supported with Gendl:
 
 * `:geom-base` - (gendl/geom-base/) Built-in Gendl 3D and 2D wireframe
       primitives and cartesian coordinate system for basic geometry
-      generation and manipulation.
+      generation and manipulation.  Also closed meshes as objects
+      (`mesh-solid`, `meshed-object`, `stl-file-mesh`) and the STL,
+      OpenSCAD and OpenUSD output lenses.
+
+* `:manifold-mesh` - (gendl/manifold-mesh/) Mesh booleans by Manifold:
+      `united-mesh`, `subtracted-mesh` and `intersected-mesh` on closed
+      meshes.  Loaded by the `:gendl` system; it opens the Manifold
+      library only when a boolean is asked for.
 
 
 * `:gwl` - (gendl/gwl/) Generative Web Language, for representing web pages
@@ -264,9 +289,20 @@ Including the base, there are eight modules supported with Gendl:
 * `:gwl-graphics` - (gendl/gwl-graphics/) for including graphics
      rendered from geometry object in GWL web pages.
 
-* `:surf` - (gendl/surf/) NURBS surface and brep/boolean solids
-      primitives (these don't do much without the underlying geometry
-      kernel middleware or implementation).
+* `:surf` - (gendl/surf/) NURBS curve and surface and brep/boolean
+      solids primitives, and the protocol a geometry kernel implements
+      for them.
+
+* `:batten-kernel` - (gendl/batten-kernel/) a geometry kernel for
+      `:surf` in portable Common Lisp: NURBS curves and surfaces, no
+      solids.  Not loaded by the `:gendl` system; the Docker images
+      load it.
+
+* `:smlib` - (gendl/smlib/) a geometry kernel for `:surf` with exact
+      solids, built on NVIDIA's open-source usd-brep.  Not loaded by
+      the `:gendl` system; the Docker images load it and include its
+      library.  See
+      [Geometry kernels](#geometry-kernels-exact-solids-and-mesh-booleans).
 
 * `:geysr` - (gendl/apps/geysr/) web-based testing, tracking, and
    debugging utility.  In critical-bugfix-only mode since 2026-09:
@@ -284,22 +320,157 @@ Including the base, there are eight modules supported with Gendl:
 * `:regression` - (gdl/regression) regression test utilities and tests.
 
 
-### Alternative Geometry Kernels
+### Geometry kernels: exact solids and mesh booleans
 
-If you have a different favorite solid modeling kernel, then an
-interesting project would be to interface the existing Surface package
-to that kernel, by implementing the methods in
-surf/source/methods.lisp.
+The Surface (`:surf`) package (in the `surf/` folder) holds the
+high-level curve, surface and solid primitives.  They define a
+protocol (what messages the objects answer), and a *geometry kernel*
+does the computing behind it.  `(type-of surf:*geometry-kernel*)` says
+which one a running Gendl has.  Open-source Gendl has three sources of
+such geometry, and the Docker images include all of them.
 
-The Surface (`:surf`) package (in the `surf/` folder) contains all the
-high-level Surface and Solid modeling primitives currently implemented
-in Gendl. These primitives provide a protocol for what the objects
-should be able to do (i.e. what messages they should answer), but
-without the SMLib library and associated middleware available, they
-will not be able to return any results.  The SMLib kernel and
-associated middleware are available as part of the commercial
-Genworks® GDL product from [Genworks®
-International](http://gen.works).
+**Curves and surfaces with no native library: `batten-kernel`.**
+NURBS curves and surfaces computed in portable Common Lisp by Batten,
+a Common Lisp port of the NURBS library in NVIDIA's open-source
+usd-brep (`licenses/open-source/batten.txt`).  It has no solids.  Load
+it with `(ql:quickload :batten-kernel)`; the images have it loaded.
+
+**Booleans on closed meshes: `manifold-mesh`.**  Any closed solid Gendl
+can mesh (a box, a cylinder, a cone, a sphere, a torus, an extruded
+outline, a solid from the exact kernel, a binary STL file, or another
+boolean's result) can be an operand of `united-mesh`, `subtracted-mesh`
+or `intersected-mesh`.  The results are closed meshes of facets, not
+exact surfaces: flat faces come out exact, and curved ones as close as
+their facets (96 a turn by default).
+
+```common-lisp
+(define-object plate (base-object)
+  :objects
+  ((plate :type 'subtracted-mesh
+          :mesh (the blank)
+          :other-mesh (list-elements (the holes))))
+  :hidden-objects
+  ((blank :type 'box :width 100 :length 10 :height 60)
+   (holes :type 'cylinder :sequence (:size 4)
+          :radius 2 :length 12
+          :center (translate (the center) :right (+ -30 (* 20 (the-child index)))))))
+
+(the-object (make-object 'plate) plate volume)   ; about 59497.7
+```
+
+The booleans are computed by [Manifold](https://github.com/elalish/manifold)
+(Apache License 2.0; `licenses/open-source/manifold.txt`).  No Manifold
+binary is in this repository.  The images build release 3.5.5 from
+source: `docker/build-build/build-manifold.sh` downloads the source
+archive, checks its SHA-256 and compiles the library and its C binding
+unmodified.  To build it yourself, run
+`sh docker/build-build/build-manifold.sh /opt/manifold` (it needs a
+C++17 compiler, cmake, make, curl and sha256sum) and put the two
+libraries where the system loader finds them, or set
+`manifold-mesh:*library-path*`.  The library is opened the first time
+a boolean is asked for; without it the booleans signal an error that
+says so (`mesh-boolean-available?` tells you beforehand) and
+everything else works.
+
+**Exact solids: `smlib`.**  B-rep solids (`box-solid`,
+`cylinder-solid`, `cone-solid`, `torus-solid`, `extruded-solid` and the
+rest), the exact booleans (`subtracted-solid`, `united-solid`,
+`intersected-solid`, `separated-solid`), fillets, NURBS curves and
+surfaces, tessellation, and the kernel's native file format.
+
+```common-lisp
+(define-object drilled-block (base-object)
+  :objects
+  ((drilled :type 'subtracted-solid
+            :brep (the block)
+            :other-brep (the pin)))
+  :hidden-objects
+  ((block :type 'box-solid :width 20 :length 20 :height 10)
+   (pin :type 'cylinder-solid :radius 3 :length 12
+        :orientation (alignment :top (the (face-normal-vector :rear))))))
+
+(the-object (make-object 'drilled-block) drilled volume)
+;; 3717.2566618..., where the formula 4000 - 90 pi gives 3717.2566611...
+```
+
+The `smlib` system is built on NVIDIA's open-source
+[usd-brep](https://github.com/NVIDIA-Omniverse/usd-brep), which
+includes the SMLib geometry kernel under the Apache License 2.0.
+"SMLib" and "USD BRep" are NVIDIA's names; Gendl is not affiliated
+with or endorsed by NVIDIA.  `smlib/NOTICE` says which files here hold
+adapted parts of NVIDIA's work, and the license text is in
+`licenses/open-source/usd-brep.txt`.
+
+- **How the kernel library is obtained.**  No kernel binary and no
+  kernel source is in this repository.  The Docker images build one
+  shared library, `smlib64.so`, in their build stage:
+  `docker/build-build/build-smlib-kernel.sh` downloads the source of
+  one pinned usd-brep release (1.0.2 as this is written), checks the
+  archive against a recorded SHA-256, and compiles the kernel as
+  NVIDIA published it together with the wrappers in `smlib/kernel/`.
+  To build it yourself, get that release of usd-brep and run
+  `make SMLIB_SRC=<usd-brep>/source/SMLib` in `smlib/kernel/` (the head
+  of that Makefile says more; it needs a C++17 compiler, make and
+  binutils).  `make check` then compares the names the Lisp side binds
+  with the names the library exports.
+- **How Gendl finds it.**  `(ql:quickload :smlib)` loads the Lisp side
+  and opens no library.  `(gendl:start-gendl!)` then looks for the
+  library: in the directory the images install it in, in
+  `smlib/kernel/out/` of a source checkout, or wherever the environment
+  variable `GENDL_SMLIB_LIBRARY` points.  When it is found, this kernel
+  becomes `surf:*geometry-kernel*`; when it is not, Gendl stays on the
+  kernel it had and solids signal an error that says what is missing.
+  `GENDL_SOLIDS=none` in the environment keeps a process off this
+  kernel even where the library is present.
+- **Keeping up with upstream.**  `make upstream` in `smlib/kernel/`
+  (`smlib/kernel/check-upstream`) says whether usd-brep has a release
+  newer than the one this tree builds.  It reads upstream's tags over
+  https, reports, and never fails a build; the pipeline runs it as a
+  job that shows a warning while upstream is ahead.  Check it before
+  reporting a kernel fault upstream: the fault may already be fixed.
+- **What it does not have.**  IGES and STEP: asked for either file, a
+  kernel without a translator signals `surf:no-file-translator`.  The
+  translators come with the commercial Genworks® GDL product from
+  [Genworks® International](http://gen.works).
+
+**What is tested, and what is not.**  The exact kernel and the mesh
+booleans run in the regression suite on SBCL and CCL in the `amd64`
+Docker images on every push, the exact solids against answers known in
+closed form.  The `arm64` images are built with both libraries, and no
+tests run on them yet.  The booleans and the exact kernel have not
+been tried on other Lisps in the open-source pipeline, and the macOS
+and Windows library names are declared but untested.  The mesh
+booleans refuse an operand that is not a closed solid, and operands of
+more than 400,000 triangles between them
+(`*mesh-boolean-max-triangles*`).  Their results are meshes, so they
+go out as STL, OpenSCAD and the viewing lenses, not as B-rep solids.
+
+**STL and OpenSCAD output** need no kernel library:
+
+```common-lisp
+;; binary STL in millimeters; units-scale is how many millimeters one
+;; model unit is (25.4 for inches)
+(write-mesh-stl (list my-part) "/tmp/part.stl" :units-scale 25.4)
+
+;; what a slicer would want to know: closed shells, open and
+;; non-manifold edges, size against a build volume, thin walls
+(stl-report-text (stl-check (read-stl "/tmp/part.stl")))
+
+;; the model as an OpenSCAD program: primitives as OpenSCAD's own, the
+;; mesh booleans as union(), difference() and intersection()
+(with-format (scad "/tmp/part.scad") (write-the-object my-part cad-output))
+```
+
+STL covers boxes, cylinders, cones, spheres, tori, anything answering
+`polygons-for-ifs`, and breps and surfaces where the geometry kernel
+meshes them.  `read-stl` reads binary STL only.  In OpenSCAD output,
+shapes with no OpenSCAD primitive of their own (a partial cylinder, a
+mesh, a tessellated surface) are written as a `polyhedron`; there is no
+OpenSCAD reader.
+
+If you have a different favorite solid modeling kernel, an interesting
+project would be to interface the Surface package to it by
+implementing the methods in `surf/source/methods.lisp`.
 
 
 ### AI Integration with Claude
@@ -332,10 +503,16 @@ The AGPL, has the requirement that you release any derivatives and any
 applications compiled with Gendl under AGPL-compatible license (if
 distributed at all).
 
+The licenses of the third-party work that Gendl and its Docker images
+include are kept in `licenses/open-source/` (`sources.txt` lists
+them).  Among them are the Apache License 2.0 texts for Manifold and
+for NVIDIA's usd-brep; `smlib/NOTICE` says which files of the `smlib`
+system hold adapted parts of usd-brep.
+
 
 ### Proprietary Distribution
 
-For proprietary (closed-source) development and distribution, the commercial Genworks® GDL system (including Gendl™ technology, commercial CL engines, technical support, and commercial solid modeling engine) is available from [Genworks](http://genworks.com).
+For proprietary (closed-source) development and distribution, the commercial Genworks® GDL system (including Gendl™ technology, commercial CL engines, technical support, and IGES and STEP translators) is available from [Genworks](http://genworks.com).
 
 Genworks offers an "AGPL escape clause" for applications which need to keep closed-source code, in the form of a 5% self-reported quarterly royalty. More information and payment gateway for this option will be available at [payments.genworks.com](https://payments.genworks.com).
 
