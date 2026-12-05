@@ -19,4 +19,5 @@
   :answered-curves-freed :ok :offset-results-freed :ok :bounding-box-extents-freed :ok
   :kept-natives-usable :ok
   :intersection-points-copied :ok
-  :new-curve-stacks-owned :ok))
+  :new-curve-stacks-owned :ok
+  :input-stacks-released :ok))

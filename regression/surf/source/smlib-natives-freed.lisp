@@ -137,6 +137,12 @@
 ;;                    freed before the caller has its answer, twenty such
 ;;                    curves dropped have their stacks freed, and one held
 ;;                    meanwhile gives the same point after as before.
+;;   :input-stacks-released  a stacks made only for what a kernel routine is
+;;                    handed is released: the one an extended curve makes for
+;;                    the curve it extends, which the routine does not use,
+;;                    and the one the parameters along a loft's spine were
+;;                    put in.  An extended curve and a spine loft held
+;;                    through garbage collections give the same points after.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -173,7 +179,8 @@
 
 (defparameter *nf-ownership-cases*
   '(:intersection-points-copied
-    :new-curve-stacks-owned)
+    :new-curve-stacks-owned
+    :input-stacks-released)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -903,7 +910,20 @@ back."
              (arch (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
                                 :control-points (list (make-point 0 0 0) (make-point 1 0 1)
                                                       (make-point 2 0 0))))
-             (arch-native (the-object arch native-curve)))
+             (arch-native (the-object arch native-curve))
+             (half-circle (make-object 'arc-curve :geometry-kernel kernel :radius 2
+                                       :start-angle 0 :end-angle pi))
+             (arches (mapcar #'(lambda (y)
+                                 (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                              :control-points (list (make-point 0 y 0) (make-point 1 y 1)
+                                                                    (make-point 2 y 0))))
+                             (list 0 1 2 3)))
+             (spine (make-object 'linear-curve :geometry-kernel kernel
+                                 :start (make-point 1 0 0) :end (make-point 1 3 0))))
+        ;; the natives of what the cases work on are made before anything is counted
+        (dolist (curve (cons half-circle (cons spine arches)))
+          (the-object curve native-curve)
+          (the-object curve native-curve-iw))
         (labels ((kernel-call (name &rest arguments)
                    (apply (nf-symbol name) kernel arguments))
                  (close-to? (number wanted)
@@ -919,6 +939,14 @@ back."
                    (kernel-call '#:gprcap arch-native :tolerance 1d-4))
                  (knots-removed ()
                    (kernel-call '#:tooccl arch-native :tolerance 1d-4))
+                 (extended ()
+                   (kernel-call '#:make-extend-curve half-circle :distance 1.0
+                                :distance-type :absolute :extending-from :start :continuity :g2))
+                 (spine-loft ()
+                   (make-object 'lofted-surface :geometry-kernel kernel :curves arches
+                                :use-ascssk? t :spine spine))
+                 (collect ()
+                   (dotimes (n 3) (nf-collect)))
                  (middle (native-curve)
                    (let ((curve (make-object 'curve :geometry-kernel kernel :native-curve native-curve)))
                      (the-object curve (point (half (+ (the-object curve u1) (the-object curve u2)))))))
@@ -965,9 +993,24 @@ back."
                           (after (mapcar #'middle kept)))
                      (cond ((not (eq judged :ok)) judged)
                            ((equalp before after) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (input-stacks
+                   (let* ((kept-curve (extended))
+                          (kept-loft (spine-loft))
+                          (probe #'(lambda ()
+                                     (list (middle kept-curve) (the-object kept-loft (point 0.5 0.5)))))
+                          (before (funcall probe))
+                          (judged (nf-offenders
+                                   :extended-curve (stacks #'extended)
+                                   :spine-loft (stacks #'(lambda ()
+                                                           (the-object (spine-loft) native-surface)))))
+                          (after (progn (collect) (funcall probe))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((equalp before after) :ok)
                            (t (list :kept-before before :after after))))))
             (list :intersection-points-copied intersection-points
-                  :new-curve-stacks-owned new-curve-stacks))))))
+                  :new-curve-stacks-owned new-curve-stacks
+                  :input-stacks-released input-stacks))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

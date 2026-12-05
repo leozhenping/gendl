@@ -408,7 +408,11 @@ DIRECTION the parametric direction, for the message."
     (multiple-value-bind (profiles-array profiles-stacks)
         (make-curve-sequence profile-curves length)
       (let ((synchronized? (if synchronized? 1 0))
-            (spine-parameters (make-arrayreal (mapcar #'to-double-float spine-parameters)))
+            ;; in the profiles' stacks, which goes with the new surface or is
+            ;; freed when the call fails.  Until 2026-12-05 the parameters
+            ;; were given a stacks of their own that nothing released.
+            (spine-parameters (make-arrayreal (mapcar #'to-double-float spine-parameters)
+                                              profiles-stacks))
             (align-profiles? (if align-profiles? 1 0))
             (spine-z-axis (make-point3d spine-z-axis))
             (subdivision-level subdivision-level) ;; FLAG -- maybe need to normalize this.
@@ -1870,8 +1874,13 @@ clean-stacks, which looked it up there, then leaked the pool."
 			  (to-double-float distance) distance-case extending-case continuit-case
 			  (tagged-pointer-address curve-out)
 			  stacks-in stacks-out)))
+      ;; The routine takes the stacks of the curve it is handed only to
+      ;; extend that curve in place; for a new curve everything goes in
+      ;; stacks-out and stacks-in holds nothing.  It is freed either way.
+      ;; Until 2026-12-05 it was left when the call succeeded.
       (if (zerop flag)
-          (progn (add-stacks curve-out stacks-out) curve-out)
+          (progn (free-stacks stacks-in)
+                 (add-stacks curve-out stacks-out) curve-out)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks-in)
           (free-stacks stacks-out)
