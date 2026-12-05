@@ -43,6 +43,45 @@ it is left."
      (unwind-protect (progn ,@body)
        (,delete ,variable))))
 
+(defmacro with-native-object ((variable make delete) &body body)
+  "As with-native-array, for any other native object made for one call and
+not kept by it: a copy of a brep the kernel works on and leaves, a point."
+  `(with-native-array (,variable ,make ,delete) ,@body))
+
+;;
+;; The natural parameter domain of a surface comes from the kernel library
+;; as a 2D extent allocated for its caller.  The calls that take one read it
+;; and keep nothing of it, so it goes back as soon as the call is done.
+;; Until 2026-12-05 six functions here asked for one and none gave it back:
+;; one extent for every face trimmed, curve dropped or projected, area
+;; computed, and plane section or silhouette made of a surface.
+;;
+(defmacro with-natural-uv-domain ((variable surface) &body body)
+  "Runs BODY with VARIABLE bound to a native 2D extent holding the natural
+parameter domain of the native surface SURFACE, and deletes that extent when
+BODY is left, however it is left."
+  `(let ((,variable (iw-surface-get-natural-uv-domain ,surface)))
+     (unwind-protect (progn ,@body)
+       (delete-iwextent2d ,variable))))
+
+;;
+;; Curves the kernel makes for its caller and puts in a native array: the
+;; sections of a brep or a surface by a plane, the intersections of two
+;; breps, the silhouettes and the boundary curves of a face.  The array is
+;; only the carrier and is deleted once it is read; each curve is deleted
+;; by a finalizer on the pointer that is answered, when nothing holds that
+;; pointer any more.
+;;
+(defun own-native-curves (curves)
+  "The native curves in the list CURVES, each a tagged pointer with a
+finalizer that deletes the curve: for curves that are the caller's to
+delete and that nothing else deletes."
+  (mapcar #'(lambda (curve)
+              (let ((curve (tag-pointer curve 'iw-curve)))
+                (finalize curve #'(lambda (obj) (delete-iwcurve obj)))
+                curve))
+          curves))
+
 ;;
 ;; A sewn solid that comes out inside out (2026-12-04).
 ;;
@@ -1526,53 +1565,40 @@ this to be a warning instead of an error.~%"))))))
 (defmethod make-trimmed-face ((geometry-kernel geometry-kernel) brep loops-3d loops-uv 
 			      orientations-list loop-points-list basis* basis-orientation)
   (declare (ignore loop-points-list))
-  (let ((region (iw-brep-getinfiniteregion brep))
-        (opt-3d-curves-list (apply #'append (remove nil loops-3d)))
-        (opt-uv-curves-list (apply #'append (remove nil loops-uv))))
-    (let ((curve-loops-list (mapcar #'length (if opt-3d-curves-list loops-3d loops-uv)))
-          (uv-domain (iw-surface-get-natural-uv-domain basis*)))
-          
-      (let ((curve-loops (make-tarrayulong curve-loops-list))
-            (3d-curves (if opt-3d-curves-list (make-tarraybsplinecurvep opt-3d-curves-list) 
-			   (uffi:make-null-pointer 'void)))
-            (uv-curves (if opt-uv-curves-list (make-tarraybsplinecurvep opt-uv-curves-list) 
-			   (uffi:make-null-pointer 'void)))
-            (curve-orientations (make-tarrayorientationtype orientations-list))
-            (loop-points (make-tarraypoint3d nil))
-            ;; FLAG -- check why these don't have to be
-            ;; pointer-to-pointer and then dereferenced
-            ;;
-            
-            ;;(new-region (uffi:allocate-foreign-object '(* iw-region)))
-            ;;(new-shell (uffi:allocate-foreign-object '(* iw-shell)))
-            ;;(new-face (uffi:allocate-foreign-object '(* iw-face)))
-            
-            
-            )
-        
-        (uffi:with-foreign-objects ((new-region '(* iw-region))
-                                    (new-shell '(* iw-shell))
-                                    (new-face '(* iw-face)))
-          (let ((status (iwbrep-makefacewithcurves brep region curve-loops 3d-curves uv-curves curve-orientations 
-						   loop-points
-                                                   basis* uv-domain basis-orientation new-region new-shell new-face)))
-            (when (/= status iw-ok)
-              (error "iw-brep-makefacewithcurves: IwStatus is ~a -- not OK" status))
-            ;;XXX delete tarrays? be careful with arrays of values passed in, the object might be using them
-            
-            
-            (delete-tarrayulong curve-loops)
-            (when opt-3d-curves-list (delete-tarraybsplinecurvep 3d-curves))
-            (when opt-uv-curves-list (delete-tarraybsplinecurvep uv-curves))
-            (delete-tarrayorientationtype curve-orientations)
-            (delete-tarraypoint3d loop-points)
-          
-          
-          #+nil
-          (let ((result (uffi:deref-pointer new-face '(* iw-face))))
-            
-            
-            (tag-pointer result 'iw-face))))))))
+  (let* ((region (iw-brep-getinfiniteregion brep))
+         (opt-3d-curves-list (apply #'append (remove nil loops-3d)))
+         (opt-uv-curves-list (apply #'append (remove nil loops-uv)))
+         (curve-loops-list (mapcar #'length (if opt-3d-curves-list loops-3d loops-uv))))
+    ;;
+    ;; The kernel entry reads the surface's domain and the five arrays and
+    ;; keeps none of them: all go back when the call is done, however it
+    ;; ends.  Until 2026-12-05 the domain never did, and the arrays only
+    ;; after a call that succeeded.  An array of curves is made only for a
+    ;; list that has curves; the entry takes a null pointer for the other.
+    ;;
+    (flet ((curve-array (curves)
+             (if curves (make-tarraybsplinecurvep curves) (uffi:make-null-pointer 'void)))
+           (delete-curve-array (array)
+             (unless (null-pointer-p array) (delete-tarraybsplinecurvep array))))
+      (with-natural-uv-domain (uv-domain basis*)
+        (with-native-array (curve-loops (make-tarrayulong curve-loops-list) delete-tarrayulong)
+          (with-native-array (3d-curves (curve-array opt-3d-curves-list) delete-curve-array)
+            (with-native-array (uv-curves (curve-array opt-uv-curves-list) delete-curve-array)
+              (with-native-array (curve-orientations (make-tarrayorientationtype orientations-list)
+                                                     delete-tarrayorientationtype)
+                (with-native-array (loop-points (make-tarraypoint3d nil) delete-tarraypoint3d)
+                  ;; FLAG -- check why these don't have to be
+                  ;; pointer-to-pointer and then dereferenced
+                  (uffi:with-foreign-objects ((new-region '(* iw-region))
+                                              (new-shell '(* iw-shell))
+                                              (new-face '(* iw-face)))
+                    (let ((status (iwbrep-makefacewithcurves brep region curve-loops 3d-curves uv-curves
+                                                             curve-orientations loop-points
+                                                             basis* uv-domain basis-orientation
+                                                             new-region new-shell new-face)))
+                      (when (/= status iw-ok)
+                        (error "iw-brep-makefacewithcurves: IwStatus is ~a -- not OK" status))
+                      nil)))))))))))
 
 
 ;;
@@ -2248,7 +2274,9 @@ one leaked for each stretch dropped."
                (when (/= status iw-ok)
                  (error "drop-curve: IwStatus not OK"))
                (extract-tarraybsplinecurvep curves-out))))
-      (delete-tarraybsplinecurvep curves-out))))
+      (delete-tarraybsplinecurvep curves-out)
+      ;; the surface's domain was allocated for this call
+      (delete-iwextent2d iw-extent2d))))
 
 (defun drop-curve-seam-stretch (geometry-kernel iw-surface iw-curve-in curve start end
                                 start-at-seam? end-at-seam?)
@@ -2567,79 +2595,61 @@ drops ~a of the ~a stretches between the crossings onto it."
 (defmethod project-curve ((geometry-kernel geometry-kernel) curve-in surface projection-vector
                           approximation-tolerance angle-tolerance-radians)
   (let ((iw-surface (kernel-native-surface-iw geometry-kernel surface))
-        (cr-uv-domain (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
         (cr-curve-to-project (kernel-native-curve-iw geometry-kernel curve-in))
         (cr-projection-vector (iw-make-point3d (get-x projection-vector)
                                                (get-y projection-vector)
                                                (get-z projection-vector)))
-        (cp-d-opt-projection-distance (uffi:make-null-pointer :double))
-        (p-opt-3d-projected-curves (make-tarraycurvep nil))
-        (p-opt-UV-projected-curves (make-tarraycurvep nil)))
+        (cp-d-opt-projection-distance (uffi:make-null-pointer :double)))
+    ;;
+    ;; The surface's domain and the two arrays go back when the call is
+    ;; done, however it ends.  Until 2026-12-05 the domain never did, and the
+    ;; arrays only after a call that succeeded.
+    ;;
+    (with-natural-uv-domain (cr-uv-domain iw-surface)
+      (with-native-array (p-opt-3d-projected-curves (make-tarraycurvep nil) delete-tarraycurvep)
+        (with-native-array (p-opt-UV-projected-curves (make-tarraycurvep nil) delete-tarraycurvep)
+          (uffi:with-foreign-objects ((cp-d-opt-3d-approximation-tol :double)
+                                      (cp-d-opt-angle-tol-radians :double))
+            ;; A tolerance not given goes to the kernel as a null pointer.  The
+            ;; variables with-foreign-objects binds are not assigned to: CCL
+            ;; binds them to stack blocks and does not allow it.
+            (when approximation-tolerance
+              (setf (uffi:deref-pointer cp-d-opt-3d-approximation-tol :double)
+                    (to-double-float approximation-tolerance)))
+            (when angle-tolerance-radians
+              (setf (uffi:deref-pointer cp-d-opt-angle-tol-radians :double)
+                    (to-double-float angle-tolerance-radians)))
     
-    (uffi:with-foreign-objects ((cp-d-opt-3d-approximation-tol :double)
-                                (cp-d-opt-angle-tol-radians :double))
-      ;; A tolerance not given goes to the kernel as a null pointer.  The
-      ;; variables with-foreign-objects binds are not assigned to: CCL
-      ;; binds them to stack blocks and does not allow it.
-      (when approximation-tolerance
-        (setf (uffi:deref-pointer cp-d-opt-3d-approximation-tol :double)
-              (to-double-float approximation-tolerance)))
-      (when angle-tolerance-radians
-        (setf (uffi:deref-pointer cp-d-opt-angle-tol-radians :double)
-              (to-double-float angle-tolerance-radians)))
-    
-      (let ((status (iw-surface-create-parallel-projection-curves iw-surface
-                                                                  (iw-context geometry-kernel)
-                                                                  cr-uv-domain
-                                                                  cr-curve-to-project
-                                                                  cr-projection-vector
-                                                                  cp-d-opt-projection-distance
-                                                                  (if approximation-tolerance
-                                                                      cp-d-opt-3d-approximation-tol
-                                                                      (uffi:make-null-pointer :double))
-                                                                  (if angle-tolerance-radians
-                                                                      cp-d-opt-angle-tol-radians
-                                                                      (uffi:make-null-pointer :double))
-                                                                  p-opt-3d-projected-curves
-                                                                  p-opt-UV-projected-curves)))
-        (when (/= status iw-ok) (error "project-curve: IwStatus not OK"))
-        
-        
-        
-        (let* ((uv-curve-list 
-                (mapcar #'(lambda(curve)
-                            (let ((curve (tag-pointer curve 'iw-curve)))
-                              (finalize curve #'(lambda(obj)
-                                                  (delete-iwcurve obj)))
-                              curve))
-                        (extract-tarraycurvep p-opt-UV-projected-curves)))
-               (3d-curve-list 
-                (mapcar #'(lambda(curve)
-                            (let ((curve (tag-pointer curve 'iw-curve)))
-                              (finalize curve #'(lambda(obj)
-                                                  (delete-iwcurve obj)))
-                              curve))
-                        (extract-tarraycurvep p-opt-3d-projected-curves)))
-               
-               (result
-                (values uv-curve-list 3d-curve-list)))
-          
-          (delete-tarraycurvep p-opt-UV-projected-curves)
-          (delete-tarraycurvep p-opt-3d-projected-curves)
-          
-          result
-          
-          )))))
+            (let ((status (iw-surface-create-parallel-projection-curves iw-surface
+                                                                        (iw-context geometry-kernel)
+                                                                        cr-uv-domain
+                                                                        cr-curve-to-project
+                                                                        cr-projection-vector
+                                                                        cp-d-opt-projection-distance
+                                                                        (if approximation-tolerance
+                                                                            cp-d-opt-3d-approximation-tol
+                                                                            (uffi:make-null-pointer :double))
+                                                                        (if angle-tolerance-radians
+                                                                            cp-d-opt-angle-tol-radians
+                                                                            (uffi:make-null-pointer :double))
+                                                                        p-opt-3d-projected-curves
+                                                                        p-opt-UV-projected-curves)))
+              (when (/= status iw-ok) (error "project-curve: IwStatus not OK"))
+              ;; the uv curves are answered; the 3D curves are not, and are
+              ;; deleted by their finalizers as soon as they are garbage
+              (let ((uv-curve-list (own-native-curves (extract-tarraycurvep p-opt-UV-projected-curves))))
+                (own-native-curves (extract-tarraycurvep p-opt-3d-projected-curves))
+                uv-curve-list))))))))
 
 
 
 (defmethod surface-area ((geometry-kernel geometry-kernel) native-surface-iw desired-accuracy)
-  (let ((uv-domain (iw-surface-get-natural-uv-domain native-surface-iw))
-        (desired-accuracy (coerce desired-accuracy 'double-float)))
-    (uffi:with-foreign-object (area :double)
-      (let ((status (iw-surface-area native-surface-iw uv-domain  desired-accuracy area)))
-        (when (/= status iw-ok) (print-variables status) (error "surface area: IwStatus not OK"))
-        (uffi:deref-pointer area :double)))))
+  (let ((desired-accuracy (coerce desired-accuracy 'double-float)))
+    (with-natural-uv-domain (uv-domain native-surface-iw)
+      (uffi:with-foreign-object (area :double)
+        (let ((status (iw-surface-area native-surface-iw uv-domain  desired-accuracy area)))
+          (when (/= status iw-ok) (print-variables status) (error "surface area: IwStatus not OK"))
+          (uffi:deref-pointer area :double))))))
 
 
 (defmethod get-surface-curve-intersection-points ((geometry-kernel geometry-kernel) surface curve &key 3d-tolerance)
@@ -2667,91 +2677,70 @@ drops ~a of the ~a stretches between the crossings onto it."
                                          &key (3d-approximation-tolerance *3d-approximation-tolerance-default*)
                                               (angle-tolerance-radians *angle-tolerance-radians-default*)
                                               finalize-on)
+  ;;
+  ;; The curves are the caller's: each is answered with a finalizer that
+  ;; deletes it.  The surface's domain and the two arrays, which only carry
+  ;; the curves, go back when the call is done, however it ends.  Until
+  ;; 2026-12-05 nothing deleted the curves or the domain, and the arrays
+  ;; were left to finalizers that were registered only when FINALIZE-ON was
+  ;; given.  FINALIZE-ON is still accepted and no longer needed.
+  ;;
+  (declare (ignore finalize-on))
   (uffi:with-foreign-objects ((3d-approximation-tolerancep :double) (angle-tolerance-radiansp :double))
     (let ((context (iw-context geometry-kernel))
-          (extent (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+          (native-surface (kernel-native-surface-iw geometry-kernel surface))
           (plane-normal (iw-make-point3d (get-x plane-normal) (get-y plane-normal) (get-z plane-normal)))
-          (plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point)))
-          (3d-curve-array (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep) )
-          (uv-curve-array (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep)))
+          (plane-point (iw-make-point3d (get-x plane-point) (get-y plane-point) (get-z plane-point))))
       (setf (uffi:deref-pointer 3d-approximation-tolerancep :double) 3d-approximation-tolerance)
       (setf (uffi:deref-pointer angle-tolerance-radiansp :double) angle-tolerance-radians)
-      (let ((status (iw-surface-create-planar-section-curves (kernel-native-surface-iw geometry-kernel surface)
-                                                             context extent plane-point plane-normal
-                                                             3d-approximation-tolerancep angle-tolerance-radiansp
-                                                             3d-curve-array uv-curve-array)))
-        (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
-      (let ((3d-curves (extract-tarraycurvep 3d-curve-array))
-            (uv-curves (extract-tarraycurvep uv-curve-array))
-            (3d-approximation-tolerance (uffi:deref-pointer 3d-approximation-tolerancep :double))
-            (angle-tolerance-radians (uffi:deref-pointer angle-tolerance-radiansp :double)))
-
-        
-        ;;
-        ;; FLAG -- suspect finalizations
-        ;;
-        (when  finalize-on
-          
-          (finalize 3d-curve-array 
-                    #'(lambda(obj)
-                        (when *iw-debug?* 
-                          (format t "Deleting 3d-curves from planar-section-curves~%"))
-                        (delete-tarraycurvep obj)))
-          (finalize uv-curve-array 
-                    #'(lambda(obj) 
-                        (when *iw-debug?*
-                          (format t "Deleting uv-curves from planar-section-curves~%"))
-                        (delete-tarraycurvep obj))))
-        
-        (values 3d-curves uv-curves 3d-approximation-tolerance angle-tolerance-radians)))))
+      (with-natural-uv-domain (extent native-surface)
+        (with-native-array (3d-curve-array (make-tarraycurvep) delete-tarraycurvep)
+          (with-native-array (uv-curve-array (make-tarraycurvep) delete-tarraycurvep)
+            (let ((status (iw-surface-create-planar-section-curves native-surface
+                                                                   context extent plane-point plane-normal
+                                                                   3d-approximation-tolerancep angle-tolerance-radiansp
+                                                                   3d-curve-array uv-curve-array)))
+              (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
+            (values (own-native-curves (extract-tarraycurvep 3d-curve-array))
+                    (own-native-curves (extract-tarraycurvep uv-curve-array))
+                    (uffi:deref-pointer 3d-approximation-tolerancep :double)
+                    (uffi:deref-pointer angle-tolerance-radiansp :double))))))))
 
 
 
 (defmethod surface-create-silhouette-curves ((geometry-kernel geometry-kernel)
                                              &key surface eye-point-or-vector 
                                                   perspective? tolerance angle-tolerance)
-  
-  (let ((curves (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep))
-        (uv-curves (tag-pointer (make-tarraycurvep) 'iw-tarraycurvep))
-        (iw-extent2d (iw-surface-get-natural-uv-domain (kernel-native-surface-iw geometry-kernel surface)))
+  ;;
+  ;; As intersect-surface-with-plane above: the curves are answered with
+  ;; finalizers that delete them, and the surface's domain and the two
+  ;; arrays go back when the call is done.  Until 2026-12-05 nothing deleted
+  ;; the curves or the domain.
+  ;;
+  (let ((native-surface (kernel-native-surface-iw geometry-kernel surface))
         (context (iw-context geometry-kernel)))
-    
-    (uffi:with-foreign-objects ((tolerance-p :double) (angle-tolerance-p :double))
-      (setf (uffi:deref-pointer tolerance-p :double) (to-double-float tolerance))
-      (setf (uffi:deref-pointer angle-tolerance-p :double) (to-double-float angle-tolerance))
-
-      
-      (let ((status (iw-surface-create-silhouette-curves (kernel-native-surface-iw geometry-kernel surface)
-                                                         context
-                                                         iw-extent2d
-                                                         (iw-make-point3d (get-x eye-point-or-vector)
-                                                                          (get-y eye-point-or-vector)
-                                                                          (get-z eye-point-or-vector))
-                                                         (if perspective? 1 0)
-                                                         tolerance-p
-                                                         angle-tolerance-p
-                                                         curves
-                                                         uv-curves)))
-        (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
-      
-      
-      (finalize curves
-                #'(lambda(obj)
-                    (when *iw-debug?* 
-                      (format t "Deleting 3d-curves from silhouette-curves~%"))
-                    (delete-tarraycurvep obj)))
-      (finalize uv-curves
-                #'(lambda(obj) 
-                    (when *iw-debug?*
-                      (format t "Deleting uv-curves from silhouette-curves~%"))
-                    (delete-tarraycurvep obj)))
-      
-      
-      (values (extract-tarraycurvep curves)
-              (extract-tarraycurvep uv-curves)
-              (uffi:deref-pointer tolerance-p :double)
-              (uffi:deref-pointer angle-tolerance-p :double)
-              ))))
+    (with-natural-uv-domain (iw-extent2d native-surface)
+      (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
+        (with-native-array (uv-curves (make-tarraycurvep) delete-tarraycurvep)
+          (uffi:with-foreign-objects ((tolerance-p :double) (angle-tolerance-p :double))
+            (setf (uffi:deref-pointer tolerance-p :double) (to-double-float tolerance))
+            (setf (uffi:deref-pointer angle-tolerance-p :double) (to-double-float angle-tolerance))
+            (let ((status (iw-surface-create-silhouette-curves native-surface
+                                                               context
+                                                               iw-extent2d
+                                                               (iw-make-point3d (get-x eye-point-or-vector)
+                                                                                (get-y eye-point-or-vector)
+                                                                                (get-z eye-point-or-vector))
+                                                               (if perspective? 1 0)
+                                                               tolerance-p
+                                                               angle-tolerance-p
+                                                               curves
+                                                               uv-curves)))
+              (when (/= status iw-ok) (error "iw-surface-create-planar-section-curves: iwstatus not OK")))
+            (values (own-native-curves (extract-tarraycurvep curves))
+                    (own-native-curves (extract-tarraycurvep uv-curves))
+                    (uffi:deref-pointer tolerance-p :double)
+                    (uffi:deref-pointer angle-tolerance-p :double))))))))
 
 
 ;;
