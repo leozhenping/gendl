@@ -89,7 +89,9 @@ array across a change of number-of-elements."
 
 (defclass sequence-aggregate (gmop-object)
   ((%element-maker% :initarg :element-maker :reader %element-maker)
-   (%elements% :initform (make-hash-table :test 'eql) :reader %elements))
+   ;; index -> element: read by any thread, stored into holding the cells'
+   ;; lock (cells.lisp, "Tables and threads")
+   (%elements% :initform (make-shared-table :test 'eql) :reader %elements))
   (:metaclass gmop-class))
 
 (defclass variable-sequence-aggregate (sequence-aggregate)
@@ -106,8 +108,40 @@ array across a change of number-of-elements."
   (and (member index (send aggregate :element-index-list)) t))
 
 (defun aggregate-element (aggregate index)
+  "The element of AGGREGATE at INDEX, made when first asked for.  It is
+made with no lock held and stored holding the cells' lock after a second
+look, so every thread that asks for one index is given one object: of two
+threads that both made one, the first to store has its element kept, and
+the other's, which nothing has seen, is dropped."
   (unless (element-index-valid-p aggregate index)
     (error "~s has no element ~s" aggregate index))
-  (or (gethash index (%elements aggregate))
-      (setf (gethash index (%elements aggregate))
-            (funcall (%element-maker aggregate) aggregate index))))
+  (let ((elements (%elements aggregate)))
+    (or (reading-shared-table (*cells-lock*) (gethash index elements))
+        (let ((made (funcall (%element-maker aggregate) aggregate index)))
+          (with-cells-lock
+            (or (gethash index elements)
+                (setf (gethash index elements) made)))))))
+
+(defun aggregate-made-indices (aggregate)
+  "The indices AGGREGATE has made elements for, whether or not it still
+has them as elements."
+  (with-cells-lock
+    (loop for index being the hash-keys of (%elements aggregate) collect index)))
+
+(defun aggregate-forget-element (aggregate index)
+  "Drop the element AGGREGATE made for INDEX, if any."
+  (with-cells-lock
+    (remhash index (%elements aggregate))))
+
+(defun change-element-index-list (aggregate change)
+  "Set the element-index-list of AGGREGATE, a variable sequence, to what
+the function CHANGE answers for the list it has now, and answer the new
+list.  CHANGE may signal an error, and may be called more than once: when
+another thread has set the list between the reading and the setting, the
+list is read again and CHANGE asked again, so of two threads that each
+insert an index neither undoes the other's."
+  (loop
+    (let* ((old (send aggregate :element-index-list))
+           (new (funcall change old)))
+      (when (set-slot-if-unchanged! aggregate :element-index-list old new)
+        (return new)))))

@@ -157,21 +157,26 @@ precede the item it documents."
 (defun reconcile-instances (class)
   "After CLASS was (re)defined: in every live instance of it or of a
 subclass, keep the cells whose definition did not change and
-invalidate the rest, dependents included."
-  (dolist (c (all-subclasses class))
-    (when (typep c 'gmop-class)
-      (unless (class-finalized-p c) (finalize-inheritance c))
-      (rebuild-message-table c)
-      (maphash (lambda (instance present)
-                 (declare (ignore present))
-                 (maphash (lambda (name cell)
-                            (let ((esd (class-message c name)))
-                              (cond ((null esd) (invalidate-cell cell :force t))
-                                    ((chain-equivalent-p (cell-chain cell) (message-chain esd))
-                                     (setf (cell-chain cell) (message-chain esd)))
-                                    (t (invalidate-cell cell)))))
-                          (%cells instance)))
-               (class-instances c)))))
+invalidate the rest, dependents included.  Done holding the definitions'
+lock, and each class's instances walked holding the cells' lock inside it:
+no instance is added to the class's table and no cell to an instance
+during the walk."
+  (with-definitions-lock
+    (dolist (c (all-subclasses class))
+      (when (typep c 'gmop-class)
+        (unless (class-finalized-p c) (finalize-inheritance c))
+        (rebuild-message-table c)
+        (with-cells-lock
+          (maphash (lambda (instance present)
+                     (declare (ignore present))
+                     (maphash (lambda (name cell)
+                                (let ((esd (class-message c name)))
+                                  (cond ((null esd) (invalidate-cell cell :force t))
+                                        ((chain-equivalent-p (cell-chain cell) (message-chain esd))
+                                         (setf (cell-chain cell) (message-chain esd)))
+                                        (t (invalidate-cell cell)))))
+                              (%cells instance)))
+                   (class-instances c)))))))
 
 (defun existing-plain-slots (name)
   "The ordinary CLOS slots a class defined with DEFCLASS carries (the
@@ -199,33 +204,37 @@ into every type, gmop-object is appended to MIXINS unless one of them
 already descends from it.  Before the bodies are compiled, every message
 the clauses name gets its bridge to the classic kernel's generic
 function (bridge.lisp), as the classic expansion makes its generics
-before its methods."
+before its methods.  The whole is done holding the definitions' lock, so
+definitions are made one after the other (cells.lisp, \"Tables and
+threads\"); threads that are sending messages meanwhile are not held up
+by it, and what they compute beside a redefinition is not guarded."
   (let ((existing (find-class name nil)))
     (when (and existing (not (typep existing 'gmop-class)))
       (error "~s is already a class of metaclass ~a (the classic kernel, if gdl-class); a type ~
               cannot change kernels in place, since CLOS refuses to change a class's metaclass.  ~
               (setf (find-class '~s) nil) first, or use another name."
              name (class-name (class-of existing)) name)))
-  (ensure-message-bridges (clause-message-names clauses))
-  (multiple-value-bind (slots trickle doc) (parse-clauses clauses (list name origin))
-    (let* ((root (find-class 'gmop-object))
-           (supers (mapcar #'resolve-class mixins))
-           ;; the root goes last, and only when no other mixin brings it
-           (supers (if (eq name 'gmop-object)
-                       supers
-                       (let ((others (remove root supers)))
-                         (if (some (lambda (c) (subtypep c root)) others)
-                             others
-                             (append others (list root))))))
-           (class (ensure-class name
-                                :metaclass 'gmop-class
-                                :direct-superclasses supers
-                                :direct-slots (append (existing-plain-slots name) slots)
-                                :trickle-down trickle
-                                :clauses clauses
-                                :doc-plist doc)))
-      (reconcile-instances class)
-      class)))
+  (with-definitions-lock
+    (ensure-message-bridges (clause-message-names clauses))
+    (multiple-value-bind (slots trickle doc) (parse-clauses clauses (list name origin))
+      (let* ((root (find-class 'gmop-object))
+             (supers (mapcar #'resolve-class mixins))
+             ;; the root goes last, and only when no other mixin brings it
+             (supers (if (eq name 'gmop-object)
+                         supers
+                         (let ((others (remove root supers)))
+                           (if (some (lambda (c) (subtypep c root)) others)
+                               others
+                               (append others (list root))))))
+             (class (ensure-class name
+                                  :metaclass 'gmop-class
+                                  :direct-superclasses supers
+                                  :direct-slots (append (existing-plain-slots name) slots)
+                                  :trickle-down trickle
+                                  :clauses clauses
+                                  :doc-plist doc)))
+        (reconcile-instances class)
+        class))))
 
 ;;; amendments: adding to, replacing in, or removing from a live definition
 
@@ -262,19 +271,23 @@ a function.  :trickle-down-slots are unioned, :documentation replaced."
   "Mix CLAUSES into the existing definition of NAME (the classic kernel's
 define-object-amendment), at run time, keeping the rest.  :mixins
 among the clauses names superclasses to add, as the amendment's
-mixin list does there; :origin says where the amendment came from."
-  (let* ((class (find-class name))
-         (new-mixins (getf clauses :mixins))
-         (origin (getf clauses :origin :amendment))
-         (clauses (loop for (key items) on clauses by #'cddr
-                        unless (member key '(:mixins :origin))
-                          append (list key items))))
-    (ensure-object name
-                   (remove-duplicates
-                    (append (mapcar #'class-name (class-direct-superclasses class)) new-mixins)
-                    :from-end t)
-                   (merge-clauses (class-clauses class) clauses)
-                   :origin origin)))
+mixin list does there; :origin says where the amendment came from.
+The type's clauses are read and the amended type defined in one hold of
+the definitions' lock: of two amendments made at once, the second is
+worked out from the type the first left."
+  (with-definitions-lock
+    (let* ((class (find-class name))
+           (new-mixins (getf clauses :mixins))
+           (origin (getf clauses :origin :amendment))
+           (clauses (loop for (key items) on clauses by #'cddr
+                          unless (member key '(:mixins :origin))
+                            append (list key items))))
+      (ensure-object name
+                     (remove-duplicates
+                      (append (mapcar #'class-name (class-direct-superclasses class)) new-mixins)
+                      :from-end t)
+                     (merge-clauses (class-clauses class) clauses)
+                     :origin origin))))
 
 (defun define-message (name kind message &rest definition)
   "Add or replace one message: (define-message 'orbit :computed-slots
@@ -282,15 +295,17 @@ mixin list does there; :origin says where the amendment came from."
   (amend-object name kind (list (cons message definition))))
 
 (defun remove-message (name message)
-  (let* ((class (find-class name))
-         (key (message-keyword message))
-         (clauses (loop for (kind items) on (class-clauses class) by #'cddr
-                        append (list kind
-                                     (if (member kind '(:trickle-down-slots :documentation))
-                                         items
-                                         (remove-named-items items (list key)))))))
-    (ensure-object name (mapcar #'class-name (class-direct-superclasses class)) clauses
-                   :origin :amendment)))
+  ;; one hold of the definitions' lock, as amend-object
+  (with-definitions-lock
+    (let* ((class (find-class name))
+           (key (message-keyword message))
+           (clauses (loop for (kind items) on (class-clauses class) by #'cddr
+                          append (list kind
+                                       (if (member kind '(:trickle-down-slots :documentation))
+                                           items
+                                           (remove-named-items items (list key)))))))
+      (ensure-object name (mapcar #'class-name (class-direct-superclasses class)) clauses
+                     :origin :amendment))))
 
 (defun override-message (object kind message &rest definition)
   "Give OBJECT alone a definition of MESSAGE, over its class's: the
@@ -305,9 +320,14 @@ instance as prototype.  KIND is :computed-slots, :input-slots or
                     (:input-slots (parse-slot-item (cons message definition) :input origin))
                     ((:functions :methods) (parse-function-item (cons message definition) origin)))))
          (spec (make-spec plist)))
-    (setf (%own-specs object) (cons (cons key spec) (remove key (%own-specs object) :key #'car)))
-    (let ((cell (gethash key (%cells object))))
-      (when cell (invalidate-cell cell :force t)))
+    ;; The new list of own specs is worked out from the old one: under the
+    ;; cells' lock, or of two overrides of one object made at once one
+    ;; would be left out.  The list is replaced whole, so a reader with no
+    ;; lock has the old one or the new.
+    (with-cells-lock
+      (setf (%own-specs object) (cons (cons key spec) (remove key (%own-specs object) :key #'car)))
+      (let ((cell (gethash key (%cells object))))
+        (when cell (invalidate-cell cell :force t))))
     spec))
 
 (defun mix-objects (&rest mixins)

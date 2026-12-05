@@ -622,6 +622,209 @@ distinct answers, and how many times its slot raced was computed."
   (check (list (bt:join-thread thread) (the-object object slow) (the-object object above))
          '((:set) :set (:set))))
 
+;;; 11. the kernel's tables under eight threads (cells.lisp, "Tables and
+;;; threads").  Until 2026-12-05 none of them was guarded.  Each check
+;;; below failed before that date on SBCL, on Clozure CL or on both, but
+;;; the one of a class's table of instances, which no run made fail.
+
+(defun together (function &optional (threads 8))
+  "FUNCTION, of a thread's number, called by THREADS threads let go
+together.  Two values: the list of their answers, and how many of them
+signaled instead of answering."
+  (setq *race-go?* nil)
+  (let* ((askers (loop for n below threads
+                       collect (let ((n n))
+                                 (bt:make-thread
+                                  (lambda ()
+                                    (loop until *race-go?* do (bt:thread-yield))
+                                    (handler-case (funcall function n)
+                                      (serious-condition () '%signaled%)))))))
+         (answers (progn (setq *race-go?* t) (mapcar #'bt:join-thread askers))))
+    (values (remove '%signaled% answers) (count '%signaled% answers))))
+
+(defmacro tally (&body body)
+  "The value of BODY, or what it signaled, as text."
+  `(handler-case (progn ,@body)
+     (serious-condition (c) (princ-to-string c))))
+
+;; A :cached function called by eight threads at once, for keys they all
+;; ask and keys of their own: nothing signals, every answer is right, no
+;; answer is lost (asking again, alone, runs no body), and the threads
+;; that asked for one key were all given the one answer kept.
+(define-object race-cached ()
+  :input-slots ((base 1 :settable))
+  :functions ((f :cached (k)
+                 (bt:with-lock-held (*race-count-lock*) (incf *race-count*))
+                 (* k (the base)))
+              (g :cached-equal (a b)
+                 (bt:with-lock-held (*race-count-lock*) (incf *race-count*))
+                 (list a b (the base)))))
+
+(check (tally
+         (let ((signaled 0) (wrong 0) (lost 0) (split 0) (keys 100))
+           (dotimes (round 20)
+             (let ((object (make-object 'race-cached)))
+               (multiple-value-bind (answers errors)
+                   (together (lambda (n)
+                               (let ((mine nil) (bad 0))
+                                 (dotimes (k keys)
+                                   (unless (eql (the-object object (f k)) k) (incf bad))
+                                   (push (the-object object (g k 0)) mine))
+                                 (dotimes (k keys)
+                                   (let ((key (+ 1000 (* 1000 n) k)))
+                                     (unless (eql (the-object object (f key)) key) (incf bad))))
+                                 (cons bad (nreverse mine)))))
+                 (incf signaled errors)
+                 (incf wrong (reduce #'+ (mapcar #'car answers)))
+                 (setq *race-count* 0)
+                 (dotimes (k keys) (the-object object (f k)) (the-object object (g k 0)))
+                 (dotimes (n 8) (dotimes (k keys) (the-object object (f (+ 1000 (* 1000 n) k)))))
+                 (incf lost *race-count*)
+                 (dotimes (k keys)
+                   (when (> (length (remove-duplicates (mapcar (lambda (answer) (nth k (cdr answer))) answers)
+                                                       :test #'eq))
+                            1)
+                     (incf split))))))
+           (list :signaled signaled :wrong wrong :lost lost :split split)))
+       '(:signaled 0 :wrong 0 :lost 0 :split 0))
+
+;; A sequence asked for its elements by eight threads at once: every
+;; thread is given the same object for an index, the one the sequence keeps.
+(define-object race-part ()
+  :input-slots ((n 0)))
+(define-object race-holder ()
+  :input-slots ((slots (list 0) :settable))
+  :objects ((parts :type 'race-part :sequence (:size 64) :n (the-child index))
+            (pegs :type 'race-part :sequence (:indices (the slots)) :n 1)))
+
+(check (tally
+         (let ((signaled 0) (split 0) (strays 0))
+           (dotimes (round 30)
+             (let ((holder (make-object 'race-holder)))
+               (the-object holder parts number-of-elements)
+               (multiple-value-bind (answers errors)
+                   (together (lambda (n)
+                               (declare (ignore n))
+                               (loop for i below 64 collect (the-object holder (parts i)))))
+                 (incf signaled errors)
+                 (dotimes (i 64)
+                   (let ((given (remove-duplicates (mapcar (lambda (answer) (nth i answer)) answers)
+                                                   :test #'eq)))
+                     (when (> (length given) 1) (incf split))
+                     (incf strays (count-if-not (lambda (element) (eq element (the-object holder (parts i))))
+                                                given)))))))
+           (list :signaled signaled :split split :strays strays)))
+       '(:signaled 0 :split 0 :strays 0))
+
+;; Eight threads each insert twenty indices of their own into one variable
+;; sequence and ask for each element, then each delete theirs: every insert
+;; stands (the list has them all), then every delete does.
+(check (tally
+         (let* ((holder (make-object 'race-holder))
+                (pegs (the-object holder pegs))
+                (first-size (the-object pegs number-of-elements)))
+           (multiple-value-bind (answers inserts-signaled)
+               (together (lambda (n)
+                           (dotimes (k 20)
+                             (the-object pegs (insert! (+ 1 (* 100 n) k)))
+                             (the-object pegs (element (+ 1 (* 100 n) k))))))
+             (declare (ignore answers))
+             (let ((size (the-object pegs number-of-elements))
+                   (made (length (the-object pegs instantiated-indices))))
+               (multiple-value-bind (answers deletes-signaled)
+                   (together (lambda (n)
+                               (dotimes (k 20) (the-object pegs (delete! (+ 1 (* 100 n) k))))))
+                 (declare (ignore answers))
+                 (list first-size inserts-signaled size made deletes-signaled
+                       (the-object pegs number-of-elements)
+                       (the-object pegs instantiated-indices)))))))
+       '(1 0 161 160 0 1 nil))
+
+;; Instances of one type made by eight threads at once are all in the
+;; class's table, where a redefinition looks for them.
+(check (tally
+         (multiple-value-bind (answers signaled)
+             (together (lambda (n) (loop for k below 500 collect (make-object 'race-part :n (+ k (* 1000 n))))))
+           (let ((table (gendl-mop::class-instances (find-class 'race-part))))
+             (list signaled
+                   (count-if-not (lambda (object) (gethash object table)) (apply #'append answers))))))
+       '(0 0))
+
+;; Message names met for the first time by eight threads at once, some by
+;; one thread and some by all: each has its bridge, and nothing signals.
+(check (tally
+         (flet ((own (n k) (intern (format nil "RACE-BRIDGE-~d-~d" n k) :keyword))
+                (shared (k) (intern (format nil "RACE-SHARED-BRIDGE-~d" k) :keyword)))
+           (multiple-value-bind (answers signaled)
+               (together (lambda (n)
+                           (dotimes (k 20)
+                             (gendl-mop::ensure-message-bridge (own n k))
+                             (gendl-mop::ensure-message-bridge (shared k)))))
+             (declare (ignore answers))
+             (let ((object (make-object 'race-part)) (missing 0))
+               (flet ((look (key)
+                        (let ((generic (find-symbol (symbol-name key) :gdl-slots)))
+                          (unless (and generic
+                                       (gethash generic gendl-mop::*bridged-generics*)
+                                       (fboundp generic)
+                                       (compute-applicable-methods (fdefinition generic) (list object)))
+                            (incf missing)))))
+                 (dotimes (n 8) (dotimes (k 20) (look (own n k))))
+                 (dotimes (k 20) (look (shared k))))
+               (list signaled missing)))))
+       '(0 0))
+
+;; Output functions added to one lens by eight threads at once, each as
+;; an amendment: the lens has them all.
+(define-object race-lensed ()
+  :computed-slots ((zero 0)))
+(check (tally
+         (let ((pair (gendl-mop::ensure-lens 'gendl-mop::base-format 'race-lensed)))
+           (multiple-value-bind (answers signaled)
+               (together (lambda (n)
+                           (dotimes (k 10)
+                             (gendl-mop::ensure-lens 'gendl-mop::base-format 'race-lensed :amend? t
+                                                     :output-functions
+                                                     (list (list (intern (format nil "RACE-OUT-~d-~d" n k)
+                                                                         :gendl-mop-test)
+                                                                 () n))))))
+             (declare (ignore answers))
+             (list signaled (length (gethash pair gendl-mop::*lenses*))))))
+       '(0 80))
+
+;; Messages added to one type by eight threads at once: an object of the
+;; type answers every one of them.
+(define-object race-amended ()
+  :computed-slots ((zero 0)))
+(check (tally
+         (flet ((name (n k) (intern (format nil "RACE-ADDED-~d-~d" n k) :gendl-mop-test)))
+           (multiple-value-bind (answers signaled)
+               (together (lambda (n)
+                           (dotimes (k 4)
+                             (define-message 'race-amended :computed-slots (name n k) (+ k (* 100 n))))))
+             (declare (ignore answers))
+             (let ((object (make-object 'race-amended)) (unanswered 0))
+               (dotimes (n 8)
+                 (dotimes (k 4)
+                   (unless (eql (ignore-errors (send object (name n k))) (+ k (* 100 n)))
+                     (incf unanswered))))
+               (list signaled unanswered)))))
+       '(0 0))
+
+;; Messages given to one object alone by eight threads at once: it has
+;; them all.
+(check (tally
+         (let ((object (make-object 'race-part)))
+           (multiple-value-bind (answers signaled)
+               (together (lambda (n)
+                           (dotimes (k 10)
+                             (override-message object :computed-slots
+                                               (intern (format nil "RACE-OWN-~d-~d" n k) :gendl-mop-test)
+                                               (+ k (* 100 n))))))
+             (declare (ignore answers))
+             (list signaled (length (gendl-mop::%own-specs object))))))
+       '(0 80))
+
 (format t "~&~d checks, ~d failures~%" *checks* *failures*)
 (when (plusp *failures*)
   (error "~d of ~d checks failed" *failures* *checks*))

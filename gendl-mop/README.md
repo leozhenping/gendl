@@ -106,7 +106,7 @@ C3, through `compute-class-precedence-list`.
 | `source/define-object.lisp` | clause parsing; `ensure-object` over `ensure-class`; reconciliation of live instances; amendments; composition; introspection; the kernel's `define-object` expanders | `ensure-class`, `class-direct-slots`, `class-direct-subclasses` |
 | `source/builtins.lisp` | the messages every object answers (the classic kernel's `vanilla-mixin`) and the sequences', attached with `define-object-amendment` | -- |
 | `source/lenses.lisp` | `ensure-format`, `ensure-lens`; output functions as specs on (format, type); the kernel's `define-format` and `define-lens` expanders; this kernel's `base-format` | -- |
-| `tests/smoke.lisp` | 166 checks of the above, the switch, the bridge and the classic `message-list` included | -- |
+| `tests/smoke.lisp` | 194 checks of the above, the switch, the bridge and the classic `message-list` included | -- |
 | `base/macros/source/kernel.lisp` (in `base/`) | the switch itself: `gdl:*kernel*`, `gdl:register-kernel`, the `:dynamic` deferral, `kernel-make-object`, `kernel-aggregate-p` | -- |
 
 `(slot-value obj 'gdl-acc::foo)` and `(the foo)` are the same call: a
@@ -215,8 +215,30 @@ Deliberate differences from the classic kernel:
   threads").  A read takes no lock: the value sits in the cell's state
   together with the word that says it is a value, so one read has both.
   A value whose cell was invalidated or set while it was being computed
-  is not kept as the cell's; the demand asks again.  That is what there
-  is: see "What is not there yet".
+  is not kept as the cell's; the demand asks again.
+- The kernel's other tables are changed under a lock too (2026-12-05;
+  cells.lisp, "Tables and threads").  What belongs to instances is
+  stored into holding `*cells-lock*`: a `:cached` function's table of
+  answers, a sequence's elements, a class's table of its instances, an
+  instance's own specs (`override-message`).  What belongs to
+  definitions is changed holding a second lock, `*definitions-lock*`:
+  a definition, an amendment, the removal of a message, a class's
+  message table when it is first worked out, the table of bridged
+  generic functions, the lenses.  There are two because a definition
+  compiles, and under the cells' lock that would stop every thread that
+  takes or gives a cell for as long as the compiler ran.  A thread that
+  holds both took the definitions' lock first; nothing takes them the
+  other way round.  No message body runs with either held: a `:cached`
+  answer and a sequence's element are worked out with no lock and
+  stored after a second look, so two threads that ask for a new key at
+  the same moment may both work it out, and both get the one that was
+  stored first.  A single read takes no lock on the Lisps whose tables
+  allow a read beside a store (synchronized tables on SBCL, EGCL, ECL
+  and dotcl, plain ones on CCL and Allegro CL) and takes the lock on
+  any other.  `insert!` and `delete!` on a variable sequence work the
+  new index list out from the list as it stands and set it only if no
+  other thread has set one meanwhile.  That is what there is: see "What
+  is not there yet".
 - `update!` keeps a set value and invalidates its dependents; the
   classic kernel unbinds it and sets it again from the root's version
   tree.  The observable result is the same; there is no version tree
@@ -445,17 +467,29 @@ In the order it would be worth doing:
 7. Threads: the classic kernel's structural thread safety
    (compute-once claims and an append-only notify log) has no
    counterpart; cells are plain structures whose changes are made under
-   one lock for the image.  Handled: a second thread that asks for a
-   cell while the first computes it waits, and of several that ask for
-   a cell with no value in the same instant one computes it.  Not
-   guarded: a `:cached` function's table, a class's table of instances
-   and of messages, a sequence's elements; a redefinition beside
-   running demands; and two threads each computing a cell the other
-   needs wait for each other for good.  The lock and the synchronized
-   table of cells cost time on every demand that computes (about twice
-   the time on SBCL for a slot that adds two numbers); a lock for each
-   object, or a compare-and-swap claim as in the classic kernel, would
-   cost less.
+   one lock for the image, and the kernel's other tables are changed
+   under that lock or the definitions' (above).  Handled: a second
+   thread that asks for a cell while the first computes it waits; of
+   several that ask for a cell with no value in the same instant one
+   computes it; and a `:cached` function's answers, a sequence's
+   elements and index list, a class's instances, the bridges, the lenses
+   and a type's amendments lose nothing to two threads at once.  Not
+   guarded: a redefinition beside running demands (definitions wait for
+   one another, but a demand that began under the old definition
+   finishes under it, and may leave its value in a cell the
+   redefinition has just looked at); and two threads each computing a
+   cell the other needs wait for each other for good.  The locks and
+   the synchronized tables cost time: about twice the time on SBCL for
+   a slot that adds two numbers, from the cells' lock; the tables'
+   guards added to that, on SBCL, 17 percent to a
+   `:cached` call that finds its answer (108 to 126 ns), 43 percent to
+   one that does not (308 to 442 ns), and 7 and 13 percent to an
+   element of a sequence read and made (239 to 255 ns, 1.50 to 1.69
+   microseconds), and nothing measurable to a warm read (80 ns) or a
+   set; on Clozure CL only the `:cached` call that does not find its
+   answer moved beyond the scatter (2.03 to 2.28 microseconds).  A lock
+   for each object, or a compare-and-swap claim as in the classic
+   kernel, would cost less; these numbers are the baseline for that.
 8. Specs over lisply: `ensure-object` takes plain lists, so an agent
    can define, read back, diff and amend object types over
    `lisp_eval`; a JSON spelling of a spec is a small step.
