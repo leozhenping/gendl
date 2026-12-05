@@ -155,7 +155,10 @@ dynamic extent records an edge from the read cell to this one.")
   (let ((reader *current-cell*))
     (when (and reader
                (not (eq reader cell))
-               ;; the edge is usually there already, and is then left alone
+               ;; the edge is usually there already, and is then left alone.
+               ;; This look holds no lock: the list it walks is one that no
+               ;; thread changes in place (invalidate-cell), and the pushnew
+               ;; below looks again holding the lock.
                (not (member reader (cell-dependents cell) :test #'eq)))
       (with-cells-lock
         (pushnew reader (cell-dependents cell))
@@ -207,9 +210,11 @@ that thread: what it computes will not be the cell's value (publish-cell)."
     (unless (eq (cell-state cell) :unbound)
       (setf (cell-state cell) :unbound
             (cell-value cell) nil)
-      ;; unhook from what we read
+      ;; unhook from what we read.  REMOVE, not DELETE: note-dependency
+      ;; walks a cell's dependents holding no lock, so a list that is a
+      ;; cell's dependents is never changed, only replaced by another
       (dolist (dep (cell-dependencies cell))
-        (setf (cell-dependents dep) (delete cell (cell-dependents dep))))
+        (setf (cell-dependents dep) (remove cell (cell-dependents dep))))
       (setf (cell-dependencies cell) nil)
       (invalidate-dependents cell))
     t))

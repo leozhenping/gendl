@@ -745,6 +745,17 @@
 
 
 
+  // After an extract-separate operation the merge holds, beside the breps
+  // that are answered here, one new brep for each connected set of the
+  // other brep's faces.  Nothing answers those and the merge does not
+  // delete them: until 2026-12-05 they were left at every such operation.
+  static void delete_other_separate_breps (SmMerge & merge)
+  {
+    SmTArray<SmBrep*> & others = merge.m_vOneBrepPer_OtherBrepConnectedFaceSet;
+    for (ULONG i = 0; i < others.GetSize(); i++) delete others[i];
+    others.ReSet();
+  }
+
   SM_EXPORT SmTArray<SmBrep*> * Closed_Boolean_Separate (SmContext &c,
 							 SmBrep * brep,
 							 SmBrep * other_brep,
@@ -762,6 +773,8 @@
       {
 	return NULL;
       }
+
+    delete_other_separate_breps(merge);
  
     SmTArray<SmBrep*> * new_array = new(c) SmTArray<SmBrep*>;
     new_array->Copy(merge.m_vOneBrepPer_OrigBrepConnectedFaceSet);
@@ -781,9 +794,9 @@
   }
 
 
-  //SM_EXPORT void IwMerge_finalize(SmMerge *b) {delete b;}
-
-  SM_EXPORT void IwMerge_finalize(SmMerge *b) {b->~SmMerge();}
+  // Until 2026-12-05 this ran the destructor and left the block, which
+  // IwMerge_IwMerge takes from the context's allocator, allocated.
+  SM_EXPORT void IwMerge_finalize(SmMerge *b) {delete b;}
 
   SM_EXPORT SmStatus IwMerge_ManifoldBoolean (SmMerge * merge, SmBooleanOperationType operation, SmBrep *& brep) {
     return merge->ManifoldBoolean(operation, brep);}
@@ -811,6 +824,7 @@
     if (sErr != SM_SUCCESS) { 
       smos_ErrorMessage(sErr,FILE_NAME,LINE_NUMBER,NULL); 
       return NULL;}
+    delete_other_separate_breps(*merge);
     return &(merge->m_vOneBrepPer_OrigBrepConnectedFaceSet);}
 
 
@@ -888,7 +902,11 @@
 					     SmBrep * other_brep,
 					     SmSolverOperationType operation,
 					     double distance_tolerance,
-					     SmSolutionArray solutions)
+					     // by reference: the caller passes the address of
+					     // the array it reads the solutions from.  Declared
+					     // by value until 2026-12-05, as IwBrep_Fillet's
+					     // edge indices were.
+					     SmSolutionArray & solutions)
 
   {
     double dBestAnswer = SM_BIG_DOUBLE;
@@ -1133,9 +1151,17 @@
   }
 
 
-  SM_EXPORT SmBrep * IwBrep_Fillet (SmContext & crContext, SmBrep * brep_in, double dBallRadius, SmTArray<ULONG> sEdge_indices) {
+  // The edge indices come by reference: the caller passes the address of an
+  // array that stays its own to delete.  Until 2026-12-05 the parameter was
+  // declared as an array by value, and the call worked only where the
+  // calling convention passes such an object by its address.
+  SM_EXPORT SmBrep * IwBrep_Fillet (SmContext & crContext, SmBrep * brep_in, double dBallRadius, const SmTArray<ULONG> & sEdge_indices) {
 
     SmBrep * pBrep = new (crContext) SmBrep(*brep_in);
+    // Deletes the copy when the filleting fails; until 2026-12-05 a failure
+    // left it.  Declared before the executive's guard, so that the
+    // executive, which works on the copy, is deleted first.
+    SmObjDelete sCleanBrep(pBrep);
     
     double tol1 = 30.0*SM_PI/180.0;
     double tol2 = 2.0*SM_PI/180.0;
@@ -1200,7 +1226,9 @@
     SmBoolean bNormalsOutward = TRUE;
     SmBoolean rbMaybeNotClosedSolid = TRUE;         
     pBrep->OrientTrimmedSurfaces(bNormalsOutward, rbMaybeNotClosedSolid, FALSE);
-    
+
+    // the result is the caller's
+    sCleanBrep.Clear();
     return (pBrep);
   }
   
@@ -1243,7 +1271,10 @@
 					    SmBoolean self_intersect_p) 
   {
     
-    SmBrep * return_brep = new (context) SmBrep ();
+    // The kernel's entry sets this to the brep it makes.  Until 2026-12-05
+    // an empty brep was allocated for it first, which that entry dropped
+    // unseen at every call.  The input brep is neither kept nor deleted.
+    SmBrep * return_brep = NULL;
 
     SmStatus result = SmOffsetExecutive::OffsetBrep
       (context, brep, distance, extended_offset_p, self_intersect_p, return_brep);
@@ -1258,7 +1289,12 @@
 
 
   //
-  // FLAG -- input brep gets consumed, be sure to pass in a copy 
+  // The input brep is consumed: pass in a copy.  The kernel's entry deletes
+  // it or hands it back as the result, and reports when it has done neither
+  // (a thickness under twice the brep's tolerance, for one, fails before
+  // any work is done); it is deleted here then.  Until 2026-12-05 it was
+  // left in that case, and an empty brep was allocated for the result
+  // first, which the kernel's entry dropped unseen at every call.
   //
 
   SM_EXPORT SmBrep * IwBrep_MakeShelledBrep (const SmContext & context,  
@@ -1267,28 +1303,35 @@
 					     double tolerance)
   {
 
-    SmBrep *  return_brep = new (context) SmBrep ();
+    SmBrep *  return_brep = NULL;
+    SmBoolean input_taken = FALSE;
+    SmStatus result;
+
+    {
+      SmOffsetGeometryCreation sOGC( distance, tolerance);
+
+      SmOffsetExecutive sExec(context,SM_OO_SOLID_OFFSET,sOGC,brep);
     
+      //brep->SewAndOrient();
+      //brep->ShrinkGeometry();
 
-    SmOffsetGeometryCreation sOGC( distance, tolerance);
+      result = sExec.ShellBrep(context, brep, distance, TRUE, FALSE, TRUE, 0,  return_brep, input_taken);
 
-    SmOffsetExecutive sExec(context,SM_OO_SOLID_OFFSET,sOGC,brep);
-    
-    //brep->SewAndOrient();
-    //brep->ShrinkGeometry();
+      //result = sExec.ReplaceImplicitOffsets (return_brep, tolerance);
 
-    SmStatus result = sExec.ShellBrep(context, brep, distance, TRUE, FALSE, TRUE, 0,  return_brep);
+      if (result == SM_SUCCESS)
+	{
+	  result = sExec.ReplaceImplicitOffsets (return_brep, 1.0);
+	  // the shell was made and is ours, and is no use without this step
+	  if (result != SM_SUCCESS) delete return_brep;
+	}
+    }
+
+    // after the executive above, which was made on this brep, is gone
+    if (!input_taken) delete brep;
 
     if (result != SM_SUCCESS)
       return NULL;
-
-    //result = sExec.ReplaceImplicitOffsets (return_brep, tolerance);
-
-    result = sExec.ReplaceImplicitOffsets (return_brep, 1.0);
-
-    if (result != SM_SUCCESS)
-      return NULL;
-
 
     return_brep->ValidatePointers();
 
@@ -1439,6 +1482,7 @@
 
     if (SM_SUCCESS != brep->Transform(sRef))
      {
+       delete brep;  // the copy made above, until 2026-12-05 left behind
        return(0);
      }
     return(brep);
@@ -1456,13 +1500,16 @@
     sRef.SetCanonical(SmVector3d(x, y, z), SmVector3d(xx, xy, xz), SmVector3d(yx, yy, yz));
     SmVector3d scale(sx, sy, sz);
     
+    // a failure deletes the copy made above, until 2026-12-05 left behind
     if (SM_SUCCESS != brep->TurnToNURBS())
       {
+	delete brep;
 	return(0);
       }
     
     if (SM_SUCCESS != brep->Transform(sRef, &scale))
      {
+       delete brep;
        return(0);
      }
     return(brep);

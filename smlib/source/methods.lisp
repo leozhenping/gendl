@@ -571,7 +571,11 @@ with tolerance of ~a...~%~%" tolerance))
 			    (get-parameterization-flag parameterization)
 			    (if maintain-end-tangents? 1 0) nonrational-curve nonrational-curve-stacks))))
       (if (zerop flag) 
-	  nonrational-curve ;; FLAG -- finalize this!
+          ;; the stacks holds the new curve's data and goes when the curve
+          ;; does, as for every other curve made here.  Until 2026-12-05
+          ;; nothing ever released it.
+	  (progn (add-stacks nonrational-curve nonrational-curve-stacks)
+                 nonrational-curve)
 	  (let ((error-type (e_errtyp)))
 	    (free-stacks nonrational-curve-stacks)
 	    (warn "Failed to approximate curve with with routine n_appgca.~% The Nlib error was: `(~a) ~a.'~%"
@@ -579,27 +583,27 @@ with tolerance of ~a...~%~%" tolerance))
 
 (defmethod make-spiral ((geometry-kernel geometry-kernel) height rad0 rad1 pitch rorl tol)
   (let ((stacks (make-nlib-stacks))
-	(curve-out (make-nurbs-curve)))
-    ;;(uffi:with-foreign-objects ((points-nr 'index) (tol-ptr 'c-real))
-      
-    (let ((points-nr (uffi:allocate-foreign-object 'index))
-	  (tol-ptr (uffi:allocate-foreign-object 'c-real)))
-
-      (setf (uffi:deref-pointer tol-ptr 'c-real) (to-double-float tol))
-      (setf (uffi:deref-pointer points-nr 'index) 0)
-
-      (let ((flag (n_appcspiral (to-double-float height) (to-double-float rad0) (to-double-float rad1) (to-double-float pitch)
-                                rorl points-nr tol-ptr curve-out stacks)))
-
-	(if (zerop flag)
-	    (progn (add-stacks curve-out stacks) 
-		   ;;(format t "Points-nr is: ~a~%" (uffi:deref-pointer points-nr 'index))
-		   
-		   curve-out)
-	    (let ((error-type (e_errtyp)))
-	      (free-stacks stacks)
-	      (error "Failed to make spiral with routne N_CrvApproxSpiral. ~% The Nlib error was: `(~a) ~a.'~%"
-		     error-type (error-string error-type))))))))
+	(curve-out (make-nurbs-curve))
+        ;; two numbers the routine reads and writes during the call: both
+        ;; are freed when it is done.  Until 2026-12-05 neither ever was.
+        (points-nr (uffi:allocate-foreign-object 'index))
+        (tol-ptr (uffi:allocate-foreign-object 'c-real)))
+    (unwind-protect
+         (progn
+           (setf (uffi:deref-pointer tol-ptr 'c-real) (to-double-float tol))
+           (setf (uffi:deref-pointer points-nr 'index) 0)
+           (let ((flag (n_appcspiral (to-double-float height) (to-double-float rad0) (to-double-float rad1)
+                                     (to-double-float pitch)
+                                     rorl points-nr tol-ptr curve-out stacks)))
+             (if (zerop flag)
+                 (progn (add-stacks curve-out stacks) 
+                        curve-out)
+                 (let ((error-type (e_errtyp)))
+                   (free-stacks stacks)
+                   (error "Failed to make spiral with routne N_CrvApproxSpiral. ~% The Nlib error was: `(~a) ~a.'~%"
+                          error-type (error-string error-type))))))
+      (uffi:free-foreign-object points-nr)
+      (uffi:free-foreign-object tol-ptr))))
 
 
 ;;;

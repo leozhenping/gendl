@@ -305,18 +305,6 @@ gdl-slots::MESSAGE, so SEND reaches objects of either kernel."
                    ((typep value 'sequence-aggregate) (apply #'send value :element args))
                    (t (error "~s ~s takes no arguments" object name))))))))))
 
-(defun set-slot! (object message value &key (remember? t) (warn-on-non-toplevel? t))
-  "Give MESSAGE on OBJECT the value VALUE, and forget everything that
-was computed from the old one.  The message must be settable, by the
-class of its effective slot definition or, for an instance's own spec,
-settable-spec-p; otherwise gdl's non-settable protocol refuses it, or
-with gdl:*override-non-settables?* true warns and goes on."
-  (declare (ignore remember?))
-  (let* ((name (message-keyword message))
-         (class-chain (settable-class-chain object name value warn-on-non-toplevel?)))
-    (set-cell (instance-cell object name) value class-chain)
-    value))
-
 (defun settable-class-chain (object name value warn-on-non-toplevel?)
   "What set-slot! checks before it sets: the message NAME exists on
 OBJECT and is settable, with the warning of a set from inside a
@@ -332,6 +320,18 @@ computation.  Answers the class chain the cell is to be stamped with."
       (warn "set-slot! of ~s ~s from inside the computation of ~s ~s: dependency tracking cannot see it"
             object name (cell-owner *current-cell*) (cell-name *current-cell*)))
     class-chain))
+
+(defun set-slot! (object message value &key (remember? t) (warn-on-non-toplevel? t))
+  "Give MESSAGE on OBJECT the value VALUE, and forget everything that
+was computed from the old one.  The message must be settable, by the
+class of its effective slot definition or, for an instance's own spec,
+settable-spec-p; otherwise gdl's non-settable protocol refuses it, or
+with gdl:*override-non-settables?* true warns and goes on."
+  (declare (ignore remember?))
+  (let* ((name (message-keyword message))
+         (class-chain (settable-class-chain object name value warn-on-non-toplevel?)))
+    (set-cell (instance-cell object name) value class-chain)
+    value))
 
 (defun set-slot-if-unchanged! (object message old value)
   "As set-slot!, but only when the value MESSAGE has on OBJECT is still
