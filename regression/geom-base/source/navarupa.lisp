@@ -263,7 +263,10 @@
 
        :non-finite
        ;; An infinity or a NaN as a size or a count is refused with the
-       ;; same message as any other bad value, not a floating-point trap.
+       ;; same message as any other bad value, not a floating-point trap,
+       ;; and whether or not the Lisp traps on such a value: each is tried
+       ;; with the traps as they are and with them masked, which is how a
+       ;; processor that has no traps behaves.
        ;; Only where the Lisp offers both values; elsewhere :ok unasked.
        (let* ((inf #+sbcl sb-ext:double-float-positive-infinity
                    #+ccl (symbol-value (find-symbol "DOUBLE-FLOAT-POSITIVE-INFINITY" "CCL"))
@@ -275,15 +278,42 @@
                                (apply #'ccl:set-fpu-mode mode)))
                      #-(or sbcl ccl) nil))
               (bad nil))
-         (dolist (value (remove nil (list inf (and inf (- inf)) nan)))
-           (dolist (case '((navarupa:wedge :width "wedge: :width must be a positive finite number, got ")
-                           (navarupa:hemisphere :radius "hemisphere: :radius must be a positive finite number, got ")
-                           (navarupa:rounded-box :segments "rounded-box: :segments must be an integer >= 1, got ")))
-             (destructuring-bind (type input prefix) case
-               (let ((got (handler-case (progn (the-object (make-object type input value) vertices) :not-signaled)
-                            (error (e) (princ-to-string e)))))
-                 (unless (and (stringp got) (eql 0 (search prefix got)))
-                   (push (list type input got) bad))))))
+         ;; Each value goes with its name and the state of the traps, so
+         ;; that a failure says which one was let through, and when.
+         (flet ((quietly (function)
+                  #+sbcl (sb-int:with-float-traps-masked (:invalid :overflow :divide-by-zero)
+                           (funcall function))
+                  #+ccl (let ((mode (ccl:get-fpu-mode)))
+                          (unwind-protect
+                               (progn (ccl:set-fpu-mode :invalid nil :overflow nil :division-by-zero nil)
+                                      (funcall function))
+                            (apply #'ccl:set-fpu-mode mode)))
+                  #-(or sbcl ccl) (funcall function)))
+           (loop for (name value) in (list (list :infinity inf)
+                                           (list :minus-infinity (and inf (- inf)))
+                                           (list :nan nan))
+                 when value
+                   do (dolist (case '((navarupa:wedge :width "wedge: :width must be a positive finite number, got ")
+                                      (navarupa:hemisphere :radius "hemisphere: :radius must be a positive finite number, got ")
+                                      (navarupa:rounded-box :segments "rounded-box: :segments must be an integer >= 1, got ")))
+                        (destructuring-bind (type input prefix) case
+                          (dolist (traps '(:traps-as-they-are :traps-masked))
+                            (let* ((try #'(lambda ()
+                                            (handler-case (progn (the-object (make-object type input value) vertices)
+                                                                 :not-signaled)
+                                              (error (e) (princ-to-string e)))))
+                                   (got (if (eq traps :traps-masked) (quietly try) (funcall try))))
+                              (unless (and (stringp got) (eql 0 (search prefix got)))
+                                (push (list type input name traps got) bad))))))
+                      ;; The question the shapes ask of every size, put
+                      ;; directly: is this value a finite number?
+                      (dolist (traps '(:traps-as-they-are :traps-masked))
+                        (let* ((ask #'(lambda ()
+                                        (handler-case (if (navarupa::%finite-real-p value) :finite :not-finite)
+                                          (error (e) (princ-to-string e)))))
+                               (got (if (eq traps :traps-masked) (quietly ask) (funcall ask))))
+                          (unless (eq got :not-finite)
+                            (push (list 'navarupa::%finite-real-p name traps got) bad))))))
          (if bad (nreverse bad) :ok))
 
        :transform
