@@ -208,8 +208,9 @@ cell is given up."
                             (:computed (run-chain object chain nil))
                             ((:object :hidden-object) (instantiate-child object name (first chain)))
                             ;; a cached function's memo table, made once
-                            ;; and emptied by invalidation like any value
-                            (:function (make-hash-table :test (cache-table-test (first chain)))))))))
+                            ;; and emptied by invalidation like any value;
+                            ;; every thread that calls the function reads it
+                            (:function (make-shared-table :test (cache-table-test (first chain)))))))))
            (setq computed? t)
            (values value (publish-cell cell value)))
       (unless computed? (abandon-cell cell)))))
@@ -248,18 +249,27 @@ the value last computed is answered as it is, unpublished.")
   "A :cached function: its memo table is the message's cell, keyed by
 the first argument (:cached-eql, -eq, -=) or the whole argument list
 (:cached, :cached-equal); what the body reads is recorded against the
-table's cell, so any change empties the table, as in the classic kernel."
+table's cell, so any change empties the table, as in the classic kernel.
+The table is read with no lock and stored into holding the cells' lock;
+the body runs with no lock held, so two threads that ask for one key not
+yet there may both run it, and both then answer what the first of them
+stored (cells.lisp, \"Tables and threads\")."
   (let* ((table (cell-value-of object name chain class-chain))
          (key (if (member (message-cached-p spec) '(eql eq =)) (first args) args)))
-    (multiple-value-bind (values found) (gethash key table)
+    (multiple-value-bind (values found)
+        (reading-shared-table (*cells-lock*) (gethash key table))
       (values-list
        (if found
            values
-           (setf (gethash key table)
-                 (let ((*current-cell* (instance-cell object name)))
-                   (multiple-value-list
-                    (noting-computation (object name)
-                      (run-chain object chain args))))))))))
+           (let ((computed (let ((*current-cell* (instance-cell object name)))
+                             (multiple-value-list
+                              (noting-computation (object name)
+                                (run-chain object chain args))))))
+             (with-cells-lock
+               (multiple-value-bind (values found) (gethash key table)
+                 (if found
+                     values
+                     (setf (gethash key table) computed))))))))))
 
 (defun send (object message &rest args)
   "Send MESSAGE (a keyword or symbol) to OBJECT with ARGS.  Value
@@ -303,7 +313,15 @@ settable-spec-p; otherwise gdl's non-settable protocol refuses it, or
 with gdl:*override-non-settables?* true warns and goes on."
   (declare (ignore remember?))
   (let* ((name (message-keyword message))
-         (chain (find-chain object name)))
+         (class-chain (settable-class-chain object name value warn-on-non-toplevel?)))
+    (set-cell (instance-cell object name) value class-chain)
+    value))
+
+(defun settable-class-chain (object name value warn-on-non-toplevel?)
+  "What set-slot! checks before it sets: the message NAME exists on
+OBJECT and is settable, with the warning of a set from inside a
+computation.  Answers the class chain the cell is to be stamped with."
+  (multiple-value-bind (chain class-chain) (find-chain object name)
     (unless chain (error 'no-such-message :object object :message name))
     (let ((own (cdr (assoc name (%own-specs object)))))
       (if own
@@ -313,8 +331,22 @@ with gdl:*override-non-settables?* true warns and goes on."
     (when (and warn-on-non-toplevel? *current-cell*)
       (warn "set-slot! of ~s ~s from inside the computation of ~s ~s: dependency tracking cannot see it"
             object name (cell-owner *current-cell*) (cell-name *current-cell*)))
-    (set-cell (instance-cell object name) value (nth-value 1 (find-chain object name)))
-    value))
+    class-chain))
+
+(defun set-slot-if-unchanged! (object message old value)
+  "As set-slot!, but only when the value MESSAGE has on OBJECT is still
+OLD, the very object: true when the set was made.  The look and the set
+are one step under the cells' lock, so a value worked out from OLD is
+never set over a value another thread has set meanwhile; the caller reads
+again and tries again."
+  (let* ((name (message-keyword message))
+         (class-chain (settable-class-chain object name value t))
+         (cell (instance-cell object name)))
+    (with-cells-lock
+      (let ((state (cell-state cell)))
+        (when (and (consp state) (eq (car state) old))
+          (set-cell cell value class-chain)
+          t)))))
 
 (defun set-slots! (object plist &rest keys)
   (loop for (message value) on plist by #'cddr
@@ -324,7 +356,8 @@ with gdl:*override-non-settables?* true warns and goes on."
 (defun restore-slot-default! (object message &key force?)
   "Undo SET-SLOT!: the message computes again from its specification.
 As in the classic kernel, a slot that was not set is left alone unless FORCE?."
-  (let ((cell (gethash (message-keyword message) (%cells object))))
+  (let ((cell (reading-shared-table (*cells-lock*)
+                (gethash (message-keyword message) (%cells object)))))
     (when (and cell (or force? (eq (cell-status cell) :set)))
       (invalidate-cell cell :force t))
     nil))
@@ -332,7 +365,8 @@ As in the classic kernel, a slot that was not set is left alone unless FORCE?."
 (defun slot-status (object message)
   "The classic kernel's slot-status: :unbound (never demanded), :invalidated,
 :evaluated, :set, or :toplevel (a root's input, given to make-object)."
-  (let ((cell (gethash (message-keyword message) (%cells object))))
+  (let ((cell (reading-shared-table (*cells-lock*)
+                (gethash (message-keyword message) (%cells object)))))
     (cond ((null cell) :unbound)
           ((eq (cell-status cell) :set) :set)
           ((eq (cell-status cell) :computed)
@@ -346,13 +380,15 @@ As in the classic kernel, a slot that was not set is left alone unless FORCE?."
 (defun update! (object)
   "The classic kernel's update!: forget every value computed on OBJECT, and
 whatever was computed from them anywhere, so the next demand runs the
-current definitions; set values are kept."
-  (maphash (lambda (name cell)
-             (declare (ignore name))
-             (if (eq (cell-status cell) :set)
-                 (invalidate-dependents cell)
-                 (invalidate-cell cell :force t)))
-           (%cells object))
+current definitions; set values are kept.  The walk over the object's
+cells holds the cells' lock, so no cell is added under it."
+  (with-cells-lock
+    (maphash (lambda (name cell)
+               (declare (ignore name))
+               (if (eq (cell-status cell) :set)
+                   (invalidate-dependents cell)
+                   (invalidate-cell cell :force t)))
+             (%cells object)))
   (values))
 
 (defun follow-root-path (object path)

@@ -44,7 +44,8 @@
    (message-order :initform nil :accessor %message-order
                   :documentation "The message keywords in definition order, the most specific class's first.")
    (instances :initform (make-weak-key-table) :reader class-instances
-              :documentation "Live instances, weakly held, so a redefinition can find them.")
+              :documentation "Live instances, weakly held, so a redefinition can find them.
+Stored into and walked holding the cells' lock, and never read otherwise.")
    (clauses :initarg :clauses :initform nil :accessor class-clauses
             :documentation "The define-object clauses as last given: the class's own spec, as data.")
    (direct-trickle-down :initarg :trickle-down :initform nil :accessor class-direct-trickle-down)
@@ -102,6 +103,10 @@
             (remove-if-not (lambda (d) (typep d 'message-spec)) direct-slotds)))
     esd))
 
+;;; A class's message table is filled before the class has it and never
+;;; changed after: a redefinition makes a new one.  So it is read with no
+;;; lock on any Lisp, and two threads that both rebuild it leave two tables
+;;; that say the same, of which the class keeps the one stored last.
 (defun rebuild-message-table (class)
   (let ((table (make-hash-table :test 'eq))
         (order nil))
@@ -122,7 +127,11 @@
   (rebuild-message-table class))
 
 (defun class-message-table (class)
-  (unless (class-finalized-p class) (finalize-inheritance class))
+  ;; a class met before it is finalized is finalized as a definition is
+  ;; made, one thread at a time
+  (unless (class-finalized-p class)
+    (with-definitions-lock
+      (unless (class-finalized-p class) (finalize-inheritance class))))
   (or (%message-table class) (rebuild-message-table class)))
 
 (defun class-message (class name)
@@ -163,12 +172,9 @@ every :objects and :hidden-objects message of theirs."
 ;;; ensure-object appends gmop-object the same way.
 
 (defclass gmop-object ()
-  (;; read by any thread with no lock while another, holding the cells'
-   ;; lock, adds a cell: synchronized on the Lisps whose plain tables do
-   ;; not allow that
-   (%cells% :initform (make-hash-table :test 'eq
-                                       #+(or sbcl egcl ecl dotcl) :synchronized
-                                       #+(or sbcl egcl ecl dotcl) t)
+  (;; read by any thread while another, holding the cells' lock, adds a
+   ;; cell: a shared table (cells.lisp, "Tables and threads")
+   (%cells% :initform (make-shared-table :test 'eq)
             :reader %cells)
    (%parent% :initarg :parent :initform nil :accessor %parent)
    (%name% :initarg :name :initform nil :accessor %name)
@@ -182,7 +188,8 @@ every :objects and :hidden-objects message of theirs."
   (:metaclass gmop-class))
 
 (defmethod initialize-instance :after ((object gmop-object) &key)
-  (setf (gethash object (class-instances (class-of object))) t))
+  (with-cells-lock
+    (setf (gethash object (class-instances (class-of object))) t)))
 
 (defmethod print-object ((object gmop-object) stream)
   (print-unreadable-object (object stream)
@@ -196,7 +203,7 @@ holding the cells' lock, after a second look: two threads that both find
 none must come away with the same cell, or each would compute into its
 own and one of the two, with its dependency edges, would be lost."
   (let ((cells (%cells object)))
-    (or (gethash name cells)
+    (or (reading-shared-table (*cells-lock*) (gethash name cells))
         (with-cells-lock
           (or (gethash name cells)
               (setf (gethash name cells) (%make-cell object name)))))))
@@ -219,7 +226,8 @@ own and one of the two, with its dependency edges, would be lost."
   ;; most specific class's slots first, so a message slot is asked about
   ;; before gmop-object's %cells% has its table.  No table, no value.
   (let ((cell (and (slot-boundp object '%cells%)
-                   (gethash (message-keyword (slot-definition-name esd)) (%cells object)))))
+                   (reading-shared-table (*cells-lock*)
+                     (gethash (message-keyword (slot-definition-name esd)) (%cells object))))))
     (and cell (cell-fresh-p cell) t)))
 
 (defmethod slot-makunbound-using-class ((class gmop-class) (object gmop-object)

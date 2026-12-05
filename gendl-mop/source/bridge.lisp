@@ -32,19 +32,32 @@
 
 (in-package :gendl-mop)
 
-(defvar *bridged-generics* (make-hash-table :test 'eq)
-  "Generic-function symbol -> t once its gmop-object method exists.")
+(defvar *bridged-generics* nil
+  "Generic-function symbol -> t once its gmop-object method exists.  Read
+with no lock by whatever thread names a message (a definition, and at run
+time a child made with pseudo-inputs); stored into holding the definitions'
+lock (cells.lisp, \"Tables and threads\").")
+
+;; A new table at every load of this file, with what the old one held: an
+;; image that loads the file over an older one has a table made plain.
+(with-definitions-lock
+  (setq *bridged-generics* (shared-table-with *bridged-generics* :test 'eq)))
 
 (defun install-bridge (generic lambda-list specializers body)
   "Define, once, a method on GENERIC (a symbol in gdl-slots, gdl-format
 or gdl-output) with the specialized lambda list SPECIALIZERS and the
 body BODY; make the generic function with LAMBDA-LIST first when nothing
-is defined under the name."
-  (unless (gethash generic *bridged-generics*)
-    (unless (fboundp generic)
-      (ensure-generic-function generic :lambda-list lambda-list))
-    (funcall (compile nil `(lambda () (defmethod ,generic ,specializers ,@body))))
-    (setf (gethash generic *bridged-generics*) t))
+is defined under the name.  The look that finds the bridge there takes no
+lock; the making is done holding the definitions' lock, after a second
+look, so of two threads that name a new message one makes its bridge and
+the other waits and finds it made."
+  (unless (reading-shared-table (*definitions-lock*) (gethash generic *bridged-generics*))
+    (with-definitions-lock
+      (unless (gethash generic *bridged-generics*)
+        (unless (fboundp generic)
+          (ensure-generic-function generic :lambda-list lambda-list))
+        (funcall (compile nil `(lambda () (defmethod ,generic ,specializers ,@body))))
+        (setf (gethash generic *bridged-generics*) t))))
   generic)
 
 (defun ensure-message-bridge (name)

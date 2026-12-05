@@ -1306,7 +1306,7 @@ classic; nothing selects the MOP kernel unless asked to.
   sluice over a MOP tree is untried, though `message-list` answers its
   classic arguments since 2026-10-13; no geometry under the MOP kernel
   yet (`base-object` is the next lane).
-- **Proof:** `gendl-mop/tests/smoke.lisp`, 166 checks, run with
+- **Proof:** `gendl-mop/tests/smoke.lisp`, 194 checks, run with
   `(let ((gdl:*kernel* :mop)) (load ...))`.  Test the kernel in a
   throwaway container of the image (`docker run -it
   genworks/gendl:devo-ccl` with the source tree mounted,
@@ -2032,8 +2032,16 @@ change is from reading.
 Still to do on that list: the remote-object tables (publish.lisp makes
 four locks for them and every use is commented out), a variable
 sequence's member table and the lock in sequence.lisp that locks
-nothing, the MOP kernel's tables, and the tables a define-object stores
-into when it is evaluated at request time.  Cached functions' tables
+nothing, and the tables a define-object stores into when it is
+evaluated at request time.  The MOP kernel's tables were done on
+2026-12-05 (a `:cached` function's answers, a sequence's elements, a
+class's instances, the bridges, the lenses, definitions and
+amendments): two locks, `gendl-mop::*definitions-lock*` and
+`gendl-mop::*cells-lock*`, taken in that order by a thread that holds
+both; `gendl-mop/README.md` and "Tables and threads"
+in `gendl-mop/source/cells.lisp` are the reference, and the eight
+thread checks at the end of `gendl-mop/tests/smoke.lisp` the test.
+Cached functions' tables
 are synchronized on SBCL, EGCL, ECL and dotcl; on CCL they are sound
 from 1.14 on (1.13 and earlier pair keys with other keys' values under
 concurrent stores); on Allegro CL 11.0 SMP plain tables took 80 builds

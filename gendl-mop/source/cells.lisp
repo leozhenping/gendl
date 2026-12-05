@@ -61,6 +61,86 @@
 (defmacro with-cells-lock (&body body)
   `(glisp:with-recursive-lock-held (*cells-lock*) ,@body))
 
+;;; Tables and threads (2026-12-05).
+;;;
+;;; The kernel's hash tables are read and stored into by whatever threads
+;;; send messages and make definitions.  One rule for all of them:
+;;;
+;;; - A STORE into a table, a removal from it, and any change worked out
+;;;   from what it holds is made holding the lock that guards the table.
+;;;   *cells-lock* guards what belongs to instances: an instance's cells, a
+;;;   :cached function's answers, a sequence's elements, an instance's own
+;;;   specs, and a class's table of its instances.  *definitions-lock*
+;;;   guards what a definition writes: the bridges (bridge.lisp), the
+;;;   lenses (lenses.lisp), and a type's clauses, so that two definitions
+;;;   or amendments of one type are made one after the other.
+;;; - A WALK over a table holds the same lock for its length.
+;;; - A READ of one key takes no lock on the Lisps where a table may be
+;;;   read beside a store, and the table's lock on any other
+;;;   (reading-shared-table).  Such a table is made by make-shared-table.
+;;; - Nothing that can run a message's body is done holding either lock.
+;;;   What must be computed to fill a place (a cached function's answer, an
+;;;   element of a sequence) is computed first, with no lock, and then
+;;;   stored under the lock after a second look: of two threads that
+;;;   computed for one place, the first to store has its answer kept and
+;;;   the other answers that too, its own dropped.
+;;;
+;;; The order of the two locks: *definitions-lock* first, *cells-lock*
+;;; inside it (a redefinition invalidates cells).  Nothing takes
+;;; *definitions-lock* while it holds *cells-lock*.
+;;;
+;;; Two locks and not one, because a definition compiles: every message
+;;; body of the type, and a bridge method for each new message name.
+;;; Under the cells' lock that would stop every thread that needs to take
+;;; or give a cell for as long as the compiler runs; under a lock of their
+;;; own, definitions wait only for one another, and the cells' lock is
+;;; taken for the reconciling of instances alone.
+;;;
+;;; Until this date none of these tables but the cells' was guarded.  With
+;;; eight threads: a :cached function's table and a sequence's elements
+;;; were damaged on SBCL ("Corrupt NEXT-chain", "Unsafe concurrent
+;;; operations"), and so was the table of bridges; on Clozure CL, where a
+;;; plain table takes concurrent stores, threads were given different
+;;; elements for one index of a sequence, most of them kept by nothing; and
+;;; on both, amendments of one type, output functions added to one lens and
+;;; indices inserted into one sequence were lost.
+
+(defvar *definitions-lock* (glisp:make-recursive-lock "gendl-mop definitions")
+  "Held while a type, a format or a lens is defined or amended, and for
+every change of the tables a definition writes: see \"Tables and threads\"
+in cells.lisp.  Taken before *cells-lock*, never inside it.")
+
+(defmacro with-definitions-lock (&body body)
+  `(glisp:with-recursive-lock-held (*definitions-lock*) ,@body))
+
+(defun make-shared-table (&rest arguments)
+  "A hash table, made as make-hash-table makes one of ARGUMENTS, that
+threads read with no lock while one thread, holding the lock that guards
+it, stores into it: synchronized on the Lisps whose plain tables do not
+allow that."
+  (apply #'make-hash-table
+         (append arguments #+(or sbcl egcl ecl dotcl) (list :synchronized t))))
+
+(defun shared-table-with (old &rest arguments)
+  "A new table as make-shared-table makes one of ARGUMENTS, holding what
+the table OLD holds (OLD may be nil).  For a variable's table at the load
+of its file: an image that loads the file over an older one has a table
+there that was made plain."
+  (let ((new (apply #'make-shared-table arguments)))
+    (when old
+      (maphash #'(lambda (key value) (setf (gethash key new) value)) old))
+    new))
+
+(defmacro reading-shared-table ((lock) &body body)
+  "BODY, which reads single keys of tables made by make-shared-table and
+guarded by LOCK.  No lock is taken where a table may be read beside a
+store: on the Lisps for which make-shared-table asks for a synchronized
+table, and on Clozure CL and Allegro CL, whose tables allow it as they are
+made.  On any other Lisp BODY runs holding LOCK."
+  #+(or sbcl egcl ecl dotcl ccl allegro) (declare (ignore lock))
+  #+(or sbcl egcl ecl dotcl ccl allegro) `(progn ,@body)
+  #-(or sbcl egcl ecl dotcl ccl allegro) `(glisp:with-recursive-lock-held (,lock) ,@body))
+
 (defun cell-status (cell)
   ":unbound, :computed or :set, or the thread that is computing CELL."
   (let ((state (cell-state cell)))

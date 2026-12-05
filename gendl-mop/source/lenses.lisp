@@ -60,25 +60,37 @@ mixins inherits this kernel's base-format."
                        :documentation documentation)
                  :origin origin))
 
-(defvar *lenses* (make-hash-table :test 'equal)
-  "(format-type object-type) -> alist keyword -> output spec.")
+(defvar *lenses* nil
+  "(format-type object-type) -> alist keyword -> output spec.  Read with
+no lock by whatever thread writes an object out; stored into holding the
+definitions' lock (cells.lisp, \"Tables and threads\").  A pair's alist is
+replaced whole and never changed in place, so a reader has the old lens or
+the new one.")
+
+;; A new table at every load of this file, with what the old one held: an
+;; image that loads the file over an older one has a table made plain.
+(with-definitions-lock
+  (setq *lenses* (shared-table-with *lenses* :test 'equal)))
 
 (defun ensure-lens (format object &key output-functions amend? documentation (origin :runtime))
   "The classic kernel's define-lens as a function: the :output-functions for
 OBJECT under FORMAT (two type names, the format's of either kernel),
-replacing the previous lens on that pair, or added to it when AMEND?."
+replacing the previous lens on that pair, or added to it when AMEND?.  Made
+holding the definitions' lock: an amendment is worked out from the lens as
+it stands, and two of them made at once would each leave out the other's."
   (declare (ignore documentation))
-  (dolist (function output-functions)
-    (ensure-output-function-bridge (item-name function)))
-  (let* ((key (list format object))
-         (specs (mapcar (lambda (item)
-                          (let ((spec (make-spec (parse-function-item item (list key origin) :output))))
-                            (cons (message-name spec) spec)))
-                        output-functions))
-         (kept (and amend?
-                    (remove-if (lambda (old) (assoc (car old) specs)) (gethash key *lenses*)))))
-    (setf (gethash key *lenses*) (append specs kept))
-    key))
+  (with-definitions-lock
+    (dolist (function output-functions)
+      (ensure-output-function-bridge (item-name function)))
+    (let* ((key (list format object))
+           (specs (mapcar (lambda (item)
+                            (let ((spec (make-spec (parse-function-item item (list key origin) :output))))
+                              (cons (message-name spec) spec)))
+                          output-functions))
+           (kept (and amend?
+                      (remove-if (lambda (old) (assoc (car old) specs)) (gethash key *lenses*)))))
+      (setf (gethash key *lenses*) (append specs kept))
+      key)))
 
 (defun output-chain (format object name)
   "The specs for output function NAME on OBJECT under FORMAT, most
@@ -88,8 +100,9 @@ class of the object's."
         (chain nil))
     (dolist (format-class (class-precedence-list (class-of format)))
       (dolist (object-class (class-precedence-list (class-of object)))
-        (let ((spec (cdr (assoc name (gethash (list (class-name format-class) (class-name object-class))
-                                              *lenses*)))))
+        (let ((spec (cdr (assoc name (reading-shared-table (*definitions-lock*)
+                                       (gethash (list (class-name format-class) (class-name object-class))
+                                                *lenses*))))))
           (when spec (push spec chain)))))
     (nreverse chain)))
 

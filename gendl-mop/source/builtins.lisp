@@ -122,9 +122,11 @@ message-list answers: :category one of the classic names or their aliases
     (and (< (1+ index) (the number-of-elements)) (aggregate-element self (1+ index))))
    (element-before (index)
     (and (plusp index) (aggregate-element self (1- index))))
+   ;; the indices are listed holding the cells' lock and judged after, with
+   ;; none held: judging one asks the sequence a message
    (instantiated-indices ()
-    (loop for index being the hash-keys of (%elements self)
-          when (element-index-valid-p self index) collect index))))
+    (remove-if-not (lambda (index) (element-index-valid-p self index))
+                   (aggregate-made-indices self)))))
 
 (define-object-amendment variable-sequence-aggregate ()
   :kernel :mop
@@ -144,13 +146,22 @@ message-list answers: :category one of the classic names or their aliases
       (and position (plusp position)
            (aggregate-element self (nth (1- position) (the element-index-list))))))
    (exists? (index) (and (member index (the element-index-list)) t))
+   ;; Each works the new list out from the list as it stands and sets it
+   ;; only if no other thread has set one meanwhile
+   ;; (change-element-index-list): until 2026-12-05 two threads that each
+   ;; inserted an index could both start from one list, and the second set
+   ;; undid the first.
    (insert! (index)
-    (when (member index (the element-index-list))
-      (error "~s already has an element ~s" self index))
-    (set-slot! self :element-index-list (append (the element-index-list) (list index))))
+    (change-element-index-list
+     self (lambda (indices)
+            (when (member index indices)
+              (error "~s already has an element ~s" self index))
+            (append indices (list index)))))
    (delete! (index)
-    (unless (member index (the element-index-list))
-      (error "~s has no element ~s" self index))
-    (remhash index (%elements self))
-    (set-slot! self :element-index-list (remove index (the element-index-list))))
+    (prog1 (change-element-index-list
+            self (lambda (indices)
+                   (unless (member index indices)
+                     (error "~s has no element ~s" self index))
+                   (remove index indices)))
+      (aggregate-forget-element self index)))
    (reset! () (restore-slot-default! self :element-index-list))))
