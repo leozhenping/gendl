@@ -1253,7 +1253,10 @@
 					    SmBoolean self_intersect_p) 
   {
     
-    SmBrep * return_brep = new (context) SmBrep ();
+    // The kernel's entry sets this to the brep it makes.  Until 2026-12-05
+    // an empty brep was allocated for it first, which that entry dropped
+    // unseen at every call.  The input brep is neither kept nor deleted.
+    SmBrep * return_brep = NULL;
 
     SmStatus result = SmOffsetExecutive::OffsetBrep
       (context, brep, distance, extended_offset_p, self_intersect_p, return_brep);
@@ -1268,7 +1271,12 @@
 
 
   //
-  // FLAG -- input brep gets consumed, be sure to pass in a copy 
+  // The input brep is consumed: pass in a copy.  The kernel's entry deletes
+  // it or hands it back as the result, and reports when it has done neither
+  // (a thickness under twice the brep's tolerance, for one, fails before
+  // any work is done); it is deleted here then.  Until 2026-12-05 it was
+  // left in that case, and an empty brep was allocated for the result
+  // first, which the kernel's entry dropped unseen at every call.
   //
 
   SM_EXPORT SmBrep * IwBrep_MakeShelledBrep (const SmContext & context,  
@@ -1277,28 +1285,35 @@
 					     double tolerance)
   {
 
-    SmBrep *  return_brep = new (context) SmBrep ();
+    SmBrep *  return_brep = NULL;
+    SmBoolean input_taken = FALSE;
+    SmStatus result;
+
+    {
+      SmOffsetGeometryCreation sOGC( distance, tolerance);
+
+      SmOffsetExecutive sExec(context,SM_OO_SOLID_OFFSET,sOGC,brep);
     
+      //brep->SewAndOrient();
+      //brep->ShrinkGeometry();
 
-    SmOffsetGeometryCreation sOGC( distance, tolerance);
+      result = sExec.ShellBrep(context, brep, distance, TRUE, FALSE, TRUE, 0,  return_brep, input_taken);
 
-    SmOffsetExecutive sExec(context,SM_OO_SOLID_OFFSET,sOGC,brep);
-    
-    //brep->SewAndOrient();
-    //brep->ShrinkGeometry();
+      //result = sExec.ReplaceImplicitOffsets (return_brep, tolerance);
 
-    SmStatus result = sExec.ShellBrep(context, brep, distance, TRUE, FALSE, TRUE, 0,  return_brep);
+      if (result == SM_SUCCESS)
+	{
+	  result = sExec.ReplaceImplicitOffsets (return_brep, 1.0);
+	  // the shell was made and is ours, and is no use without this step
+	  if (result != SM_SUCCESS) delete return_brep;
+	}
+    }
+
+    // after the executive above, which was made on this brep, is gone
+    if (!input_taken) delete brep;
 
     if (result != SM_SUCCESS)
       return NULL;
-
-    //result = sExec.ReplaceImplicitOffsets (return_brep, tolerance);
-
-    result = sExec.ReplaceImplicitOffsets (return_brep, 1.0);
-
-    if (result != SM_SUCCESS)
-      return NULL;
-
 
     return_brep->ValidatePointers();
 

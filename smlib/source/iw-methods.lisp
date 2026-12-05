@@ -1324,18 +1324,23 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod make-offset-brep ((geometry-kernel geometry-kernel) brep 
                              &key distance extended-offset-p self-intersect-p)
-  
+  ;;
+  ;; The kernel entry works from a copy of the brep, which it neither keeps
+  ;; nor deletes: the copy is deleted when the call is done.  The brep it
+  ;; answers is the caller's and gets a finalizer.  Until 2026-12-05 the
+  ;; copy was never deleted and the answer had no finalizer.
+  ;;
   (let ((context (iw-context geometry-kernel))
-        (distance (to-double-float distance))
-        (brep (iwbrep-copy (iw-context geometry-kernel) brep)))
-
-    (let ((new-brep (iwbrep-makeoffsetbrep context brep distance extended-offset-p self-intersect-p)))
-      
-      (if (null-pointer-p new-brep)
-          (error "Bummer! The offset-brep did not succeed.~%")
-          new-brep
-          
-          ))))
+        (distance (to-double-float distance)))
+    (let ((new-brep (with-native-object (copy (iwbrep-copy context brep) delete-iwbrep*)
+                      (iwbrep-makeoffsetbrep context copy distance extended-offset-p self-intersect-p))))
+      (when (null-pointer-p new-brep)
+        (error "Bummer! The offset-brep did not succeed.~%"))
+      (setq new-brep (tag-pointer new-brep 'iw-brep))
+      (finalize new-brep #'(lambda (item)
+                             (when *debug?* (format t "Deleting offset solid ~a~%" item))
+                             (delete-iwbrep* item)))
+      new-brep)))
 
 
 
