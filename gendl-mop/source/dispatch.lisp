@@ -194,39 +194,50 @@ input; else nil for an :optional-input; else required-input."
   (let ((test (message-cached-p spec)))
     (if (eq test '=) 'equalp test)))
 
-(defun compute-cell (cell chain class-chain)
-  (let ((name (cell-name cell)) (object (cell-owner cell)))
-    (setf (cell-state cell) (glisp:current-thread)
-          (cell-chain cell) class-chain
-          ;; until there is a value, who asked: signal-circular-message
-          ;; follows these to name every message on the way round
-          (cell-value cell) *current-cell*)
-    (let ((ok nil))
-      (unwind-protect
-           (let ((value (let ((*current-cell* cell))
-                          (noting-computation (object name)
-                            (ecase (message-category (first chain))
-                              ((:input :optional-input) (compute-input object name chain))
-                              (:computed (run-chain object chain nil))
-                              ((:object :hidden-object) (instantiate-child object name (first chain)))
-                              ;; a cached function's memo table, made once
-                              ;; and emptied by invalidation like any value
-                              (:function (make-hash-table :test (cache-table-test (first chain)))))))))
-             (setf (cell-value cell) value
-                   (cell-state cell) :computed
-                   (cell-computed-once cell) t
-                   ok t)
-             value)
-        (unless ok (setf (cell-state cell) :unbound
-                         (cell-value cell) nil))))))
+(defun compute-cell (cell chain)
+  "Compute the value of CELL, which this thread has just taken with
+claim-cell, and make it the cell's.  Two values: the value, and true when
+it is now the cell's (publish-cell).  Left by an error or a throw, the
+cell is given up."
+  (let ((name (cell-name cell)) (object (cell-owner cell)) (computed? nil))
+    (unwind-protect
+         (let ((value (let ((*current-cell* cell))
+                        (noting-computation (object name)
+                          (ecase (message-category (first chain))
+                            ((:input :optional-input) (compute-input object name chain))
+                            (:computed (run-chain object chain nil))
+                            ((:object :hidden-object) (instantiate-child object name (first chain)))
+                            ;; a cached function's memo table, made once
+                            ;; and emptied by invalidation like any value
+                            (:function (make-hash-table :test (cache-table-test (first chain)))))))))
+           (setq computed? t)
+           (values value (publish-cell cell value)))
+      (unless computed? (abandon-cell cell)))))
+
+(defparameter *lost-claim-limit* 3
+  "How many times in one demand a value is computed and then found not to
+be its cell's, the cell having been invalidated or set meanwhile, before
+the value last computed is answered as it is, unpublished.")
 
 (defun cell-value-of (object name chain class-chain)
-  (let ((cell (instance-cell object name)))
+  (let ((cell (instance-cell object name)) (lost 0))
     (note-dependency cell)
     (loop
+      ;; One read: a state that holds a value holds it whole (cells.lisp).
       (let ((state (cell-state cell)))
-        (cond ((member state '(:computed :set)) (return (cell-value cell)))
-              ((keywordp state) (return (compute-cell cell chain class-chain)))
+        (cond ((consp state) (return (car state)))
+              ;; No value and no thread computing it: this thread takes it,
+              ;; unless another gets there first, which the next turn sees.
+              ((eq state :unbound)
+               (when (claim-cell cell class-chain)
+                 (multiple-value-bind (value published?) (compute-cell cell chain)
+                   ;; Not published: the cell was invalidated or set while
+                   ;; this thread computed.  Ask again, for what the cell
+                   ;; holds now or to compute it from what is there now;
+                   ;; but not for ever (a computation that sets what it
+                   ;; reads would go round without end).
+                   (when (or published? (>= (incf lost) *lost-claim-limit*))
+                     (return value)))))
               ;; being computed: by this thread, a circular reference
               ((eq state (glisp:current-thread)) (signal-circular-message cell))
               ;; by another thread: wait for its value.  Until 2026-12-04
@@ -302,13 +313,8 @@ with gdl:*override-non-settables?* true warns and goes on."
     (when (and warn-on-non-toplevel? *current-cell*)
       (warn "set-slot! of ~s ~s from inside the computation of ~s ~s: dependency tracking cannot see it"
             object name (cell-owner *current-cell*) (cell-name *current-cell*)))
-    (let ((cell (instance-cell object name)))
-      (invalidate-cell cell :force t)
-      (setf (cell-value cell) value
-            (cell-state cell) :set
-            (cell-computed-once cell) t
-            (cell-chain cell) (nth-value 1 (find-chain object name)))
-      value)))
+    (set-cell (instance-cell object name) value (nth-value 1 (find-chain object name)))
+    value))
 
 (defun set-slots! (object plist &rest keys)
   (loop for (message value) on plist by #'cddr
@@ -319,7 +325,7 @@ with gdl:*override-non-settables?* true warns and goes on."
   "Undo SET-SLOT!: the message computes again from its specification.
 As in the classic kernel, a slot that was not set is left alone unless FORCE?."
   (let ((cell (gethash (message-keyword message) (%cells object))))
-    (when (and cell (or force? (eq (cell-state cell) :set)))
+    (when (and cell (or force? (eq (cell-status cell) :set)))
       (invalidate-cell cell :force t))
     nil))
 
@@ -328,8 +334,8 @@ As in the classic kernel, a slot that was not set is left alone unless FORCE?."
 :evaluated, :set, or :toplevel (a root's input, given to make-object)."
   (let ((cell (gethash (message-keyword message) (%cells object))))
     (cond ((null cell) :unbound)
-          ((eq (cell-state cell) :set) :set)
-          ((eq (cell-state cell) :computed)
+          ((eq (cell-status cell) :set) :set)
+          ((eq (cell-status cell) :computed)
            (if (and (null (%parent object))
                     (not (eq (supplied-input object (cell-name cell)) :none)))
                :toplevel
@@ -343,7 +349,7 @@ whatever was computed from them anywhere, so the next demand runs the
 current definitions; set values are kept."
   (maphash (lambda (name cell)
              (declare (ignore name))
-             (if (eq (cell-state cell) :set)
+             (if (eq (cell-status cell) :set)
                  (invalidate-dependents cell)
                  (invalidate-cell cell :force t)))
            (%cells object))
