@@ -117,6 +117,51 @@
 ;;                    the same points and the same bounding box after as
 ;;                    before: nothing still in use was freed.
 ;;
+;; The cases of nf-ownership-checks are of natives that were answered to a
+;; caller, or left to an owner, that could not keep them alive or give them
+;; back (2026-12-05, third round):
+;;
+;;   :intersection-points-copied  the points at which two breps touch are
+;;                    answered as 3D points, and the native array they were
+;;                    read from is deleted before the caller has them.  Until
+;;                    then they were pointers into that array, which a
+;;                    finalizer deleted while they were still held: read
+;;                    after a garbage collection, they gave whatever the
+;;                    freed memory had been used for since.  The points of a
+;;                    brep-intersect object are at those places.
+;;   :new-curve-stacks-owned  the NLib stacks that holds the data of a curve
+;;                    made by reparameterizing another, or by removing its
+;;                    knots, is given that curve as its owner, so that it is
+;;                    freed when the curve is garbage: of the stacks the
+;;                    smlib system makes meanwhile, each is given an owner or
+;;                    freed before the caller has its answer, twenty such
+;;                    curves dropped have their stacks freed, and one held
+;;                    meanwhile gives the same point after as before.
+;;   :input-stacks-released  a stacks made only for what a kernel routine is
+;;                    handed is released: the one an extended curve makes for
+;;                    the curve it extends, which the routine does not use,
+;;                    and the one the parameters along a loft's spine were
+;;                    put in.  An extended curve and a spine loft held
+;;                    through garbage collections give the same points after.
+;;   :c11-surface-stacks-owned  the stacks of a C11 bicubic surface fitted to
+;;                    points is given the surface as its owner: none is left
+;;                    without one, the stacks of twenty such surfaces dropped
+;;                    are freed, and one held meanwhile gives the same points.
+;;   :subsurface-stacks-owned  the stacks of an approximated subsurface are
+;;                    given the new surface as their owner, not the surface
+;;                    it is cut from, which until then gained five for every
+;;                    subsurface and kept them for as long as it lived.
+;;   :poly-breps-freed  the poly breps of a solid, twenty made and dropped, are
+;;                    given back once they are garbage, and one held meanwhile
+;;                    gives the same mesh after as before.  Until then none
+;;                    ever was.  That takes an entry of the kernel library
+;;                    that one built before 2026-12-05 does not have: with
+;;                    such a library (smlib::delete-iwpolybrep-present? answers
+;;                    nil) the case stands aside, :ok unasked.
+;;
+;; What these cases hold is asked for its points through the NLib data the
+;; stacks holds, not through an object that may have copied it.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -129,8 +174,9 @@
 ;; (GENDL_SOLIDS) and lacks it answers :kernel-missing.  The stacks cases
 ;; and the failed-free cases each stand aside (:ok unasked) where the smlib
 ;; system is from before their own counts existed, the array cases where it
-;; is from before with-native-array, and the cases of nf-review-checks where
-;; it is from before with-natural-uv-domain and own-native-curves.
+;; is from before with-native-array, the cases of nf-review-checks where it is
+;; from before with-natural-uv-domain and own-native-curves, and the cases of
+;; nf-ownership-checks where it is from before read-tarraypoint3d.
 ;;
 
 (defparameter *nf-review-cases*
@@ -149,6 +195,15 @@
     :kept-natives-usable)
   "The cases of nf-review-checks, in the order it answers them.")
 
+(defparameter *nf-ownership-cases*
+  '(:intersection-points-copied
+    :new-curve-stacks-owned
+    :input-stacks-released
+    :c11-surface-stacks-owned
+    :subsurface-stacks-owned
+    :poly-breps-freed)
+  "The cases of nf-ownership-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -157,7 +212,8 @@
                                    :planar-face-array-deleted-on-error
                                    :brep-parts-arrays-deleted :brep-parts-arrays-deleted-on-error
                                    :one-call-arrays-deleted)
-                                 *nf-review-cases*))
+                                 *nf-review-cases*
+                                 *nf-ownership-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -826,6 +882,246 @@ call, or answers to its caller, and that until 2026-12-05 nothing gave back."
                                            :ok
                                            (list :before before :after after))))))))
 
+(defun nf-stacks-counts (function)
+  "List of three: how many NLib stacks the smlib system made while FUNCTION,
+of no arguments, ran (calls of its n_inurbs); how many of those it had neither
+given an owner (add-stacks) nor freed (n_enurbs) when FUNCTION was done; and
+whether FUNCTION ended in an error, which is not passed on.  Every function
+is put back as it was before this returns."
+  (let* ((names (mapcar #'nf-symbol '(#:n_inurbs #:add-stacks #:n_enurbs)))
+         (originals (mapcar #'fdefinition names))
+         (address (nf-symbol '#:native-address))
+         (made nil) (settled nil) (signaled? nil))
+    (unwind-protect
+         (destructuring-bind (start own end) originals
+           (setf (fdefinition (first names))
+                 #'(lambda (stacks) (push (funcall address stacks) made) (funcall start stacks))
+                 (fdefinition (second names))
+                 #'(lambda (owner stacks)
+                     (push (funcall address stacks) settled)
+                     (funcall own owner stacks))
+                 (fdefinition (third names))
+                 #'(lambda (stacks) (push (funcall address stacks) settled) (funcall end stacks)))
+           (handler-case (funcall function) (error () (setq signaled? t))))
+      (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals))
+    (list (length made)
+          (count-if-not #'(lambda (stacks) (member stacks settled)) made)
+          signaled?)))
+
+(defun nf-stacks-judged (counts)
+  ":ok when COUNTS, from nf-stacks-counts, shows at least one stacks made, none
+left with neither an owner nor a free, and no error."
+  (destructuring-bind (made left signaled?) counts
+    (if (and (plusp made) (zerop left) (not signaled?))
+        :ok
+        (list :stacks-made made :left-with-no-owner left :signaled signaled?))))
+
+(defun nf-ownership-checks (kernel)
+  "Plist of *nf-ownership-cases*: natives that until 2026-12-05 were answered
+to a caller, or left to an owner, that could not keep them alive or give them
+back."
+  (if (not (let ((read (nf-symbol '#:read-tarraypoint3d))) (and read (fboundp read))))
+      (loop for key in *nf-ownership-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             ;; touches the box at one corner of each, at (1 1.5 2), and nowhere else
+             (corner (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                  :center (make-point 2 3 4)))
+             (box-brep (the-object box %native-brep%))
+             (corner-brep (the-object corner %native-brep%))
+             (arch (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 0 1)
+                                                      (make-point 2 0 0))))
+             (arch-native (the-object arch native-curve))
+             (half-circle (make-object 'arc-curve :geometry-kernel kernel :radius 2
+                                       :start-angle 0 :end-angle pi))
+             (arches (mapcar #'(lambda (y)
+                                 (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                              :control-points (list (make-point 0 y 0) (make-point 1 y 1)
+                                                                    (make-point 2 y 0))))
+                             (list 0 1 2 3)))
+             (spine (make-object 'linear-curve :geometry-kernel kernel
+                                 :start (make-point 1 0 0) :end (make-point 1 3 0)))
+             (grid (loop for y from 0 to 4
+                         collect (loop for x from 0 to 4
+                                       collect (make-point x y (* 0.2 (sin x) (cos y))))))
+             (sheet (make-object 'fitted-surface :geometry-kernel kernel :points grid))
+             ;; top, bottom, left and right of a square above the sheet, dropped on it
+             (dropped (mapcar #'(lambda (from to)
+                                  (make-object 'dropped-curve :geometry-kernel kernel :surface sheet
+                                               :curve-in (make-object 'linear-curve :geometry-kernel kernel
+                                                                      :start from :end to)))
+                              (list (make-point 1 3 1) (make-point 1 1 1) (make-point 1 1 1) (make-point 3 1 1))
+                              (list (make-point 3 3 1) (make-point 3 1 1) (make-point 1 3 1) (make-point 3 3 1))))
+             (subsurface-arguments
+               (append (list :surface sheet)
+                       (mapcan #'(lambda (key uv-key curve)
+                                   (list key curve uv-key (the-object curve uv-curve)))
+                               (list :curve-top :curve-bottom :curve-left :curve-right)
+                               (list :curve-top-uv :curve-bottom-uv :curve-left-uv :curve-right-uv)
+                               dropped))))
+        ;; the natives of what the cases work on are made before anything is counted
+        (dolist (curve (cons half-circle (cons spine arches)))
+          (the-object curve native-curve)
+          (the-object curve native-curve-iw))
+        (the-object sheet native-surface)
+        (dolist (curve dropped)
+          (the-object curve native-curve)
+          (the-object curve uv-curve native-curve))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (3d-point? (object)
+                   (and (typep object '(vector * 3)) (every #'numberp object)))
+                 (at-corner? (point)
+                   (and (3d-point? point) (close-to? (get-x point) 1) (close-to? (get-y point) 1.5)
+                        (close-to? (get-z point) 2)))
+                 (stacks (function)
+                   (nf-stacks-judged (nf-stacks-counts function)))
+                 (reparameterized ()
+                   (kernel-call '#:gprcap arch-native :tolerance 1d-4))
+                 (knots-removed ()
+                   (kernel-call '#:tooccl arch-native :tolerance 1d-4))
+                 (extended ()
+                   (kernel-call '#:make-extend-curve half-circle :distance 1.0
+                                :distance-type :absolute :extending-from :start :continuity :g2))
+                 (spine-loft ()
+                   (make-object 'lofted-surface :geometry-kernel kernel :curves arches
+                                :use-ascssk? t :spine spine))
+                 (collect ()
+                   (dotimes (n 3) (nf-collect)))
+                 (middle (native-curve)
+                   (multiple-value-bind (from to) (kernel-call '#:get-curve-parameter-bounds native-curve)
+                     (kernel-call '#:%get-point-on-curve native-curve (half (+ from to)))))
+                 (on-surface (native-surface)
+                   (list (kernel-call '#:%get-point-on-surface native-surface 0.5 0.5)
+                         (kernel-call '#:%get-point-on-surface native-surface 0.25 0.75)))
+                 (c11-surface ()
+                   (kernel-call '#:interpolate-c11-surface grid))
+                 (subsurface ()
+                   (apply (nf-symbol '#:make-approximated-subsurface) kernel subsurface-arguments))
+                 (stacks-owned-by (object)
+                   (let ((owned (funcall (nf-symbol '#:get-stacks) object)))
+                     (if (listp owned) (length owned) 1)))
+                 (poly-brep ()
+                   (kernel-call '#:make-poly-brep box-brep
+                                :dCHTol 0.1 :dCrvTessAngle 15.0 :dSrfTessAngle 15.0))
+                 (mesh (native-poly-brep)
+                   (let ((data (kernel-call '#:poly-brep-get-brep-mesh native-poly-brep)))
+                     (list (getf data :3d-points) (getf data :vertex-counts) (getf data :vertex-indices))))
+                 (many (function)
+                   #'(lambda () (dotimes (n 20) (funcall function)))))
+          (let* ((intersection-points
+                   (progn
+                     (nf-collect)
+                     (multiple-value-bind (counts signaled? answer)
+                         (nf-calls #'(lambda ()
+                                       (multiple-value-list
+                                        (kernel-call '#:brep-intersect box-brep corner-brep)))
+                                   '(#:new-tarraypoint3d #:delete-tarraypoint3d))
+                       (let* ((points (second answer))
+                              (copies? (and points (every #'3d-point? points)))
+                              ;; a pointer into an array that may be gone is not read
+                              (crossing (and copies?
+                                             (make-object 'brep-intersect :geometry-kernel kernel
+                                                          :brep box :other-brep corner)))
+                              (centers (and crossing
+                                            (mapcar #'(lambda (point) (the-object point center))
+                                                    (list-elements (the-object crossing points))))))
+                         (if (and (not signaled?) (= (first counts) 1) (>= (second counts) 1)
+                                  copies? (every #'at-corner? points)
+                                  centers (every #'at-corner? centers))
+                             :ok
+                             (list :signaled signaled?
+                                   :point-arrays-made (first counts) :deleted-in-the-call (second counts)
+                                   :points (length points)
+                                   :answered-as (cond ((null points) nil)
+                                                      (copies? :3d-points)
+                                                      (t :pointers-into-the-array))
+                                   :object-points-at centers))))))
+                 (new-curve-stacks
+                   (let* ((kept (list (reparameterized) (knots-removed)))
+                          (before (mapcar #'middle kept))
+                          (judged (nf-offenders
+                                   :reparameterized (stacks #'reparameterized)
+                                   :knots-removed (stacks #'knots-removed)
+                                   :reparameterized-freed
+                                   (nf-freed-later (many #'reparameterized) '(#:n_gprcap) '#:n_enurbs)
+                                   :knots-removed-freed
+                                   (nf-freed-later (many #'knots-removed) '(#:n_tooccl) '#:n_enurbs)))
+                          (after (mapcar #'middle kept)))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((equalp before after) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (input-stacks
+                   (let* ((kept-curve (extended))
+                          (kept-loft (spine-loft))
+                          (probe #'(lambda ()
+                                     (list (middle kept-curve)
+                                           (on-surface (the-object kept-loft native-surface)))))
+                          (before (funcall probe))
+                          (judged (nf-offenders
+                                   :extended-curve (stacks #'extended)
+                                   :spine-loft (stacks #'(lambda ()
+                                                           (the-object (spine-loft) native-surface)))))
+                          (after (progn (collect) (funcall probe))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((equalp before after) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (c11-stacks
+                   (let* ((kept (c11-surface))
+                          (before (on-surface kept))
+                          (judged (nf-offenders
+                                   :made (stacks #'c11-surface)
+                                   :freed (nf-freed-later (many #'c11-surface) '(#:n_fitslb)
+                                                          '#:n_enurbs)))
+                          (after (progn (collect) (on-surface kept))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((and (every #'3d-point? before) (equalp before after)) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (subsurface-stacks
+                   (let* ((owned-by-sheet (stacks-owned-by sheet))
+                          (kept (subsurface))
+                          (before (on-surface kept))
+                          (judged (nf-offenders
+                                   :new-surface
+                                   (let ((owned (stacks-owned-by kept)))
+                                     (if (= owned 5) :ok (list :stacks-the-new-surface-owns owned)))
+                                   :surface-cut-from
+                                   (let ((gained (- (stacks-owned-by sheet) owned-by-sheet)))
+                                     (if (zerop gained) :ok (list :stacks-it-gained gained)))
+                                   :freed (nf-freed-later (many #'subsurface) '(#:n_inurbs) '#:n_enurbs)))
+                          (after (progn (collect) (on-surface kept))))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((and (every #'3d-point? before) (equalp before after)) :ok)
+                           (t (list :kept-before before :after after)))))
+                 (poly-breps
+                   (let ((present? (nf-symbol '#:delete-iwpolybrep-present?)))
+                     (cond ((not (and present? (fboundp present?)))
+                            ;; an smlib system with nothing to give a poly brep back with
+                            (let ((made (first (nf-calls (many #'poly-brep)
+                                                         '(#:brep-to-poly-brep-conversion)))))
+                              (list :made made :freed 0 :wanted (floor made 2))))
+                           ;; a kernel library from before the entry
+                           ((not (funcall present?)) :ok)
+                           (t (let* ((kept (poly-brep))
+                                     (before (mesh kept))
+                                     (judged (nf-freed-later (many #'poly-brep)
+                                                             '(#:brep-to-poly-brep-conversion)
+                                                             '#:delete-iwpolybrep))
+                                     (after (progn (collect) (mesh kept))))
+                                (cond ((not (eq judged :ok)) judged)
+                                      ((and (first before) (every #'3d-point? (first before))
+                                            (equalp before after))
+                                       :ok)
+                                      (t (list :kept-before before :after after)))))))))
+            (list :intersection-points-copied intersection-points
+                  :new-curve-stacks-owned new-curve-stacks
+                  :input-stacks-released input-stacks
+                  :c11-surface-stacks-owned c11-stacks
+                  :subsurface-stacks-owned subsurface-stacks
+                  :poly-breps-freed poly-breps))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -864,7 +1160,8 @@ call, or answers to its caller, and that until 2026-12-05 nothing gave back."
          (nf-stacks-checks)
          (nf-failed-free-checks)
          (nf-array-checks (the kernel))
-         (nf-review-checks (the kernel)))))))
+         (nf-review-checks (the kernel))
+         (nf-ownership-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

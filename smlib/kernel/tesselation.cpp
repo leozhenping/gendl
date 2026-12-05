@@ -216,6 +216,9 @@ extern "C" {
     }
   }
 
+  // Gives back a poly brep that Brep_Brep_to_PolyBrep_Conversion answered.
+  // It is the caller's own: the conversion makes it and keeps nothing of it.
+  SM_EXPORT void IwPolyBrep_finalize (SmPolyBrep * polybrep) {delete polybrep;}
 
   
 

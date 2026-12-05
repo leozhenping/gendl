@@ -637,6 +637,11 @@
      )
   :returning iw-poly-brep)
 
+;; Gives a poly brep back.  A library built before 2026-12-05 does not have
+;; it; delete-iwpolybrep-present? (iw-methods.lisp) asks before it is called.
+(uffi:def-function ("IwPolyBrep_finalize" delete-iwpolybrep) ((poly-brep iw-poly-brep))
+  :returning x-void)
+
 
 (uffi:def-function ("IwPolyBrep_WriteToSTLFile" iwpolybrep-write-to-stl-file) 
     ((poly-brep iw-poly-brep) (file-name :cstring) (format iw-file-type)))

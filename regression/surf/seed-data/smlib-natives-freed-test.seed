@@ -17,4 +17,10 @@
   :offset-curve-point-deleted :ok
   :nonrational-stacks-owned :ok
   :answered-curves-freed :ok :offset-results-freed :ok :bounding-box-extents-freed :ok
-  :kept-natives-usable :ok))
+  :kept-natives-usable :ok
+  :intersection-points-copied :ok
+  :new-curve-stacks-owned :ok
+  :input-stacks-released :ok
+  :c11-surface-stacks-owned :ok
+  :subsurface-stacks-owned :ok
+  :poly-breps-freed :ok))

@@ -336,7 +336,10 @@ DIRECTION the parametric direction, for the message."
         (new-curve (make-nurbs-curve)))
     (let ((flag (n_gprcap curve (to-double-float tolerance) new-curve stacks)))
       (if (zerop flag) 
-          new-curve
+          ;; the stacks holds the new curve's data and goes when the curve
+          ;; does, as for every other curve made here.  Until 2026-12-05
+          ;; nothing ever released it.
+          (progn (add-stacks new-curve stacks) new-curve)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks)
           (error "Failed to reparameterize curves with routine n_gprcap.~% The Nlib error was: `(~a) ~a.'~%"
@@ -405,7 +408,11 @@ DIRECTION the parametric direction, for the message."
     (multiple-value-bind (profiles-array profiles-stacks)
         (make-curve-sequence profile-curves length)
       (let ((synchronized? (if synchronized? 1 0))
-            (spine-parameters (make-arrayreal (mapcar #'to-double-float spine-parameters)))
+            ;; in the profiles' stacks, which goes with the new surface or is
+            ;; freed when the call fails.  Until 2026-12-05 the parameters
+            ;; were given a stacks of their own that nothing released.
+            (spine-parameters (make-arrayreal (mapcar #'to-double-float spine-parameters)
+                                              profiles-stacks))
             (align-profiles? (if align-profiles? 1 0))
             (spine-z-axis (make-point3d spine-z-axis))
             (subdivision-level subdivision-level) ;; FLAG -- maybe need to normalize this.
@@ -1154,18 +1161,26 @@ with tolerance of ~a...~%~%" tolerance))
                                   (uffi:make-null-pointer 'void-function)
                                   (uffi:make-null-pointer 'void-function)
                                   stacks)))
+              ;; The five stacks belong to the NEW surface and go when it is
+              ;; garbage.  Until 2026-12-05 they were given to SURFACE, the
+              ;; object the new one is cut from: every subsurface made of
+              ;; it added five that stayed for as long as it lived, and
+              ;; were freed under the subsurfaces when it went.
               (if (zerop flag)
-                  (progn (add-stacks surface stacks)
+                  (progn (add-stacks new-surface stacks)
                          ;;
                          ;; FLAG -- probably can free all these next ones immediately
                          ;; 
-                         (add-stacks surface top-bottom-curve-stacks)
-                         (add-stacks surface left-right-curve-stacks)
-                         (add-stacks surface top-bottom-uv-curve-stacks)
-                         (add-stacks surface left-right-uv-curve-stacks)
+                         (add-stacks new-surface top-bottom-curve-stacks)
+                         (add-stacks new-surface left-right-curve-stacks)
+                         (add-stacks new-surface top-bottom-uv-curve-stacks)
+                         (add-stacks new-surface left-right-uv-curve-stacks)
                          new-surface)
                   
                 (let ((error-type (e_errtyp)))
+                  (dolist (stacks (list stacks top-bottom-curve-stacks left-right-curve-stacks
+                                        top-bottom-uv-curve-stacks left-right-uv-curve-stacks))
+                    (free-stacks stacks))
                   (error "Failed to make subsurface with routine n_appsbs.~% The Nlib error was: `(~a) ~a.'~%"
                          error-type (error-string error-type)))))))))))
   
@@ -1733,7 +1748,13 @@ clean-stacks, which looked it up there, then leaked the pool."
                             (get-tangent-method tangent-method) ;; 1 Bessel's method, 2 Akima's method
                             surface stacks))))
         (if (zerop flag)
-            (progn ;;(add-stacks surface stacks) ;; FLAG -- why does the freeing of this stacks cause problems??
+            ;; the stacks holds the points and the new surface's data and goes
+            ;; when the surface does, as in interpolate-surface.  Until
+            ;; 2026-12-05 it was given no owner and never released; a note
+            ;; here asked why freeing it caused problems, and with this
+            ;; kernel it causes none that the leak test or 3,000 surfaces
+            ;; made and dropped under glibc's heap checks could find.
+            (progn (add-stacks surface stacks)
                    surface)
           (progn
             (let ((error-type (e_errtyp)))
@@ -1757,7 +1778,8 @@ clean-stacks, which looked it up there, then leaked the pool."
         (new-curve (make-nurbs-curve)))
     (let ((flag (n_tooccl curve (to-double-float tolerance) new-curve stacks)))
       (if (zerop flag) 
-          new-curve
+          ;; as in gprcap: the new curve owns the stacks its data is in
+          (progn (add-stacks new-curve stacks) new-curve)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks)
           (error "Failed to reparameterize curves with routine n_tooccl.~% The Nlib error was: `(~a) ~a.'~%"
@@ -1866,8 +1888,13 @@ clean-stacks, which looked it up there, then leaked the pool."
 			  (to-double-float distance) distance-case extending-case continuit-case
 			  (tagged-pointer-address curve-out)
 			  stacks-in stacks-out)))
+      ;; The routine takes the stacks of the curve it is handed only to
+      ;; extend that curve in place; for a new curve everything goes in
+      ;; stacks-out and stacks-in holds nothing.  It is freed either way.
+      ;; Until 2026-12-05 it was left when the call succeeded.
       (if (zerop flag)
-          (progn (add-stacks curve-out stacks-out) curve-out)
+          (progn (free-stacks stacks-in)
+                 (add-stacks curve-out stacks-out) curve-out)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks-in)
           (free-stacks stacks-out)

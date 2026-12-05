@@ -1205,15 +1205,17 @@ this to be a warning instead of an error.~%"))))))
   ;;
   ;; The curves are the caller's: each is answered with a finalizer that
   ;; deletes it, and their array is deleted once it is read.  Until
-  ;; 2026-12-05 nothing deleted the curves.  The points answered are
-  ;; pointers INTO the array of points, so that array is left to a finalizer
-  ;; of its own, registered before the call so that a failure leaves nothing.
+  ;; 2026-12-05 nothing deleted the curves.
   ;;
-  (let ((points (tag-pointer (make-tarraypoint3d) 'tarraypoint3d)))
-    (finalize points #'(lambda(obj)
-                         (when *iw-debug?*
-                           (format t "Deleting points from brep-intersect~%"))
-                         (delete-tarraypoint3d obj)))
+  ;; The points are answered as 3D points, read out of their native array
+  ;; before it is deleted.  Until later on 2026-12-05 they were answered as
+  ;; pointers INTO that array, which was left to a finalizer of its own.
+  ;; Nothing tied the array to the pointers, so it was deleted as soon as
+  ;; the garbage collector saw it dropped, which is when this returned, and
+  ;; the pointers a caller still held then read whatever the freed memory
+  ;; was used for next.
+  ;;
+  (with-native-array (points (make-tarraypoint3d) delete-tarraypoint3d)
     (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
       (let ((status (iwbrep-brep-intersect brep (iw-context geometry-kernel) other-brep 
                                            (to-double-float tolerance)
@@ -1222,7 +1224,7 @@ this to be a warning instead of an error.~%"))))))
         (when (/= status iw-ok)
           (error "iwbrep-brep-intersect failed.~%"))
         (values (own-native-curves (extract-tarraycurvep curves))
-                (extract-tarraypoint3d points))))))
+                (read-tarraypoint3d points))))))
 
 
 (defmethod brep-intersect? ((geometry-kernel geometry-kernel) 
@@ -1389,8 +1391,22 @@ this to be a warning instead of an error.~%"))))))
 ;;
 
 ;;
-;; FLAG -- take care of finalization
+;; A poly brep is the caller's own: the kernel makes it from a copy of the
+;; brep and keeps nothing of it.  It is given back once the pointer
+;; make-poly-brep answers is garbage.  Until 2026-12-05 it never was: the
+;; finalizer only said that it ought to be.  That needs an entry of the
+;; kernel library that one built before then does not have.
 ;;
+(defun delete-iwpolybrep-present? ()
+  "True when the kernel's library has the entry that gives a poly brep back.
+A library built before the entry was added has not."
+  #+allegro (not (null (ignore-errors (ff:get-entry-point "IwPolyBrep_finalize"))))
+  #+(or lispworks cmu) nil
+  #-(or allegro lispworks cmu)
+  (not (null (ignore-errors (cffi:foreign-symbol-pointer "IwPolyBrep_finalize")))))
+
+(defvar *poly-brep-kept-warned?* nil)
+
 (defmethod make-poly-brep ((geometry-kernel geometry-kernel) brep
                            &key (dCHTol 0.0) (dCrvTessAngle 0.0) (dSrfTessAngle 0.0) (dMax3DEdge 0.0)
                                 (dMaxAspect 0.0)  (bSmoothResults 1))
@@ -1410,13 +1426,14 @@ this to be a warning instead of an error.~%"))))))
                    rlNumLamina)))
       
       (when (null-pointer-p result) (error "IwPolyBrep creation failed~%"))
-      (let ;;((result (tag-pointer result 'iw-poly-brep)))
-          ((result result))
-        
-        
-        (finalize result #'(lambda(res)
-                             (format t "Need to Delete the PolyBrep ~a.~%" res)))
-        
+      (let ((result (tag-pointer result 'iw-poly-brep)))
+        (cond ((delete-iwpolybrep-present?)
+               (finalize result #'(lambda (poly-brep) (delete-iwpolybrep poly-brep))))
+              ((not *poly-brep-kept-warned?*)
+               (setq *poly-brep-kept-warned?* t)
+               (warn "The memory of a poly brep is not given back: this kernel library ~
+                      cannot do that; one built from the current smlib/kernel can.  ~
+                      (Said once.)")))
         result))))
 
 
@@ -3109,8 +3126,15 @@ Try adjusting :approximation-tolerance or the :brep-tolerance of the upstream br
   (let ((array (new-tarraypoint3d (iw-context *smlib-geometry-kernel*))))
     (dolist (e list) (tarraypoint3d-add array e)) array))
 (defun extract-tarraypoint3d (tarray)
+  "Pointers to the points of the native array TARRAY.  They point INTO the
+array and are good only until it is deleted or changed: what is to outlive
+the array is read with read-tarraypoint3d."
   (let ((size (tarraypoint3d-getsize tarray)) result)
     (dotimes (i size (nreverse result)) (push (tarraypoint3d-getat tarray i) result))))
+(defun read-tarraypoint3d (tarray)
+  "The points of the native array TARRAY as 3D points: copies, which do not
+depend on the array."
+  (mapcar #'iw-point3d-to-gdl (extract-tarraypoint3d tarray)))
 
 
 (defun make-tarraypoint2d (&optional list)
