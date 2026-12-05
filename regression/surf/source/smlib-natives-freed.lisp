@@ -129,6 +129,14 @@
 ;;                    after a garbage collection, they gave whatever the
 ;;                    freed memory had been used for since.  The points of a
 ;;                    brep-intersect object are at those places.
+;;   :new-curve-stacks-owned  the NLib stacks that holds the data of a curve
+;;                    made by reparameterizing another, or by removing its
+;;                    knots, is given that curve as its owner, so that it is
+;;                    freed when the curve is garbage: of the stacks the
+;;                    smlib system makes meanwhile, each is given an owner or
+;;                    freed before the caller has its answer, twenty such
+;;                    curves dropped have their stacks freed, and one held
+;;                    meanwhile gives the same point after as before.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -164,7 +172,8 @@
   "The cases of nf-review-checks, in the order it answers them.")
 
 (defparameter *nf-ownership-cases*
-  '(:intersection-points-copied)
+  '(:intersection-points-copied
+    :new-curve-stacks-owned)
   "The cases of nf-ownership-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -845,6 +854,40 @@ call, or answers to its caller, and that until 2026-12-05 nothing gave back."
                                            :ok
                                            (list :before before :after after))))))))
 
+(defun nf-stacks-counts (function)
+  "List of three: how many NLib stacks the smlib system made while FUNCTION,
+of no arguments, ran (calls of its n_inurbs); how many of those it had neither
+given an owner (add-stacks) nor freed (n_enurbs) when FUNCTION was done; and
+whether FUNCTION ended in an error, which is not passed on.  Every function
+is put back as it was before this returns."
+  (let* ((names (mapcar #'nf-symbol '(#:n_inurbs #:add-stacks #:n_enurbs)))
+         (originals (mapcar #'fdefinition names))
+         (address (nf-symbol '#:native-address))
+         (made nil) (settled nil) (signaled? nil))
+    (unwind-protect
+         (destructuring-bind (start own end) originals
+           (setf (fdefinition (first names))
+                 #'(lambda (stacks) (push (funcall address stacks) made) (funcall start stacks))
+                 (fdefinition (second names))
+                 #'(lambda (owner stacks)
+                     (push (funcall address stacks) settled)
+                     (funcall own owner stacks))
+                 (fdefinition (third names))
+                 #'(lambda (stacks) (push (funcall address stacks) settled) (funcall end stacks)))
+           (handler-case (funcall function) (error () (setq signaled? t))))
+      (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals))
+    (list (length made)
+          (count-if-not #'(lambda (stacks) (member stacks settled)) made)
+          signaled?)))
+
+(defun nf-stacks-judged (counts)
+  ":ok when COUNTS, from nf-stacks-counts, shows at least one stacks made, none
+left with neither an owner nor a free, and no error."
+  (destructuring-bind (made left signaled?) counts
+    (if (and (plusp made) (zerop left) (not signaled?))
+        :ok
+        (list :stacks-made made :left-with-no-owner left :signaled signaled?))))
+
 (defun nf-ownership-checks (kernel)
   "Plist of *nf-ownership-cases*: natives that until 2026-12-05 were answered
 to a caller, or left to an owner, that could not keep them alive or give them
@@ -856,7 +899,11 @@ back."
              (corner (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
                                   :center (make-point 2 3 4)))
              (box-brep (the-object box %native-brep%))
-             (corner-brep (the-object corner %native-brep%)))
+             (corner-brep (the-object corner %native-brep%))
+             (arch (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 0 1)
+                                                      (make-point 2 0 0))))
+             (arch-native (the-object arch native-curve)))
         (labels ((kernel-call (name &rest arguments)
                    (apply (nf-symbol name) kernel arguments))
                  (close-to? (number wanted)
@@ -865,7 +912,18 @@ back."
                    (and (typep object '(vector * 3)) (every #'numberp object)))
                  (at-corner? (point)
                    (and (3d-point? point) (close-to? (get-x point) 1) (close-to? (get-y point) 1.5)
-                        (close-to? (get-z point) 2))))
+                        (close-to? (get-z point) 2)))
+                 (stacks (function)
+                   (nf-stacks-judged (nf-stacks-counts function)))
+                 (reparameterized ()
+                   (kernel-call '#:gprcap arch-native :tolerance 1d-4))
+                 (knots-removed ()
+                   (kernel-call '#:tooccl arch-native :tolerance 1d-4))
+                 (middle (native-curve)
+                   (let ((curve (make-object 'curve :geometry-kernel kernel :native-curve native-curve)))
+                     (the-object curve (point (half (+ (the-object curve u1) (the-object curve u2)))))))
+                 (many (function)
+                   #'(lambda () (dotimes (n 20) (funcall function)))))
           (let* ((intersection-points
                    (progn
                      (nf-collect)
@@ -893,8 +951,23 @@ back."
                                    :answered-as (cond ((null points) nil)
                                                       (copies? :3d-points)
                                                       (t :pointers-into-the-array))
-                                   :object-points-at centers)))))))
-            (list :intersection-points-copied intersection-points))))))
+                                   :object-points-at centers))))))
+                 (new-curve-stacks
+                   (let* ((kept (list (reparameterized) (knots-removed)))
+                          (before (mapcar #'middle kept))
+                          (judged (nf-offenders
+                                   :reparameterized (stacks #'reparameterized)
+                                   :knots-removed (stacks #'knots-removed)
+                                   :reparameterized-freed
+                                   (nf-freed-later (many #'reparameterized) '(#:n_gprcap) '#:n_enurbs)
+                                   :knots-removed-freed
+                                   (nf-freed-later (many #'knots-removed) '(#:n_tooccl) '#:n_enurbs)))
+                          (after (mapcar #'middle kept)))
+                     (cond ((not (eq judged :ok)) judged)
+                           ((equalp before after) :ok)
+                           (t (list :kept-before before :after after))))))
+            (list :intersection-points-copied intersection-points
+                  :new-curve-stacks-owned new-curve-stacks))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

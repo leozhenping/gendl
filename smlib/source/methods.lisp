@@ -336,7 +336,10 @@ DIRECTION the parametric direction, for the message."
         (new-curve (make-nurbs-curve)))
     (let ((flag (n_gprcap curve (to-double-float tolerance) new-curve stacks)))
       (if (zerop flag) 
-          new-curve
+          ;; the stacks holds the new curve's data and goes when the curve
+          ;; does, as for every other curve made here.  Until 2026-12-05
+          ;; nothing ever released it.
+          (progn (add-stacks new-curve stacks) new-curve)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks)
           (error "Failed to reparameterize curves with routine n_gprcap.~% The Nlib error was: `(~a) ~a.'~%"
@@ -1757,7 +1760,8 @@ clean-stacks, which looked it up there, then leaked the pool."
         (new-curve (make-nurbs-curve)))
     (let ((flag (n_tooccl curve (to-double-float tolerance) new-curve stacks)))
       (if (zerop flag) 
-          new-curve
+          ;; as in gprcap: the new curve owns the stacks its data is in
+          (progn (add-stacks new-curve stacks) new-curve)
         (let ((error-type (e_errtyp)))
           (free-stacks stacks)
           (error "Failed to reparameterize curves with routine n_tooccl.~% The Nlib error was: `(~a) ~a.'~%"
