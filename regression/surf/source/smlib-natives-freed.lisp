@@ -210,6 +210,29 @@
 ;;                    An smlib system from before the count was answered is
 ;;                    judged by the output alone.
 ;;
+;; The cases of nf-fifth-round-checks are of what the fourth round listed
+;; and left (2026-12-05, fifth round):
+;;
+;;   :kernel-booleans-read  an answer the kernel writes as an SmBoolean, an
+;;                    int, to a variable it is handed is read as that int.
+;;                    The variable was made and read as a long, twice as
+;;                    wide, and the half the kernel never wrote decided the
+;;                    answer.  Asked for: whether the tolerances of a box
+;;                    were updated when they were validated (0 or 1, and the
+;;                    tolerances-updated? of a validated-solid, which
+;;                    signaled an error at any other number); whether a
+;;                    curve is on a plane, for one that is and one that is
+;;                    not (until then every curve was answered to be on
+;;                    every plane: the number was asked whether it was a
+;;                    null pointer); and whether a point was dropped on a
+;;                    curve (a failed drop was answered as a success at
+;;                    parameter 0.0 wherever the unwritten half was not
+;;                    zero).  Each answer is held against the int that the
+;;                    kernel entry left in the variable (nf-int-written),
+;;                    and before each the stack such variables are made on
+;;                    is filled with ones (nf-dirty-foreign-stack), so that
+;;                    what the kernel does not write is not zero by luck.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -225,7 +248,8 @@
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
 ;; nf-ownership-checks and nf-leftover-checks where it is from before
-;; read-tarraypoint3d.
+;; read-tarraypoint3d, and the cases of nf-fifth-round-checks where it is from
+;; before delete-merge-breps-array.
 ;;
 
 (defparameter *nf-review-cases*
@@ -260,6 +284,10 @@
     :poly-brep-quiet)
   "The cases of nf-leftover-checks, in the order it answers them.")
 
+(defparameter *nf-fifth-round-cases*
+  '(:kernel-booleans-read)
+  "The cases of nf-fifth-round-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -270,7 +298,8 @@
                                    :one-call-arrays-deleted)
                                  *nf-review-cases*
                                  *nf-ownership-cases*
-                                 *nf-leftover-cases*))
+                                 *nf-leftover-cases*
+                                 *nf-fifth-round-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1367,6 +1396,121 @@ left undone."
                   :failed-merge-released failed-merge
                   :poly-brep-quiet poly-brep-quiet))))))
 
+(defun nf-dirty-foreign-stack ()
+  "Fills 64 kilobytes of the stack that foreign variables are made on with
+bytes of all ones, where CFFI is there to do it with, and gives them back: a
+variable made there afterwards starts out as all ones and not, as it does in
+a process that has made few of them, as whatever was there.  That is in no
+way a promise of the Lisp's, only what SBCL does; where it does something
+else the variable starts as it would have."
+  (let ((cffi (find-package :cffi)))
+    (when cffi
+      (eval `(,(find-symbol (string '#:with-foreign-object) cffi) (bytes :unsigned-char 65536)
+               (dotimes (n 65536)
+                 (setf (,(find-symbol (string '#:mem-aref) cffi) bytes :unsigned-char n) 255))))
+      t)))
+
+(defun nf-int-written (function name position)
+  "Two values: what FUNCTION, of no arguments, answered, as the list of its
+values, or :signaled when it ended in an error; and the C int found, each
+time the smlib function named NAME returned meanwhile, in the variable it
+had been handed the address of as its argument number POSITION, counted from
+0, the newest first.  NAME is put back as it was before this returns."
+  (let* ((symbol (nf-symbol name))
+         (original (fdefinition symbol))
+         (read (find-symbol (string '#:mem-ref) (find-package :cffi)))
+         (written nil) (answer nil))
+    (unwind-protect
+         (progn
+           (setf (fdefinition symbol)
+                 #'(lambda (&rest arguments)
+                     (multiple-value-prog1 (apply original arguments)
+                       (push (funcall read (nth position arguments) :int) written))))
+           (setq answer (handler-case (multiple-value-list (funcall function))
+                          (error () :signaled))))
+      (setf (fdefinition symbol) original))
+    (values answer written)))
+
+(defun nf-fifth-round-checks (kernel)
+  "Plist of *nf-fifth-round-cases*: what 2026-12-05's fourth round listed and
+left."
+  (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+      (loop for key in *nf-fifth-round-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (box-brep (the-object box %native-brep%))
+             ;; in the plane z = 0, and not in it
+             (flat (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 2 0)
+                                                      (make-point 3 2 0) (make-point 4 0 0))))
+             (bent (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                :control-points (list (make-point 0 0 0) (make-point 1 2 1)
+                                                      (make-point 3 2 -1) (make-point 4 0 2))))
+             (origin (make-point 0 0 0))
+             (up (make-vector 0 0 1)))
+        ;; the natives of what the cases work on are made before anything is counted
+        (dolist (curve (list flat bent))
+          (the-object curve native-curve-iw))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (on-plane (curve wanted)
+                   (nf-dirty-foreign-stack)
+                   (multiple-value-bind (answer written)
+                       (nf-int-written #'(lambda ()
+                                           (kernel-call '#:curve-on-plane? curve origin up
+                                                        :distance-tolerance 1d-6))
+                                       '#:iwcurve-on-plane? 4)
+                     (if (and (listp answer) (eq (first answer) wanted)
+                              (eql (first written) (if wanted 1 0)))
+                         :ok
+                         (list :answered (if (listp answer) (first answer) answer)
+                               :kernel-wrote (first written)))))
+                 (dropped (point tolerance)
+                   (nf-dirty-foreign-stack)
+                   (multiple-value-bind (answer written)
+                       (nf-int-written #'(lambda ()
+                                           (kernel-call '#:get-curve-dropped-point flat point
+                                                        :distance-tolerance tolerance))
+                                       '#:iwcurve-get-dropped-point 4)
+                     (if (and (listp answer) (integerp (first written))
+                              (eq (null (first answer)) (zerop (first written))))
+                         :ok
+                         (list :answered answer :kernel-wrote (first written))))))
+          (let* ((kernel-booleans
+                   (if (not (find-package :cffi))
+                       :ok
+                       (nf-offenders
+                        :tolerances-updated
+                        (progn
+                          (nf-dirty-foreign-stack)
+                          (multiple-value-bind (answer written)
+                              (nf-int-written #'(lambda ()
+                                                  (kernel-call '#:brep-validate-and-update-tolerances
+                                                               box-brep))
+                                              '#:iwbrep-validate-and-update-tolerances 2)
+                            (if (and (listp answer) (member (second answer) '(0 1))
+                                     (eql (second answer) (first written)))
+                                :ok
+                                (list :answered (if (listp answer) (second answer) answer)
+                                      :kernel-wrote (first written)))))
+                        :validated-solid
+                        (progn
+                          (nf-dirty-foreign-stack)
+                          (let ((updated? (handler-case
+                                              (the-object (make-object 'validated-solid
+                                                                       :geometry-kernel kernel :brep box)
+                                                          tolerances-updated?)
+                                            (error () :signaled))))
+                            (if (member updated? '(nil t))
+                                :ok
+                                (list :tolerances-updated? updated?))))
+                        :curve-on-plane (on-plane flat t)
+                        :curve-off-plane (on-plane bent nil)
+                        ;; the kernel is not held to which drop succeeds,
+                        ;; only the answer to what the kernel said
+                        :dropped-point-below (dropped (make-point 2 1 0) 10.0)
+                        :dropped-point-far (dropped (make-point 2 50 0) 0.001)))))
+            (list :kernel-booleans-read kernel-booleans))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1407,7 +1551,8 @@ left undone."
          (nf-array-checks (the kernel))
          (nf-review-checks (the kernel))
          (nf-ownership-checks (the kernel))
-         (nf-leftover-checks (the kernel)))))))
+         (nf-leftover-checks (the kernel))
+         (nf-fifth-round-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

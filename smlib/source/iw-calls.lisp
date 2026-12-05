@@ -58,6 +58,16 @@
 
 (uffi:def-foreign-type iw-status :unsigned-long)
 (uffi:def-foreign-type iw-orientationtype :unsigned-long)
+
+;; The kernel's SmBoolean is an int (usd-brep, inc/SmTypes.h): four bytes
+;; where c-boolean, which is NLib's NL_BOOLEAN, is a long of eight.  A
+;; variable the kernel writes an SmBoolean to is declared, made and read as
+;; this type.  Until 2026-12-05 the four there are were made as c-boolean,
+;; and three of them read whole (the poly brep conversion's was zeroed
+;; first and read through a mask): what was read then had four bytes the
+;; kernel had never written, and whatever was in memory there decided the
+;; answer.
+(uffi:def-foreign-type sm-boolean :int)
 (uffi:def-foreign-type iw-face '(* void))
 (uffi:def-foreign-type iw-shell '(* void))
 (uffi:def-foreign-type iw-region '(* void))
@@ -298,7 +308,7 @@
 							    (plane-point iw-point3d)
 							    (plane-normal iw-point3d)
 							    (distance-tolerance :double)
-							    (result (* c-boolean))
+							    (result (* sm-boolean))
 							    (max-distance-from-plane (* :double)))
   :returning iw-status)
 
@@ -306,7 +316,7 @@
 								    (point iw-point3d)
 								    (distance-tolerance :double)
 								    (dropped-parameter (* :double))
-								    (success (* c-boolean))
+								    (success (* sm-boolean))
 								    (distance-to-curve (* :double)))
   :returning iw-status)
 
@@ -617,7 +627,7 @@
 (uffi:def-function ("IwBrep_ValidateAndUpdateTolerances" iwbrep-validate-and-update-tolerances)
     ((brep iw-brep)
      (bValidateOnly c-boolean)
-     (rbTolerancesViolatedOrUpdated (* c-boolean))
+     (rbTolerancesViolatedOrUpdated (* sm-boolean))
      (rdMaxEdgeUVTrimCurveGap (* :double))
      (rdMaxVertexEdgeGap (* :double))
      (rdMaxVertexFaceGap (* :double)))
@@ -632,7 +642,7 @@
      (dMax3DEdge :double) 
      (dMaxAspect :double)
      (bSmoothResults c-boolean) 
-     (rbFailedFaces (* c-boolean))
+     (rbFailedFaces (* sm-boolean))
      (rlNumLamina (* :unsigned-long))
      )
   :returning iw-poly-brep)
