@@ -179,6 +179,23 @@
 ;;                    through are deleted before the caller has the mesh, and
 ;;                    when the reading of the first of them signals an error.
 ;;                    Until then such an error left all six behind.
+;;   :failed-merge-released  a boolean of a list of breps (merge-breps, which
+;;                    boolean-tree is made with) that fails gives back the
+;;                    native array its copies of the breps went to the kernel
+;;                    in: when the kernel refuses the operation (it is handed
+;;                    the number of no operation), when its boolean fails (the
+;;                    union of a box and one a billionth of a unit thin, which
+;;                    this kernel cannot make; were it to make it, the array
+;;                    is to be deleted all the same), and when an object in
+;;                    the list is no brep, where the copies already made are
+;;                    deleted with it.  A list of no breps signals an error
+;;                    before anything is made.  Until then the array was left
+;;                    at each failure, the copies made before an object that
+;;                    was no brep were left, and the empty list went to the
+;;                    kernel, which read before the start of the empty array.
+;;                    A union and an intersection asked for after all that are
+;;                    what they always were.  What the kernel library itself
+;;                    then deletes cannot be counted from here.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -225,7 +242,8 @@
 
 (defparameter *nf-leftover-cases*
   '(:reduced-curve-beziers
-    :mesh-arrays-deleted)
+    :mesh-arrays-deleted
+    :failed-merge-released)
   "The cases of nf-leftover-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1171,7 +1189,15 @@ left undone."
                    (apply #'kernel-call '#:nurbs-to-beziers raised-native nil 3 :inherited nil raised nil
                           keys))
                  (many (function)
-                   #'(lambda () (dotimes (n 20) (funcall function)))))
+                   #'(lambda () (dotimes (n 20) (funcall function))))
+                 (close-to? (number wanted)
+                   (and (numberp number) (< (abs (- number wanted)) 1d-6)))
+                 (merge-breps (operation &rest solids)
+                   (kernel-call '#:merge-breps :breps solids :operation operation))
+                 (tree-volume (operation &rest solids)
+                   (the-object (make-object 'surf::boolean-tree :geometry-kernel kernel
+                                            :breps solids :operation operation)
+                               volume)))
           (let* ((reduced-curve-beziers
                    (let* ((answered (handler-case (the-object raised native-beziers)
                                       (error (condition)
@@ -1196,9 +1222,64 @@ left undone."
                       :read (nf-arrays-judged (nf-array-counts mesh))
                       :read-that-signals
                       (nf-arrays-judged (nf-array-counts mesh :fail '#:extract-tarrayulong)
-                                        :error? t)))))
+                                        :error? t))))
+                 (failed-merge
+                   (let* ((near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                             :center (make-point 1 1 1)))
+                          (third (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                                              :center (make-point -1 1 -1)))
+                          (thin (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3
+                                             :height 1d-9))
+                          ;; the number of no operation the kernel knows, under a name
+                          ;; made for it and bound only while it is asked for
+                          (no-operation (intern "BOOLEAN-OPERATION#NO-SUCH-OPERATION"
+                                                (find-package :smlib)))
+                          (null-pointer (funcall (find-symbol (string '#:null-pointer)
+                                                              (find-package :cffi)))))
+                     (dolist (solid (list near third thin))
+                       (the-object solid %native-brep%))
+                     (nf-collect)
+                     (nf-offenders
+                      :operation-refused
+                      (progv (list no-operation) (list 1000)
+                        (nf-arrays-judged
+                         (nf-array-counts #'(lambda () (merge-breps :no-such-operation box near third)))
+                         :error? t))
+                      :boolean-failed
+                      (destructuring-bind (made deleted signaled?)
+                          (nf-array-counts #'(lambda () (merge-breps :union box thin)))
+                        (if (and (= made 1) (= deleted 1))
+                            :ok
+                            (list :arrays-made made :deleted deleted :signaled signaled?)))
+                      :not-a-brep
+                      (multiple-value-bind (counts signaled?)
+                          (nf-calls #'(lambda () (merge-breps :union box near raised))
+                                    '(#:iwbrep-copy #:delete-iwbrep
+                                      #:new-tarraybrepp #:delete-tarraybrepp))
+                        (destructuring-bind (copies copies-deleted arrays arrays-deleted) counts
+                          (if (and signaled? (= copies 2) (>= copies-deleted 2)
+                                   (= arrays arrays-deleted))
+                              :ok
+                              (list :signaled signaled? :copies copies :deleted copies-deleted
+                                    :arrays arrays :arrays-deleted arrays-deleted))))
+                      ;; the kernel entry is not to be reached: were it, it is
+                      ;; made to answer that it failed, and is not called
+                      :no-breps
+                      (multiple-value-bind (counts signaled?)
+                          (nf-calls #'(lambda () (merge-breps :union)) '(#:new-tarraybrepp)
+                                    :instead (list '#:iwbrep-merge-breps null-pointer))
+                        (if (and signaled? (equal counts '(0)))
+                            :ok
+                            (list :signaled signaled? :arrays-made (first counts))))
+                      :booleans-after
+                      (let ((union (tree-volume :union box near third))
+                            (intersection (tree-volume :intersection box near)))
+                        (if (and (close-to? union 60) (close-to? intersection 6))
+                            :ok
+                            (list :union union :intersection intersection)))))))
             (list :reduced-curve-beziers reduced-curve-beziers
-                  :mesh-arrays-deleted mesh-arrays))))))
+                  :mesh-arrays-deleted mesh-arrays
+                  :failed-merge-released failed-merge))))))
 
 (define-object smlib-natives-freed-test (base-object)
 

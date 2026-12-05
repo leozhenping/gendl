@@ -1075,7 +1075,29 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
 
 ;;IwBrep
 
+(defun delete-merge-breps-array (array)
+  "Deletes the native array of brep copies that merge-breps made for its
+kernel call, and first every copy still in it.  The kernel entry empties the
+array, so a copy is still in it only when the entry was never reached."
+  (dolist (brep (extract-tarraybrepp array))
+    (delete-iwbrep* brep))
+  (delete-tarraybrepp array))
+
 (defmethod merge-breps ((geometry-kernel geometry-kernel) &key breps operation)
+  ;;
+  ;; The kernel entry takes over the copies it is handed, whatever it
+  ;; answers: on success one of them is the result and it has deleted the
+  ;; others; when an operation fails it deletes them all (a kernel library
+  ;; built before 2026-12-05 leaves them allocated then).  The array that
+  ;; carries them is made for the one call and goes back however the call
+  ;; is left, with any copy still in it, which is every copy made when an
+  ;; error is signaled before the kernel has them.  Until 2026-12-05 the
+  ;; error for a failed operation was signaled with the array still
+  ;; allocated, and a list of no breps went to the kernel, which read
+  ;; before the start of the empty array.
+  ;;
+  (unless breps
+    (error "merge-breps needs at least one brep, and was given none."))
   (let ((brep-dummy (make-brep geometry-kernel))
         (operation-num (symbol-value
                         (glisp:intern (concatenate 'string
@@ -1083,23 +1105,18 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
                                              "#"
                                              (symbol-name operation)) :smlib))))
 
-    (let ((native-breps 
-           ;;(mapcar #'(lambda(brep) (the-object brep %native-brep%)) breps)
-           (mapcar #'(lambda(brep) (brep-copy geometry-kernel brep))
-                   breps)))
-    
-      (let ((native-breps-array (make-tarraybrepp native-breps)))
-        (let ((brep (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
-                                 'iw-brep)))
-          
-          (when (null-pointer-p brep)
-            (error "iwbrep-merge-breps failed for ~s~%" (mapsend breps :root-path)))
-          
-          (finalize brep #'(lambda(obj) (delete-iwbrep* obj)))
-          
-          (delete-tarraybrepp native-breps-array)
-            
-          brep)))))
+    (let ((brep (with-native-array (native-breps-array (make-tarraybrepp) delete-merge-breps-array)
+                  (dolist (brep breps)
+                    (tarraybrepp-add native-breps-array (brep-copy geometry-kernel brep)))
+                  (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
+                               'iw-brep))))
+
+      (when (null-pointer-p brep)
+        (error "iwbrep-merge-breps failed for ~s~%" (mapsend breps :root-path)))
+
+      (finalize brep #'(lambda(obj) (delete-iwbrep* obj)))
+
+      brep)))
 
 
 

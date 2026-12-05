@@ -936,7 +936,23 @@
      inputs to SmMerge::BooleanTrees follows my_many_prim_test in usd-brep's
      tests/prog_test/src/smMergeTest.cpp (Apache License 2.0, Copyright (c)
      2026 NVIDIA CORPORATION & AFFILIATES); the tolerance validation before
-     the call and the tolerance reset after it are added here. */
+     the call and the tolerance reset after it are added here.
+
+     The breps are combined from the last of the caller's array to the
+     first, op( ... op( op(last, next to last), ...), first), which is the
+     order of the kernel's own SmMerge::merge_breps (usd-brep, SmMerge.cpp).
+
+     Every brep handed in is consumed, whatever is answered, and the
+     caller's array comes back empty.  The kernel makes each operation's
+     result out of its first operand and deletes the second.  When an
+     operation fails it has deleted neither (SmMerge::ManifoldBoolean
+     deletes the second operand as the last thing it does before it answers
+     success), so both are deleted here, with the breps no operation had
+     reached yet.  Until 2026-12-05 a failure left all of them allocated.
+     For that the operations go to SmMerge::BooleanTrees one at a time:
+     handed the whole tree, it holds the two operands of a failed operation
+     on a stack of its own, and nothing can reach them once it has
+     returned. */
   SM_EXPORT SmBrep * MergeBreps (SmTArray<SmBrep*> & rBreps,
 				 ULONG lOperation,  // 0 - union, 1 - intersection, 2 - difference, 3 - merge
 				 SmBrep *& old_rpResult)
@@ -945,22 +961,15 @@
     SmBrep * rpResult;
     SmTArray<SmBrep*> sOrderedBreps;
     ULONG lCount = rBreps.GetSize();
+    ULONG i, j;
 
+    // Nothing to combine.  Until 2026-12-05 this went on to read the last
+    // element of the empty array, a memory fault.
+    if (lCount == 0) return (SmBrep *) NULL;
 
-    SmTArray<long> sBoolTree;
-
-    sBoolTree.Add(0);
-    sOrderedBreps.Add(rBreps.GetLast());
-    rBreps.RemoveLast();
-
-    ULONG i;
-    
-    for (i=1; i<lCount; i++) {
-      //printf("i is %ld\n", i);
+    for (i=0; i<lCount; i++) {
       sOrderedBreps.Add(rBreps.GetLast());
       rBreps.RemoveLast();
-      sBoolTree.Add(i);
-      sBoolTree.Add(0-(lOperation+1)); // Convert to different form of Boolean numbering
     }
 
     // Each brep's tolerances are validated, and widened where its own gaps
@@ -978,13 +987,44 @@
       }
 
 
-    SmStatus status = SmMerge::BooleanTrees(sOrderedBreps, sBoolTree);
-    if (status != SM_SUCCESS)
-      return (SmBrep*) NULL;
-
-    if (sOrderedBreps.GetSize() != 1) return (SmBrep *) NULL;
-
     rpResult = sOrderedBreps[0];
+
+    for (i=1; i<lCount; i++)
+      {
+	SmBrep * pOther = sOrderedBreps[i];
+	SmTArray<SmBrep*> sPair;
+	SmTArray<long> sBoolTree;
+
+	sPair.Add(rpResult);
+	sPair.Add(pOther);
+	sBoolTree.Add(0);
+	sBoolTree.Add(1);
+	sBoolTree.Add(0-(lOperation+1)); // Convert to different form of Boolean numbering
+
+	SmStatus status = SmMerge::BooleanTrees(sPair, sBoolTree);
+
+	if (status == SM_SUCCESS && sPair.GetSize() == 1 && sPair[0] != NULL)
+	  {
+	    rpResult = sPair[0];
+	    continue;
+	  }
+
+	if (status != SM_SUCCESS)
+	  {
+	    // the kernel has deleted neither operand
+	    delete rpResult;
+	    delete pOther;
+	  }
+	else
+	  {
+	    // success, but not the one result: what it answered is all there is
+	    for (j=0; j<sPair.GetSize(); j++) if (sPair[j] != NULL) delete sPair[j];
+	  }
+
+	for (j=i+1; j<lCount; j++) delete sOrderedBreps[j];
+
+	return (SmBrep *) NULL;
+      }
 
     rpResult-> SetTolerance(0.0);
 

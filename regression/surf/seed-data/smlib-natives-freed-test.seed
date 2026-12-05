@@ -25,4 +25,5 @@
   :subsurface-stacks-owned :ok
   :poly-breps-freed :ok
   :reduced-curve-beziers :ok
-  :mesh-arrays-deleted :ok))
+  :mesh-arrays-deleted :ok
+  :failed-merge-released :ok))
