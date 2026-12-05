@@ -30,4 +30,5 @@
   :poly-brep-quiet :ok
   :kernel-booleans-read :ok
   :failed-boolean-released :ok
-  :reduced-curve-stacks :ok))
+  :reduced-curve-stacks :ok
+  :native-read-quiet :ok))

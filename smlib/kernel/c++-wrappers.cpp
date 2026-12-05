@@ -1415,7 +1415,10 @@
     // FLAG -- fix eType to pass correct file type
     //
 
-    printf ("Input file is: %s\n", InputFileName);
+    // Until 2026-12-05 the name of the file was printed on the C standard
+    // output here at every read ("Input file is: ..."), where the caller
+    // could not stop it; the Lisp side says what it read unless it is asked
+    // to be quiet.
 
     return SmBrepData::ReadPartFromFile (crContext, InputFileName, r3DCurves, rSurfaces, rBooleanTrees, rBreps, 
 					 //eType

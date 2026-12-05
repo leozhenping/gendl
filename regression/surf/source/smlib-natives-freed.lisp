@@ -266,6 +266,19 @@
 ;;                    (nf-stacks-counts), and the Beziers of the fitted
 ;;                    curve, which are found through a reduction, are
 ;;                    asked for.
+;;   :native-read-quiet  reading a file of the kernel's own format with
+;;                    :quiet? t writes nothing on the C standard output.
+;;                    Until then the kernel library printed the file's
+;;                    name at every read ("Input file is: ..."), which no
+;;                    caller could stop.  A box is written, read back
+;;                    while what is written to file descriptor 1 is caught
+;;                    (nf-c-output), and must come back as one brep.
+;;                    Where the output cannot be caught the case answers
+;;                    :ok on the brep alone.  Nothing tells a kernel
+;;                    library built before then from one built since but
+;;                    the line itself, so with such a library the case
+;;                    answers what was printed and the test fails: the
+;;                    library is to be built again.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -321,7 +334,8 @@
 (defparameter *nf-fifth-round-cases*
   '(:kernel-booleans-read
     :failed-boolean-released
-    :reduced-curve-stacks)
+    :reduced-curve-stacks
+    :native-read-quiet)
   "The cases of nf-fifth-round-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1669,10 +1683,26 @@ left."
                                        (error () :signaled))))
                         (if (and (typep beziers 'sequence) (plusp (length beziers)))
                             :ok
-                            (list :native-beziers beziers)))))))
+                            (list :native-beziers beziers))))))
+                 (native-read-quiet
+                   (let ((file (namestring (glisp:temporary-file :extension "iwp")))
+                         (read nil))
+                     (unwind-protect
+                          (progn
+                            (kernel-call '#:write-native-file file :breps (list box) :quiet? t)
+                            (let* ((text (nf-c-output
+                                          #'(lambda ()
+                                              (setq read (kernel-call '#:read-native-file file
+                                                                      :quiet? t)))))
+                                   (breps (length (getf read :breps))))
+                              (cond ((/= breps 1) (list :breps-read breps))
+                                    ((plusp (length text)) (list :printed text))
+                                    (t :ok))))
+                       (when (probe-file file) (delete-file file))))))
             (list :kernel-booleans-read kernel-booleans
                   :failed-boolean-released failed-boolean
-                  :reduced-curve-stacks reduced-curve-stacks))))))
+                  :reduced-curve-stacks reduced-curve-stacks
+                  :native-read-quiet native-read-quiet))))))
 
 (define-object smlib-natives-freed-test (base-object)
 
