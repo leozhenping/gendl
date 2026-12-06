@@ -1087,15 +1087,75 @@ are not declared as ~(~a~); they stand as the kernel declared them." units))
 
 
 
+;;
+;; The native format is the geometry kernel's own part file, which the
+;; kernel writes to a file of its own; the format copies that file's bytes
+;; to the stream, unchanged, for :file-type :ascii (text) and :binary
+;; alike.  A file named in with-format is opened with a single-byte
+;; encoding, so that a character is a byte there (the external-format
+;; slot); a stream given takes the bytes as bytes when it takes bytes, and
+;; otherwise as characters, one a byte.  A text file is followed by the
+;; line "// Finalized Output", as it always has been, which the kernel's
+;; reader passes over; a binary file is the kernel's bytes and nothing
+;; more.  Until 2026-12-06 the file was copied as characters read in the
+;; Lisp's default encoding, which the text survived and the binary file
+;; did not: SBCL signaled an error at its first byte that is not UTF-8,
+;; and CCL wrote other bytes than the kernel's.
+;;
+
+(defparameter *native-file-external-format*
+  #+ccl :latin1
+  #+sbcl :latin-1
+  #+(or egcl dotcl ecl) :latin-1
+  #+(and allegro mswindows) :octets
+  #+(and allegro unix) :latin1
+  #-(or allegro ccl sbcl egcl dotcl ecl) :default
+  "The external format a file of the native format is written with, and the
+native-reader's file of its smlib-string: one byte a character, nothing done
+to line ends.")
+
+(defun file-octets (file-name)
+  "The bytes of the file FILE-NAME, a vector of (unsigned-byte 8)."
+  (with-open-file (in file-name :element-type '(unsigned-byte 8))
+    (let* ((octets (make-array (file-length in) :element-type '(unsigned-byte 8)))
+           (count (read-sequence octets in)))
+      (if (= count (length octets)) octets (subseq octets 0 count)))))
+
+(defun write-native-octets (octets stream)
+  "Write OCTETS, a file of the geometry kernel's, to STREAM: as bytes when
+the stream takes them, else as characters, one a byte.  A string stream
+always takes characters.  Bytes above 127 (a binary file) cannot go to a
+character stream that declares an encoding of more than one byte for some
+characters, and that is an error."
+  (cond ((and (not (typep stream 'string-stream))
+              #+allegro (not (typep stream 'excl:string-output-simple-stream))
+              (geom-base::octet-capable-stream-p stream))
+         (write-sequence octets stream))
+        ((and (find-if #'(lambda (byte) (> byte 127)) octets)
+              (geom-base::multi-byte-external-format-p stream))
+         (error "The native format cannot write the kernel's binary file to ~s: it is a character ~
+stream with the multi-byte external format ~s.  Open the target as a binary stream, or as a character ~
+stream with a single-byte encoding, or name a file in with-format."
+                stream (stream-external-format stream)))
+        (t (let ((string (make-string (length octets))))
+             (dotimes (i (length octets))
+               (setf (char string i) (code-char (aref octets i))))
+             (write-string string stream))))
+  (values))
+
 (define-format native (nurbs)
 
-  :slots ((file-type :ascii) (objects nil))
-  
+  :slots ((file-type :ascii) (objects nil)
+          (external-format *native-file-external-format*))
+
   :functions ((finalize-output
                ()
                (write-env (:objects-output))
-               (write-env (:a "// Finalized Output"))
-               (write-env (:newline-out)))
+               (with-format-slots (file-type)
+                 (unless (eq file-type :binary)
+                   (write-native-octets (map '(vector (unsigned-byte 8)) #'char-code
+                                             (format nil "// Finalized Output~%"))
+                                        *stream*))))
               
               (objects-output
                ()
@@ -1117,24 +1177,12 @@ are not declared as ~(~a~); they stand as the kernel declared them." units))
                                               :breps (nreverse (getf entity-plist :breps))))
 
                      (let ((buffer-file (namestring (glisp:temporary-file))))
-                       (apply #'write-native-file (writing-kernel (plist-objects entity-plist)) buffer-file
-                              :quiet? t :file-type file-type entity-plist)
-                       (if (and (glisp:featurep :excl)
-                                (typep *stream* (read-from-string "excl:string-output-simple-stream")))
-                           (with-open-file (in buffer-file)
-                             (do ((line (read-line in nil nil) (read-line in nil nil)))
-                                 ((null line))
-                               (write-string line *stream*)
-                               (write-char #\newline *stream*)))
-                         (let ((buffer (make-string 4096)))
-                           ;; the kernel writes ASCII; copy it as characters, which every Lisp's
-                ;; character stream takes (an octet vector on a character stream
-                ;; passes on Allegro only)
-                (with-open-file (in buffer-file)
-                             (do ((count (read-sequence buffer in) (read-sequence buffer in)))
-                                 ((<= count 0))
-                               (write-sequence buffer *stream* :end count)))))
-                       (delete-file buffer-file))))))))
+                       (unwind-protect
+                            (progn
+                              (apply #'write-native-file (writing-kernel (plist-objects entity-plist))
+                                     buffer-file :quiet? t :file-type file-type entity-plist)
+                              (write-native-octets (file-octets buffer-file) *stream*))
+                         (when (probe-file buffer-file) (delete-file buffer-file))))))))))
 
 
 

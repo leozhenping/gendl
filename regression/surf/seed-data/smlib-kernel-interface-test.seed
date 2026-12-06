@@ -2,5 +2,7 @@
   :faces-split-at-creases :ok :curve-split-by-continuity :ok
   :boolean-answers-read :ok :failed-stl-write-signaled :ok
   :extent-evaluated :ok :native-file-types :ok
+  :native-format-copied :ok :native-reader-file-type :ok :brep-file-types :ok
+  :non-part-files-refused :ok :full-device-signaled :ok
   :point-in-brep :ok :breps-merged :ok :planar-face-made :ok
   :missing-entries-named :ok))

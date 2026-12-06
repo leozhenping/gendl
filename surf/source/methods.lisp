@@ -680,7 +680,7 @@ as lists of indexes into it -- here the mesh of the brep made from SURFACE."
 
 
 
-(define-vanilla-wrapper read-brep-from-file (file-name &key finalize-on))
+(define-vanilla-wrapper read-brep-from-file (file-name &key finalize-on file-type))
 
 (define-vanilla-wrapper make-brep-manifold (brep &key finalize-on regions-to-keep keep-internal-faces?))
 

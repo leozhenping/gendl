@@ -33,6 +33,12 @@
   ;; to the end of a file that was there (the wrapper took the kernel's
   ;; default), and read-native-file gave back what the first write held.
   ;;
+  ;; A write the system does not take (a device with no room, a disk that
+  ;; fills) is an error.  Until 2026-12-06 the kernel entry answered
+  ;; success for it, having never looked at its stream; a kernel library
+  ;; built before then still does.  What such a write leaves of the file
+  ;; is left there.
+  ;;
   (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
@@ -75,6 +81,40 @@ zero; a text file begins with a line of text."
                (count (read-sequence bytes in)))
           (and (find 0 bytes :end count) t))))))
 
+(defparameter *native-file-text-header* "//[Output Summary]"
+  "The line the kernel's text part file begins with (usd-brep,
+SmBrepData::WritePartToDB in src/SmBrepData.cpp).")
+
+(defun native-file-text-p (file-name)
+  "True when the file FILE-NAME begins as a text part file of the kernel's own
+format does, with the line *native-file-text-header*; nil for any other
+file, an empty one, and where there is none that can be opened (a
+directory).  A text part file with nothing in it begins so too: the line,
+four counts of nothing and the count of no attributes."
+  (ignore-errors
+    (with-open-file (in file-name :element-type '(unsigned-byte 8) :if-does-not-exist nil)
+      (when in
+        (let* ((header *native-file-text-header*)
+               (bytes (make-array (length header) :element-type '(unsigned-byte 8)))
+               (count (read-sequence bytes in)))
+          (and (= count (length header))
+               (every #'(lambda (byte char) (= byte (char-code char))) bytes header)))))))
+
+(defun check-native-file-type (caller file-name file-type &key (header? t))
+  "Signal an error from CALLER unless the file FILE-NAME, when it is there,
+begins as a file of FILE-TYPE (:ascii or :binary) of the kernel's does.  With
+HEADER? a text file must begin with the line of a text part file
+(native-file-text-p); without it, a file that is not binary is taken for text."
+  (when (probe-file file-name)
+    (let ((binary? (native-file-binary-p file-name)))
+      (unless (eq binary? (eq file-type :binary))
+        (error "~a: ~a is ~:[not a binary file~;a binary file~]; ~
+                it cannot be read with :file-type ~s"
+               caller file-name binary? file-type))
+      (when (and header? (eq file-type :ascii) (not (native-file-text-p file-name)))
+        (error "~a: ~a is not a part file of the kernel's: it does not begin with ~s"
+               caller file-name *native-file-text-header*)))))
+
 ;;
 ;;FLAG -- add support for Boolean Trees
 ;;
@@ -112,15 +152,19 @@ zero; a text file begins with a line of text."
   ;; 2026-12-06 :file-type was ignored on the way to the kernel, which read
   ;; and wrote text whatever was asked for.
   ;;
+  ;; Read as text, a file is a part file only when it begins with the
+  ;; line the kernel's text part file begins with; any other is an error
+  ;; here.  The kernel reads the counts of what the file holds from the
+  ;; first lines and does not look at whether it found them, so until
+  ;; 2026-12-06 an empty file, a directory or a text file of anything else
+  ;; read as no curves, no surfaces and no breps, with success.  A part
+  ;; file written with nothing in it still begins with the line, and reads
+  ;; as those three empty lists.
+  ;;
   (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
-    (when (probe-file file-name)
-      (let ((binary? (native-file-binary-p file-name)))
-        (unless (eq binary? (eq file-type :binary))
-          (error "read-native-file: ~a is ~:[not a binary file~;a binary file~]; ~
-                  it cannot be read with :file-type ~s"
-                 file-name binary? file-type))))
+    (check-native-file-type "read-native-file" file-name file-type)
     (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
       (with-native-array (surfaces (make-tarraysurfacep) delete-tarraysurfacep)
         (with-native-array (trees (make-tarraylong) delete-tarraylong)
@@ -154,7 +198,18 @@ zero; a text file begins with a line of text."
                   result)))))))))
       
 
-(defmethod read-brep-from-file ((geometry-kernel geometry-kernel) file-name &key finalize-on)
+(defmethod read-brep-from-file ((geometry-kernel geometry-kernel) file-name &key finalize-on
+                                                                                (file-type :ascii))
+  ;;
+  ;; FILE-TYPE is :ascii for a text file or :binary for a binary one, as
+  ;; for read-native-file, and a file that does not begin as its
+  ;; FILE-TYPE does is an error here, before the kernel is called.  The
+  ;; file is a brep file of the kernel's (SmBrep::WriteToFile), not a part
+  ;; file: it begins with the format's version, as a line of text or as a
+  ;; character and a count, and a part file is not read as one.  An empty
+  ;; file, a directory and a text file of anything else were errors
+  ;; already, the kernel answering no brep for them.  Until 2026-12-06
+  ;; every file was read as text.
   ;;
   ;; The kernel entry answers a null pointer when the kernel read no brep:
   ;; there is no such file, it is not a brep file, or it is cut short.
@@ -168,8 +223,13 @@ zero; a text file begins with a line of text."
   ;; never given back (55.5 kB for each read of a box, measured on SBCL).
   ;; Without FINALIZE-ON the brep is the caller's to delete.
   ;;
-  (let ((brep (with-file-name-cstring (name file-name)
-                (iwbrep-readfromfile (iw-context geometry-kernel) name))))
+  (let* ((format (ecase file-type
+                   (:ascii iw-file-type#iw-ascii)
+                   (:binary iw-file-type#iw-binary)))
+         (brep (progn
+                 (check-native-file-type "read-brep-from-file" file-name file-type :header? nil)
+                 (with-file-name-cstring (name file-name)
+                   (iwbrep-readfromfile (iw-context geometry-kernel) name format)))))
     (when (null-pointer-p brep)
       (error "read-brep-from-file: the kernel read no brep from ~a" file-name))
     (when finalize-on

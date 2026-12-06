@@ -91,6 +91,46 @@
 ;;                    file, and a read gave what the first had written.
 ;;                    The binary cases and the second write need a kernel
 ;;                    library built from that round's wrapper or later.
+;;   :native-format-copied  the native format writes the kernel's own part
+;;                    file: for a curve, a surface and a box, the file and
+;;                    the string it writes hold the bytes of the file the
+;;                    kernel writes of the same, followed for :file-type
+;;                    :ascii by the line "// Finalized Output", for
+;;                    :binary by nothing; and a native-reader reads each
+;;                    back as the three.  Until 2026-12-06 the kernel's
+;;                    file was copied as characters in the Lisp's default
+;;                    encoding, and a binary one was an error on SBCL and
+;;                    came out as other bytes on CCL.
+;;   :native-reader-file-type  a native-reader reads its file as its
+;;                    file-type input says, :ascii unless it is given: a
+;;                    text part file read by default and a binary one read
+;;                    as :binary hold the three objects, and a binary file
+;;                    read by default or a text one read as :binary is an
+;;                    error.  Until 2026-12-06 it had no such input.
+;;   :brep-file-types  a brep-reader reads a brep file of the kernel's own
+;;                    (written by its C++ entry for that, which the smlib
+;;                    system does not bind) as its file-type input says:
+;;                    the box's six faces from a text file by default or as
+;;                    :ascii and from a binary file as :binary; a binary
+;;                    file read as text, a text one read as :binary and a
+;;                    binary part file are errors.  Until 2026-12-06 every
+;;                    file was read as text; :binary needs a kernel library
+;;                    built from that day's wrapper or later.  Where the
+;;                    brep files cannot be written, :ok unasked.
+;;   :non-part-files-refused  read as text, an empty file, a text file of
+;;                    something else and a directory are errors, as a
+;;                    directory read as binary is; a part file written with
+;;                    nothing in it, text or binary, reads as no curves, no
+;;                    surfaces and no breps, by read-native-file and by a
+;;                    native-reader; and a brep-reader of an empty file or
+;;                    of a directory is an error.  Until 2026-12-06 the
+;;                    three read as text answered three empty lists.
+;;   :full-device-signaled  a part file written to a device with no room
+;;                    (/dev/full), as text and as binary, is an error.
+;;                    Until 2026-12-06 the kernel entry answered success
+;;                    for it; this needs a kernel library built from that
+;;                    day's wrapper or later.  Where there is no /dev/full,
+;;                    :ok unasked.
 ;;   :point-in-brep   a brep's in? says whether a point is on or inside it.
 ;;                    Of a box: its center and a point just inside a face
 ;;                    are, a point far off and one just outside are not,
@@ -190,8 +230,9 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
 (defparameter *ki-cases*
   '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity
     :boolean-answers-read :failed-stl-write-signaled :extent-evaluated
-    :native-file-types :point-in-brep :breps-merged :planar-face-made
-    :missing-entries-named)
+    :native-file-types :native-format-copied :native-reader-file-type :brep-file-types
+    :non-part-files-refused :full-device-signaled
+    :point-in-brep :breps-merged :planar-face-made :missing-entries-named)
   "The cases of smlib-kernel-interface-test, in the order it answers them.")
 
 (defun ki-enum-numbers ()
@@ -527,6 +568,158 @@ that *ki-enums* does not hold."
         (dolist (name (list text-file binary-file))
           (when (probe-file name) (delete-file name)))))))
 
+(defun ki-native-io-checks (kernel)
+  "Plist of :native-format-copied, :native-reader-file-type, :brep-file-types,
+:non-part-files-refused and :full-device-signaled."
+  (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+         (curve (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                             :control-points (list (make-point 0 0 0) (make-point 1/3 2 0.1)
+                                                   (make-point 3 2/7 -1) (make-point 4 0 pi))))
+         (surface (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                               :control-points (list (list (make-point 0 0 0) (make-point 0 1/3 0))
+                                                     (list (make-point 1 0 0.1) (make-point 1 1 pi)))))
+         (base (namestring (glisp:temporary-file :extension "iwp")))
+         (folder (namestring (make-pathname :name nil :type nil :version nil :defaults base)))
+         (trailer (map '(vector (unsigned-byte 8)) #'char-code (format nil "// Finalized Output~%")))
+         (files nil))
+    (labels ((kernel-call (name &rest arguments)
+               (apply (nf-symbol name) kernel arguments))
+             (file (suffix)
+               (let ((name (format nil "~a-~a" base suffix))) (push name files) name))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want)))
+             (octets (file)
+               (with-open-file (in file :element-type '(unsigned-byte 8))
+                 (let ((octets (make-array (file-length in) :element-type '(unsigned-byte 8))))
+                   (read-sequence octets in)
+                   octets)))
+             (same-bytes (got want)
+               (if (equalp got want)
+                   :ok
+                   (list :bytes (length got) :wanted (length want) :first-difference (mismatch got want))))
+             (signaled (function)
+               (handler-case (progn (funcall function) :answered)
+                 (error () :ok)))
+             (counts (function)
+               ;; the curves, surfaces and breps of the reader FUNCTION makes, or :signaled
+               (handler-case (let ((reader (funcall function)))
+                               (list (the-object reader curves number-of-elements)
+                                     (the-object reader surfaces number-of-elements)
+                                     (the-object reader breps number-of-elements)))
+                 (error () :signaled)))
+             (reader (&rest inputs)
+               #'(lambda () (apply #'make-object 'native-reader :geometry-kernel kernel inputs)))
+             (read-counts (file type)
+               (handler-case
+                   (let ((read (kernel-call '#:read-native-file file :quiet? t :file-type type)))
+                     (list (length (getf read :curves)) (length (getf read :surfaces))
+                           (length (getf read :breps))))
+                 (error () :signaled)))
+             (kernel-file (type)
+               ;; the curve, the surface and the box in a part file of TYPE,
+               ;; written by the kernel
+               (let ((name (file (format nil "kernel-~(~a~)" type))))
+                 (kernel-call '#:write-native-file name :curves (list curve) :surfaces (list surface)
+                              :breps (list box) :quiet? t :file-type type)
+                 name))
+             (by-format (stream-or-file type)
+               (with-format (native stream-or-file :file-type type)
+                 (write-the-object curve cad-output)
+                 (write-the-object surface cad-output)
+                 (write-the-object box cad-output)))
+             (copied (type)
+               ;; :ok when the native format's file and string hold the
+               ;; kernel's bytes, a text file followed by its trailer, and
+               ;; read back as the three objects
+               (handler-case
+                   (let* ((want (let ((written (octets (kernel-file type))))
+                                  (if (eq type :ascii)
+                                      (concatenate '(vector (unsigned-byte 8)) written trailer)
+                                      written)))
+                          (format-file (file (format nil "format-~(~a~)" type)))
+                          (string (with-output-to-string (out) (by-format out type))))
+                     (by-format format-file type)
+                     (nf-offenders
+                      :file (same-bytes (octets format-file) want)
+                      :string (same-bytes (map '(vector (unsigned-byte 8)) #'char-code string) want)
+                      :file-read (wanted (counts (reader :file-name format-file :file-type type)) '(1 1 1))
+                      :string-read (wanted (counts (reader :smlib-string string :file-type type)) '(1 1 1))))
+                 (error (condition) (list :signaled (princ-to-string condition)))))
+             (brep-file (type)
+               ;; a brep file of TYPE of the kernel's own, holding the box,
+               ;; written by its C++ entry (as nf-kernel-brep-file does);
+               ;; nil where that cannot be done
+               (let ((name (file (format nil "brep-~(~a~)" type))))
+                 (ignore-errors
+                   (and (eql (nf-c-call "_ZNK6SmBrep11WriteToFileEPKc10SmFileTypeiid"
+                                        :pointer (the-object box %native-brep%) :string name
+                                        :int (if (eq type :binary) 1 0) :int 1 :int 0 :double 0d0
+                                        :unsigned-long)
+                             (symbol-value (nf-symbol '#:iw-ok)))
+                        (probe-file name)
+                        name))))
+             (faces (file &rest inputs)
+               (handler-case (the-object (apply #'make-object 'surf::brep-reader :geometry-kernel kernel
+                                                :file-name file inputs)
+                                         faces number-of-elements)
+                 (error () :signaled))))
+      (unwind-protect
+           (let ((text (kernel-file :ascii))
+                 (binary (kernel-file :binary))
+                 (empty (file "empty"))
+                 (other (file "other"))
+                 (nothing-text (file "nothing-ascii"))
+                 (nothing-binary (file "nothing-binary"))
+                 (brep-text (brep-file :ascii))
+                 (brep-binary (brep-file :binary)))
+             (with-open-file (out empty :direction :output :if-exists :supersede))
+             (with-open-file (out other :direction :output :if-exists :supersede)
+               (format out "A text file~%of two lines.~%"))
+             (kernel-call '#:write-native-file nothing-text :quiet? t :file-type :ascii)
+             (kernel-call '#:write-native-file nothing-binary :quiet? t :file-type :binary)
+             (list :native-format-copied
+                   (nf-offenders :text (copied :ascii) :binary (copied :binary))
+                   :native-reader-file-type
+                   (nf-offenders
+                    :text-by-default (wanted (counts (reader :file-name text)) '(1 1 1))
+                    :binary-as-binary (wanted (counts (reader :file-name binary :file-type :binary)) '(1 1 1))
+                    :binary-by-default (wanted (counts (reader :file-name binary)) :signaled)
+                    :text-as-binary (wanted (counts (reader :file-name text :file-type :binary)) :signaled))
+                   :brep-file-types
+                   (if (not (and brep-text brep-binary))
+                       :ok
+                       (nf-offenders
+                        :text-by-default (wanted (faces brep-text) 6)
+                        :text-as-text (wanted (faces brep-text :file-type :ascii) 6)
+                        :binary-as-binary (wanted (faces brep-binary :file-type :binary) 6)
+                        :binary-by-default (wanted (faces brep-binary) :signaled)
+                        :text-as-binary (wanted (faces brep-text :file-type :binary) :signaled)
+                        :part-file-as-binary (wanted (faces binary :file-type :binary) :signaled)))
+                   :non-part-files-refused
+                   (nf-offenders
+                    :empty (wanted (read-counts empty :ascii) :signaled)
+                    :other-text (wanted (read-counts other :ascii) :signaled)
+                    :directory (wanted (read-counts folder :ascii) :signaled)
+                    :directory-as-binary (wanted (read-counts folder :binary) :signaled)
+                    :nothing-written-text (wanted (read-counts nothing-text :ascii) '(0 0 0))
+                    :nothing-written-binary (wanted (read-counts nothing-binary :binary) '(0 0 0))
+                    :nothing-written-by-reader
+                    (wanted (counts (reader :file-name nothing-text)) '(0 0 0))
+                    :brep-reader-empty (wanted (faces empty) :signaled)
+                    :brep-reader-directory (wanted (faces folder) :signaled))
+                   :full-device-signaled
+                   (if (not (probe-file "/dev/full"))
+                       :ok
+                       (nf-offenders
+                        :text (signaled #'(lambda ()
+                                            (kernel-call '#:write-native-file "/dev/full" :breps (list box)
+                                                         :quiet? t :file-type :ascii)))
+                        :binary (signaled #'(lambda ()
+                                              (kernel-call '#:write-native-file "/dev/full" :breps (list box)
+                                                           :quiet? t :file-type :binary)))))))
+        (dolist (name files)
+          (when (probe-file name) (delete-file name)))))))
+
 (defun ki-restored-entry-checks (kernel)
   "Plist of :point-in-brep, :breps-merged, :planar-face-made and
 :missing-entries-named."
@@ -657,6 +850,7 @@ that *ki-enums* does not hold."
                    (ki-answer-checks (the kernel))
                    (ki-extent-check)
                    (ki-native-file-checks (the kernel))
+                   (ki-native-io-checks (the kernel))
                    (ki-restored-entry-checks (the kernel))))
           (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
                (loop for key in *ki-cases* append (list key answer))))))))
