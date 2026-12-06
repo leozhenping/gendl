@@ -379,6 +379,20 @@
 ;;                    face, kept, still answers one face and area 2 after
 ;;                    all of that and three collections, and no free failed.
 ;;
+;;   :brep-from-regions-released  make-brep-from-regions copies a brep and
+;;                    has the kernel keep the regions asked for.  The one
+;;                    region of a box 2 by 3 by 4 gives a brep of six faces
+;;                    and volume 24, with every array of regions made on
+;;                    the way deleted.  A region of another brep is refused,
+;;                    alone or after one of the box's own: the error is
+;;                    signaled with every copy of the brep and every array
+;;                    it made deleted, where until then one copy and one
+;;                    array stayed.  Of twenty breps made and dropped the
+;;                    copies of at least ten are deleted once the garbage
+;;                    collector has run; twenty kept while twenty more are
+;;                    made, dropped and collected still answer six faces
+;;                    and 24, and so does the box.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -447,7 +461,7 @@
   "The cases of nf-seventh-round-checks, in the order it answers them.")
 
 (defparameter *nf-eighth-round-cases*
-  '(:merged-brep-released :planar-face-curves-released)
+  '(:merged-brep-released :planar-face-curves-released :brep-from-regions-released)
   "The cases of nf-eighth-round-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -2192,13 +2206,74 @@ left."
        (let ((failed (- (symbol-value failures) failed-before)))
          (if (zerop failed) :ok (list :failed-frees failed)))))))
 
+(defun nf-brep-from-regions-checks (kernel)
+  ":ok, or what is not, for :brep-from-regions-released."
+  (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+         (apart (make-object 'box-solid :geometry-kernel kernel :width 1 :length 1 :height 1
+                             :center (make-point 10 0 0)))
+         (own (first (funcall (nf-symbol '#:get-non-infinite-regions) kernel box)))
+         (other (first (funcall (nf-symbol '#:get-non-infinite-regions) kernel apart)))
+         (names '(#:iwbrep-copy #:delete-iwbrep #:new-tarrayregionp #:delete-tarrayregionp)))
+    (labels ((from-regions (&rest regions)
+               (funcall (nf-symbol '#:make-brep-from-regions) kernel box regions))
+             (facts (native-brep)
+               ;; faces and volume as the kernel answers them now, through
+               ;; a new object
+               (handler-case
+                   (let ((brep (make-object 'surf::brep :geometry-kernel kernel
+                                            :%native-brep% native-brep)))
+                     (list (the-object brep faces number-of-elements) (the-object brep volume)))
+                 (error () :signaled)))
+             (right? (facts)
+               (and (consp facts) (eql (first facts) 6) (<= (abs (- (second facts) 24)) 24d-9)))
+             (refused (&rest regions)
+               ;; :ok when the call ends in an error with every copy of the
+               ;; brep and every array of regions it made deleted
+               (dotimes (n 2) (nf-collect))
+               (multiple-value-bind (counts signaled?)
+                   (nf-calls #'(lambda () (apply #'from-regions regions)) names)
+                 (destructuring-bind (copies deleted arrays arrays-deleted) counts
+                   (if (and signaled? (>= deleted copies) (= arrays arrays-deleted))
+                       :ok
+                       (list :brep-copies copies :deleted deleted :arrays arrays
+                             :arrays-deleted arrays-deleted :signaled signaled?))))))
+      (nf-offenders
+       :made (let ((facts (handler-case (facts (from-regions own)) (error () :signaled))))
+               (if (right? facts) :ok (list :got facts)))
+       :arrays-deleted
+       (multiple-value-bind (counts signaled?) (nf-calls #'(lambda () (from-regions own)) names)
+         (destructuring-bind (copies deleted arrays arrays-deleted) counts
+           (declare (ignore deleted))
+           (if (and (not signaled?) (= copies 1) (plusp arrays) (= arrays arrays-deleted))
+               :ok
+               (list :brep-copies copies :arrays arrays :arrays-deleted arrays-deleted
+                     :signaled signaled?))))
+       :other-region-refused (refused other)
+       :other-region-among-own-refused (refused own other)
+       :freed-later
+       (nf-freed-later #'(lambda () (dotimes (n 20) (from-regions own)))
+                       '(#:iwbrep-copy) '#:delete-iwbrep)
+       :kept-usable
+       (let ((kept nil))
+         (dotimes (n 20) (push (handler-case (from-regions own) (error () nil)) kept))
+         (dotimes (n 20) (handler-case (from-regions own) (error () nil)))
+         (dotimes (n 3) (nf-collect))
+         (let ((wrong (count-if-not #'(lambda (native-brep)
+                                        (and native-brep (right? (facts native-brep))))
+                                    kept)))
+           (if (zerop wrong) :ok (list :wrong wrong :of (length kept)))))
+       :box-as-it-was
+       (let ((facts (facts (the-object box %native-brep%))))
+         (if (right? facts) :ok (list :got facts)))))))
+
 (defun nf-eighth-round-checks (kernel)
   "Plist of *nf-eighth-round-cases*: what 2026-12-06's seventh round listed
 and left."
   (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
       (loop for key in *nf-eighth-round-cases* append (list key :ok))
       (list :merged-brep-released (nf-merged-brep-checks kernel)
-            :planar-face-curves-released (nf-planar-face-checks kernel))))
+            :planar-face-curves-released (nf-planar-face-checks kernel)
+            :brep-from-regions-released (nf-brep-from-regions-checks kernel))))
 
 (define-object smlib-natives-freed-test (base-object)
 

@@ -1401,28 +1401,32 @@ this to be a warning instead of an error.~%"))))))
   (when (not (typep brep-in 'surf:brep))
     (error "~s is Wrong type" brep-in))
 
-  ;; the copy gets its tag and its finalizer below, once it is manifold
-  (let ((new-native-brep (iwbrep-copy (iw-context geometry-kernel)
-                                      (the-object brep-in %native-brep%))))
-    (let ((all-regions (iw-brep-getnoninfiniteregions new-native-brep))
-          (in-regions (get-non-infinite-regions geometry-kernel brep-in))
-          (to-keep (new-tarrayregionp (iw-context geometry-kernel))))
-
-      (dolist (region regions)
-        (when (not (member region in-regions :test #'same-native-pointer?))
-          (error "Region ~a is not a valid region" region))
-        (tarrayregionp-add to-keep (nth (position region in-regions :test #'same-native-pointer?) all-regions)))
-      
-      (let ((status (iwbrep-make-manifold new-native-brep to-keep 1)))
-        (unless (= status iw-ok)
-	  (warn "Bummer! the make-manifold operation failed with code ~a~%" status))
-        
-        (delete-tarrayregionp to-keep)
-        
-        (let ((new-native-brep (tag-pointer new-native-brep 'iw-brep)))
-          (finalize new-native-brep #'(lambda(obj) (delete-iwbrep* obj)))
-        
-          new-native-brep)))))
+  ;;
+  ;; A region that is not one of BREP-IN's is refused before anything is
+  ;; made.  Until 2026-12-06 the copy of the brep and the array of regions
+  ;; were made first, and that error left both behind: 47 kB a call for a
+  ;; box (measured on SBCL and on CCL).  The array goes back however this
+  ;; is left.  The copy gets its tag and its finalizer once the kernel has
+  ;; been asked to make it manifold.
+  ;;
+  (let ((in-regions (get-non-infinite-regions geometry-kernel brep-in)))
+    (dolist (region regions)
+      (when (not (member region in-regions :test #'same-native-pointer?))
+        (error "Region ~a is not a valid region" region)))
+    (let* ((new-native-brep (iwbrep-copy (iw-context geometry-kernel)
+                                         (the-object brep-in %native-brep%)))
+           (all-regions (iw-brep-getnoninfiniteregions new-native-brep)))
+      (with-native-array (to-keep (new-tarrayregionp (iw-context geometry-kernel))
+                                  delete-tarrayregionp)
+        (dolist (region regions)
+          (tarrayregionp-add to-keep (nth (position region in-regions :test #'same-native-pointer?)
+                                          all-regions)))
+        (let ((status (iwbrep-make-manifold new-native-brep to-keep 1)))
+          (unless (= status iw-ok)
+            (warn "Bummer! the make-manifold operation failed with code ~a~%" status))))
+      (let ((new-native-brep (tag-pointer new-native-brep 'iw-brep)))
+        (finalize new-native-brep #'(lambda(obj) (delete-iwbrep* obj)))
+        new-native-brep))))
 
 (defmethod make-offset-brep ((geometry-kernel geometry-kernel) brep 
                              &key distance extended-offset-p self-intersect-p)
