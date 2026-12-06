@@ -35,4 +35,5 @@
   :failed-native-read-released :ok
   :failed-native-write-released :ok
   :brep-file-read-released :ok
-  :merged-brep-released :ok))
+  :merged-brep-released :ok
+  :planar-face-curves-released :ok))

@@ -1157,6 +1157,34 @@
     return status;
   }
 
+  // Whether the kernel will take these curves for a planar face, asked
+  // without making the face.  SmBrep::CreatePlanarFaceWith3DCurves begins
+  // by ordering the curves into loops and finding their plane
+  // (SmSurface::CreatePlaneWith3DCurves) and answers SM_ERR when that
+  // fails: a loop is open, a curve is degenerate, or the curves are not in
+  // one plane.  That is the one failure of it that is known to leave every
+  // curve as it was given, and its status does not say that it was this
+  // one.  This runs the same first step with the same curves and tolerance
+  // and answers SM_SUCCESS or SM_ERR as the planar face would there.  The
+  // curves are only read; the plane made on success is deleted here.
+  // After SM_ERR the curves are still the caller's to delete.  New on
+  // 2026-12-06.
+  SM_EXPORT SmStatus IwBrep_PlanarFaceCurvesStatus (SmBrep * brep, const SmTArray<SmCurve*> & cr3DCurves,
+						    double d3DTolerance)
+  {
+    SmSurface * pPlane = NULL;
+    SmTArray<ULONG> sCurveLoops;
+    SmTArray<SmCurve*> sOrderedCurves;
+    SmTArray<SmOrientType> sOrients;
+    SmTArray<ULONG> sOuterLoops;
+    if (SM_SUCCESS != SmSurface::CreatePlaneWith3DCurves(*(brep->GetContext()), cr3DCurves, d3DTolerance,
+							  pPlane, sCurveLoops, sOrderedCurves, sOrients,
+							  &sOuterLoops))
+      { return SM_ERR; }
+    delete pPlane;
+    return SM_SUCCESS;
+  }
+
   SM_EXPORT void IwBrep_GetFaces (SmBrep * brep, SmTArray<SmFace*> & faces) {brep->GetFaces(faces);}
   SM_EXPORT void IwBrep_GetEdges (SmBrep * brep, SmTArray<SmEdge*> & edges) {brep->GetEdges(edges);}
   SM_EXPORT void IwBrep_GetVertices (SmBrep * brep, SmTArray<SmVertex*> & vertices) {brep->GetVertices(vertices);}

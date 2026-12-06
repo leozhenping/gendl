@@ -246,54 +246,73 @@ NOTE: the interface for this object is still under development so please stay ap
   :computed-slots
   (
    
+   ;;
+   ;; The copies of the curves and of the basis surface made here are made
+   ;; for the new face and have no finalizers: the brep takes them with the
+   ;; face.  So nothing is made that the face will not be given.
+   ;;
+   ;; Holes are refused before anything is made.  Until 2026-12-06 the
+   ;; copies of the island's and the holes' curves and of the basis surface
+   ;; were made first, and were left behind when the error for the holes was
+   ;; signaled.
+   ;;
+   ;; The basis surface is copied only for the face that is trimmed from it.
+   ;; A planar face gets its plane from its curves and was never given the
+   ;; copy, which until 2026-12-06 was made all the same and left behind by
+   ;; every planar face made with a basis-surface.
+   ;;
+   ;; Curves a planar face does not take are deleted where they are refused
+   ;; (create-planar-face, for the SMLib kernel).
+   ;;
    (%native-brep%
-    (let ((island-3d (when (the island)
-		       (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-								       (kernel-native-curve (the geometry-kernel) curve)
-								       :schedule-finalization? nil))
-			       (trim-curves-split-polylines
-				(if (listp (the island)) (the island) (list (the island)))))))
-                         
-          (holes-3d (mapcar #'(lambda (hole) 
-                                (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
-                                                                                (kernel-native-curve (the geometry-kernel) curve)
-                                                                                :schedule-finalization? nil))
-                                        (trim-curves-split-polylines (if (listp hole) hole (list hole)))))
-                            (the holes)))
-          (converted-basis
-            (when (the basis-surface)
-              (make-b-spline-surface* (the geometry-kernel) (the native-surface) :schedule-finalization? nil))
-              ;;(the basis-surface native-surface-iw)
-            )
-                    
-          (brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
-      
-      (let ((island-uv (when (the uv-inputs)
-                         (mapcar #'(lambda (curve) (make-b-spline-curve*-2d (the geometry-kernel) curve))
-                                 island-3d)))
-            (holes-uv (when (the uv-inputs) 
-                        (mapcar #'(lambda (hole) (mapcar #'(lambda (curve) (make-b-spline-curve*-2d (the geometry-kernel) curve)) hole)) ;;hack
-                                holes-3d))))
+    (progn
+      (when (the holes) (error "Holes are not yet supported in trimmed-surface-2."))
+      (let ((island-3d (when (the island)
+                         (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
+                                                                         (kernel-native-curve (the geometry-kernel) curve)
+                                                                         :schedule-finalization? nil))
+                                 (trim-curves-split-polylines
+                                  (if (listp (the island)) (the island) (list (the island)))))))
 
-        (cond ((the holes) (error "Holes are not yet supported in trimmed-surface-2."))
-              ((and (the planar?) (null (the holes)))
-               (create-planar-face  (the geometry-kernel) brep island-3d (the in-plane-tolerance)))
-            ;; FLAG -- replace below with create-trimmed-faces
-              (t (make-trimmed-face (the geometry-kernel) brep
-                                    (when (not (the uv-inputs))
-                                      (trim-loops-in-kernel-order (cons island-3d holes-3d)
-                                                                  (the reverse-island?) (not (the reverse-holes?))))
-                                    (when (the uv-inputs)
-                                      (trim-loops-in-kernel-order (cons island-uv holes-uv)
-                                                                  (the reverse-island?) (not (the reverse-holes?))))
-                                    (trim-curve-orientations (cons island-3d holes-3d)
-                                                             (if (the reverse-island?) 2 1)
-                                                             (if (the reverse-holes?) 1 2))
-                                    nil converted-basis 1)))
+            (holes-3d (mapcar #'(lambda (hole)
+                                  (mapcar #'(lambda (curve) (make-b-spline-curve* (the geometry-kernel)
+                                                                                  (kernel-native-curve (the geometry-kernel) curve)
+                                                                                  :schedule-finalization? nil))
+                                          (trim-curves-split-polylines (if (listp hole) hole (list hole)))))
+                              (the holes)))
+            (converted-basis
+              (when (and (the basis-surface) (not (the planar?)))
+                (make-b-spline-surface* (the geometry-kernel) (the native-surface) :schedule-finalization? nil))
+                ;;(the basis-surface native-surface-iw)
+              )
 
-        (unless (the brep-tolerance) (brep-reset-tolerance (the geometry-kernel) brep))
-        
-        brep)))
+            (brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
+
+        (let ((island-uv (when (the uv-inputs)
+                           (mapcar #'(lambda (curve) (make-b-spline-curve*-2d (the geometry-kernel) curve))
+                                   island-3d)))
+              (holes-uv (when (the uv-inputs)
+                          (mapcar #'(lambda (hole) (mapcar #'(lambda (curve) (make-b-spline-curve*-2d (the geometry-kernel) curve)) hole)) ;;hack
+                                  holes-3d))))
+
+          (cond ((the planar?)
+                 (create-planar-face  (the geometry-kernel) brep island-3d (the in-plane-tolerance)))
+              ;; FLAG -- replace below with create-trimmed-faces
+                (t (make-trimmed-face (the geometry-kernel) brep
+                                      (when (not (the uv-inputs))
+                                        (trim-loops-in-kernel-order (cons island-3d holes-3d)
+                                                                    (the reverse-island?) (not (the reverse-holes?))))
+                                      (when (the uv-inputs)
+                                        (trim-loops-in-kernel-order (cons island-uv holes-uv)
+                                                                    (the reverse-island?) (not (the reverse-holes?))))
+                                      (trim-curve-orientations (cons island-3d holes-3d)
+                                                               (if (the reverse-island?) 2 1)
+                                                               (if (the reverse-holes?) 1 2))
+                                      nil converted-basis 1)))
+
+          (unless (the brep-tolerance) (brep-reset-tolerance (the geometry-kernel) brep))
+
+          brep))))
 
    (u-iso-curves (if (the basis-surface) (the basis-surface u-iso-curves)
                      (the %extracted-basis% u-iso-curves)))

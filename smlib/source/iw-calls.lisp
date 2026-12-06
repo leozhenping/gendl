@@ -752,6 +752,13 @@
 (uffi:def-function ("IwBrep_CreatePlanarFaceWith3DCurves" iwbrep-createplanarfacewith3dcurves) 
     ((a iw-brep) (pr iw-region) (d iw-tarraycurvep) (tolerance :double)  (m (* iw-facep))) :returning iw-status)
 
+;; Whether the kernel will take the curves for a planar face, asked without
+;; making the face (kernel/c++-wrappers.cpp).  A kernel library built
+;; before 2026-12-06 does not have it; planar-face-curves-status-present?
+;; (iw-methods.lisp) asks before it is called.
+(uffi:def-function ("IwBrep_PlanarFaceCurvesStatus" iwbrep-planarfacecurvesstatus)
+    ((a iw-brep) (d iw-tarraycurvep) (tolerance :double)) :returning iw-status)
+
 
 (uffi:def-function ("IwBrep_MakeFaceWithCurves" iwbrep-makefacewithcurves) 
     ((a iw-brep) (pr iw-region) (cl iw-tarrayulong) (d iw-tarraycurvep) (e iw-tarraybsplinecurvep)

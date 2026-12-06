@@ -1636,6 +1636,14 @@ answer them (*lamina-edges-unanswered*)."
 
 
 
+(defun planar-face-curves-status-present? ()
+  "True when the kernel's library has the entry that says whether curves will
+do for a planar face.  A library built before the entry was added has not."
+  #+allegro (not (null (ignore-errors (ff:get-entry-point "IwBrep_PlanarFaceCurvesStatus"))))
+  #+(or lispworks cmu) nil
+  #-(or allegro lispworks cmu)
+  (not (null (ignore-errors (cffi:foreign-symbol-pointer "IwBrep_PlanarFaceCurvesStatus")))))
+
 (defmethod create-planar-face ((geometry-kernel geometry-kernel) brep curves-3d tolerance)
   ;;
   ;; The kernel takes the curves for the new face's edges and reads them
@@ -1648,12 +1656,31 @@ answer them (*lamina-edges-unanswered*)."
   ;; had no such entry, and this ended in the Lisp's error for a C
   ;; function that is not there.
   ;;
-  (let ((region (iw-brep-getinfiniteregion brep)))
+  ;; Curves the kernel will not take are deleted here.  It begins by
+  ;; ordering the curves into loops and finding their plane, and gives up
+  ;; there when a loop is open, a curve has no length or the curves are not
+  ;; in one plane.  It has touched no curve then, and nothing else was ever
+  ;; going to delete them: until 2026-12-06 a planar trimmed-surface-2 that
+  ;; failed so left its copies of the island curves behind.  That first
+  ;; step is therefore asked for by itself before the face is.  When it
+  ;; fails, the curves are deleted and the error is the one the face would
+  ;; have ended in.  When the face fails after that step has passed, the
+  ;; curves stay as the kernel left them, some of them the brep's by then.
+  ;; A kernel library without the entry for the first step is asked
+  ;; nothing first, and curves it refuses stay behind as they did.
+  ;;
+  (let ((region (iw-brep-getinfiniteregion brep))
+        (tolerance (to-double-float tolerance)))
     (with-native-array (3d-curves-tarry (make-tarraybsplinecurvep curves-3d)
                                         delete-tarraybsplinecurvep)
+      (when (planar-face-curves-status-present?)
+        (let ((status (iwbrep-planarfacecurvesstatus brep 3d-curves-tarry tolerance)))
+          (when (/= status iw-ok)
+            (dolist (curve curves-3d) (delete-iwcurve curve))
+            (error "create-planar-face: IwStatus not OK (~a)" status))))
       (uffi:with-foreign-object (new-face '(* iw-face))
         (let ((status (iwbrep-createplanarfacewith3dcurves
-                       brep region 3d-curves-tarry (to-double-float tolerance) new-face)))
+                       brep region 3d-curves-tarry tolerance new-face)))
           (when (/= status iw-ok)
             (error "create-planar-face: IwStatus not OK (~a)" status))
           (let ((result (uffi:deref-pointer new-face '(* iw-face))))

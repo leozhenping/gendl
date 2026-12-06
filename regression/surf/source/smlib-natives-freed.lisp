@@ -360,6 +360,25 @@
 ;;                    kernel is asked afterwards; and the two boxes are as
 ;;                    they were.
 ;;
+;;   :planar-face-curves-released  a planar trimmed-surface-2 makes copies
+;;                    of its island's curves for the new face, which takes
+;;                    them.  Four lines about a rectangle 2 by 1 give one
+;;                    face of area 2, and none of the copies is deleted.
+;;                    Three of the four lines (an open loop), and four lines
+;;                    not in one plane, are refused: the error is signaled
+;;                    and as many curves are deleted as were copied, where
+;;                    until then none was.  That needs a kernel library with
+;;                    the entry that asks the kernel's first step by itself
+;;                    (IwBrep_PlanarFaceCurvesStatus); with an older one the
+;;                    two cases answer what was made and deleted.  With a
+;;                    hole the error for holes comes before any curve,
+;;                    surface or brep is made, and a planar face given a
+;;                    basis-surface makes no copy of it; both were made and
+;;                    left behind until then.  A face made to fail after the
+;;                    first step has passed deletes no curve.  The first
+;;                    face, kept, still answers one face and area 2 after
+;;                    all of that and three collections, and no free failed.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -428,7 +447,7 @@
   "The cases of nf-seventh-round-checks, in the order it answers them.")
 
 (defparameter *nf-eighth-round-cases*
-  '(:merged-brep-released)
+  '(:merged-brep-released :planar-face-curves-released)
   "The cases of nf-eighth-round-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -2078,12 +2097,108 @@ left."
              :ok
              (list :got facts)))))))
 
+(defun nf-planar-face-checks (kernel)
+  ":ok, or what is not, for :planar-face-curves-released."
+  (labels ((lines (&rest points)
+             ;; the closed loop of lines through POINTS, each line's own
+             ;; native data made, so that only copies are counted later
+             (let ((curves (mapcar #'(lambda (from to)
+                                       (make-object 'linear-curve :geometry-kernel kernel
+                                                    :start from :end to))
+                                   points (append (rest points) (list (first points))))))
+               (dolist (curve curves curves)
+                 (the-object curve native-curve)
+                 (the-object curve native-curve-iw))))
+           (planar (&rest keys)
+             ;; a new planar trimmed-surface-2 with its brep made
+             (let ((surface (apply #'make-object 'surf::trimmed-surface-2 :geometry-kernel kernel
+                                   :planar? t keys)))
+               (the-object surface brep %native-brep%)
+               surface))
+           (facts (native-brep)
+             ;; faces and area as the kernel answers them now, through a new
+             ;; object
+             (handler-case
+                 (let ((brep (make-object 'surf::brep :geometry-kernel kernel
+                                          :%native-brep% native-brep)))
+                   (list (the-object brep faces number-of-elements) (the-object brep area)))
+               (error () :signaled)))
+           (right? (facts)
+             (and (consp facts) (eql (first facts) 1) (<= (abs (- (second facts) 2)) 1d-9)))
+           (counted (function names &key (signaled? nil) instead)
+             ;; :ok when none of the smlib functions NAMES was called while
+             ;; FUNCTION ran and it ended in an error exactly when SIGNALED?
+             (dotimes (n 2) (nf-collect))
+             (multiple-value-bind (counts signaled)
+                 (nf-calls function names :instead instead)
+               (if (and (every #'zerop counts) (eq (not signaled) (not signaled?)))
+                   :ok
+                   (list :calls (mapcar #'(lambda (name count) (list (string name) count))
+                                        names counts)
+                         :signaled signaled))))
+           (refused (island)
+             ;; :ok when the face is refused and every copy made of ISLAND's
+             ;; curves is deleted before the error is passed on
+             (dotimes (n 2) (nf-collect))
+             (nf-balanced #'(lambda () (planar :island island))
+                          '#:new-iwbsplinecurve '#:delete-iwcurve :error? t)))
+    (let* ((square (lines (make-point 0 0 0) (make-point 2 0 0) (make-point 2 1 0) (make-point 0 1 0)))
+           (bent (lines (make-point 0 0 0) (make-point 2 0 0) (make-point 2 1 1) (make-point 0 1 0)))
+           (inner (lines (make-point 0.5 0.25 0) (make-point 1 0.25 0)
+                         (make-point 1 0.75 0) (make-point 0.5 0.75 0)))
+           (ground (make-object 'planar-surface :geometry-kernel kernel
+                                :p00 (make-point -1 -1 0) :p01 (make-point -1 3 0)
+                                :p10 (make-point 4 -1 0) :p11 (make-point 4 3 0)))
+           (failures (nf-symbol '#:*native-free-failures*))
+           (failed-before (symbol-value failures))
+           (kept (handler-case (the-object (planar :island square) brep %native-brep%)
+                   (error () nil))))
+      (the-object ground native-surface)
+      (the-object ground native-surface-iw)
+      (nf-offenders
+       :face-made (if (and kept (right? (facts kept))) :ok (list :got (and kept (facts kept))))
+       ;; the brep's from now on: none of the copies is deleted here
+       :face-keeps-its-curves
+       (counted #'(lambda () (planar :island square)) '(#:delete-iwcurve #:delete-iwbsplinecurve))
+       :open-loop-curves-deleted (refused (butlast square))
+       :not-in-one-plane-curves-deleted (refused bent)
+       :holes-refused-first
+       (counted #'(lambda () (planar :island square :holes (list inner) :basis-surface ground))
+                '(#:new-iwbsplinecurve #:new-iwbsplinesurface #:new-iwbrep) :signaled? t)
+       :basis-not-copied
+       (counted #'(lambda () (planar :island square :basis-surface ground))
+                '(#:new-iwbsplinesurface))
+       ;; a face that fails after its curves passed the kernel's first
+       ;; step: the curves are left as they are, here untouched, and go
+       ;; back by this test's hand
+       :later-failure-leaves-curves
+       (let ((copies (mapcar #'(lambda (curve)
+                                 (funcall (nf-symbol '#:make-b-spline-curve*) kernel
+                                          (surf::kernel-native-curve kernel curve)
+                                          :schedule-finalization? nil))
+                             square))
+             (brep (funcall (nf-symbol '#:make-brep) kernel)))
+         (unwind-protect
+              (counted #'(lambda ()
+                           (funcall (nf-symbol '#:create-planar-face) kernel brep copies 1.0d-3))
+                       '(#:delete-iwcurve #:delete-iwbsplinecurve)
+                       :signaled? t
+                       :instead (list '#:iwbrep-createplanarfacewith3dcurves 1001))
+           (mapc (nf-symbol '#:delete-iwcurve) copies)))
+       :kept-face-usable
+       (progn (dotimes (n 3) (nf-collect))
+              (if (and kept (right? (facts kept))) :ok (list :got (and kept (facts kept)))))
+       :no-free-failed
+       (let ((failed (- (symbol-value failures) failed-before)))
+         (if (zerop failed) :ok (list :failed-frees failed)))))))
+
 (defun nf-eighth-round-checks (kernel)
   "Plist of *nf-eighth-round-cases*: what 2026-12-06's seventh round listed
 and left."
   (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
       (loop for key in *nf-eighth-round-cases* append (list key :ok))
-      (list :merged-brep-released (nf-merged-brep-checks kernel))))
+      (list :merged-brep-released (nf-merged-brep-checks kernel)
+            :planar-face-curves-released (nf-planar-face-checks kernel))))
 
 (define-object smlib-natives-freed-test (base-object)
 
