@@ -1145,7 +1145,9 @@ array, so a copy is still in it only when the entry was never reached."
 
     (let ((brep (with-native-array (native-breps-array (make-tarraybrepp) delete-merge-breps-array)
                   (dolist (brep breps)
-                    (tarraybrepp-add native-breps-array (brep-copy geometry-kernel brep)))
+                    (tarraybrepp-add native-breps-array
+                                     (iwbrep-copy (iw-context geometry-kernel)
+                                                  (the-object brep %native-brep%))))
                   (tag-pointer (iwbrep-merge-breps native-breps-array operation-num brep-dummy)
                                'iw-brep))))
 
@@ -1180,7 +1182,15 @@ array, so a copy is still in it only when the entry was never reached."
 
 
 (defmethod sew-brep ((geometry-kernel geometry-kernel) &key brep tolerances)
-  (dolist (tolerance tolerances (tag-pointer brep 'iw-brep))
+  ;;
+  ;; BREP is changed, and the answer is BREP: the pointer that was given
+  ;; when it is a tagged one already, which is the one its finalizer is
+  ;; on.  Until 2026-12-06 the answer was always a newly tagged pointer; on
+  ;; Allegro CL that is another object to the same address, and keeping it
+  ;; in place of the one given would leave the brep to be deleted as soon
+  ;; as the given one is dropped.  A bare address is tagged as before.
+  ;;
+  (dolist (tolerance tolerances (if (foreign-pointer? brep) brep (tag-pointer brep 'iw-brep)))
       (let ((sew-status (iwbrep-sew-and-orient-with-tolerance brep tolerance)))
         (unless (= sew-status iw-ok) 
           (error "sewing failed at tolerance ~a.~%" tolerance)))))
@@ -1314,7 +1324,22 @@ this to be a warning instead of an error.~%"))))))
 
 
 (defmethod brep-copy ((geometry-kernel geometry-kernel) brep)
-  (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%)))
+  ;;
+  ;; The copy is the caller's: it is answered as a tagged pointer with a
+  ;; finalizer that deletes it once nothing holds that pointer, as the
+  ;; other entries that answer a new brep give theirs.  The pointer
+  ;; answered is the one to keep.  Until 2026-12-06 the bare copy was
+  ;; answered and nothing ever deleted it: a merged-brep, which starts from
+  ;; one, left 113 kB for every merge of two boxes (measured on SBCL and on
+  ;; CCL).  A copy that a kernel call takes over, or that is deleted where
+  ;; it is made, is made with iwbrep-copy instead.
+  ;;
+  (let ((copy (iwbrep-copy (iw-context geometry-kernel) (the-object brep %native-brep%))))
+    (when (null-pointer-p copy)
+      (error "brep-copy: the kernel made no copy of ~s" brep))
+    (let ((copy (tag-pointer copy 'iw-brep)))
+      (finalize copy #'(lambda (obj) (delete-iwbrep* obj)))
+      copy)))
 
 
 (defmethod copy-face-to-new-brep ((geometry-kernel geometry-kernel) brep face)
@@ -1376,7 +1401,9 @@ this to be a warning instead of an error.~%"))))))
   (when (not (typep brep-in 'surf:brep))
     (error "~s is Wrong type" brep-in))
 
-  (let ((new-native-brep (brep-copy geometry-kernel brep-in)))
+  ;; the copy gets its tag and its finalizer below, once it is manifold
+  (let ((new-native-brep (iwbrep-copy (iw-context geometry-kernel)
+                                      (the-object brep-in %native-brep%))))
     (let ((all-regions (iw-brep-getnoninfiniteregions new-native-brep))
           (in-regions (get-non-infinite-regions geometry-kernel brep-in))
           (to-keep (new-tarrayregionp (iw-context geometry-kernel))))

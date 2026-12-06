@@ -34,4 +34,5 @@
   :native-read-quiet :ok
   :failed-native-read-released :ok
   :failed-native-write-released :ok
-  :brep-file-read-released :ok))
+  :brep-file-read-released :ok
+  :merged-brep-released :ok))

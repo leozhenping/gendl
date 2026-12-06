@@ -340,6 +340,26 @@
 ;;                    round's wrapper or later, which looks at the
 ;;                    kernel's status.
 ;;
+;; The cases of nf-eighth-round-checks are of what the seventh round listed
+;; and left (2026-12-06, eighth round):
+;;
+;;   :merged-brep-released  a merged-brep gives back the brep it makes.  It
+;;                    starts from a copy of its first brep, merges the
+;;                    others into the copy and sews it.  A merged-brep of a
+;;                    box 2 by 3 by 4 and a unit cube apart from it has
+;;                    twelve faces and a volume of 25.  Of twenty made and
+;;                    dropped, the copies of at least ten are deleted once
+;;                    the garbage collector has run: sewn, not sewn, and
+;;                    with the kernel's merge made to answer a bad status
+;;                    (an error, the copy dropped).  Twenty copies asked of
+;;                    brep-copy itself and dropped go the same way.  Until
+;;                    then nothing deleted any of them.  Twenty native
+;;                    breps of merged-breps that are kept, their objects
+;;                    dropped, while twenty more are made, dropped and
+;;                    collected, still answer twelve faces and 25 when the
+;;                    kernel is asked afterwards; and the two boxes are as
+;;                    they were.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -356,8 +376,8 @@
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
 ;; nf-ownership-checks and nf-leftover-checks where it is from before
 ;; read-tarraypoint3d, and the cases of nf-fifth-round-checks,
-;; nf-sixth-round-checks and nf-seventh-round-checks where it is from before
-;; delete-merge-breps-array.
+;; nf-sixth-round-checks, nf-seventh-round-checks and nf-eighth-round-checks
+;; where it is from before delete-merge-breps-array.
 ;;
 
 (defparameter *nf-review-cases*
@@ -407,6 +427,10 @@
   '(:failed-native-write-released :brep-file-read-released)
   "The cases of nf-seventh-round-checks, in the order it answers them.")
 
+(defparameter *nf-eighth-round-cases*
+  '(:merged-brep-released)
+  "The cases of nf-eighth-round-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -420,7 +444,8 @@
                                  *nf-leftover-cases*
                                  *nf-fifth-round-cases*
                                  *nf-sixth-round-cases*
-                                 *nf-seventh-round-cases*))
+                                 *nf-seventh-round-cases*
+                                 *nf-eighth-round-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1999,6 +2024,67 @@ left."
                   :brep-file-read-released (nf-brep-file-checks kernel box)))
             (when (probe-file file) (delete-file file)))))))
 
+(defun nf-merged-brep-checks (kernel)
+  ":ok, or what is not, for :merged-brep-released."
+  (let ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+        (apart (make-object 'box-solid :geometry-kernel kernel :width 1 :length 1 :height 1
+                            :center (make-point 10 0 0))))
+    (labels ((native (&rest keys)
+               ;; the native brep of a new merged-brep of the two boxes,
+               ;; the object itself kept by nothing
+               (the-object (apply #'make-object 'surf::merged-brep :geometry-kernel kernel
+                                  :breps (list box apart) keys)
+                           %native-brep%))
+             (facts (native-brep)
+               ;; faces and volume as the kernel answers them now, through
+               ;; a new object
+               (handler-case
+                   (let ((brep (make-object 'surf::brep :geometry-kernel kernel
+                                            :%native-brep% native-brep)))
+                     (list (the-object brep faces number-of-elements) (the-object brep volume)))
+                 (error () :signaled)))
+             (right? (facts faces volume)
+               (and (consp facts)
+                    (eql (first facts) faces)
+                    (<= (abs (- (second facts) volume)) (* 1d-9 volume))))
+             (freed-later (function)
+               (nf-freed-later function '(#:iwbrep-copy) '#:delete-iwbrep)))
+      (nf-offenders
+       :merged (let ((facts (handler-case (facts (native)) (error () :signaled))))
+                 (if (right? facts 12 25) :ok (list :got facts :wanted '(12 25))))
+       :freed-later (freed-later #'(lambda () (dotimes (n 20) (native))))
+       :not-sewn-freed-later
+       (freed-later #'(lambda () (dotimes (n 20) (native :sew-tolerances nil))))
+       :failed-merge-freed-later
+       (freed-later #'(lambda ()
+                        (dotimes (n 20)
+                          (nf-calls #'native nil :instead (list '#:iwbrep-merge-brep 1001)))))
+       :copy-freed-later
+       (freed-later #'(lambda ()
+                        (dotimes (n 20) (funcall (nf-symbol '#:brep-copy) kernel box))))
+       :kept-usable
+       (let ((kept nil))
+         (dotimes (n 20) (push (handler-case (native) (error () nil)) kept))
+         (dotimes (n 20) (handler-case (native) (error () nil)))
+         (dotimes (n 3) (nf-collect))
+         (let ((wrong (count-if-not #'(lambda (native-brep)
+                                        (and native-brep (right? (facts native-brep) 12 25)))
+                                    kept)))
+           (if (zerop wrong) :ok (list :wrong wrong :of (length kept)))))
+       :boxes-as-they-were
+       (let ((facts (list (facts (the-object box %native-brep%))
+                          (facts (the-object apart %native-brep%)))))
+         (if (and (right? (first facts) 6 24) (right? (second facts) 6 1))
+             :ok
+             (list :got facts)))))))
+
+(defun nf-eighth-round-checks (kernel)
+  "Plist of *nf-eighth-round-cases*: what 2026-12-06's seventh round listed
+and left."
+  (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+      (loop for key in *nf-eighth-round-cases* append (list key :ok))
+      (list :merged-brep-released (nf-merged-brep-checks kernel))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -2042,7 +2128,8 @@ left."
          (nf-leftover-checks (the kernel))
          (nf-fifth-round-checks (the kernel))
          (nf-sixth-round-checks (the kernel))
-         (nf-seventh-round-checks (the kernel)))))))
+         (nf-seventh-round-checks (the kernel))
+         (nf-eighth-round-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)
