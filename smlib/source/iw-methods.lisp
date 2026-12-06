@@ -877,6 +877,36 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
       (uffi:deref-pointer nurb 'iw-bsplinecurve))))
     
 
+(defparameter *continuity-types-by-place*
+  '(:discontinuous :c0 :g1 :g1r :g1-g2 :c1 :c1-g2 :c1-c2 :cinfinity)
+  "The kinds of continuity the surf system's subdivided-curve offers, in its
+order.  It asks for one by its place in its own list, counted from 1.")
+
+(defun kernel-continuity-type (continuity-type)
+  "The kernel's number, an SmContinuityType, for CONTINUITY-TYPE, which is
+the name of one of the kernel's kinds as a keyword (:c0, :g1-g2 or :g1_g2,
+:c1-c2-g3 ...) or an integer from 1 to 9: the place of a kind in
+*continuity-types-by-place*.
+
+An integer is what subdivided-curve sends, and until 2026-12-05 it was
+handed to the kernel as it came.  A place is the kernel's number only up to
+5, :g1-g2: asked for :c1, :c1_g2, :c1_c2 or :cinfinity, places 6 to 9, the
+kernel was told G1_G2_G3, C1, C1_G2 and C1_G2_G3, where its numbers for the
+four are 7, 8, 10 and 13 (usd-brep, inc/SmTypes.h)."
+  (let* ((name (if (integerp continuity-type)
+                   (or (and (plusp continuity-type)
+                            (nth (1- continuity-type) *continuity-types-by-place*))
+                       (error "~s is not the place of a kind of continuity: the places are 1 to ~d, of ~s."
+                              continuity-type (length *continuity-types-by-place*)
+                              *continuity-types-by-place*))
+                   continuity-type))
+         (symbol (find-symbol (string-append "IW-CONTINUITY-TYPE#IW-CT-"
+                                             (substitute #\- #\_ (string-upcase (string name))))
+                              :smlib)))
+    (if (and symbol (boundp symbol))
+        (symbol-value symbol)
+        (error "~s is not a kind of continuity the kernel has." continuity-type))))
+
 (defmethod curve-subdivide-at-discontinuities ((geometry-kernel geometry-kernel)
                                                &key curve
                                                     continuity-type
@@ -890,7 +920,7 @@ to u-max is only ~a, pinning to the u-max value.~%" distance parameter remaining
     (let ((result
            (iwbsplinecurve-subdivideatdiscontinuity (kernel-native-curve-iw geometry-kernel curve)
                                                     (iw-context geometry-kernel)
-                                                    continuity-type
+                                                    (kernel-continuity-type continuity-type)
                                                     curve-array
                                                     (to-double-float continuity-angle))))
       (unless (= result iw-ok)
@@ -1150,7 +1180,8 @@ array, so a copy is still in it only when the entry was never reached."
 
 (defmethod brep-assert-valid ((geometry-kernel geometry-kernel) native-brep &key warn?)
   (progn ;;bt:with-lock-held (*smlib-lock*)
-    (let ((valid? (= (iwbrep-assert-valid native-brep) 1)))
+    ;; an SmBoolean: true when not zero
+    (let ((valid? (not (zerop (iwbrep-assert-valid native-brep)))))
       (if valid? t 
 	  (if warn? (warn "Brep failed validation test, please check tolerances and upstream geometry.~%")
 	      (error "Brep failed validation test, please check tolerances and upstream geometry.
@@ -1268,7 +1299,8 @@ this to be a warning instead of an error.~%"))))))
                                                  (to-double-float angle-tolerance)
                                                  curves points)
                       (mapc #'delete-iwcurve (extract-tarraycurvep curves)))))
-        (ecase result (0 nil) (1 t))))))
+        ;; an SmBoolean: true when not zero
+        (not (zerop result))))))
 
 
 
@@ -1327,7 +1359,7 @@ this to be a warning instead of an error.~%"))))))
 
 (defmethod get-filled-regions ((geometry-kernel geometry-kernel) brep)
   (remove nil (mapcar #'(lambda (r)
-                          (when (equal 0 (iw-region-is-void r))
+                          (when (zerop (iw-region-is-void r))
                             r))
                       (get-non-infinite-regions geometry-kernel brep))))
 
@@ -1493,8 +1525,13 @@ answer them (*lamina-edges-unanswered*)."
   (let ((format (ecase format 
                   (:ascii iw-file-type#iw-ascii)
                   (:binary iw-file-type#iw-binary))))
-    (uffi:with-cstring (cfile-name file-name)
-      (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
+    ;; Until 2026-12-05 the status was not looked at, and a file that could
+    ;; not be opened or not written whole was no error.
+    (let ((status (uffi:with-cstring (cfile-name file-name)
+                    (iwpolybrep-write-to-stl-file poly-brep cfile-name format))))
+      (when (/= status iw-ok)
+        (error "poly-brep-write-to-stl-file: IwStatus not OK (~a) for ~a" status file-name))
+      (values))))
   
 (defmethod poly-brep-get-brep-mesh ((geometry-kernel geometry-kernel) native-poly-brep)
   ;;
@@ -1545,9 +1582,7 @@ answer them (*lamina-edges-unanswered*)."
       (let ((iw-status 
              (iwbrep-createfacesfromsurface 
               brep surface 
-              (symbol-value 
-               (glisp:intern (make-keyword 
-                        (string-append "iw-continuity-type#iw-ct-" (string continuity-type))) :smlib))
+              (kernel-continuity-type continuity-type)
               new-faces)))
         (when (/= iw-status iw-ok)
           (error "iwbrep-createfacesfromsurface: IwStatus not OK"))

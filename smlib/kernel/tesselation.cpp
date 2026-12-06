@@ -13,6 +13,8 @@
  */
 
 
+#include <fstream>
+
 #include <SmTypes.h>
 #include <SmSmlibAll.h>
 #include <nurbs.h>
@@ -273,9 +275,38 @@ extern "C" {
   */
 
   
+  /* The kernel's entry that takes a file name (usd-brep,
+     SmPolyBrep::WriteToSTLFile in src/SmPoly.cpp, and the SmPolygonSLAOutput
+     it writes through in src/SmGraphicsExtern.cpp) opens the file and never
+     asks whether it opened, or whether anything it wrote arrived: for a
+     file it cannot open it answers SM_SUCCESS and writes nothing.  So the
+     file is opened here, the way that entry opens it, and handed to the
+     kernel's entry that takes a stream; SM_ERR is answered for a file that
+     does not open and for a stream that has failed by the time it is
+     closed.  Until 2026-12-05 this called the entry that takes the name,
+     and such a write was a success. */
   SM_EXPORT SmStatus IwPolyBrep_WriteToSTLFile (SmPolyBrep * polybrep, char const * filename, SmFileType format)
   {
-    return(polybrep->WriteToSTLFile(filename, format));
+    std::ofstream out;
+    if (format == SM_ASCII)
+      {
+        out.open(filename, std::ios::out);
+        out.setf(std::ios::fixed);
+        out.precision(14);
+      }
+    else
+      {
+        out.open(filename, std::ios::out | std::ios::binary);
+      }
+    if (!out.is_open()) return SM_ERR;
+
+    SmStatus status = polybrep->WriteToSTLFile(out, format);
+
+    // The kernel closes the stream when it has written all of it, and
+    // leaves it open when it gives up part way.
+    if (out.is_open()) out.close();
+    if (status == SM_SUCCESS && out.fail()) status = SM_ERR;
+    return status;
   }
 
   SM_EXPORT SmStatus IwPolyBrep_OutputBrepMesh (SmPolyBrep * polybrep, 

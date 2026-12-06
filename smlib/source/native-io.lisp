@@ -37,59 +37,64 @@
 ;;
 (defmethod read-native-file ((geometry-kernel geometry-kernel) file-name 
 			     &key quiet? (file-type :ascii) (sew-and-shrink-breps? nil))
-
-  (let ((curves (make-tarraycurvep)) 
-	(surfaces (make-tarraysurfacep)) 
-	(trees (make-tarraylong)) 
-	(breps (make-tarraybrepp))
-
-        (format (ecase file-type
+  ;;
+  ;; The four arrays are made here for the one call and go back here
+  ;; however this is left.  What the kernel puts in them is the caller's,
+  ;; whatever status it answers.
+  ;;
+  ;; A read that fails has filled the arrays as far as it got (usd-brep,
+  ;; SmBrepData::ReadPartFromDB in src/SmBrepData.cpp): each array is sized
+  ;; at once, its places null; a curve or a surface is put in its place
+  ;; when the whole of it has been read; a brep is made and put in its
+  ;; place before it is read; and the first error returns, with nothing
+  ;; there to delete what was read before it.  So after a bad status every
+  ;; curve, surface and brep that is in the arrays is deleted here, the
+  ;; places still null passed over.  Until 2026-12-05 the error was
+  ;; signaled with the four arrays and all that was in them left allocated:
+  ;; 213 bytes for each read of a file that is not there, and for each read
+  ;; of a file cut short all of the file that came before the cut (61 kB
+  ;; for half, and 117 kB for nine tenths, of a file of 104 kB with two
+  ;; curves, two surfaces and three boxes; measured on SBCL).
+  ;;
+  ;; After a good status each curve, surface and brep is given its
+  ;; finalizer before anything else is done that can signal an error.
+  ;; Until then a brep that could not be sewn left the arrays, that brep
+  ;; and the breps after it.
+  ;;
+  (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
-    
-    (let ((status (iwbrepdata-read-part-from-file (iw-context geometry-kernel) 
-						  (file-name-cstring file-name)
-						  curves surfaces trees breps format)))
-
-      (when (/= status iw-ok)
-	(error "read-native-file: IwStatus not OK"))
-      (unless quiet? (format t "Native data read from ~a.~%" file-name))
-      (let ((result (list :curves (mapcar #'(lambda(curve) 
-					      (let ((curve (tag-pointer curve 'iw-curve)))
-						(finalize curve #'(lambda(obj)
-								    (delete-iwcurve obj)))
-						curve))
-					  (extract-tarraycurvep curves)) 
-			  
-			  :trees (extract-tarraylong trees)
-			  
-			  :surfaces (mapcar #'(lambda(surface) 
-						(let ((surface (tag-pointer surface 'iw-surface)))
-						  (finalize surface #'(lambda(obj)
-									(delete-iwsurface obj)))
-						  surface))
-					    (extract-tarraysurfacep surfaces))
-			  
-			  
-			  :breps (mapcar #'(lambda(brep) 
-					     (when sew-and-shrink-breps?
-					       (let ((status (iwbrep-sew-and-orient brep)))
-						 (when (/= status iw-ok) (error "Could not sew and orient imported brep.~%"))))
-					     (let ((brep (tag-pointer brep 'iw-brep)))
-					       (finalize brep #'(lambda(obj)
-								  (delete-iwbrep obj)))
-					       brep))
-					 (extract-tarraybrepp breps)))))
-
-	
-	(delete-tarraycurvep curves) 
-	(delete-tarraysurfacep surfaces)
-	(delete-tarraylong trees)
-	(delete-tarraybrepp breps)
-
-	
-	
-	result))))
+    (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
+      (with-native-array (surfaces (make-tarraysurfacep) delete-tarraysurfacep)
+        (with-native-array (trees (make-tarraylong) delete-tarraylong)
+          (with-native-array (breps (make-tarraybrepp) delete-tarraybrepp)
+            (let ((status (iwbrepdata-read-part-from-file (iw-context geometry-kernel) 
+                                                          (file-name-cstring file-name)
+                                                          curves surfaces trees breps format)))
+              (when (/= status iw-ok)
+                (mapc #'delete-iwcurve (remove-if #'null-pointer-p (extract-tarraycurvep curves)))
+                (mapc #'delete-iwsurface (remove-if #'null-pointer-p (extract-tarraysurfacep surfaces)))
+                (mapc #'delete-iwbrep (remove-if #'null-pointer-p (extract-tarraybrepp breps)))
+                (error "read-native-file: IwStatus not OK (~a) for ~a" status file-name))
+              (flet ((owned (pointers type delete)
+                       (mapcar #'(lambda (pointer)
+                                   (let ((pointer (tag-pointer pointer type)))
+                                     (finalize pointer delete)
+                                     pointer))
+                               pointers)))
+                (let ((result (list :curves (owned (extract-tarraycurvep curves) 'iw-curve
+                                                   #'(lambda (obj) (delete-iwcurve obj)))
+                                    :trees (extract-tarraylong trees)
+                                    :surfaces (owned (extract-tarraysurfacep surfaces) 'iw-surface
+                                                     #'(lambda (obj) (delete-iwsurface obj)))
+                                    :breps (owned (extract-tarraybrepp breps) 'iw-brep
+                                                  #'(lambda (obj) (delete-iwbrep obj))))))
+                  (when sew-and-shrink-breps?
+                    (dolist (brep (getf result :breps))
+                      (let ((status (iwbrep-sew-and-orient brep)))
+                        (when (/= status iw-ok) (error "Could not sew and orient imported brep.~%")))))
+                  (unless quiet? (format t "Native data read from ~a.~%" file-name))
+                  result)))))))))
       
 
 (defmethod read-brep-from-file ((geometry-kernel geometry-kernel) file-name &key finalize-on )

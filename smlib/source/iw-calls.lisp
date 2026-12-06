@@ -57,7 +57,12 @@
 (uffi:def-foreign-type iw-tarraygdlfacedatap '(* void))
 
 (uffi:def-foreign-type iw-status :unsigned-long)
-(uffi:def-foreign-type iw-orientationtype :unsigned-long)
+;; The kernel's enums are ints of four bytes (usd-brep; so the compiler says
+;; of each one that is sent from here).  This one is SmOrientType, and an
+;; argument that is another enum of the kernel is declared :int where it has
+;; no type of its own here.  Until 2026-12-05's sixth round this was an
+;; unsigned long, as were three such arguments.
+(uffi:def-foreign-type iw-orientationtype :int)
 
 ;; The kernel's SmBoolean is an int (usd-brep, inc/SmTypes.h): four bytes
 ;; where c-boolean, which is NLib's NL_BOOLEAN, is a long of eight.  A
@@ -67,6 +72,20 @@
 ;; first and read through a mask): what was read then had four bytes the
 ;; kernel had never written, and whatever was in memory there decided the
 ;; answer.
+;;
+;; An entry that returns an SmBoolean is declared as returning this type
+;; too, and its answer is true when it is not zero, as in C.  The three
+;; there are (IwBrep_BrepIntersect_or_not, IwBrep_AssertValid and
+;; IwRegion_IsVoid) were declared c-boolean until 2026-12-05's sixth round:
+;; eight bytes were read of a register of which the callee is only bound to
+;; set four.
+;;
+;; An argument the kernel takes as an SmBoolean is declared so as well.
+;; Seventeen were c-boolean until that round, and two more that are read
+;; only with the feature smlib-hcr.  For those nothing changes in what the
+;; callee gets on x86-64 or arm64 Linux: an integer argument of either size
+;; is handed over in a register or a stack place of eight bytes, of which
+;; the callee reads the lower four.
 (uffi:def-foreign-type sm-boolean :int)
 (uffi:def-foreign-type iw-face '(* void))
 (uffi:def-foreign-type iw-shell '(* void))
@@ -88,6 +107,43 @@
 (uffi:def-foreign-type iw-assertreport '(* void))
 
 
+;;
+;; The lists below are the kernel's own enums (usd-brep: SmFileType and
+;; SmContinuityType in inc/SmTypes.h, SmCurvePropertyType in
+;; inc/SmCurveTypes.h, SmSolverOperationType and SmBooleanOperationType in
+;; inc/SmCoreTypes.h), and a name here has the number of the name it
+;; stands for there.  def-enum counts from 0 as C does, so a list that is
+;; not written with its numbers has the kernel's names in the kernel's
+;; order from the first, with none left out before the last it has; the
+;; kinds of continuity are numbered in the kernel's header and so they
+;; are here.
+;;
+;; Until 2026-12-05 four of the lists lacked names the kernel has, and
+;; every name after a missing one was sent as the number of another:
+;;
+;;   curve property     :iw-cp-point-inversion was 23, which is the
+;;                      kernel's DISTANCE_TO_POINT; it is 25.
+;;   solver operation   3D_SIGNED_DIRECTED_MAXIMIZE and the three kinds of
+;;                      projected intersection were missing: the names from
+;;                      :iw-so-signed-directed-minimize to
+;;                      :iw-so-projected-intersect were one too low, and
+;;                      those from :iw-so-angle-minimize on four too low.
+;;   continuity         the kernel's list starts with UNDEFINED and has the
+;;                      G3 kinds: every name was too low, by one up to
+;;                      :iw-ct-g1-g2 (:iw-ct-c0 was DISCONTINUOUS, so a brep
+;;                      asked of a surface with a crease was one face) and
+;;                      by two to five after it.
+;;   boolean operation  :extract_separate was 7, which is IMPRINT; it is 9.
+;;
+;; The file types were right, and so was boolean-operation, which is no
+;; enum of the kernel: its numbers are the ones the kernel's merge of a
+;; list of breps takes for its operation (SmMerge::merge_breps in
+;; src/SmMerge.cpp: 0 union, 1 intersection, 2 difference, 3 merge), which
+;; are not those of SmBooleanOperationType.  merge-breps looks them up by
+;; name.
+;; smlib-kernel-interface-test (regression/surf/source/) holds every name
+;; here against the kernel's number.
+;;
 (uffi:def-enum iw-file-type
     (:iw-ascii :iw-binary))
 
@@ -96,32 +152,45 @@
      :iw-cp-radius-of-curvature :iw-cp-first-derivative-length
      :iw-cp-parallel-to-vector :iw-cp-silhouette-vector
      :iw-cp-silhouette-point :iw-cp-x-normal
-     :iw-cp-y-normal :iw-cp-z-normal    
+     :iw-cp-y-normal :iw-cp-z-normal
      :iw-cp-xyz-normal :iw-cp-minimize-first-derivative
      :iw-cp-maximize-first-derivative :iw-cp-minimize-radius-of-curvature
      :iw-cp-maximize-radius-of-curvature :iw-cp-plane-classify
      :iw-cp-plane-intersection :iw-cp-minimize-angle-to-plane
      :iw-cp-minimize-directed-angle :iw-cp-minimize-ccw-angle
      :iw-cp-projected-point-minimize :iw-cp-projected-point-maximize
-     :iw-cp-cylinder-intersection :iw-cp-point-inversion))
+     :iw-cp-cylinder-intersection :iw-cp-distance-to-point
+     :iw-cp-tangent-to-circle :iw-cp-point-inversion
+     :iw-cp-maxima-to-line :iw-cp-maxima-to-plane
+     :iw-cp-projected-tangent-through-point))
 
 (uffi:def-enum iw-solver-operation-type
     (:iw-so-intersect :iw-so-intersect-wireframe :iw-so-intersection-test
      :iw-so-minimize :iw-so-maximize :iw-so-normalize :iw-so-at-distance
      :iw-so-find :iw-so-rayfire :iw-so-3d-signed-directed-minimize
+     :iw-so-3d-signed-directed-maximize
      :iw-so-signed-directed-minimize :iw-so-directed-minimize
      :iw-so-directed-maximize :iw-so-projected-minimize
      :iw-so-projected-maximize :iw-so-projected-intersect
+     :iw-so-rotated-projected-intersect :iw-so-perspective-intersect
+     :iw-so-surface-projected-intersect
      :iw-so-angle-minimize :iw-so-signed-angle-minimize
-     :iw-so-projected-tangency :iw-so-signed-pivot-minimize))
+     :iw-so-projected-tangency :iw-so-signed-pivot-minimize
+     :iw-so-projected-tangent-through-point))
 
 
 (uffi:def-enum iw-continuity-type
-    (:iw-ct-discontinuous :iw-ct-c0 :iw-ct-g1 :iw-ct-g1r :iw-ct-g1-g2 :iw-ct-c1 :iw-ct-c1-g2  :iw-ct-c1-c2 :iw-ct-cinfinity))
+    ((:iw-ct-undefined 0) (:iw-ct-discontinuous 1) (:iw-ct-c0 2)
+     (:iw-ct-g1 3) (:iw-ct-g1r 4) (:iw-ct-g1-g2 5) (:iw-ct-g1-g2-g3 6)
+     (:iw-ct-c1 7) (:iw-ct-c1-g2 8) (:iw-ct-c1-g2-g3 9)
+     (:iw-ct-c1-c2 10) (:iw-ct-c1-c2-g3 11) (:iw-ct-c1-c2-c3 12)
+     (:iw-ct-cinfinity 13)))
 
 
-(uffi:def-enum iw-boolean-operation-type (:unknown :union :intersection :difference 
-                                          :exclusive_or :merge :partial_merge :extract_separate))
+(uffi:def-enum iw-boolean-operation-type (:unknown :union :intersection :difference
+                                          :exclusive_or :merge :partial_merge
+                                          :imprint :imprint_classify
+                                          :extract_separate :slice))
 
 (uffi:def-enum boolean-operation (:union :intersection :difference :merge))
 
@@ -180,8 +249,12 @@
 (uffi:def-function ("IwExtent3d_finalize" delete-iwextent3d) ((a iw-extent3d)) :returning x-void)
 (uffi:def-function ("IwExtent3d_getMax" iw-extent3d_getMax) ((a iw-extent3d)) :returning iw-point3d)
 (uffi:def-function ("IwExtent3d_getMin" iw-extent3d_getMin) ((a iw-extent3d)) :returning iw-point3d)
+;; The C function takes three doubles, a place along each of the extent's
+;; sides from 0 to 1, and answers a new point that is the caller's to
+;; delete.  Two were declared until 2026-12-05, which left the third to
+;; whatever its register held.  Nothing calls this.
 (uffi:def-function ("IwExtent3d_Evaluate" iw-extent3d-evaluate) 
-    ((extent iw-extent3d) (u :double) (v :double)) :returning iw-point3d)
+    ((extent iw-extent3d) (x :double) (y :double) (z :double)) :returning iw-point3d)
 
 
 ;;;iwpoint2d
@@ -205,8 +278,8 @@
 
 
 (uffi:def-function ("IwBSplineCurve_CreateCardinalSpline" iwbsplinecurve-createcardinalspline)
-    ((a iw-context) (b iw-tarraypoint3d) (c iw-tarraydouble) (d c-boolean) (e (* iw-bsplinecurve))
-     (f :unsigned-long)
+    ((a iw-context) (b iw-tarraypoint3d) (c iw-tarraydouble) (d sm-boolean) (e (* iw-bsplinecurve))
+     (f :int) ; an SmCurveParameterizationType
      )
   :returning iw-status)
 
@@ -275,8 +348,8 @@
      (break-parameters iw-tarraydouble)
      (tolerance :double)
      (achieved-tolerance (* :double))
-     (create-analytics? c-boolean)
-     (match-parameterization? c-boolean))
+     (create-analytics? sm-boolean)
+     (match-parameterization? sm-boolean))
   :returning iw-bsplinecurve)
 
  
@@ -368,7 +441,7 @@
 ;; FLAG -- remove in 1577
 ;;
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface" iwsplinesurface_createskinnedsurface) 
-    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized c-boolean) 
+    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized sm-boolean) 
 		    (c iw-bsplinecurve) 
 		    (d :unsigned-long) (e :double))
   :returning iw-bsplinesurface)
@@ -376,7 +449,7 @@
 
 #+nil
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface2" iwsplinesurface_createskinnedsurface2) 
-    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized c-boolean) 
+    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized sm-boolean) 
 		    (c iw-bsplinecurve) (c2 iw-bsplinecurve)
 		    (d :unsigned-long) (e :double))
   :returning iw-bsplinesurface)
@@ -385,13 +458,13 @@
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface3" iwsplinesurface_createskinnedsurface3) 
     ((a iw-context) 
      (b iw-tarraybsplinecurvep) 
-     (synchronized c-boolean) 
+     (synchronized sm-boolean) 
      (c iw-bsplinecurve) 
      (c2 iw-bsplinecurve) 
      (d :unsigned-long) 
      (e :double) 
      (f iw-tarraydouble)
-     (g c-boolean)
+     (g sm-boolean)
      )
   :returning iw-bsplinesurface)
 
@@ -425,8 +498,8 @@
 
 (uffi:def-function ("IwSurface_EvaluateGeometric" iwsurface-evaluate-geometric) ((surface iw-surface)
 										 (point2d iw-point2d)
-										 (u-from-left c-boolean)
-										 (v-from-left c-boolean)
+										 (u-from-left sm-boolean)
+										 (v-from-left sm-boolean)
 										 (gaussian-curvature (* :double))
 										 (normal-curvature (* :double))
 										 (principle-curvature-1 (* :double))
@@ -450,7 +523,8 @@
 										      (vmin (* :double))
 										      (umax (* :double))
 										      (vmax (* :double)))
-  :returning iw-status)
+  ;; the C function is void (declared as answering a status until 2026-12-05)
+  :returning x-void)
 
 
 
@@ -488,7 +562,7 @@
      (context iw-context)
      (extent iw-extent2d)
      (eye-point-or-vector iw-point3d)
-     (perspective c-boolean)
+     (perspective sm-boolean)
      (approximation-tolerance (* :double))
      (angle-tolerance-radians (* :double))
      (3d-silhouette-curves iw-tarraycurvep)
@@ -533,10 +607,10 @@
 (uffi:def-function ("IwMerge_ManifoldBoolean" merge-manifold-boolean) ((merge iw-merge) (operation :int) (brep-pointer (* iw-brep)))
   :returning iw-status)
 
-(uffi:def-function ("IwMerge_ManifoldBoolean2" merge-manifold-boolean2) ((merge iw-merge) (operation :int) (manifold? c-boolean))
+(uffi:def-function ("IwMerge_ManifoldBoolean2" merge-manifold-boolean2) ((merge iw-merge) (operation :int) (manifold? sm-boolean))
   :returning iw-brep)
 
-(uffi:def-function ("IwMerge_ManifoldSeparate" merge-manifold-separate) ((merge iw-merge) (manifold? c-boolean))
+(uffi:def-function ("IwMerge_ManifoldSeparate" merge-manifold-separate) ((merge iw-merge) (manifold? sm-boolean))
   :returning iw-tarraybrepp)
 
 
@@ -591,7 +665,7 @@
 
 (uffi:def-function ("IwBrep_MakeManifold" iwbrep-make-manifold) ((brep iw-brep)
 								 (regions-to-keep iw-tarrayregionp)
-								 (keep-internal-faces c-boolean))
+								 (keep-internal-faces sm-boolean))
   :returning iw-status)
 
 (uffi:def-function ("IwBrep_BrepIntersect" iwbrep-brep-intersect) ((brep iw-brep)
@@ -613,20 +687,20 @@
      (angle-tolerance :double)
      (curves iw-tarraycurvep)
      (points iw-tarraypoint3d))
-  :returning c-boolean)
+  :returning sm-boolean)
 
 
 
 (uffi:def-function ("IwBrep_Copy" iwbrep-copy) ((context iw-context) (brep iw-brep)) :returning iw-brep)
 
-(uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning c-boolean)
+(uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning sm-boolean)
  
 (uffi:def-function ("IwBrep_AssertValid2" iwbrep-assert-valid2) ((brep iw-brep) (ass-array (* iw-assertarray)))
   :returning c-boolean)
 
 (uffi:def-function ("IwBrep_ValidateAndUpdateTolerances" iwbrep-validate-and-update-tolerances)
     ((brep iw-brep)
-     (bValidateOnly c-boolean)
+     (bValidateOnly sm-boolean)
      (rbTolerancesViolatedOrUpdated (* sm-boolean))
      (rdMaxEdgeUVTrimCurveGap (* :double))
      (rdMaxVertexEdgeGap (* :double))
@@ -641,7 +715,7 @@
      (dSrfTessAngle :double) 
      (dMax3DEdge :double) 
      (dMaxAspect :double)
-     (bSmoothResults c-boolean) 
+     (bSmoothResults sm-boolean) 
      (rbFailedFaces (* sm-boolean))
      (rlNumLamina (* :unsigned-long))
      )
@@ -653,8 +727,13 @@
   :returning x-void)
 
 
+;; Answers the kernel's status, and a bad one as well when the file could
+;; not be opened or not all of it could be written (the kernel's own entry
+;; that takes a file name answers success for those; see the wrapper in
+;; kernel/tesselation.cpp).  Declared without an answer until 2026-12-05.
 (uffi:def-function ("IwPolyBrep_WriteToSTLFile" iwpolybrep-write-to-stl-file) 
-    ((poly-brep iw-poly-brep) (file-name :cstring) (format iw-file-type)))
+    ((poly-brep iw-poly-brep) (file-name :cstring) (format iw-file-type))
+  :returning iw-status)
 
 
 (uffi:def-function ("IwPolyBrep_OutputBrepMesh" iwpolybrep-get-brep-mesh)
@@ -686,7 +765,7 @@
 (uffi:def-function ("IwBrep_MakeFaceWithCurves" iwbrep-makefacewithcurves) 
     ((a iw-brep) (pr iw-region) (cl iw-tarrayulong) (d iw-tarraycurvep) (e iw-tarraybsplinecurvep)
 		 (f iw-tarrayorientationtype) (g iw-tarraypoint3d) (h iw-bsplinesurface) (i iw-extent2d)
-		 (j :unsigned-long) (k (* iw-region)) (l (* iw-shell)) (m (* iw-face))) :returning iw-status)
+		 (j iw-orientationtype) (k (* iw-region)) (l (* iw-shell)) (m (* iw-face))) :returning iw-status)
 
 (uffi:def-function ("IwBrep_CreatePlanarSectionCurves" iwbrep-createplanarsectioncurves)
     ((brep iw-brep)
@@ -698,7 +777,7 @@
      (section-curves-3D iw-tarraycurvep)
      (section-curves-UV iw-tarraycurvep)
      (faces-of-uv-curves iw-tarrayfacep)
-     (force-uv-classify c-boolean))
+     (force-uv-classify sm-boolean))
   :returning iw-status)
 
 
@@ -718,7 +797,7 @@
 (uffi:def-function ("IwBrep_GetRegions" iw-brep-get-regions) ((brep iw-brep) (regions iw-tarrayregionp)) :returning x-void)
 (uffi:def-function ("IwBrep_GetShells" iw-brep-get-shells) ((brep iw-brep) (shells iw-tarrayshellp)) :returning x-void)
 (uffi:def-function ("IwRegion_GetShells" iw-region-get-shells) ((region iw-region) (shells iw-tarrayshellp)) :returning x-void)
-(uffi:def-function ("IwRegion_IsVoid" iw-region-is-void) ((region iw-region)) :returning c-boolean)
+(uffi:def-function ("IwRegion_IsVoid" iw-region-is-void) ((region iw-region)) :returning sm-boolean)
 
 
 (uffi:def-function ("IwBrep_Fillet" iw-brep-fillet) 
@@ -927,8 +1006,9 @@
 (uffi:def-function ("IwTArrayIwOrientationType_IwTArrayIwOrientationType" new-tarrayorientationtype) ((c iw-context)) :returning iw-tarrayorientationtype)
 (uffi:def-function ("IwTArrayIwOrientationType_finalize" delete-tarrayorientationtype) ((a iw-tarrayorientationtype)) :returning x-void)
 (uffi:def-function ("IwTArrayIwOrientationType_GetSize" tarrayorientationtype-getsize) ((a iw-tarrayorientationtype)) :returning :unsigned-long)
-(uffi:def-function ("IwTArrayIwOrientationType_GetAt" tarrayorientationtype-getat) ((a iw-tarrayorientationtype) (i :unsigned-long)) :returning :unsigned-long)
-(uffi:def-function ("IwTArrayIwOrientationType_Add" tarrayorientationtype-add) ((a iw-tarrayorientationtype) (d :unsigned-long)) :returning :unsigned-long)
+;; returns an SmOrientType, an enum of four bytes (declared :unsigned-long until 2026-12-05)
+(uffi:def-function ("IwTArrayIwOrientationType_GetAt" tarrayorientationtype-getat) ((a iw-tarrayorientationtype) (i :unsigned-long)) :returning :int)
+(uffi:def-function ("IwTArrayIwOrientationType_Add" tarrayorientationtype-add) ((a iw-tarrayorientationtype) (d iw-orientationtype)) :returning :unsigned-long)
 
 ;;tarraypoint3d
 (uffi:def-function ("IwTArrayIwPoint3d_IwTArrayIwPoint3d" new-tarraypoint3d) ((c iw-context)) :returning iw-tarraypoint3d)
@@ -1092,7 +1172,7 @@
 
 (uffi:def-function ("IwBrep_MakeOffsetBrep" iwbrep-makeoffsetbrep)
     ((context iw-context) (brep iw-brep) 
-     (distance :double)  (extended-offset-p c-boolean) (self-intersect-p c-boolean))
+     (distance :double)  (extended-offset-p sm-boolean) (self-intersect-p sm-boolean))
   :returning iw-brep)
 
 (uffi:def-function ("IwBrep_MakeShelledBrep" iwbrep-makeshelledbrep)
@@ -1127,7 +1207,7 @@
 
 
 (uffi:def-function ("IwBSplineCurve_CreateDegreeElevatedCurve" iwbsplinecurve-createdegreeelevatedcurve)
-    ((context iw-context) (curve iw-bsplinecurve) (target-degree :unsigned-long))
+    ((context iw-context) (curve iw-bsplinecurve) (target-degree :int))
   :returning iw-status)
 
 
@@ -1144,8 +1224,8 @@
      (view-vector iw-point3d)
      (tolerance :double)
      (angle-tolerance-radians :double)
-     (display-seams c-boolean)
-     (display-smooth-edges c-boolean)
+     (display-seams sm-boolean)
+     (display-smooth-edges sm-boolean)
      (visible-curves iw-tarraycurvep))
   :returning iw-status)
 
