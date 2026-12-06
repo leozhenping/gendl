@@ -655,13 +655,21 @@ to use for intersecting.\")"
 (define-object brep-from-surface (brep)
   
   :input-slots (surface (end-caps? nil)
-                sew-and-orient-brep?)
+                sew-and-orient-brep?
+
+                ("Keyword symbol. The kind of continuity at which the surface is split into faces:
+the brep gets a face for each piece of the surface between places where the surface is no smoother
+than this.  One of <tt>:discontinuous</tt>, <tt>:c0</tt>, <tt>:g1</tt>, <tt>:g1r</tt>, <tt>:g1-g2</tt>,
+<tt>:c1</tt>, <tt>:c1-g2</tt>, <tt>:c1-c2</tt>, <tt>:cinfinity</tt>.  With <tt>:c0</tt> a surface is split
+along each crease; with <tt>:discontinuous</tt> it is not split and the brep has one face, creases and
+all.  Not used with <tt>end-caps?</tt>.  Defaults to <tt>:c0</tt>."
+                 continuity-type :c0))
   
   :computed-slots 
   ((%native-brep% 
     (let ((brep (make-brep (the geometry-kernel) :tolerance (the brep-tolerance))))
       (make-faces-from-surface (the geometry-kernel) brep (the surface) 
-                               :continuity-type :c0
+                               :continuity-type (the continuity-type)
                                :end-caps? (the end-caps?))
 
 

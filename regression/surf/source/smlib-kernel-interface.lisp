@@ -33,6 +33,9 @@
 ;;                    cubic with a double knot, is one.  Until then :c0
 ;;                    reached the kernel as its DISCONTINUOUS and the
 ;;                    creased surface came back as one face.
+;;                    brep-from-surface takes the kind as its
+;;                    continuity-type input: asked for :discontinuous, the
+;;                    creased surface is one face again.
 ;;   :curve-split-by-continuity  the pieces of a subdivided-curve for each
 ;;                    of the nine kinds of continuity it offers, for a
 ;;                    cubic with a corner, a double knot and a single knot:
@@ -217,10 +220,10 @@ that *ki-enums* does not hold."
                    (length (apply #'kernel-call '#:make-faces-from-surface
                                   (kernel-call '#:make-brep :tolerance 1d-5) surface continuity))
                  (error () :signaled)))
-             (of-brep (surface)
+             (of-brep (surface &rest continuity)
                (handler-case
-                   (the-object (make-object 'surf::brep-from-surface :geometry-kernel kernel
-                                            :surface surface :sew-and-orient-brep? nil)
+                   (the-object (apply #'make-object 'surf::brep-from-surface :geometry-kernel kernel
+                                      :surface surface :sew-and-orient-brep? nil continuity)
                                faces number-of-elements)
                  (error () :signaled)))
              (wanted (got want)
@@ -240,7 +243,13 @@ that *ki-enums* does not hold."
              :double-knot-at-c0 (wanted (faces double-knot :continuity-type :c0) 1)
              :double-knot-at-cinfinity (wanted (faces double-knot :continuity-type :cinfinity) 2)
              :brep-from-creased-surface (wanted (of-brep creased) 2)
-             :brep-from-flat-surface (wanted (of-brep flat) 1))
+             :brep-from-flat-surface (wanted (of-brep flat) 1)
+             ;; brep-from-surface's own input for the kind of continuity
+             :brep-from-creased-surface-at-c0 (wanted (of-brep creased :continuity-type :c0) 2)
+             :brep-from-creased-surface-unsplit
+             (wanted (of-brep creased :continuity-type :discontinuous) 1)
+             :brep-from-double-knot-at-cinfinity
+             (wanted (of-brep double-knot :continuity-type :cinfinity) 2))
             :curve-split-by-continuity
             (nf-offenders
              :pieces (wanted (mapcar #'(lambda (continuity-type) (ki-pieces kernel curve continuity-type))
