@@ -24,6 +24,11 @@
   ;; and so was a file type there is not, which was looked at only after
   ;; the arrays were made.
   ;;
+  ;; FILE-TYPE is :ascii for the kernel's text file or :binary for its
+  ;; binary one (45.7 kB where the text is 104.2 kB, for the two curves,
+  ;; two surfaces and three boxes above).  Until 2026-12-06 it was ignored
+  ;; on the way to the kernel, and :binary wrote the text file.
+  ;;
   (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
@@ -51,6 +56,21 @@
                 (error "write-native-file: IwStatus not OK (~a) for ~a" status file-name))
               (unless quiet? (format t "Native SMLib file written to ~a.~%" file-name)))))))))
   
+(defun native-file-binary-p (file-name)
+  "True when the file FILE-NAME begins as a binary file of the kernel's own
+format does, with a zero byte among its first eight; nil for any other file
+and where there is none that can be opened.  A binary file begins with a
+count written as eight bytes, which is the number of its curves and 42
+million more (usd-brep, SmBrepData::WritePartToDB in src/SmBrepData.cpp and
+SmDatabaseIO::WriteLong in src/SmDatabaseIO.cpp), so four of the eight are
+zero; a text file begins with a line of text."
+  (ignore-errors
+    (with-open-file (in file-name :element-type '(unsigned-byte 8) :if-does-not-exist nil)
+      (when in
+        (let* ((bytes (make-array 8 :element-type '(unsigned-byte 8)))
+               (count (read-sequence bytes in)))
+          (and (find 0 bytes :end count) t))))))
+
 ;;
 ;;FLAG -- add support for Boolean Trees
 ;;
@@ -80,9 +100,23 @@
   ;; Until then a brep that could not be sewn left the arrays, that brep
   ;; and the breps after it.
   ;;
+  ;; The kernel reads the file as the type it is told and does not find
+  ;; out which a file is.  Told that a binary file is text it answers
+  ;; success and nothing read, and what it does with text it is told is
+  ;; binary depends on the text; so a file that does not begin as its
+  ;; FILE-TYPE does is an error here, before the kernel is called.  Until
+  ;; 2026-12-06 :file-type was ignored on the way to the kernel, which read
+  ;; and wrote text whatever was asked for.
+  ;;
   (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
+    (when (probe-file file-name)
+      (let ((binary? (native-file-binary-p file-name)))
+        (unless (eq binary? (eq file-type :binary))
+          (error "read-native-file: ~a is ~:[not a binary file~;a binary file~]; ~
+                  it cannot be read with :file-type ~s"
+                 file-name binary? file-type))))
     (with-native-array (curves (make-tarraycurvep) delete-tarraycurvep)
       (with-native-array (surfaces (make-tarraysurfacep) delete-tarraysurfacep)
         (with-native-array (trees (make-tarraylong) delete-tarraylong)

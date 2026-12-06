@@ -70,6 +70,21 @@
 ;;                    the point at a quarter, a half and three quarters is
 ;;                    (1/2 2 6).  Until then two places were declared, and
 ;;                    nothing calls it.
+;;   :native-file-types  a file of the kernel's own format is written and
+;;                    read as the type asked for.  A curve, a surface and
+;;                    a box written with :file-type :ascii begin with a
+;;                    line of text; written with :file-type :binary they
+;;                    are other bytes that begin as a binary file does
+;;                    (native-file-binary-p).  Each file read as its own
+;;                    type gives the curve, the surface and the box back:
+;;                    the control points, weights and knots (to the last
+;;                    bit from the binary file, to 1e-12 from the text),
+;;                    six faces and the box's volume.  Each read as the
+;;                    other type is an error.  Until 2026-12-06's seventh
+;;                    round the type was ignored on the way to the kernel
+;;                    and :binary wrote and read the text file.  The
+;;                    binary cases need a kernel library built from that
+;;                    round's wrapper or later.
 ;;
 ;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
 ;; those of smlib-natives-freed-test are used here).  A process without the
@@ -136,7 +151,8 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
 
 (defparameter *ki-cases*
   '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity
-    :boolean-answers-read :failed-stl-write-signaled :extent-evaluated)
+    :boolean-answers-read :failed-stl-write-signaled :extent-evaluated
+    :native-file-types)
   "The cases of smlib-kernel-interface-test, in the order it answers them.")
 
 (defun ki-enum-numbers ()
@@ -359,6 +375,93 @@ that *ki-enums* does not hold."
                     (list :got got :wanted '(0.5d0 2d0 6d0))))
             (error () :signaled)))))
 
+(defun ki-native-file-checks (kernel)
+  "Plist of :native-file-types."
+  (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+         (curve (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                             :control-points (list (make-point 0 0 0) (make-point 1/3 2 0.1)
+                                                   (make-point 3 2/7 -1) (make-point 4 0 pi))))
+         (surface (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                               :control-points (list (list (make-point 0 0 0) (make-point 0 1/3 0))
+                                                     (list (make-point 1 0 0.1) (make-point 1 1 pi)))))
+         (text-file (namestring (glisp:temporary-file :extension "iwp")))
+         (binary-file (format nil "~a-binary" text-file)))
+    (labels ((kernel-call (name &rest arguments)
+               (apply (nf-symbol name) kernel arguments))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want)))
+             (octets (file)
+               (with-open-file (in file :element-type '(unsigned-byte 8))
+                 (let ((octets (make-array (file-length in) :element-type '(unsigned-byte 8))))
+                   (read-sequence octets in)
+                   octets)))
+             (data (object)
+               (multiple-value-list (the-object object b-spline-data)))
+             (alike (got want exact?)
+               (cond ((and (numberp got) (numberp want))
+                      (if exact? (= got want) (< (abs (- got want)) 1d-12)))
+                     ((and (consp got) (consp want))
+                      (and (alike (car got) (car want) exact?) (alike (cdr got) (cdr want) exact?)))
+                     ((and (vectorp got) (vectorp want))
+                      (and (= (length got) (length want))
+                           (every #'(lambda (has is) (alike has is exact?)) got want)))
+                     (t (equal got want))))
+             (same (got want exact?)
+               (if (alike got want exact?) :ok (list :got got :wanted want)))
+             (read-back (file type exact?)
+               ;; :ok when FILE read as TYPE holds what was written
+               (handler-case
+                   (let* ((read (kernel-call '#:read-native-file file :quiet? t :file-type type))
+                          (counts (list (length (getf read :curves)) (length (getf read :surfaces))
+                                        (length (getf read :breps)))))
+                     (if (not (equal counts '(1 1 1)))
+                         (list :curves-surfaces-breps counts)
+                         (nf-offenders
+                          :curve (same (data (make-object 'surf::curve :geometry-kernel kernel
+                                                          :native-curve-iw (first (getf read :curves))))
+                                       (data curve) exact?)
+                          :surface (same (data (make-object 'surf::surface :geometry-kernel kernel
+                                                            :native-surface-iw
+                                                            (first (getf read :surfaces))))
+                                         (data surface) exact?)
+                          :brep (let ((brep (make-object 'surf::brep :geometry-kernel kernel
+                                                         :%native-brep% (first (getf read :breps)))))
+                                  (nf-offenders
+                                   :faces (wanted (the-object brep faces number-of-elements) 6)
+                                   :volume (same (the-object brep volume) (the-object box volume)
+                                                 nil))))))
+                 (error () :signaled)))
+             (refused (file type)
+               (handler-case
+                   (progn (kernel-call '#:read-native-file file :quiet? t :file-type type)
+                          :answered)
+                 (error () :ok))))
+      (unwind-protect
+           (list :native-file-types
+                 (handler-case
+                     (progn
+                       (dolist (file-and-type (list (list text-file :ascii) (list binary-file :binary)))
+                         (kernel-call '#:write-native-file (first file-and-type)
+                                      :curves (list curve) :surfaces (list surface) :breps (list box)
+                                      :quiet? t :file-type (second file-and-type)))
+                       (let ((text (octets text-file)) (binary (octets binary-file))
+                             (binary? (nf-symbol '#:native-file-binary-p)))
+                         (nf-offenders
+                          :text-is-text (wanted (map 'string #'code-char (subseq text 0 2)) "//")
+                          :binary-is-not-the-text (if (equalp text binary) :the-same-bytes :ok)
+                          :begins-as-its-type
+                          (if (and binary? (fboundp binary?))
+                              (wanted (list (funcall binary? text-file) (funcall binary? binary-file))
+                                      '(nil t))
+                              :no-such-function)
+                          :text-read (read-back text-file :ascii nil)
+                          :binary-read (read-back binary-file :binary t)
+                          :binary-read-as-text (refused binary-file :ascii)
+                          :text-read-as-binary (refused text-file :binary))))
+                   (error () :signaled)))
+        (dolist (name (list text-file binary-file))
+          (when (probe-file name) (delete-file name)))))))
+
 (define-object smlib-kernel-interface-test (base-object)
 
   :computed-slots
@@ -371,7 +474,8 @@ that *ki-enums* does not hold."
                          :other-numbers (ki-other-numbers))
                    (ki-continuity-checks (the kernel))
                    (ki-answer-checks (the kernel))
-                   (ki-extent-check)))
+                   (ki-extent-check)
+                   (ki-native-file-checks (the kernel))))
           (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
                (loop for key in *ki-cases* append (list key answer))))))))
 

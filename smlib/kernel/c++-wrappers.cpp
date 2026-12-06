@@ -1403,12 +1403,11 @@
 						 const SmTArray<SmBrep*> & crBreps,
 						 SmFileType eType) {
 
-    //
-    // FLAG -- fix eType to pass correct file type
-    //
+    // The file is written in the format asked for, text (SM_ASCII) or
+    // binary (SM_BINARY).  Until 2026-12-06 eType was ignored here and
+    // every file was written as text.
     return SmBrepData::WritePartToFile (OutputFilename, cr3DCurves, crSurfaces, crBooleanTrees, crBreps, 
-					//eType
-					SM_ASCII);}
+					eType);}
 
 
 
@@ -1420,9 +1419,10 @@
 						  SmTArray<long> & rBooleanTrees, 
 						  SmTArray<SmBrep*> & rBreps,
 						  SmFileType eType) {
-    //
-    // FLAG -- fix eType to pass correct file type
-    //
+    // The file is read as the format named, text (SM_ASCII) or binary
+    // (SM_BINARY): the kernel does not find out for itself which of them a
+    // file is.  Until 2026-12-06 eType was ignored here and every file was
+    // read as text.
 
     // Until 2026-12-05 the name of the file was printed on the C standard
     // output here at every read ("Input file is: ..."), where the caller
@@ -1430,11 +1430,7 @@
     // to be quiet.
 
     return SmBrepData::ReadPartFromFile (crContext, InputFileName, r3DCurves, rSurfaces, rBooleanTrees, rBreps, 
-					 //eType
-					 SM_ASCII 
-
-					 //FALSE
-					 );}
+					 eType);}
 
 
   //SmEdge
