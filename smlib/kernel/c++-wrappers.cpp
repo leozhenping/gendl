@@ -1313,12 +1313,16 @@
   // short.  The brep made for the read is deleted then.  Until 2026-12-05
   // the kernel's status was not looked at, and the brep was answered as
   // the failed read left it, most often empty.
+  //
+  // The file is read as the format named, text (SM_ASCII) or binary
+  // (SM_BINARY).  Until 2026-12-06 every file was read as text here.
   SM_EXPORT SmBrep * IwBrep_ReadFromFile (const SmContext & context,
-					  const char * InputFilename)
+					  const char * InputFilename,
+					  SmFileType eType)
   {
     SmBrep * brep = new(context) SmBrep();
     if (brep == NULL) return NULL;
-    if (brep -> ReadFromFile(context, InputFilename, SM_ASCII) != SM_SUCCESS)
+    if (brep -> ReadFromFile(context, InputFilename, eType) != SM_SUCCESS)
       {
 	delete brep;
 	return NULL;
@@ -1420,8 +1424,28 @@
     // is gone.  Until 2026-12-06 the kernel's default was taken, which adds
     // to the end of a file that is there, and a read gave back only what
     // the first write had put in it.
-    return SmBrepData::WritePartToFile (OutputFilename, cr3DCurves, crSurfaces, crBooleanTrees, crBreps, 
-					eType, TRUE);}
+    //
+    // A write the system did not take is a failure.  The kernel's
+    // SmBrepData::WritePartToFile writes through a C++ stream and never
+    // looks at the stream's state: what is written sits in the stream's
+    // buffer, a write that fails only marks the stream, and the buffer's
+    // last part is written when the stream is closed, by the destructor of
+    // the kernel's local SmDatabaseIOFile, after the status has been
+    // decided.  So it answered success for a file on a device with no
+    // room (/dev/full) and for any write the system refused part way.
+    // Here the same steps are taken (open, then SmBrepData::WritePartToDB),
+    // and then the stream is closed and its state looked at.  A file the
+    // failed write leaves is left as it is.  A file that cannot be opened
+    // answers SM_ERR, as the kernel's own function does.
+    SmDatabaseIOFile sDB;
+    if (sDB.OpenFileForWrite (OutputFilename, eType, TRUE) != SM_SUCCESS) return SM_ERR;
+    SmStatus status = SmBrepData::WritePartToDB (cr3DCurves, crSurfaces, crBooleanTrees, crBreps, sDB);
+    if (status != SM_SUCCESS) return status;
+    std::ofstream * out = (std::ofstream *) sDB.GetOutStreamPtr();
+    if (out == NULL) return SM_ERR;
+    out -> close();
+    if (out -> fail()) return SM_ERR;
+    return SM_SUCCESS;}
 
 
 

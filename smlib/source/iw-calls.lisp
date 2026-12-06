@@ -1193,7 +1193,7 @@
 
 
 (uffi:def-function ("IwBrep_ReadFromFile" iwbrep-readfromfile)
-    ((context iw-context) (file-name :cstring))
+    ((context iw-context) (file-name :cstring) (type iw-file-type))
   :returning iw-brep)
 
 ;; functional interface to native IWPart writer/reader

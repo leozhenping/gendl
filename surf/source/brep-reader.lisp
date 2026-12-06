@@ -10,8 +10,14 @@
 
 (define-object brep-reader (brep)
   :input-slots
-  (file-name)
+  (file-name
+
+   ("Keyword. :ascii to read the file as the geometry kernel's text format,
+:binary to read it as its binary format.  A file that does not begin as a
+file of that type does is an error.  Defaults to :ascii."
+    file-type :ascii))
 
   :computed-slots
-  ((%native-brep% (read-brep-from-file (the geometry-kernel) (the file-name) :finalize-on self))))
-  
+  ((%native-brep% (read-brep-from-file (the geometry-kernel) (the file-name) :finalize-on self
+                                       :file-type (the file-type)))))
+
