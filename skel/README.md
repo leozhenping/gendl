@@ -26,6 +26,9 @@ Gendl-Skel demonstrates how Gendl objects model and generate directory trees. It
 ## Usage
 
 ```lisp
+;; Load the generator (its system is named after this directory, skel)
+(load "<gendl>/skel/init.lisp")
+
 ;; Create a default full-Gendl project under /projects/xfer/tmp/
 (gendl-skel:gendl-skel :project-name "ivory-tower")
 
