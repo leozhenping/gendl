@@ -91,6 +91,38 @@
 ;;                    file, and a read gave what the first had written.
 ;;                    The binary cases and the second write need a kernel
 ;;                    library built from that round's wrapper or later.
+;;   :point-in-brep   a brep's in? says whether a point is on or inside it.
+;;                    Of a box: its center and a point just inside a face
+;;                    are, a point far off and one just outside are not,
+;;                    and a point on a face, on an edge and on a vertex
+;;                    are.  Of a box with a cube cut out of its middle: a
+;;                    point in the cavity is not, one in the wall and one
+;;                    on the cavity's face are.  Of a face alone: a point
+;;                    on it is and one above or beside it is not.  With
+;;                    the kernel entry made to answer that it could not
+;;                    say, in? is an error.
+;;   :breps-merged    a merged-brep holds all of the breps it is given,
+;;                    none of them changed and nothing intersected: two
+;;                    boxes apart are twelve faces and the sum of the two
+;;                    volumes, three that overlap eighteen and the sum of
+;;                    the three, one box is that box; a bad status of the
+;;                    kernel entry is an error.
+;;   :planar-face-made  a trimmed-surface-2 that is planar and has no
+;;                    holes is one face bounded by its island: a rectangle
+;;                    of four lines, the same as one closed polyline and a
+;;                    circle have their areas, and an island that is not
+;;                    in one plane or does not close is an error.
+;;                    Until 2026-12-06's seventh round the kernel library
+;;                    had none of the three entries these go through
+;;                    (their names were listed as known to be absent), and
+;;                    each ended in the Lisp's error for a C function that
+;;                    is not there: these three need a kernel library
+;;                    built from that round's wrappers or later.
+;;   :missing-entries-named  the two things asked of the smlib system that
+;;                    still have no C function behind them say so by
+;;                    name: a tessellation by way of a file
+;;                    (:in-memory? nil, writeTriangles) and fit-points
+;;                    (fit_cloud).
 ;;
 ;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
 ;; those of smlib-natives-freed-test are used here).  A process without the
@@ -158,7 +190,8 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
 (defparameter *ki-cases*
   '(:enum-numbers :other-numbers :faces-split-at-creases :curve-split-by-continuity
     :boolean-answers-read :failed-stl-write-signaled :extent-evaluated
-    :native-file-types)
+    :native-file-types :point-in-brep :breps-merged :planar-face-made
+    :missing-entries-named)
   "The cases of smlib-kernel-interface-test, in the order it answers them.")
 
 (defun ki-enum-numbers ()
@@ -494,6 +527,122 @@ that *ki-enums* does not hold."
         (dolist (name (list text-file binary-file))
           (when (probe-file name) (delete-file name)))))))
 
+(defun ki-restored-entry-checks (kernel)
+  "Plist of :point-in-brep, :breps-merged, :planar-face-made and
+:missing-entries-named."
+  (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+         (near (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                            :center (make-point 1 1 1)))
+         (third (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4
+                             :center (make-point -1 1 -1)))
+         (apart (make-object 'box-solid :geometry-kernel kernel :width 1 :length 1 :height 1
+                             :center (make-point 10 0 0)))
+         (cube (make-object 'box-solid :geometry-kernel kernel :width 1 :length 1 :height 1))
+         (hollow (make-object 'subtracted-solid :geometry-kernel kernel :brep box :other-brep cube))
+         (sheet (the-object (make-object 'planar-surface :geometry-kernel kernel
+                                         :p00 (make-point 0 0 0) :p01 (make-point 0 1 0)
+                                         :p10 (make-point 1 0 0) :p11 (make-point 1 1 0))
+                            brep))
+         (corners (list (make-point 0 0 0) (make-point 2 0 0) (make-point 2 1 0) (make-point 0 1 0))))
+    (labels ((answered (function &optional entry value)
+               ;; what FUNCTION answers, or :signaled; with ENTRY, while the
+               ;; kernel entry of that name answers VALUE for its first call
+               (multiple-value-bind (counts signaled? answer)
+                   (nf-calls function nil :instead (and entry (list entry value)))
+                 (declare (ignore counts))
+                 (if signaled? :signaled answer)))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want)))
+             (about (got want)
+               ;; GOT is a list of numbers, each within 1e-6 of its place in WANT
+               (if (and (listp got) (= (length got) (length want))
+                        (every #'(lambda (has is) (and (realp has) (< (abs (- has is)) 1d-6)))
+                               got want))
+                   :ok
+                   (list :got got :wanted want)))
+             (in (brep &rest points)
+               ;; for each of POINTS, lists of three coordinates: is it in BREP
+               (mapcar #'(lambda (point)
+                           (handler-case
+                               (and (the-object brep (in? (make-point (first point) (second point)
+                                                                      (third point))))
+                                    t)
+                             (error () :signaled)))
+                       points))
+             (merged (&rest breps)
+               ;; the faces and the volume of a merged-brep of BREPS
+               (handler-case
+                   (let ((merged (make-object 'surf::merged-brep :geometry-kernel kernel :breps breps)))
+                     (list (the-object merged faces number-of-elements) (the-object merged volume)))
+                 (error () :signaled)))
+             (segment (from to)
+               (make-object 'linear-curve :geometry-kernel kernel :start from :end to))
+             (planar (island)
+               ;; the faces and the area of a planar trimmed-surface-2 of ISLAND
+               (handler-case
+                   (let ((brep (the-object (make-object 'surf::trimmed-surface-2 :geometry-kernel kernel
+                                                        :planar? t :island island)
+                                           brep)))
+                     (list (the-object brep faces number-of-elements) (the-object brep area)))
+                 (error () :signaled)))
+             (error-naming (name function)
+               ;; :ok when FUNCTION signals an error whose text has NAME in it
+               (let ((text (handler-case (progn (funcall function) nil)
+                             (error (condition) (princ-to-string condition)))))
+                 (cond ((null text) :answered)
+                       ((search name text) :ok)
+                       (t (list :error-text text))))))
+      (list :point-in-brep
+            (nf-offenders
+             ;; the box is 2 by 3 by 4 about the origin
+             :inside-and-outside
+             (wanted (in box '(0 0 0) '(0.999 0 0) '(50 0 0) '(1.001 0 0)) '(t t nil nil))
+             :on-face-edge-vertex (wanted (in box '(1 0 0) '(1 1.5 0) '(1 1.5 2)) '(t t t))
+             ;; its middle cut out: the cavity, the wall, the cavity's face
+             :hollow (wanted (in hollow '(0 0 0) '(0.8 0 0) '(0.5 0 0) '(50 0 0)) '(nil t t nil))
+             ;; a face alone has no inside: on it, above it, beside it
+             :sheet (wanted (in sheet '(0.5 0.5 0) '(0.5 0.5 1) '(5 5 0)) '(t nil nil))
+             :kernel-could-not-say
+             (wanted (answered #'(lambda () (the-object box (in? (make-point 0 0 0))))
+                               '#:iw-brep-point-classify -1)
+                     :signaled))
+            :breps-merged
+            (nf-offenders
+             :two-apart (about (merged box apart) '(12 25))
+             :three-that-overlap (about (merged box near third) '(18 72))
+             :one (about (merged box) '(6 24))
+             :parts-unchanged (wanted (mapcar #'(lambda (brep) (the-object brep faces number-of-elements))
+                                              (list box near third apart))
+                                      '(6 6 6 6))
+             :bad-status (wanted (answered #'(lambda () (merged box apart)) '#:iwbrep-merge-brep 1001)
+                                 :signaled))
+            :planar-face-made
+            (nf-offenders
+             :four-lines (about (planar (mapcar #'segment corners (append (rest corners)
+                                                                          (list (first corners)))))
+                                '(1 2))
+             :closed-polyline
+             (about (planar (make-object 'b-spline-curve :geometry-kernel kernel :degree 1
+                                         :control-points (append corners (list (first corners)))))
+                    '(1 2))
+             :circle (about (planar (make-object 'arc-curve :geometry-kernel kernel :radius 1
+                                                 :start-angle 0 :end-angle 2pi))
+                            (list 1 pi))
+             :not-in-a-plane
+             (wanted (planar (list (segment (make-point 0 0 0) (make-point 2 0 0))
+                                   (segment (make-point 2 0 0) (make-point 2 1 1))
+                                   (segment (make-point 2 1 1) (make-point 0 1 0))
+                                   (segment (make-point 0 1 0) (make-point 0 0 0))))
+                     :signaled)
+             :open (wanted (planar (mapcar #'segment (butlast corners) (rest corners))) :signaled))
+            :missing-entries-named
+            (nf-offenders
+             :triangles-by-way-of-a-file
+             (error-naming "writeTriangles"
+                           #'(lambda () (the-object box (tessellation :in-memory? nil))))
+             :fit-points
+             (error-naming "fit_cloud" #'(lambda () (funcall (nf-symbol '#:fit-points)))))))))
+
 (define-object smlib-kernel-interface-test (base-object)
 
   :computed-slots
@@ -507,7 +656,8 @@ that *ki-enums* does not hold."
                    (ki-continuity-checks (the kernel))
                    (ki-answer-checks (the kernel))
                    (ki-extent-check)
-                   (ki-native-file-checks (the kernel))))
+                   (ki-native-file-checks (the kernel))
+                   (ki-restored-entry-checks (the kernel))))
           (t (let ((answer (if (and (not (wk-kernel)) (wk-kernel-expected?)) :kernel-missing :ok)))
                (loop for key in *ki-cases* append (list key answer))))))))
 

@@ -1032,26 +1032,18 @@
   }
 
 
-   //
-   // FLAG -- put back after we figure out replacement for SmMergeOperationType. 
-   //
-   /*
+  // Adds a copy of all of crBrepToMerge to brep, which is changed and
+  // crBrepToMerge is not.  Nothing is intersected and nothing that
+  // coincides is joined: that is the kernel's SmBrep::MergeBrep, which no
+  // longer takes a kind of merge.  Until 2026-12-06 this was commented out
+  // for want of that argument's replacement, and the Lisp that calls it
+  // found no such function in the library.
   SM_EXPORT SmStatus IwBrep_MergeBrep (SmBrep & brep,
 				       const SmBrep & crBrepToMerge,
 				       SmCopyBrepMap * pOptCopyBrepMap)
   {
-
-    SmStatus status = 
-      brep.MergeBrep(crBrepToMerge, (SmMergeOperationType) 0, pOptCopyBrepMap);
-    
-    //brep.SetTolerance(0.000001);
-    brep.SetTolerance();
-
-    //brep.RemoveTopologicalEdgesAndVertices();
-
-    return status;
+    return brep.MergeBrep(crBrepToMerge, pOptCopyBrepMap);
   }
-   */
 
 
   SM_EXPORT SmStatus  IwBrep_CopyFaces (SmBrep * brep,
@@ -1147,6 +1139,23 @@
     return b->MakeFaceWithCurves(pRegion, crCurveLoops, cpOpt3DCurves, cpOptUVCurves, 
 				 crCurveOrientations, crLoopPoints, pSurface, crUVDomain,
 				 eSurfaceOrientation, rpNewRegion, rpNewShell, rpNewFace);}
+
+  // A new face of brep in pRegion, bounded by planar curves in three
+  // dimensions that close a loop (the kernel's
+  // SmBrep::CreatePlanarFaceWith3DCurves).  The kernel makes the new
+  // face's edges of the curves themselves, which are the brep's from then
+  // on.  *ppNewFace is the new face, or NULL when the status is not
+  // success.  The Lisp side has declared and called this all along; until
+  // 2026-12-06 there was no such function in the library.
+  SM_EXPORT SmStatus IwBrep_CreatePlanarFaceWith3DCurves (SmBrep * brep, SmRegion * pRegion,
+							  const SmTArray<SmCurve*> & cr3DCurves,
+							  double d3DTolerance, SmFace ** ppNewFace)
+  {
+    SmFace * pNewFace = NULL;
+    SmStatus status = brep->CreatePlanarFaceWith3DCurves(pRegion, cr3DCurves, d3DTolerance, pNewFace);
+    *ppNewFace = (status == SM_SUCCESS) ? pNewFace : NULL;
+    return status;
+  }
 
   SM_EXPORT void IwBrep_GetFaces (SmBrep * brep, SmTArray<SmFace*> & faces) {brep->GetFaces(faces);}
   SM_EXPORT void IwBrep_GetEdges (SmBrep * brep, SmTArray<SmEdge*> & edges) {brep->GetEdges(edges);}
@@ -2003,41 +2012,46 @@
   }
 
 
-   /*
-  SM_EXPORT SmBoolean IwBrep_Point_Classify (SmBrep * brep, const SmPoint3d & point)
+  // Where a point is with respect to a brep: 1 when it is on a face, an
+  // edge or a vertex of the brep or in a region of it that is filled, 0
+  // when it is in the region around the brep or in a void inside it, and
+  // -1 when the kernel could not say.  The kernel is asked to look at the
+  // boundary first (SmBrep::Point3DClassify with bDoBoundaryIntersections
+  // TRUE), so that a point on a face is not given to one of the two
+  // regions the face lies between.
+  //
+  // Until 2026-12-06 this was commented out and the Lisp that calls it
+  // found no such function in the library.  As it stood it answered a
+  // boolean, did not look at the boundary, took a failed classification
+  // for a point outside and a void for the inside.
+  SM_EXPORT int IwBrep_Point_Classify (SmBrep * brep, const SmPoint3d & point)
   {
     SmPointClassification sPC;
 
-
-    SmStatus Ret = brep->Point3DClassify(point,SM_EFF_ZERO,FALSE,sPC);
-
-    if (Ret != SM_SUCCESS) 
+    if (brep->Point3DClassify(point, SM_EFF_ZERO, TRUE, sPC) != SM_SUCCESS)
       {
-	return (FALSE);
-      }
- 
-    if (sPC.GetPointClass() == SM_PC_UNKNOWN) 
-      {
-	return (FALSE);
+	return -1;
       }
 
- 
-    if (sPC.GetPointClass() == SM_PC_REGION)
+    switch (sPC.GetPointClass())
       {
-	SmRegion *pReg = (SmRegion*)sPC.GetObject();
-
-	if (pReg == brep->GetInfiniteRegion()) 
-	  {
-	    return (FALSE);
-	  }
-
-	return (TRUE);  // other than Infinite region
+      case SM_PC_VERTEX:
+      case SM_PC_EDGE:
+      case SM_PC_FACE:
+	return 1;
+      case SM_PC_REGION:
+	{
+	  SmRegion * pRegion = (SmRegion *) sPC.GetObject();
+	  if (pRegion == NULL)
+	    {
+	      return -1;
+	    }
+	  return (pRegion == brep->GetInfiniteRegion() || pRegion->IsVoid()) ? 0 : 1;
+	}
+      default:
+	return -1;
       }
-
-    return (FALSE);  // not a region
- 
   }
-   */
 
 
   SM_EXPORT SmStatus IwBrep_CalculateTightBoundingBox(SmBrep * brep, SmExtent3d extent)

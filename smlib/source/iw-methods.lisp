@@ -1164,15 +1164,19 @@ array, so a copy is still in it only when the entry was never reached."
                             brep-to-merge  ;; native
                             copy-brep-map)
   ;;
-  ;; FLAG -- this side-effects input brep.
+  ;; BREP is changed: a copy of all of BREP-TO-MERGE is added to it, with
+  ;; nothing intersected and nothing joined, and BREP is the answer.
+  ;; BREP-TO-MERGE is left as it was.  The kernel entry answers a status,
+  ;; which was read as a brep until 2026-12-06 (the library had no such
+  ;; entry then, and the call ended in the Lisp's error for a C function
+  ;; that is not there).
   ;;
-  (let ((brep (iwbrep-merge-brep brep 
-                                 brep-to-merge
-                                 (if copy-brep-map (error "We don't handle that")
-                                   (uffi:make-null-pointer 'iw-copy-brep-map)))))
-    (when (null-pointer-p brep) (error "iwbrep-merge-brep failed."))
-    
-    (tag-pointer brep 'iw-brep)))
+  (when copy-brep-map (error "merge-brep: a copy-brep-map is not handled"))
+  (let ((status (iwbrep-merge-brep brep brep-to-merge
+                                   (uffi:make-null-pointer 'iw-copy-brep-map))))
+    (when (/= status iw-ok)
+      (error "merge-brep: IwStatus not OK (~a)" status))
+    brep))
 
 
 (defmethod sew-brep ((geometry-kernel geometry-kernel) &key brep tolerances)
@@ -1610,7 +1614,12 @@ answer them (*lamina-edges-unanswered*)."
   ;; The kernel takes the curves for the new face's edges and reads them
   ;; from the array, which stays ours: it goes back here, and so does the
   ;; cell the new face's address is written to (never freed until
-  ;; 2026-12-05, nor the array).
+  ;; 2026-12-05, nor the array).  The curves themselves become the new
+  ;; face's edges and are the brep's from then on (usd-brep,
+  ;; SmBrep::CreatePlanarFaceWith3DCurves in src/SmBrep.cpp): they are to
+  ;; be curves that nothing else owns.  Until 2026-12-06 the kernel library
+  ;; had no such entry, and this ended in the Lisp's error for a C
+  ;; function that is not there.
   ;;
   (let ((region (iw-brep-getinfiniteregion brep)))
     (with-native-array (3d-curves-tarry (make-tarraybsplinecurvep curves-3d)
@@ -1619,7 +1628,7 @@ answer them (*lamina-edges-unanswered*)."
         (let ((status (iwbrep-createplanarfacewith3dcurves
                        brep region 3d-curves-tarry (to-double-float tolerance) new-face)))
           (when (/= status iw-ok)
-            (error "iw-brep-makefacewithcurves: IwStatus not OK"))
+            (error "create-planar-face: IwStatus not OK (~a)" status))
           (let ((result (uffi:deref-pointer new-face '(* iw-face))))
             (tag-pointer result 'iw-face)))))))
 
@@ -1913,37 +1922,14 @@ answer them (*lamina-edges-unanswered*)."
 
           result))
     
-    (let ((temp-dir (glisp:temporary-folder)))
-      (let ((file-name (format nil "~amesh-~a-~a.txt" temp-dir (glisp:get-pid) (gensym)))
-            result)
-        
-        (uffi:with-cstring (cfile-name file-name)
-          (write-triangles cfile-name 
-                           brep (iw-context geometry-kernel) 
-                           (truncate min-number-of-segments) 
-                           (to-double-float max-3d-edge)
-                           (to-double-float min-parametric-ratio)
-                           (to-double-float max-chord-height)
-                           (to-double-float max-angle-degrees)
-                           (to-double-float  max-3d-edge)
-                           (to-double-float min-3d-edge)
-                           (to-double-float min-edge-ratio-uv)
-                           (to-double-float max-aspect-ratio)))
-
-        (with-open-file (in file-name)
-          (let (faces)
-            (setq result
-              (do* ((vertex-counts (read in nil) (read in nil))
-                    (vertex-indices (read in nil) (read in nil))
-                    (3d-points (read in nil) (read in nil))
-                    (surface-normals (read in nil) (read in nil)))
-                  ((null vertex-counts) (nreverse faces))
-                (push (list vertex-counts vertex-indices 3d-points surface-normals) 
-                      faces)))))
-      
-        (delete-file file-name) 
-    
-        result))))
+    ;; The other way wrote the triangles to a text file with the kernel
+    ;; entry writeTriangles and read them back.  That entry's C source is
+    ;; commented out (kernel/tesselation.cpp) and the library has no such
+    ;; function, so this ended in the Lisp's error for a C function that is
+    ;; not there.  It is said here instead (2026-12-06).
+    (error "get-triangles: :in-memory? nil asks for the triangles by way of a ~
+            file, which needs the kernel entry writeTriangles; the kernel ~
+            library has no such entry.  Ask with :in-memory? t.")))
 
 
 (defparameter *sheet-faces-measured-once?* t
@@ -2570,9 +2556,18 @@ drops ~a of the ~a stretches between the crossings onto it."
 
 
 (defmethod in? ((geometry-kernel geometry-kernel) brep point)
-  (let ((result (iw-brep-point-classify (the-object brep %native-brep%) (iw-make-point3d (get-x point)
-                                                                                         (get-y point)
-                                                                                         (get-z point)))))
+  ;;
+  ;; True for a point on a face, an edge or a vertex of BREP or in a
+  ;; region of it that is filled; nil for a point outside it or in a void
+  ;; inside it.  The kernel is asked once, and when it cannot say that is
+  ;; an error and not an answer.  Until 2026-12-06 the kernel library had
+  ;; no such entry and this ended in the Lisp's error for a C function
+  ;; that is not there.
+  ;;
+  (let ((result (iw-brep-point-classify (the-object brep %native-brep%)
+                                        (iw-make-point3d (get-x point) (get-y point) (get-z point)))))
+    (when (minusp result)
+      (error "in?: the kernel could not classify the point ~s with respect to ~s" point brep))
     (plusp result)))
 
 (defmethod global-surface-surface-solve ((geometry-kernel geometry-kernel) surface &key other-surface operation-type 

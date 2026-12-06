@@ -1603,14 +1603,14 @@ clean-stacks, which looked it up there, then leaked the pool."
 
 
 (defun fit-points (&key (m 3) (n 4) (u_degree 3) (v_degree 4))
-  (let ((stacks (make-nlib-stacks)) (surface (make-nurbs-surface)))
-    (let ((flag (fit_cloud stacks surface m n u_degree v_degree)))
-      (if (zerop flag) (progn (add-stacks surface stacks)
-                              surface)
-        (let ((error-type (e_errtyp)))
-          (free-stacks stacks)
-          (error "Failed to make fitted pointcloud surface with routine bug.~% The Nlib error was: `(~a) ~a.'~%"
-                 error-type (error-string error-type)))))))
+  ;;
+  ;; This called the C function fit_cloud, which neither the kernel nor
+  ;; the wrappers of this system have: it ended in the Lisp's error for a
+  ;; C function that is not there.  It is said here instead (2026-12-06).
+  ;;
+  (declare (ignore m n u_degree v_degree))
+  (error "fit-points: this needs the C function fit_cloud, and the kernel ~
+          library has no such function."))
     
 
 

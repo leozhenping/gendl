@@ -632,10 +632,13 @@
   :returning iw-brep)
 
 
+;; The C function answers the kernel's status, not a brep (declared as
+;; answering a brep until 2026-12-06, while the library had no such
+;; function).
 (uffi:def-function ("IwBrep_MergeBrep" iwbrep-merge-brep) ((brep iw-brep)
 							   (brep-to-merge iw-brep)
 							   (opt-brep-map iw-copy-brep-map))
-  :returning iw-brep)
+  :returning iw-status)
 
 
 
@@ -919,8 +922,12 @@
 (uffi:def-function ("IwBrep_CreateFaceFromSurface" iw-brep-create-face-from-surface) ((brep iw-brep) (surface iw-surface))
   :returning iw-status)
 
-(uffi:def-function ("IwBrep_Point_Classify" iw-brep-point-classify) ((brep iw-brep) (surface iw-surface))
-  :returning c-boolean)
+;; Answers an int: 1 for a point on or inside the brep, 0 for one outside
+;; it or in a void of it, -1 when the kernel could not say.  Declared with
+;; a surface for the point and a long for the answer until 2026-12-06,
+;; while the library had no such function.
+(uffi:def-function ("IwBrep_Point_Classify" iw-brep-point-classify) ((brep iw-brep) (point iw-point3d))
+  :returning :int)
 
 (uffi:def-function ("IwBrep_ComputePreciseProperties" iwbrep-compute-precise-properties)
     ((brep iw-brep) (tolerance :double) (area (* :double)) (volume (* :double)) (mass (* :double)) (moments iw-tarraypoint3d))

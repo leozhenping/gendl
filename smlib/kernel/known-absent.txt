@@ -175,11 +175,8 @@ IwAssertReport_Dump
 IwBSplineSurface_CreateSkinnedSurface2
 IwBrep_AssertValid2
 IwBrep_CreateFacesWithCurves
-IwBrep_CreatePlanarFaceWith3DCurves
 IwBrep_GetCurves
 IwBrep_GetWireEdges
-IwBrep_MergeBrep
-IwBrep_Point_Classify
 IwEdge_GetCurve
 IwFace_finalize
 IwTArrayIwAssertReport_GetAt
