@@ -321,6 +321,24 @@
 ;;                    status is to say the status and the file.  Until then
 ;;                    the arrays were left at each.  A good write deletes
 ;;                    them as before, and what it wrote reads back.
+;;   :brep-file-read-released  a brep read from a brep file of the kernel's
+;;                    own format is given back once the object it was read
+;;                    for is garbage, and a read that fails is an error.
+;;                    The kernel writes a box to a file (the smlib system
+;;                    has no entry for that, so the kernel's own
+;;                    SmBrep::WriteToFile is called by the name GCC gives
+;;                    it; where that cannot be done these are not asked).
+;;                    A brep-reader of the file has the box's six faces;
+;;                    of twenty that are made and dropped, the breps of at
+;;                    least ten are deleted once the garbage collector has
+;;                    run; and a brep-reader of a file that is not there,
+;;                    of the file cut in half and of a part file is an
+;;                    error that names the file.  Until then the brep was
+;;                    deleted on Allegro CL and LispWorks only, and each
+;;                    of the three reads answered a brep of no faces.  The
+;;                    three errors need a kernel library built from this
+;;                    round's wrapper or later, which looks at the
+;;                    kernel's status.
 ;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
@@ -386,7 +404,7 @@
   "The cases of nf-sixth-round-checks, in the order it answers them.")
 
 (defparameter *nf-seventh-round-cases*
-  '(:failed-native-write-released)
+  '(:failed-native-write-released :brep-file-read-released)
   "The cases of nf-seventh-round-checks, in the order it answers them.")
 
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
@@ -1868,6 +1886,55 @@ left."
             (dolist (name (cons file cuts))
               (when (probe-file name) (delete-file name))))))))
 
+(defun nf-kernel-brep-file (brep file)
+  "True when the kernel wrote BREP, a brep object, to FILE as a brep file of
+its own format.  The smlib system has no entry for that: the kernel's
+SmBrep::WriteToFile is called by its C++ name as GCC spells it, with the
+file type for text and a new file asked for.  Nil where that cannot be done
+(no CFFI, a library that spells the name another way)."
+  (ignore-errors
+    (and (eql (nf-c-call "_ZNK6SmBrep11WriteToFileEPKc10SmFileTypeiid"
+                         :pointer (the-object brep %native-brep%) :string file
+                         :int 0 :int 1 :int 0 :double 0d0 :unsigned-long)
+              (symbol-value (nf-symbol '#:iw-ok)))
+         (probe-file file)
+         t)))
+
+(defun nf-brep-file-checks (kernel box)
+  ":ok, or what is not, for :brep-file-read-released.  BOX is a box-solid."
+  (let* ((file (namestring (glisp:temporary-file :extension "brep")))
+         (cut (format nil "~a-cut" file))
+         (part (format nil "~a-part" file))
+         (nowhere (format nil "~a-no-such-file" file)))
+    (labels ((reader (file)
+               (make-object 'surf::brep-reader :geometry-kernel kernel :file-name file))
+             (faces (file)
+               (handler-case (the-object (reader file) faces number-of-elements)
+                 (error () :signaled)))
+             (wanted (got want)
+               (if (equal got want) :ok (list :got got :wanted want))))
+      (unwind-protect
+           (if (not (nf-kernel-brep-file box file))
+               :ok
+               (progn
+                 (nf-cut-file file cut 0.5)
+                 (funcall (nf-symbol '#:write-native-file) kernel part :breps (list box) :quiet? t)
+                 (nf-offenders
+                  :read (wanted (faces file) 6)
+                  :freed-later
+                  (nf-freed-later #'(lambda ()
+                                      (dotimes (n 20) (the-object (reader file) %native-brep%)))
+                                  '(#:iwbrep-readfromfile) '#:delete-iwbrep)
+                  :no-such-file (wanted (faces nowhere) :signaled)
+                  :cut-short (wanted (faces cut) :signaled)
+                  :not-a-brep-file (wanted (faces part) :signaled)
+                  :error-says-file
+                  (let ((text (handler-case (progn (the-object (reader nowhere) %native-brep%) "")
+                                (error (condition) (princ-to-string condition)))))
+                    (if (search nowhere text) :ok (list :error-text text))))))
+        (dolist (name (list file cut part))
+          (when (probe-file name) (delete-file name)))))))
+
 (defun nf-seventh-round-checks (kernel)
   "Plist of *nf-seventh-round-cases*: what 2026-12-05's sixth round listed and
 left."
@@ -1928,7 +1995,8 @@ left."
                                      (error () nil)))
                              (got (list (length (getf read :curves)) (length (getf read :surfaces))
                                         (length (getf read :breps)))))
-                        (if (equal got '(1 1 1)) :ok (list :curves-surfaces-breps got))))))))
+                        (if (equal got '(1 1 1)) :ok (list :curves-surfaces-breps got))))))
+                  :brep-file-read-released (nf-brep-file-checks kernel box)))
             (when (probe-file file) (delete-file file)))))))
 
 (define-object smlib-natives-freed-test (base-object)

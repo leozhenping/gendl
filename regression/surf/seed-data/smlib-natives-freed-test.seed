@@ -33,4 +33,5 @@
   :reduced-curve-stacks :ok
   :native-read-quiet :ok
   :failed-native-read-released :ok
-  :failed-native-write-released :ok))
+  :failed-native-write-released :ok
+  :brep-file-read-released :ok))

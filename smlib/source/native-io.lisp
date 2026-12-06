@@ -116,14 +116,29 @@
                   result)))))))))
       
 
-(defmethod read-brep-from-file ((geometry-kernel geometry-kernel) file-name &key finalize-on )
-  (let ((context (iw-context geometry-kernel)))
-    (let ((brep (iwbrep-readfromfile context (file-name-cstring file-name))))
-      (when finalize-on
-	#+(or allegro lispworks) (finalize* finalize-on #'(lambda(object)
-							    (declare (ignore object))
-							    (delete-iwbrep brep))))
-      (tag-pointer brep 'iw-brep))))
+(defmethod read-brep-from-file ((geometry-kernel geometry-kernel) file-name &key finalize-on)
+  ;;
+  ;; The kernel entry answers a null pointer when the kernel read no brep:
+  ;; there is no such file, it is not a brep file, or it is cut short.
+  ;; That is an error here.  Until 2026-12-06 the entry answered the brep
+  ;; as the failed read left it and a brep of no faces came of it, with
+  ;; nothing said.  A kernel library built before then still answers so,
+  ;; and with one a failed read is not seen here.
+  ;;
+  ;; The brep is deleted once FINALIZE-ON is garbage.  Until then that was
+  ;; arranged on Allegro CL and LispWorks only, and elsewhere the brep was
+  ;; never given back (55.5 kB for each read of a box, measured on SBCL).
+  ;; Without FINALIZE-ON the brep is the caller's to delete.
+  ;;
+  (let ((brep (with-file-name-cstring (name file-name)
+                (iwbrep-readfromfile (iw-context geometry-kernel) name))))
+    (when (null-pointer-p brep)
+      (error "read-brep-from-file: the kernel read no brep from ~a" file-name))
+    (when finalize-on
+      (finalize* finalize-on #'(lambda (object)
+                                 (declare (ignore object))
+                                 (delete-iwbrep brep))))
+    (tag-pointer brep 'iw-brep)))
 
 
 

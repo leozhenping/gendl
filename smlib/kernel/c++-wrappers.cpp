@@ -1299,12 +1299,21 @@
   }
   
 
+  // Answers the brep read from the file, or NULL when the kernel did not
+  // read one: there is no such file, it is not a brep file, or it is cut
+  // short.  The brep made for the read is deleted then.  Until 2026-12-05
+  // the kernel's status was not looked at, and the brep was answered as
+  // the failed read left it, most often empty.
   SM_EXPORT SmBrep * IwBrep_ReadFromFile (const SmContext & context,
 					  const char * InputFilename)
   {
-    SmBrep * brep;
-    brep = new(context) SmBrep();
-    brep -> ReadFromFile(context, InputFilename, SM_ASCII);
+    SmBrep * brep = new(context) SmBrep();
+    if (brep == NULL) return NULL;
+    if (brep -> ReadFromFile(context, InputFilename, SM_ASCII) != SM_SUCCESS)
+      {
+	delete brep;
+	return NULL;
+      }
     return(brep);
   }
 
