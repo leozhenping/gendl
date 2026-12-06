@@ -1406,8 +1406,13 @@
     // The file is written in the format asked for, text (SM_ASCII) or
     // binary (SM_BINARY).  Until 2026-12-06 eType was ignored here and
     // every file was written as text.
+    //
+    // The file is a new one (bNewFile TRUE): what a file of that name held
+    // is gone.  Until 2026-12-06 the kernel's default was taken, which adds
+    // to the end of a file that is there, and a read gave back only what
+    // the first write had put in it.
     return SmBrepData::WritePartToFile (OutputFilename, cr3DCurves, crSurfaces, crBooleanTrees, crBreps, 
-					eType);}
+					eType, TRUE);}
 
 
 

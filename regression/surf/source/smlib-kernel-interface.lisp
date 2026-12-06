@@ -82,9 +82,15 @@
 ;;                    six faces and the box's volume.  Each read as the
 ;;                    other type is an error.  Until 2026-12-06's seventh
 ;;                    round the type was ignored on the way to the kernel
-;;                    and :binary wrote and read the text file.  The
-;;                    binary cases need a kernel library built from that
-;;                    round's wrapper or later.
+;;                    and :binary wrote and read the text file.  A second
+;;                    write to a file replaces what it held: the box
+;;                    alone written over each of the two files leaves a
+;;                    file of the length of the same written afresh,
+;;                    which reads as one brep and nothing else.  Until
+;;                    then a second write was added to the end of the
+;;                    file, and a read gave what the first had written.
+;;                    The binary cases and the second write need a kernel
+;;                    library built from that round's wrapper or later.
 ;;
 ;; Answers :ok or what it got, as writers-kernel-test does (its helpers and
 ;; those of smlib-natives-freed-test are used here).  A process without the
@@ -435,7 +441,25 @@ that *ki-enums* does not hold."
                (handler-case
                    (progn (kernel-call '#:read-native-file file :quiet? t :file-type type)
                           :answered)
-                 (error () :ok))))
+                 (error () :ok)))
+             (rewritten (file type)
+               ;; :ok when the box alone, written to FILE that holds
+               ;; something already, is all that FILE then holds
+               (let ((fresh (format nil "~a-fresh" file)))
+                 (unwind-protect
+                      (handler-case
+                          (progn
+                            (dolist (name (list file fresh))
+                              (kernel-call '#:write-native-file name :breps (list box)
+                                           :quiet? t :file-type type))
+                            (let ((read (kernel-call '#:read-native-file file :quiet? t
+                                                     :file-type type)))
+                              (wanted (list (length (octets file))
+                                            (length (getf read :curves)) (length (getf read :surfaces))
+                                            (length (getf read :breps)))
+                                      (list (length (octets fresh)) 0 0 1))))
+                        (error () :signaled))
+                   (when (probe-file fresh) (delete-file fresh))))))
       (unwind-protect
            (list :native-file-types
                  (handler-case
@@ -457,7 +481,15 @@ that *ki-enums* does not hold."
                           :text-read (read-back text-file :ascii nil)
                           :binary-read (read-back binary-file :binary t)
                           :binary-read-as-text (refused binary-file :ascii)
-                          :text-read-as-binary (refused text-file :binary))))
+                          :text-read-as-binary (refused text-file :binary)
+                          ;; the box alone written over each file: its
+                          ;; length is that of the same written to a
+                          ;; file that was not there, and a read gives
+                          ;; the box and nothing else
+                          :second-write-replaces
+                          (nf-offenders
+                           :text (rewritten text-file :ascii)
+                           :binary (rewritten binary-file :binary)))))
                    (error () :signaled)))
         (dolist (name (list text-file binary-file))
           (when (probe-file name) (delete-file name)))))))

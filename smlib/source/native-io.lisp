@@ -29,6 +29,10 @@
   ;; two surfaces and three boxes above).  Until 2026-12-06 it was ignored
   ;; on the way to the kernel, and :binary wrote the text file.
   ;;
+  ;; A file of that name is replaced.  Until 2026-12-06 the write was added
+  ;; to the end of a file that was there (the wrapper took the kernel's
+  ;; default), and read-native-file gave back what the first write held.
+  ;;
   (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
