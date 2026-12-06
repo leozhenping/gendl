@@ -47,15 +47,18 @@
    
    (write-to-disk!
     ()
-    (the ensure-directories-exist!)
-    (cond ((the directory?)
-           (dolist (child (the children))
-             (the-object child write-to-disk!)))
-          (t
-           (with-open-file (stream (the full-path)
-                            :direction :output
-                            :if-exists :supersede
-                            :if-does-not-exist :create)
-	     (write-string (the file-content) stream))))
-    (format t "~&Created: ~a~%" (the full-path))
-    (the full-path))))
+    ;; a disabled file or directory (e.g. init.lisp with :include-init? nil)
+    ;; is not written, and answers NIL
+    (when (the enabled?)
+      (the ensure-directories-exist!)
+      (cond ((the directory?)
+             (dolist (child (the children))
+               (the-object child write-to-disk!)))
+            (t
+             (with-open-file (stream (the full-path)
+                                     :direction :output
+                                     :if-exists :supersede
+                                     :if-does-not-exist :create)
+               (write-string (the file-content) stream))))
+      (format t "~&Created: ~a~%" (the full-path))
+      (the full-path)))))
