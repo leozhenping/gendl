@@ -57,7 +57,12 @@
 (uffi:def-foreign-type iw-tarraygdlfacedatap '(* void))
 
 (uffi:def-foreign-type iw-status :unsigned-long)
-(uffi:def-foreign-type iw-orientationtype :unsigned-long)
+;; The kernel's enums are ints of four bytes (usd-brep; so the compiler says
+;; of each one that is sent from here).  This one is SmOrientType, and an
+;; argument that is another enum of the kernel is declared :int where it has
+;; no type of its own here.  Until 2026-12-05's sixth round this was an
+;; unsigned long, as were three such arguments.
+(uffi:def-foreign-type iw-orientationtype :int)
 
 ;; The kernel's SmBoolean is an int (usd-brep, inc/SmTypes.h): four bytes
 ;; where c-boolean, which is NLib's NL_BOOLEAN, is a long of eight.  A
@@ -74,6 +79,13 @@
 ;; IwRegion_IsVoid) were declared c-boolean until 2026-12-05's sixth round:
 ;; eight bytes were read of a register of which the callee is only bound to
 ;; set four.
+;;
+;; An argument the kernel takes as an SmBoolean is declared so as well.
+;; Seventeen were c-boolean until that round, and two more that are read
+;; only with the feature smlib-hcr.  For those nothing changes in what the
+;; callee gets on x86-64 or arm64 Linux: an integer argument of either size
+;; is handed over in a register or a stack place of eight bytes, of which
+;; the callee reads the lower four.
 (uffi:def-foreign-type sm-boolean :int)
 (uffi:def-foreign-type iw-face '(* void))
 (uffi:def-foreign-type iw-shell '(* void))
@@ -266,8 +278,8 @@
 
 
 (uffi:def-function ("IwBSplineCurve_CreateCardinalSpline" iwbsplinecurve-createcardinalspline)
-    ((a iw-context) (b iw-tarraypoint3d) (c iw-tarraydouble) (d c-boolean) (e (* iw-bsplinecurve))
-     (f :unsigned-long)
+    ((a iw-context) (b iw-tarraypoint3d) (c iw-tarraydouble) (d sm-boolean) (e (* iw-bsplinecurve))
+     (f :int) ; an SmCurveParameterizationType
      )
   :returning iw-status)
 
@@ -336,8 +348,8 @@
      (break-parameters iw-tarraydouble)
      (tolerance :double)
      (achieved-tolerance (* :double))
-     (create-analytics? c-boolean)
-     (match-parameterization? c-boolean))
+     (create-analytics? sm-boolean)
+     (match-parameterization? sm-boolean))
   :returning iw-bsplinecurve)
 
  
@@ -429,7 +441,7 @@
 ;; FLAG -- remove in 1577
 ;;
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface" iwsplinesurface_createskinnedsurface) 
-    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized c-boolean) 
+    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized sm-boolean) 
 		    (c iw-bsplinecurve) 
 		    (d :unsigned-long) (e :double))
   :returning iw-bsplinesurface)
@@ -437,7 +449,7 @@
 
 #+nil
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface2" iwsplinesurface_createskinnedsurface2) 
-    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized c-boolean) 
+    ((a iw-context) (b iw-tarraybsplinecurvep) (synchronized sm-boolean) 
 		    (c iw-bsplinecurve) (c2 iw-bsplinecurve)
 		    (d :unsigned-long) (e :double))
   :returning iw-bsplinesurface)
@@ -446,13 +458,13 @@
 (uffi:def-function ("IwBSplineSurface_CreateSkinnedSurface3" iwsplinesurface_createskinnedsurface3) 
     ((a iw-context) 
      (b iw-tarraybsplinecurvep) 
-     (synchronized c-boolean) 
+     (synchronized sm-boolean) 
      (c iw-bsplinecurve) 
      (c2 iw-bsplinecurve) 
      (d :unsigned-long) 
      (e :double) 
      (f iw-tarraydouble)
-     (g c-boolean)
+     (g sm-boolean)
      )
   :returning iw-bsplinesurface)
 
@@ -486,8 +498,8 @@
 
 (uffi:def-function ("IwSurface_EvaluateGeometric" iwsurface-evaluate-geometric) ((surface iw-surface)
 										 (point2d iw-point2d)
-										 (u-from-left c-boolean)
-										 (v-from-left c-boolean)
+										 (u-from-left sm-boolean)
+										 (v-from-left sm-boolean)
 										 (gaussian-curvature (* :double))
 										 (normal-curvature (* :double))
 										 (principle-curvature-1 (* :double))
@@ -550,7 +562,7 @@
      (context iw-context)
      (extent iw-extent2d)
      (eye-point-or-vector iw-point3d)
-     (perspective c-boolean)
+     (perspective sm-boolean)
      (approximation-tolerance (* :double))
      (angle-tolerance-radians (* :double))
      (3d-silhouette-curves iw-tarraycurvep)
@@ -595,10 +607,10 @@
 (uffi:def-function ("IwMerge_ManifoldBoolean" merge-manifold-boolean) ((merge iw-merge) (operation :int) (brep-pointer (* iw-brep)))
   :returning iw-status)
 
-(uffi:def-function ("IwMerge_ManifoldBoolean2" merge-manifold-boolean2) ((merge iw-merge) (operation :int) (manifold? c-boolean))
+(uffi:def-function ("IwMerge_ManifoldBoolean2" merge-manifold-boolean2) ((merge iw-merge) (operation :int) (manifold? sm-boolean))
   :returning iw-brep)
 
-(uffi:def-function ("IwMerge_ManifoldSeparate" merge-manifold-separate) ((merge iw-merge) (manifold? c-boolean))
+(uffi:def-function ("IwMerge_ManifoldSeparate" merge-manifold-separate) ((merge iw-merge) (manifold? sm-boolean))
   :returning iw-tarraybrepp)
 
 
@@ -653,7 +665,7 @@
 
 (uffi:def-function ("IwBrep_MakeManifold" iwbrep-make-manifold) ((brep iw-brep)
 								 (regions-to-keep iw-tarrayregionp)
-								 (keep-internal-faces c-boolean))
+								 (keep-internal-faces sm-boolean))
   :returning iw-status)
 
 (uffi:def-function ("IwBrep_BrepIntersect" iwbrep-brep-intersect) ((brep iw-brep)
@@ -688,7 +700,7 @@
 
 (uffi:def-function ("IwBrep_ValidateAndUpdateTolerances" iwbrep-validate-and-update-tolerances)
     ((brep iw-brep)
-     (bValidateOnly c-boolean)
+     (bValidateOnly sm-boolean)
      (rbTolerancesViolatedOrUpdated (* sm-boolean))
      (rdMaxEdgeUVTrimCurveGap (* :double))
      (rdMaxVertexEdgeGap (* :double))
@@ -703,7 +715,7 @@
      (dSrfTessAngle :double) 
      (dMax3DEdge :double) 
      (dMaxAspect :double)
-     (bSmoothResults c-boolean) 
+     (bSmoothResults sm-boolean) 
      (rbFailedFaces (* sm-boolean))
      (rlNumLamina (* :unsigned-long))
      )
@@ -753,7 +765,7 @@
 (uffi:def-function ("IwBrep_MakeFaceWithCurves" iwbrep-makefacewithcurves) 
     ((a iw-brep) (pr iw-region) (cl iw-tarrayulong) (d iw-tarraycurvep) (e iw-tarraybsplinecurvep)
 		 (f iw-tarrayorientationtype) (g iw-tarraypoint3d) (h iw-bsplinesurface) (i iw-extent2d)
-		 (j :unsigned-long) (k (* iw-region)) (l (* iw-shell)) (m (* iw-face))) :returning iw-status)
+		 (j iw-orientationtype) (k (* iw-region)) (l (* iw-shell)) (m (* iw-face))) :returning iw-status)
 
 (uffi:def-function ("IwBrep_CreatePlanarSectionCurves" iwbrep-createplanarsectioncurves)
     ((brep iw-brep)
@@ -765,7 +777,7 @@
      (section-curves-3D iw-tarraycurvep)
      (section-curves-UV iw-tarraycurvep)
      (faces-of-uv-curves iw-tarrayfacep)
-     (force-uv-classify c-boolean))
+     (force-uv-classify sm-boolean))
   :returning iw-status)
 
 
@@ -996,7 +1008,7 @@
 (uffi:def-function ("IwTArrayIwOrientationType_GetSize" tarrayorientationtype-getsize) ((a iw-tarrayorientationtype)) :returning :unsigned-long)
 ;; returns an SmOrientType, an enum of four bytes (declared :unsigned-long until 2026-12-05)
 (uffi:def-function ("IwTArrayIwOrientationType_GetAt" tarrayorientationtype-getat) ((a iw-tarrayorientationtype) (i :unsigned-long)) :returning :int)
-(uffi:def-function ("IwTArrayIwOrientationType_Add" tarrayorientationtype-add) ((a iw-tarrayorientationtype) (d :unsigned-long)) :returning :unsigned-long)
+(uffi:def-function ("IwTArrayIwOrientationType_Add" tarrayorientationtype-add) ((a iw-tarrayorientationtype) (d iw-orientationtype)) :returning :unsigned-long)
 
 ;;tarraypoint3d
 (uffi:def-function ("IwTArrayIwPoint3d_IwTArrayIwPoint3d" new-tarraypoint3d) ((c iw-context)) :returning iw-tarraypoint3d)
@@ -1160,7 +1172,7 @@
 
 (uffi:def-function ("IwBrep_MakeOffsetBrep" iwbrep-makeoffsetbrep)
     ((context iw-context) (brep iw-brep) 
-     (distance :double)  (extended-offset-p c-boolean) (self-intersect-p c-boolean))
+     (distance :double)  (extended-offset-p sm-boolean) (self-intersect-p sm-boolean))
   :returning iw-brep)
 
 (uffi:def-function ("IwBrep_MakeShelledBrep" iwbrep-makeshelledbrep)
@@ -1195,7 +1207,7 @@
 
 
 (uffi:def-function ("IwBSplineCurve_CreateDegreeElevatedCurve" iwbsplinecurve-createdegreeelevatedcurve)
-    ((context iw-context) (curve iw-bsplinecurve) (target-degree :unsigned-long))
+    ((context iw-context) (curve iw-bsplinecurve) (target-degree :int))
   :returning iw-status)
 
 
@@ -1212,8 +1224,8 @@
      (view-vector iw-point3d)
      (tolerance :double)
      (angle-tolerance-radians :double)
-     (display-seams c-boolean)
-     (display-smooth-edges c-boolean)
+     (display-seams sm-boolean)
+     (display-smooth-edges sm-boolean)
      (visible-curves iw-tarraycurvep))
   :returning iw-status)
 
