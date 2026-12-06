@@ -102,11 +102,6 @@
 (uffi:def-foreign-type iw-copy-brep-map '(* void))
 
 
-(uffi:def-foreign-type iw-assertarray '(* void))
-(uffi:def-foreign-type iw-tarrayassertreport '(* void))
-(uffi:def-foreign-type iw-assertreport '(* void))
-
-
 ;;
 ;; The lists below are the kernel's own enums (usd-brep: SmFileType and
 ;; SmContinuityType in inc/SmTypes.h, SmCurvePropertyType in
@@ -697,13 +692,6 @@
 (uffi:def-function ("IwBrep_Copy" iwbrep-copy) ((context iw-context) (brep iw-brep)) :returning iw-brep)
 
 (uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning sm-boolean)
- 
-;; The C function is commented out in kernel/c++-wrappers.cpp and the
-;; library has none.  As its source stands it takes the array itself and
-;; answers the kernel's SmBoolean, an int: declared with a pointer to the
-;; array and a long until 2026-12-06.  Nothing calls it.
-(uffi:def-function ("IwBrep_AssertValid2" iwbrep-assert-valid2) ((brep iw-brep) (ass-array iw-assertarray))
-  :returning sm-boolean)
 
 (uffi:def-function ("IwBrep_ValidateAndUpdateTolerances" iwbrep-validate-and-update-tolerances)
     ((brep iw-brep)
@@ -764,10 +752,6 @@
 (uffi:def-function ("IwBrep_CreatePlanarFaceWith3DCurves" iwbrep-createplanarfacewith3dcurves) 
     ((a iw-brep) (pr iw-region) (d iw-tarraycurvep) (tolerance :double)  (m (* iw-facep))) :returning iw-status)
 
-(uffi:def-function ("IwBrep_CreateFacesWithCurves" iwbrep-createfaceswithcurves) 
-    ((a iw-brep) (pr iw-region) (cl iw-tarrayulong) (d iw-tarraycurvep) 
-		 (f iw-tarrayorientationtype) (h iw-bsplinesurface) 
-                 (l (* iw-shell)) (m iw-tarrayfacep)) :returning iw-status)
 
 (uffi:def-function ("IwBrep_MakeFaceWithCurves" iwbrep-makefacewithcurves) 
     ((a iw-brep) (pr iw-region) (cl iw-tarrayulong) (d iw-tarraycurvep) (e iw-tarraybsplinecurvep)
@@ -857,25 +841,6 @@
      (x :double) (y :double) (z :double)
      (distance :double))
   :returning x-void)
-
-
-
-(uffi:def-function ("TessBug" tess-bug) () :returning :int)
-
-(uffi:def-function ("writeTriangles" write-triangles) 
-    ((file-name :cstring)
-     (brep iw-brep) 
-     (context iw-context) 
-     (minimum-number-of-segments :unsigned-long) 
-     (maximum-3d-distance-between-points :double) 
-     (minimum-parametric-ratio :double) 
-     (chord-height :double)
-     (angle-tolerance-degrees :double) 
-     (max-edge-length :double)
-     (min-edge-length :double) 
-     (min-edge-length-ratio-uv :double)
-     (max-aspect-ratio :double))
-  :returning :int)
 
 
 (uffi:def-function ("writeTrianglesInMem" write-triangles-in-mem) 
@@ -969,8 +934,6 @@
 
 
 ;;iwface
-
-(uffi:def-function ("IwFace_finalize" delete-iwface) ((a iw-face)) :returning x-void)
 
 (uffi:def-function ("IwFace_CreateCurvesByTrimming" iwface-createcurvesbytrimming) 
     ((a iw-face) (b iw-context) (c (* :double)) (d iw-tarraycurvep) (e iw-tarraycurvep)
@@ -1150,29 +1113,6 @@
      (solution-param iw-point3d))
   :returning iw-status)
 
-
-;;
-;; assertarray
-;;
-
-(uffi:def-function ("IwAssertArray_GetReports" iwassertarray-getreports) ((a iw-assertarray))
-  :returning iw-tarrayassertreport)
-
-;;
-;; tarray-assertreport
-;;
-
-(uffi:def-function ("IwTArrayIwAssertReport_GetSize" tarrayassertreport-getsize) ((a iw-tarrayassertreport)) 
-  :returning :unsigned-long)
-(uffi:def-function ("IwTArrayIwAssertReport_GetAt" tarrayassertreport-getat) ((a iw-tarrayassertreport)
-									      (i :unsigned-long)) 
-  :returning iw-assertreport)
-(uffi:def-function ("IwAssertReport_Dump" assertreport-dump) ((a iw-assertreport))
-  :returning x-void)
-
-
-
-
 (uffi:def-function ("IwBrep_GetTolerance" iwbrep-gettolerance)
   ((brep iw-brep))
   :returning :double)
@@ -1239,14 +1179,4 @@
      (display-smooth-edges sm-boolean)
      (visible-curves iw-tarraycurvep))
   :returning iw-status)
-
-
-;;
-;; misc tests
-;;
-
-(uffi:def-function ("my_test_properties" brep-test-properties) ((brep iw-brep) (tolerance :double)) :returning iw-status)
-
-
-
 

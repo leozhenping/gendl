@@ -12,8 +12,6 @@
 ;; Experimental
 ;;
 
-(uffi:def-function ("SrfFitPoints" surface-fit-points) () :returning flag)
-
 (uffi:def-function ("N_FitPtsNormals" n_fit-points-normals)
     ((points (* point-array)) (vectors (* point-array)) (k index) (l index) (tan flag) (surface (* nurbs-surface)) (stacks (* stacks))) :returning flag)
 
@@ -206,12 +204,6 @@
 (uffi:def-function ("N_IsSrfRat" u_issurr) ((a (* nurbs-surface))) :returning c-boolean)
 
 
-(uffi:def-function ("fit_cloud" fit_cloud) ((a (* stacks)) (b (* nurbs-surface)) (n index) (m index) 
-                                                       (u_degree index) (v_degree index)) 
-  :returning nurbs-surface)
-
-
-
 (uffi:def-function ("N_CrvRemoveAllKnots" n_toocrr) ((a (* nurbs-curve)) (b c-real) (c (* nurbs-curve)) (d (* stacks))) :returning flag)
 
 
@@ -313,33 +305,6 @@
      (l (* nurbs-surface))
      (m (* stacks))
      (n (* stacks)))
-  :returning flag)
-
-
-(uffi:def-function ("ST_TessSubdivideSrf" N_tessub)
-    ((a nurbs-surface) 
-     (b c-real) 
-     (c (* (* (* parameter)))) 
-     (d (* (* (* parameter)))) 
-     (e (* index)) 
-     (f (* (* index))) 
-     (g index)
-     (h (* (* c-real))) 
-     (i (* (* c-real))) 
-     (j (* (* c-real))) 
-     (k (* (* c-real))) 
-     (l c-real) 
-     (m (* (* parameter))) 
-     (n (* (* parameter)))
-     (o (* (* flag))) 
-     (p (* (* flag))) 
-     (q (* index)) 
-     (r (* (* (* index)))) 
-     (s (* (* (* flag)))) 
-     (tee (* index)) 
-     (u (* index)) 
-     (v stacks)
-     (w stacks))
   :returning flag)
 
 

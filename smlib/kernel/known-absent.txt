@@ -170,17 +170,10 @@ N_SrfUnclampKnotVector
 # 2. Bindings with nothing behind them: names bound in calls.lisp and
 #    iw-calls.lisp that no library has exported for some time, called by no
 #    Lisp code.
-IwAssertArray_GetReports
-IwAssertReport_Dump
 IwBSplineSurface_CreateSkinnedSurface2
-IwBrep_AssertValid2
-IwBrep_CreateFacesWithCurves
 IwBrep_GetCurves
 IwBrep_GetWireEdges
 IwEdge_GetCurve
-IwFace_finalize
-IwTArrayIwAssertReport_GetAt
-IwTArrayIwAssertReport_GetSize
 LISP_N_appoca
 LISP_N_appocp
 N_CrvScaleWeights
@@ -201,11 +194,5 @@ ST_TessLineXLine2d
 ST_TessPolygonizeTrimCrv
 ST_TessPtsAdjPt
 ST_TessRegionOfRectangles
-ST_TessSubdivideSrf
 ST_TessTrianglesAdjPt
 ST_TessTrianglesAdjTriangle
-SrfFitPoints
-TessBug
-fit_cloud
-my_test_properties
-writeTriangles
