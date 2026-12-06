@@ -12,6 +12,7 @@
    ("String. The name for this file or directory" name)
    ("String or NIL. The file extension, or NIL if this is a directory" extension nil)
    ("Boolean. Flag indicating if this is a directory" directory? nil)
+   ("Boolean. When nil, write-to-disk! skips creating this file or directory" enabled? t)
 
 
    (parent-path (let ((parent (the parent)))
