@@ -698,8 +698,12 @@
 
 (uffi:def-function ("IwBrep_AssertValid" iwbrep-assert-valid) ((brep iw-brep)) :returning sm-boolean)
  
-(uffi:def-function ("IwBrep_AssertValid2" iwbrep-assert-valid2) ((brep iw-brep) (ass-array (* iw-assertarray)))
-  :returning c-boolean)
+;; The C function is commented out in kernel/c++-wrappers.cpp and the
+;; library has none.  As its source stands it takes the array itself and
+;; answers the kernel's SmBoolean, an int: declared with a pointer to the
+;; array and a long until 2026-12-06.  Nothing calls it.
+(uffi:def-function ("IwBrep_AssertValid2" iwbrep-assert-valid2) ((brep iw-brep) (ass-array iw-assertarray))
+  :returning sm-boolean)
 
 (uffi:def-function ("IwBrep_ValidateAndUpdateTolerances" iwbrep-validate-and-update-tolerances)
     ((brep iw-brep)

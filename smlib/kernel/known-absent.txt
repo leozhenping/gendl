@@ -188,7 +188,6 @@ N_GenerateRandonNumber
 N_SFuncEval
 N_SFuncGetCPts
 N_SrfReplaceKnotVector
-N_approxCurveFixedPoints
 ST_IsectLineWith2dPolygon
 ST_TessBBoxXTrim
 ST_TessCheckTrim

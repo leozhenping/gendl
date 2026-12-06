@@ -246,7 +246,12 @@
     ((a (* point)) (b index) (c flag) (d x-degree) (e x-degree) (f c-real) (g flag) (h (* nurbs-curve)) (i (* stacks))) :returning flag)
 
 
-(uffi:def-function ("N_approxCurveFixedPoints" n_approxcurvefixedpoints)
+;; The kernel's function is N_ApproxCrvToPts.  N_approxCurveFixedPoints, the
+;; name this was bound to until 2026-12-06, is a macro for it in the
+;; kernel's headers (usd-brep, inc/NL_Defines2.h) and no name of the
+;; library.  The arguments are those of its prototype (inc/NL_CrvApprox.h).
+;; Nothing calls it.
+(uffi:def-function ("N_ApproxCrvToPts" n_approxcurvefixedpoints)
                    ((a (* point)) (b index) (c (* index)) (d (* parameter)) (e index) (f (* c-real)) (g index) (h index)
                     (i (* nurbs-curve)) (j (* stacks)))
                    :returning flag)
