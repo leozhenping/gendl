@@ -14,23 +14,42 @@
 (defmethod write-native-file ((geometry-kernel geometry-kernel) file-name &key curves surfaces breps 
 									       (file-type :ascii) 
 									       quiet?)
-  (let ((curves (progn (mapc #'(lambda(curve) (set-color geometry-kernel curve) (set-level geometry-kernel curve)) curves)
-		       (make-tarraycurvep (mapcar #'(lambda(curve) (kernel-native-curve-iw geometry-kernel curve)) curves))))
-	(surfaces (progn (mapc #'(lambda(gdl-object) (set-color geometry-kernel gdl-object)(set-level geometry-kernel gdl-object)) surfaces)
-			 (make-tarraysurfacep (mapcar #'(lambda(surface) (kernel-native-surface-iw geometry-kernel surface)) surfaces))))
-	(trees (make-tarrayulong))
-	(breps (progn (mapc #'(lambda(gdl-object) (set-color geometry-kernel gdl-object)(set-level geometry-kernel gdl-object)) breps)
-		       (make-tarraybrepp (mapcar  #'(lambda(brep) (the-object brep %native-brep%)) breps))))
-        (format (ecase file-type
+  ;;
+  ;; The four arrays are made here for the one call and go back here
+  ;; however this is left; they only carry the curves, surfaces and breps,
+  ;; which stay their objects'.  So does the C string of the file name.
+  ;; Until 2026-12-06 a bad status was signaled with the four arrays left
+  ;; allocated (a file in a directory that is not there: 675 bytes for each
+  ;; write of two curves, two surfaces and three boxes, measured on SBCL),
+  ;; and so was a file type there is not, which was looked at only after
+  ;; the arrays were made.
+  ;;
+  (let ((format (ecase file-type
 		  (:ascii iw-file-type#iw-ascii)
 		  (:binary iw-file-type#iw-binary))))
-    (let ((status (iwbrepdata-write-part-to-file 
-		   (file-name-cstring file-name)
-		   curves surfaces trees breps format)))
-      (when (/= status iw-ok) (error "write-native-file: IwStatus not OK"))
-      (delete-tarraycurvep curves) (delete-tarraysurfacep surfaces) 
-      (delete-tarraybrepp breps) (delete-tarrayulong trees)
-      (unless quiet? (format t "Native SMLib file written to ~a.~%" file-name)))))
+    (dolist (object (append curves surfaces breps))
+      (set-color geometry-kernel object)
+      (set-level geometry-kernel object))
+    (with-native-array (curve-array (make-tarraycurvep
+                                     (mapcar #'(lambda (curve) (kernel-native-curve-iw geometry-kernel curve))
+                                             curves))
+                                    delete-tarraycurvep)
+      (with-native-array (surface-array (make-tarraysurfacep
+                                         (mapcar #'(lambda (surface)
+                                                     (kernel-native-surface-iw geometry-kernel surface))
+                                                 surfaces))
+                                        delete-tarraysurfacep)
+        ;; the kernel takes an array of longs here, as the read does
+        (with-native-array (trees (make-tarraylong) delete-tarraylong)
+          (with-native-array (brep-array (make-tarraybrepp
+                                          (mapcar #'(lambda (brep) (the-object brep %native-brep%)) breps))
+                                         delete-tarraybrepp)
+            (let ((status (with-file-name-cstring (name file-name)
+                            (iwbrepdata-write-part-to-file name curve-array surface-array trees
+                                                           brep-array format))))
+              (when (/= status iw-ok)
+                (error "write-native-file: IwStatus not OK (~a) for ~a" status file-name))
+              (unless quiet? (format t "Native SMLib file written to ~a.~%" file-name)))))))))
   
 ;;
 ;;FLAG -- add support for Boolean Trees
@@ -68,9 +87,9 @@
       (with-native-array (surfaces (make-tarraysurfacep) delete-tarraysurfacep)
         (with-native-array (trees (make-tarraylong) delete-tarraylong)
           (with-native-array (breps (make-tarraybrepp) delete-tarraybrepp)
-            (let ((status (iwbrepdata-read-part-from-file (iw-context geometry-kernel) 
-                                                          (file-name-cstring file-name)
-                                                          curves surfaces trees breps format)))
+            (let ((status (with-file-name-cstring (name file-name)
+                            (iwbrepdata-read-part-from-file (iw-context geometry-kernel) name
+                                                            curves surfaces trees breps format))))
               (when (/= status iw-ok)
                 (mapc #'delete-iwcurve (remove-if #'null-pointer-p (extract-tarraycurvep curves)))
                 (mapc #'delete-iwsurface (remove-if #'null-pointer-p (extract-tarraysurfacep surfaces)))

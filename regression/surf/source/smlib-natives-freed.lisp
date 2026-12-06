@@ -306,6 +306,22 @@
 ;;                    until then; and the whole file read after all that
 ;;                    is one curve, one surface and three breps.
 ;;
+;; The cases of nf-seventh-round-checks are of what the sixth round listed
+;; and left (2026-12-06, seventh round):
+;;
+;;   :failed-native-write-released  a write of a file of the kernel's own
+;;                    format that fails leaves nothing allocated.  The four
+;;                    arrays that carry the curves, surfaces and breps to
+;;                    the kernel are made for the one call.  A curve, a
+;;                    surface and a box are written to a file in a
+;;                    directory that is not there, to a good file with the
+;;                    kernel entry made to answer a bad status, and with a
+;;                    file type there is not: each is to signal with every
+;;                    array that was made deleted, and the error for a bad
+;;                    status is to say the status and the file.  Until then
+;;                    the arrays were left at each.  A good write deletes
+;;                    them as before, and what it wrote reads back.
+;;
 ;; The address the stacks cases use is not a stacks and not memory at all;
 ;; the two switches that make a free touch the kernel are bound off around
 ;; them, and the owners are kept for the life of the process so that no
@@ -321,8 +337,9 @@
 ;; is from before with-native-array, the cases of nf-review-checks where it is
 ;; from before with-natural-uv-domain and own-native-curves, and the cases of
 ;; nf-ownership-checks and nf-leftover-checks where it is from before
-;; read-tarraypoint3d, and the cases of nf-fifth-round-checks and
-;; nf-sixth-round-checks where it is from before delete-merge-breps-array.
+;; read-tarraypoint3d, and the cases of nf-fifth-round-checks,
+;; nf-sixth-round-checks and nf-seventh-round-checks where it is from before
+;; delete-merge-breps-array.
 ;;
 
 (defparameter *nf-review-cases*
@@ -368,6 +385,10 @@
   '(:failed-native-read-released)
   "The cases of nf-sixth-round-checks, in the order it answers them.")
 
+(defparameter *nf-seventh-round-cases*
+  '(:failed-native-write-released)
+  "The cases of nf-seventh-round-checks, in the order it answers them.")
+
 (defparameter *nf-cases* (append '(:natives-freed :kept-solid
                                    :stacks-counted-once :stacks-freed-once
                                    :failed-free-others-run :failed-free-reported
@@ -380,7 +401,8 @@
                                  *nf-ownership-cases*
                                  *nf-leftover-cases*
                                  *nf-fifth-round-cases*
-                                 *nf-sixth-round-cases*))
+                                 *nf-sixth-round-cases*
+                                 *nf-seventh-round-cases*))
 
 (defparameter *nf-solids* 200
   "How many solids the test builds and drops.")
@@ -1846,6 +1868,69 @@ left."
             (dolist (name (cons file cuts))
               (when (probe-file name) (delete-file name))))))))
 
+(defun nf-seventh-round-checks (kernel)
+  "Plist of *nf-seventh-round-cases*: what 2026-12-05's sixth round listed and
+left."
+  (if (not (let ((delete (nf-symbol '#:delete-merge-breps-array))) (and delete (fboundp delete))))
+      (loop for key in *nf-seventh-round-cases* append (list key :ok))
+      (let* ((box (make-object 'box-solid :geometry-kernel kernel :width 2 :length 3 :height 4))
+             (curve (make-object 'b-spline-curve :geometry-kernel kernel :degree 2
+                                 :control-points (list (make-point 0 0 0) (make-point 1 2 1)
+                                                       (make-point 3 2 -1) (make-point 4 0 2))))
+             (surface (make-object 'b-spline-surface :geometry-kernel kernel :u-degree 1 :v-degree 1
+                                   :control-points (list (list (make-point 0 0 0) (make-point 0 1 0))
+                                                         (list (make-point 1 0 0) (make-point 1 1 1)))))
+             (file (namestring (glisp:temporary-file :extension "iwp")))
+             (nowhere (format nil "~a-no-such-directory/part.iwp" file))
+             (made '(#:make-tarraycurvep #:make-tarraysurfacep #:make-tarraylong #:make-tarraybrepp))
+             (deleted '(#:delete-tarraycurvep #:delete-tarraysurfacep
+                        #:delete-tarraylong #:delete-tarraybrepp)))
+        (labels ((kernel-call (name &rest arguments)
+                   (apply (nf-symbol name) kernel arguments))
+                 (write-to (file &rest keys)
+                   (apply #'kernel-call '#:write-native-file file :curves (list curve)
+                          :surfaces (list surface) :breps (list box) :quiet? t keys))
+                 (released (function signals? &key instead)
+                   ;; :ok when FUNCTION ended as SIGNALS? says and every
+                   ;; array made while it ran was deleted
+                   (multiple-value-bind (counts signaled?)
+                       (nf-calls function (append made deleted) :instead instead)
+                     (let ((made (subseq counts 0 4)) (deleted (subseq counts 4)))
+                       (if (and (eq (not signaled?) (not signals?)) (equal made deleted))
+                           :ok
+                           (list :signaled signaled? :made made :deleted deleted))))))
+          (unwind-protect
+               (progn
+                 ;; the natives of the three, and whatever a first write
+                 ;; makes once, are made before anything is counted
+                 (write-to file)
+                 (delete-file file)
+                 (list
+                  :failed-native-write-released
+                  (nf-offenders
+                   :no-such-directory (released #'(lambda () (write-to nowhere)) t)
+                   :bad-status (released #'(lambda () (write-to file)) t
+                                         :instead (list '#:iwbrepdata-write-part-to-file 1001))
+                   :no-such-file-type (released #'(lambda () (write-to file :file-type :no-such-type)) t)
+                   :error-says-status-and-file
+                   (let ((text (handler-case (progn (write-to nowhere) "")
+                                 (error (condition) (princ-to-string condition)))))
+                     (if (and (search "1001" text) (search nowhere text))
+                         :ok
+                         (list :error-text text)))
+                   :good-write
+                   (progn
+                     (when (probe-file file) (delete-file file))
+                     (nf-offenders
+                      :arrays (released #'(lambda () (write-to file)) nil)
+                      :read-back
+                      (let* ((read (handler-case (kernel-call '#:read-native-file file :quiet? t)
+                                     (error () nil)))
+                             (got (list (length (getf read :curves)) (length (getf read :surfaces))
+                                        (length (getf read :breps)))))
+                        (if (equal got '(1 1 1)) :ok (list :curves-surfaces-breps got))))))))
+            (when (probe-file file) (delete-file file)))))))
+
 (define-object smlib-natives-freed-test (base-object)
 
   :computed-slots
@@ -1888,7 +1973,8 @@ left."
          (nf-ownership-checks (the kernel))
          (nf-leftover-checks (the kernel))
          (nf-fifth-round-checks (the kernel))
-         (nf-sixth-round-checks (the kernel)))))))
+         (nf-sixth-round-checks (the kernel))
+         (nf-seventh-round-checks (the kernel)))))))
 
   :hidden-objects
   ((kept :type 'box-solid :geometry-kernel (the kernel)

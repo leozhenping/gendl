@@ -215,8 +215,18 @@ too, so a raw Lisp string there is NOT a C string (nine segmentation
 faults in the file-reading regression tests).  convert-to-cstring
 is the right call on every Lisp -- excl:string-to-native on Allegro, a CFFI
 foreign string elsewhere -- allocated and never freed: a few dozen bytes per
-file call."
+file call.  A caller that makes its kernel call in one place uses
+with-file-name-cstring below, which gives the string back."
   (uffi:convert-to-cstring (namestring file-name)))
+
+(defmacro with-file-name-cstring ((variable file-name) &body body)
+  "Runs BODY with VARIABLE bound to a C string for FILE-NAME (a string or
+pathname), for a kernel file call made inside BODY, and gives the C string
+back when BODY is left, however it is left.  VARIABLE is good only inside
+BODY: this is uffi:with-cstring used within its extent, where
+file-name-cstring above answers a string that is never freed."
+  `(uffi:with-cstring (,variable (namestring ,file-name))
+     ,@body))
 
 
 (defun same-native-pointer? (a b)

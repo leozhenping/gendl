@@ -32,4 +32,5 @@
   :failed-boolean-released :ok
   :reduced-curve-stacks :ok
   :native-read-quiet :ok
-  :failed-native-read-released :ok))
+  :failed-native-read-released :ok
+  :failed-native-write-released :ok))
