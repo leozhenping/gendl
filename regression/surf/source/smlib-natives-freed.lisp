@@ -1404,7 +1404,7 @@ left undone."
                                              :height 1d-9))
                           ;; the number of no operation the kernel knows, under a name
                           ;; made for it and bound only while it is asked for
-                          (no-operation (intern "BOOLEAN-OPERATION#NO-SUCH-OPERATION"
+                          (no-operation (intern (glisp:upcase "boolean-operation#no-such-operation")
                                                 (find-package :smlib)))
                           (null-pointer (funcall (find-symbol (string '#:null-pointer)
                                                               (find-package :cffi)))))
@@ -1647,7 +1647,7 @@ left."
                              ;; does not name it yet is given the name with
                              ;; the kernel's number, 10, for as long as it is
                              ;; asked for; one that does is left as it is
-                             (slice (intern "IW-BOOLEAN-OPERATION-TYPE#SLICE" (find-package :smlib))))
+                             (slice (intern (glisp:upcase "iw-boolean-operation-type#slice") (find-package :smlib))))
                          (nf-offenders
                           :kernel-refuses
                           (progv (if (boundp slice) nil (list slice)) (list 10)

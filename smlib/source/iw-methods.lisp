@@ -900,8 +900,12 @@ four are 7, 8, 10 and 13 (usd-brep, inc/SmTypes.h)."
                               continuity-type (length *continuity-types-by-place*)
                               *continuity-types-by-place*))
                    continuity-type))
-         (symbol (find-symbol (string-append "IW-CONTINUITY-TYPE#IW-CT-"
-                                             (substitute #\- #\_ (string-upcase (string name))))
+         ;; glisp:upcase, because these names are in lower case in a Lisp
+         ;; that keeps case (Allegro CL's modern mode) and in upper case
+         ;; in the others
+         (symbol (find-symbol (glisp:upcase
+                               (string-append "iw-continuity-type#iw-ct-"
+                                              (substitute #\- #\_ (string-downcase (string name)))))
                               :smlib)))
     (if (and symbol (boundp symbol))
         (symbol-value symbol)

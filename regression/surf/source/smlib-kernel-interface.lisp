@@ -144,7 +144,8 @@ that *ki-enums* does not hold."
   (let ((package (find-package :smlib)) (listed nil) (wrong nil))
     (loop for (start . names) in *ki-enums*
           do (loop for (end number) in names
-                   do (let* ((name (concatenate 'string start end))
+                   do (let* (;; in the case the Lisp keeps its names in
+                             (name (glisp:upcase (string-downcase (concatenate 'string start end))))
                              (symbol (find-symbol name package))
                              (has (if (and symbol (boundp symbol)) (symbol-value symbol) :missing)))
                         (push name listed)
