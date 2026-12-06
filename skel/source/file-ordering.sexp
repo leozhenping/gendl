@@ -1,1 +1,1 @@
-("package")
+("package" "file-base" "files" "source-directory" "project-directory" "assembly")
