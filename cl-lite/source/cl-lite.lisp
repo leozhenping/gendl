@@ -123,7 +123,7 @@ given as keyword args to this function)."
      (ppathname (probe-file (translate-logical-pathname (pathname (the pathname)))))
      
 
-     (contents (sort (glisp:directory-list (the ppathname))
+     (contents (sort (%cl-lite-directory-list (the ppathname))
                      #'(lambda (x y)
                          (string< (file-namestring x) (file-namestring y)))))
      (local-name (lastcar (pathname-directory (or (the ppathname) (the pathname)))))
@@ -314,7 +314,28 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
        (:and (every #'%feature-expression-p (rest expr)))
        (:or (some #'%feature-expression-p (rest expr)))))))
 
-(defun %component-spec-from-binary (binary sources if-features base-dir)
+(define-condition unmatched-component-error (error)
+  ((binary :initarg :binary :reader unmatched-component-binary)
+   (base-dir :initarg :base-dir :reader unmatched-component-base-dir))
+  (:report (lambda (c stream)
+             (format stream "Could not match compiled component ~s to a source file in ~a; refusing to drop component options."
+                     (unmatched-component-binary c)
+                     (unmatched-component-base-dir c)))))
+
+(defun %cl-lite-directory-list (pathspec)
+  "List directory entries under PATHSPEC without resolving symlinked files."
+  #+ccl
+  (mapcar #'(lambda (p)
+              (if (glisp:file-directory-p p)
+                  (uiop:ensure-directory-pathname p)
+                  p))
+          (directory (merge-pathnames glisp::*wild-entry* pathspec)
+                     :directories t
+                     :follow-links nil))
+  #-ccl
+  (glisp:directory-list pathspec))
+
+(defun %component-spec-from-binary (binary sources if-features base-dir &optional source-map)
   "Resolve BINARY pathname back to its relative ASDF component spec against SOURCES."
   (let* ((bdir (pathname-directory binary))
          (n (length bdir))
@@ -324,22 +345,22 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
                            (append (subseq bdir 0 (- n 2)) (last bdir))
                            bdir))
          (bin-no-bin (make-pathname :directory stripped-dir :defaults binary))
-         (source (find-if #'(lambda (s)
-                              (and (equalp (pathname-directory s)
-                                           (pathname-directory bin-no-bin))
-                                   (string-equal (pathname-name s)
-                                                 (pathname-name bin-no-bin))))
-                          sources)))
+         (source (or (and source-map (gethash binary source-map))
+                     (find-if #'(lambda (s)
+                                  (and (equal (pathname-directory s)
+                                              (pathname-directory bin-no-bin))
+                                       (string= (pathname-name s)
+                                                (pathname-name bin-no-bin))))
+                              sources))))
     (unless source
-      (error "Could not match compiled component ~s to a source file in ~a; refusing to drop component options."
-             binary base-dir))
+      (error 'unmatched-component-error :binary binary :base-dir base-dir))
     (let* ((namestring (replace-substring
                         (namestring
-                         (make-pathname :name (pathname-name bin-no-bin)
+                         (make-pathname :name (pathname-name source)
                                         :type nil
-                                        :defaults (enough-namestring bin-no-bin base-dir)))
+                                        :defaults (enough-namestring source base-dir)))
                         "\\" "/"))
-           (feature-entry (assoc source if-features :test #'equalp))
+           (feature-entry (assoc source if-features :test #'equal))
            (comp-type (if (string-equal (pathname-type source) "lisp")
                           :file
                           (make-keyword (pathname-type source)))))
@@ -370,7 +391,8 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 				 (format nil "~a Subsystem" (the local-name)))))
    (author (or (the (read-metadata-file "author")) "Genworks International"))
    (version (or (the (read-metadata-file "version"))
-		(replace-substring (iso-8601-date (get-universal-time)) "-" "")))
+                (with-standard-io-syntax
+                  (replace-substring (iso-8601-date (get-universal-time)) "-" ""))))
    (license (or (the (read-metadata-file "license"))
 		"Affero Gnu Public License (http://www.gnu.org/licenses/)"))
 
@@ -570,18 +592,16 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 					      :if-exists :supersede
 					      :if-does-not-exist :create
 					      :external-format :utf-8)
-			   (let ((pkg *package*)
-			         (form (the %asdf-system-list)))
-			     (with-standard-io-syntax
-			       (let ((*package* pkg)
-			             (*print-readably* nil)
-			             (*print-pretty* t)
-			             (*print-right-margin* 70)
-			             (*print-case* :downcase)
-			             (*print-length* nil)
-			             (*print-level* nil)
-			             (*print-lines* nil))
-			         (pprint form out)))))
+			   (with-standard-io-syntax
+			     (let ((*package* (find-package :cl-user))
+			           (*print-readably* nil)
+			           (*print-pretty* t)
+			           (*print-right-margin* 70)
+			           (*print-case* :downcase)
+			           (*print-length* nil)
+			           (*print-level* nil)
+			           (*print-lines* nil))
+			       (pprint (the %asdf-system-list) out))))
 			 (with-open-file (in temp-file :external-format :utf-8)
 			   (let (result)
 			     (do ((line (read-line in nil) (read-line in nil)))
@@ -592,7 +612,8 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 				      "\"%%remove%%" "") result))))))
 
    (%asdf-system-list 
-    (let ((binaries (the compile-and-load)))
+    (let* ((source-map (make-hash-table :test #'equal))
+           (binaries (the (:compile-and-load :source-map source-map))))
       (append `("%%remove%%asdf:defsystem%%remove%%" 
 		,(read-from-string (format nil "#:~a" (pathname-name (the asd-file))))
 		:description ,(the description)
@@ -621,7 +642,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 				   (if-features (the :component-if-features))
 				   (base-dir (the ppathname)))
 			       (mapcar #'(lambda (binary)
-					   (%component-spec-from-binary binary sources if-features base-dir))
+					   (%component-spec-from-binary binary sources if-features base-dir source-map))
 				       binaries)))))
     :uncached)
    
@@ -675,39 +696,39 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                      :if-exists :supersede
                      :if-does-not-exist :create
 		     :external-format :utf-8)
-      (let ((pkg *package*)
-            (enc (the encoding-line))
-            (loc (the local-name))
-            (lines (the asdf-system-lines))
-            (extra (the additional-asd-code)))
-        (with-standard-io-syntax
-          (let ((*package* pkg)
-                (*print-readably* nil)
-                (*print-pretty* t)
-                (*print-right-margin* 70)
-                (*print-case* :downcase)
-                (*print-length* nil)
-                (*print-level* nil)
-                (*print-lines* nil))
-            (write-string enc out)
-            (format out "~%")
-            ;; The directory's own name only, never the absolute path: the
-            ;; header must read the same wherever the tree is checked out.
-            (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-                    (format nil "~a/" loc))
-            (dolist (line lines)
-              (write-string line out)
-              (format out "~%"))
-            (when extra
-              (format out "~%~%")
-              (pprint extra out))))))
+      (with-standard-io-syntax
+        (let* ((*package* (find-package :cl-user))
+               (*print-readably* nil)
+               (*print-pretty* t)
+               (*print-right-margin* 70)
+               (*print-case* :downcase)
+               (*print-length* nil)
+               (*print-level* nil)
+               (*print-lines* nil)
+               (enc (the encoding-line))
+               (loc (the local-name))
+               (lines (the asdf-system-lines))
+               (extra (the additional-asd-code)))
+          (write-string enc out)
+          (format out "~%")
+          ;; The directory's own name only, never the absolute path: the
+          ;; header must read the same wherever the tree is checked out.
+          (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                  (format nil "~a/" loc))
+          (dolist (line lines)
+            (write-string line out)
+            (format out "~%"))
+          (when extra
+            (format out "~%~%")
+            (pprint extra out)))))
     (the asd-file))
    
    
    (compile-and-load
     (&key (create-fasl? (the :create-fasl?)) 
           (package-file-ht (make-hash-table))
-          (dry-run? (the dry-run?)))
+          (dry-run? (the dry-run?))
+          (source-map nil))
     (let ((list-of-binaries nil)
           (sources-found?
            (and (or (getf (the :type-matches) :source)
@@ -727,11 +748,12 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
         (let ((list
                (the-object subdir
                            (:compile-and-load :package-file-ht package-file-ht
-                                              :dry-run? dry-run?))))
+                                              :dry-run? dry-run?
+                                              :source-map source-map))))
           (setq list-of-binaries (append list-of-binaries list))))
       (when (getf (the :type-matches) :source)
         (dolist (file (getf (the :relevant-files) :source))
-          (let ((feature-entry (assoc file (the :file-computation :component-if-features) :test #'equalp)))
+          (let ((feature-entry (assoc file (the :file-computation :component-if-features) :test #'equal)))
             (when (or dry-run? (null feature-entry) (%feature-expression-p (cdr feature-entry)))
               (let ((output-file
                      (make-pathname
@@ -745,6 +767,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                              (or (null output-date) (<= output-date file-date)))
                     (compile-file file :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
+                  (when source-map (setf (gethash output-file source-map) file))
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
@@ -752,7 +775,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
       
       (when (getf (the :type-matches) :tables)
         (dolist (file (getf (the :relevant-files) :tables))
-          (let ((feature-entry (assoc file (the :file-computation :component-if-features) :test #'equalp)))
+          (let ((feature-entry (assoc file (the :file-computation :component-if-features) :test #'equal)))
             (when (or dry-run? (null feature-entry) (%feature-expression-p (cdr feature-entry)))
               (let ((output-file
                      (make-pathname
@@ -766,6 +789,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                              (or (null output-date) (<= output-date file-date)))
                     (funcall (read-from-string "peruse-file") file :load nil :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
+                  (when source-map (setf (gethash output-file source-map) file))
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
@@ -857,7 +881,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                             (the :ordering-bias)))))
                                      (remove-duplicates
                                       (append ordered-pathnames thing)
-                                      :test #'equalp
+                                      :test #'equal
                                       :from-end t))))
                              (the :relevant-files-unordered))))
    (relevant-files-unordered (apply #'append
