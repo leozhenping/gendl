@@ -49,8 +49,8 @@ B-rep + companion mesh proxy), `:mesh`, or `:brep`.")
 (defparameter *usd-default-curve-width* 0.5d0
   "Double-Float. Constant stroke width in model units for `UsdGeomBasisCurves`.")
 
-(defparameter *usd-default-sections* 96
-  "Integer. Default facets around a full circle when meshing curved primitives for OpenUSD.")
+(defparameter *usd-default-sections* nil
+  "Integer or NIL. Optional override for OpenUSD circular facet count. When NIL (default), follows `*stl-sections*` (default 96).")
 
 (defparameter *usd-default-min-sections* 12
   "Integer. Target facets around a full circle when an explicit `:max-triangles` budget steps down resolution.")
@@ -95,14 +95,14 @@ B-rep + companion mesh proxy), `:mesh`, or `:brep`.")
            "Double-Float. Meters per model unit.")
           (default-prim "World"
            "String. Root `Xform` prim name.")
-          (sections *usd-default-sections*
-           "Integer. Facets around a full circle when meshing curved primitives.")
+          (sections (or *usd-default-sections* *stl-sections*)
+           "Integer. Facets around a full circle when meshing curved primitives (defaults to `*usd-default-sections*` when non-nil, otherwise `*stl-sections*`).")
           (min-sections *usd-default-min-sections*
            "Integer. Target facets around a full circle when an explicit `:max-triangles` budget steps down resolution.")
           (max-triangles *usd-default-max-triangles*
            "Integer or NIL. Optional scene-level soft triangle threshold; when exceeded, subsequent curved primitives step down to `(min sections min-sections)` and emit one warning. NIL (default) disables the budget.")
           (deduplicate-meshes? t
-           "Boolean. When true, identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `_Prototypes`.")
+           "Boolean. When true (default), identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `/_Prototypes` so each instance's composed mesh prim path is `/.../Mesh/Mesh` instead of `/.../Mesh`.")
           (native-primitives? nil
            "Boolean. When true, emit `UsdGeomCube`, `Sphere`, `Cylinder`, or `Cone` for simple primitives.")
           (include-inputs? t
@@ -254,7 +254,7 @@ everywhere else (required by OpenUSD inside variantSets)."
   "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros."
   (declare (type double-float d) (type fixnum decimals))
   (let* ((scale (svref *usd-pow10* decimals))
-         (scaled (round (* (abs d) (float scale 1d0)))))
+         (scaled (round (* (rational (abs d)) scale))))
     (cond ((zerop scaled)
            (write-char #\0 stream))
           (t
@@ -1134,7 +1134,7 @@ be in OBJECT's local coordinate frame."
   "Return the active facet count per full turn. When `max-triangles` is non-nil
 and the emitted unique triangle count exceeds it, step down to `(min sections
 min-sections)` (overriding an explicit `:sections`) and warn once."
-  (let ((sec (or (format-slot sections) *usd-default-sections*))
+  (let ((sec (or (format-slot sections) *usd-default-sections* *stl-sections*))
         (budget (format-slot max-triangles))
         (used (or (format-slot %triangle-count%) 0)))
     (if (and budget (> used budget))

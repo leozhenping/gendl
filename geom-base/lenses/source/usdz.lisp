@@ -110,16 +110,22 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
     ((simple-array (unsigned-byte 8) (*)) data)
     (sequence (coerce data '(simple-array (unsigned-byte 8) (*))))))
 
+(defparameter *usdz-zip32-size-limit* #xFFFFFFFF
+  "Integer. ZIP32 32-bit unsigned size/offset sentinel threshold (2^32 - 1); values >= this limit require ZIP64 and are refused.")
+
+(defparameter *usdz-zip32-entry-limit* #xFFFF
+  "Integer. ZIP32 16-bit unsigned entry-count sentinel threshold (65535); counts >= this limit require ZIP64 and are refused.")
+
 (defun %usdz-check-zip32-limits (count cd-offset cd-size total-size)
   "Verify ZIP32 integer width limits before allocating output archive."
-  (when (> count #xFFFF)
-    (error "pack-usdz: entry count (~d) exceeds 65535 ZIP32 limit." count))
-  (when (> cd-offset #xFFFFFFFF)
-    (error "pack-usdz: central directory offset (~d) exceeds 4 GiB ZIP32 limit." cd-offset))
-  (when (> cd-size #xFFFFFFFF)
-    (error "pack-usdz: central directory size (~d) exceeds 4 GiB ZIP32 limit." cd-size))
-  (when (> total-size #xFFFFFFFF)
-    (error "pack-usdz: archive size (~d bytes) exceeds 4 GiB ZIP32 limit." total-size)))
+  (when (>= count *usdz-zip32-entry-limit*)
+    (error "pack-usdz: entry count (~d) reaches or exceeds ~d ZIP32 limit." count *usdz-zip32-entry-limit*))
+  (when (>= cd-offset *usdz-zip32-size-limit*)
+    (error "pack-usdz: central directory offset (~d) reaches or exceeds ~d ZIP32 limit." cd-offset *usdz-zip32-size-limit*))
+  (when (>= cd-size *usdz-zip32-size-limit*)
+    (error "pack-usdz: central directory size (~d) reaches or exceeds ~d ZIP32 limit." cd-size *usdz-zip32-size-limit*))
+  (when (>= total-size *usdz-zip32-size-limit*)
+    (error "pack-usdz: archive size (~d bytes) reaches or exceeds ~d ZIP32 limit." total-size *usdz-zip32-size-limit*)))
 
 (defun pack-usdz (entries)
   "Octet Vector. Pack ENTRIES, a list of `(filename . data)` pairs where DATA is a UTF-8 string or byte sequence, into a 64-byte-aligned uncompressed USDZ octet vector. The first entry should be the root `.usda` or `.usdc` file."
@@ -141,11 +147,13 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
              (extra-len (usdz-alignment-padding (+ local-offset 30 name-len))))
         (when (> name-len #xFFFF)
           (error "pack-usdz: entry name exceeds 65535-byte ZIP32 limit (~d bytes)." name-len))
-        (when (> size #xFFFFFFFF)
-          (error "pack-usdz: entry ~s exceeds 4 GiB ZIP32 limit (~d bytes)." name size))
+        (when (>= size *usdz-zip32-size-limit*)
+          (error "pack-usdz: entry ~s reaches or exceeds ~d ZIP32 limit (~d bytes)." name *usdz-zip32-size-limit* size))
+        (when (>= local-offset *usdz-zip32-size-limit*)
+          (error "pack-usdz: entry ~s offset (~d) reaches or exceeds ~d ZIP32 limit." name local-offset *usdz-zip32-size-limit*))
         (incf count)
-        (when (> count #xFFFF)
-          (error "pack-usdz: entry count exceeds 65535 ZIP32 limit."))
+        (when (>= count *usdz-zip32-entry-limit*)
+          (error "pack-usdz: entry count reaches or exceeds ~d ZIP32 limit." *usdz-zip32-entry-limit*))
         (push (list name-bytes data-bytes crc size local-offset extra-len) records)
         (incf cursor (+ 30 name-len extra-len size))
         (incf cd-size (+ 46 name-len))))
