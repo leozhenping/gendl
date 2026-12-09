@@ -89,6 +89,178 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
             :center (translate (the center) :right (+ -20 (* 20 (the-child index))) :up 10)
             :display-controls '(:color :silver))))
 
+(define-object usd-test-sphere-ring (base-object)
+  :input-slots ((count 10) (sphere-radius 3))
+  :objects
+  ((spheres :type 'sphere :sequence (:size (the count))
+            :radius (the sphere-radius)
+            :center (make-point (* 10 (the-child index)) 0 0)
+            :display-controls '(:color :steel-blue))))
+
+(defun usd-test-compact-numbers ()
+  (let ((cases (list (list 0d0 "0")
+                     (list -1d-14 "0")
+                     (list -0.000001d0 "-1.0e-6")
+                     (list 1.4d-5 "0.000014")
+                     (list 1.000001d0 "1.000001")
+                     (list 1.00000001d0 "1")
+                     (list 1.50000d0 "1.5")
+                     (list 12.0d0 "12")
+                     (list 0.12345678d0 "0.1234568")
+                     (list -0.25d0 "-0.25")))
+        (bad nil))
+    (dolist (c cases)
+      (let ((got (geom-base::usd-number (first c))))
+        (unless (string= got (second c))
+          (push (list (first c) :got got :expected (second c)) bad))))
+    (unless (string= (geom-base::usd-number 0.12345678d0 5) "0.12346")
+      (push (list :five-dec (geom-base::usd-number 0.12345678d0 5)) bad))
+    (or (nreverse bad) :ok)))
+
+(defun usd-test-mesh-face-counts (usda)
+  "Return the list of polygon/triangle face counts for every Mesh prim in USDA."
+  (let* ((stage (geom-base:parse-usd-string usda))
+         (meshes (geom-base::usd-collect-prims stage :type "Mesh")))
+    (mapcar #'(lambda (m)
+                (let ((attr (find "faceVertexCounts" (getf m :attributes)
+                                  :key #'(lambda (a) (getf a :name))
+                                  :test #'string=)))
+                  (length (getf attr :value))))
+            meshes)))
+
+(define-object usd-test-collision-box (box)
+  :input-slots ((width 4) (length 4) (height 4)
+                (usd-prototype-key "Mesh_1")))
+
+(define-object usd-test-collision-box-2 (box)
+  :input-slots ((width 4) (length 4) (height 4)
+                (usd-prototype-key "_AutoMesh_1")))
+
+(define-object usd-test-proto-collision-asm (base-object)
+  :objects
+  ((s1 :type 'sphere :radius 3 :center (make-point 0 0 0))
+   (s2 :type 'sphere :radius 3 :center (make-point 20 0 0))
+   (b1 :type 'usd-test-collision-box :center (make-point 40 0 0))
+   (b2 :type 'usd-test-collision-box-2 :center (make-point 60 0 0))))
+
+(define-object usd-test-torus-ring (base-object)
+  :input-slots ((count 10))
+  :objects
+  ((tori :type 'torus :sequence (:size (the count))
+         :major-radius 10 :minor-radius 2
+         :center (let ((a (* (the-child index) 0.6283185307179586d0)))
+                   (make-point (* 30 (cos a)) (* 30 (sin a)) 0)))))
+
+(defun usd-test-triangle-budget ()
+  (let* ((ring (make-object 'usd-test-sphere-ring))
+         (w-def 0)
+         (usda-def (handler-bind ((warning #'(lambda (c) (incf w-def) (muffle-warning c))))
+                     (usd-string ring :sections 48 :deduplicate-meshes? nil)))
+         (fc-def (usd-test-mesh-face-counts usda-def))
+         (w-bnd 0)
+         (usda-bnd (handler-bind ((warning #'(lambda (c) (incf w-bnd) (muffle-warning c))))
+                     (usd-string ring :sections 48 :max-triangles 500 :min-sections 12 :deduplicate-meshes? nil)))
+         (fc-bnd (usd-test-mesh-face-counts usda-bnd))
+         (w-low 0)
+         (usda-low (handler-bind ((warning #'(lambda (c) (incf w-low) (muffle-warning c))))
+                     (usd-string ring :sections 4 :max-triangles 10 :deduplicate-meshes? nil)))
+         (fc-low (usd-test-mesh-face-counts usda-low))
+         (ring5 (make-object 'usd-test-sphere-ring :count 5))
+         (w-inst 0)
+         (usda-inst (handler-bind ((warning #'(lambda (c) (incf w-inst) (muffle-warning c))))
+                      (usd-string ring5 :sections 24 :max-triangles 1000 :min-sections 12 :deduplicate-meshes? t)))
+         (fc-inst (usd-test-mesh-face-counts usda-inst)))
+    (if (and (null *usd-default-max-triangles*)
+             (zerop w-def)
+             (equal fc-def '(2208 2208 2208 2208 2208 2208 2208 2208 2208 2208))
+             (= w-bnd 1)
+             (equal fc-bnd '(2208 120 120 120 120 120 120 120 120 120))
+             (= (reduce #'+ fc-bnd) 3288)
+             (zerop w-low)
+             (equal fc-low '(16 16 16 16 16 16 16 16 16 16))
+             (zerop w-inst)
+             (equal fc-inst '(528 528 528 528 528)))
+        :ok
+        (list :def (list w-def fc-def) :bnd (list w-bnd fc-bnd)
+              :low (list w-low fc-low) :inst (list w-inst fc-inst)))))
+
+(defun usd-test-usdz-zip32-limits ()
+  (let* ((long-name-err?
+           (handler-case
+               (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
+             (error () t)))
+         (many-entries-err?
+           ;; 65535 (#xFFFF) is ZIP64's sentinel entry count and must be refused by pack-usdz.
+           (let ((entries (loop for i from 1 to 65535
+                                collect (cons (format nil "f~d" i) "x"))))
+             (handler-case
+                 (progn (pack-usdz entries) nil)
+               (error () t))))
+         (entry-size-err?
+           (let ((geom-base::*usdz-zip32-size-limit* 200))
+             (handler-case
+                 (progn (pack-usdz (list (cons "a.bin" (make-array 200 :element-type '(unsigned-byte 8)
+                                                                       :initial-element 1))))
+                        nil)
+               (error () t))))
+         (cd-offset-err?
+           (let ((geom-base::*usdz-zip32-size-limit* 200))
+             (handler-case
+                 (progn (pack-usdz (list (cons "a.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 1))
+                                         (cons "b.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 2))))
+                        nil)
+               (error () t))))
+         (cd-size-err?
+           ;; Two 30-char zero-byte entries give cd-offset = 128 (< 140) and cd-size = 152 (>= 140).
+           (let ((geom-base::*usdz-zip32-size-limit* 140))
+             (handler-case
+                 (progn (pack-usdz (list (cons "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "")
+                                         (cons "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "")))
+                        nil)
+               (error () t))))
+         (total-size-err?
+           ;; One 5-char + 40-byte entry gives cd-offset = 104, cd-size = 51, total = 177 (>= 160).
+           (let ((geom-base::*usdz-zip32-size-limit* 160))
+             (handler-case
+                 (progn (pack-usdz (list (cons "a.bin" (make-array 40 :element-type '(unsigned-byte 8) :initial-element 1))))
+                        nil)
+               (error () t))))
+         (eocd-tamper-err?
+           (let* ((ok-bytes (pack-usdz (list (cons "a.txt" "hello"))))
+                  (bad-bytes (copy-seq ok-bytes))
+                  (eocd-pos (- (length bad-bytes) 22)))
+             (setf (aref bad-bytes (+ eocd-pos 10)) 2)
+             (multiple-value-bind (ok? report) (verify-usdz-octets bad-bytes)
+               (and (not ok?)
+                    (consp (getf report :errors))
+                    (some #'(lambda (msg) (search "EOCD" msg)) (getf report :errors)))))))
+    (if (and long-name-err? many-entries-err? entry-size-err? cd-offset-err?
+             cd-size-err? total-size-err? eocd-tamper-err?)
+        :ok
+        (list :long-name long-name-err? :many many-entries-err?
+              :entry entry-size-err? :cd-off cd-offset-err?
+              :cd-sz cd-size-err? :total total-size-err? :eocd eocd-tamper-err?))))
+
+(defun usd-test-exact-rounding ()
+  "Verify usd-number and usd-double round exact rational magnitudes rather than scaled float products."
+  (let ((checks
+          (list (list (geom-base::usd-number 9.4741393405665d0 12) "9.474139340567")
+                (list (geom-base::usd-double 9.4741393405665d0) "9.474139340567")
+                (list (geom-base::usd-number -9.4741393405665d0 12) "-9.474139340567")
+                (list (geom-base::usd-double -9.4741393405665d0) "-9.474139340567")
+                (list (geom-base::usd-number 3.084742623343d0 12) "3.084742623343")
+                (list (geom-base::usd-double 3.084742623343d0) "3.084742623343")
+                (list (geom-base::usd-number 0.000015d0 5) "0.00002")
+                (list (geom-base::usd-number 1.23455d0 4) "1.2346")
+                (list (geom-base::usd-number 0.27455d0 4) "0.2746")
+                (list (geom-base::usd-number 0.2745098d0 4) "0.2745")
+                (list (geom-base::usd-number 0.7058824d0 4) "0.7059"))))
+    (let ((bad nil))
+      (dolist (c checks)
+        (unless (string= (first c) (second c))
+          (push c bad)))
+      (or (nreverse bad) :ok))))
+
 (define-object usd-test-subdiv-cube (ifs-output-mixin base-object)
   :input-slots
   ((size 10)
@@ -196,7 +368,46 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
            (brep-exact? (and solids? (surf:usd-brep-export-available? (the-object brep-obj geometry-kernel))))
            (brep-usdz (when solids? (usdz-octets brep-obj)))
            (yup-usda (usd-string (make-object 'box :width 10 :length 10 :height 10) :up-axis :y))
-           (z-octets (usdz-octets asm)))
+           (z-octets (usdz-octets asm))
+           (sph (make-object 'sphere :radius 5))
+           (sph-12 (usd-string sph :sections 12))
+           (sph-24 (usd-string sph :sections 24))
+           (sph-stl-24 (let ((*stl-sections* 24)) (usd-string sph)))
+           (sph-def (usd-string sph))
+           (sph-48 (usd-string sph :sections 48))
+           (ring (make-object 'usd-test-sphere-ring))
+           (ring-dedup (usd-string ring))
+           (ring-dedup-stage (geom-base:parse-usd-string ring-dedup))
+           (ring-dedup-meshes (geom-base::usd-collect-prims ring-dedup-stage :type "Mesh"))
+           (ring-usdz (usdz-octets ring))
+           (torus-ring-usda (usd-string (make-object 'usd-test-torus-ring)))
+           (torus-ring-fc (usd-test-mesh-face-counts torus-ring-usda))
+           (collision-usda (usd-string (make-object 'usd-test-proto-collision-asm) :sections 24))
+           (collision-fc (usd-test-mesh-face-counts collision-usda))
+           (tmp-usda (merge-pathnames (format nil "gendl-usd-test-~d.usda" (get-universal-time))
+                                      (uiop:temporary-directory)))
+           (tmp-usdz (merge-pathnames (format nil "gendl-usd-test-~d.usdz" (get-universal-time))
+                                      (uiop:temporary-directory)))
+           (write-usda-ok?
+             (unwind-protect
+                  (let ((doc-utf8 "Gendl — µm"))
+                    (multiple-value-bind (p sz) (write-usd ring tmp-usda :doc doc-utf8)
+                      (let ((file-bytes (with-open-file (in p :element-type '(unsigned-byte 8))
+                                          (file-length in)))
+                            (str-len (length (usd-string ring :doc doc-utf8))))
+                        (and (probe-file p)
+                             (= sz file-bytes)
+                             (> sz str-len)
+                             (= (length (usd-test-mesh-face-counts
+                                         (uiop:read-file-string p :external-format :utf-8)))
+                                10)))))
+               (when (probe-file tmp-usda) (ignore-errors (delete-file tmp-usda)))))
+           (write-usdz-ok?
+             (unwind-protect
+                  (multiple-value-bind (p sz) (write-usd ring tmp-usdz)
+                    (and (probe-file p) (> sz 100)
+                         (nth-value 0 (verify-usdz-octets (geom-base::%usdz-ensure-octets p)))))
+               (when (probe-file tmp-usdz) (ignore-errors (delete-file tmp-usdz))))))
       (list
        :assembly
        (usd-test-check asm-usda
@@ -307,6 +518,73 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
        :y-up (usd-test-check yup-usda "upAxis = \"Y\"" 1 "def Xform \"ZUpToYUp\"" 1 "xformOp:rotateX = -90" 1)
        :sanitization (usd-test-sanitization)
        :usdz-single (if (nth-value 0 (verify-usdz-octets z-octets)) :ok :failed)
-       :usdz-alignment (usd-test-usdz-alignment))))))
+       :usdz-alignment (usd-test-usdz-alignment)
+       :compact-numbers (usd-test-compact-numbers)
+       :uniform-normals (usd-test-check mesh-usda "interpolation = \"uniform\"" 1)
+       :sections-control (let ((fc-12 (usd-test-mesh-face-counts sph-12))
+                              (fc-24 (usd-test-mesh-face-counts sph-24))
+                              (fc-stl-24 (usd-test-mesh-face-counts sph-stl-24))
+                              (fc-def (usd-test-mesh-face-counts sph-def)))
+                          (if (and (eq (usd-test-check sph-12 "#usda 1.0" 1 "def Mesh \"Mesh\"" 1) :ok)
+                                   (eq (usd-test-check sph-def "#usda 1.0" 1 "def Mesh \"Mesh\"" 1) :ok)
+                                   (eq (usd-test-check sph-48 "#usda 1.0" 1 "def Mesh \"Mesh\"" 1) :ok)
+                                   (equal fc-12 '(120))
+                                   (equal fc-24 '(528))
+                                   (equal fc-stl-24 '(528))
+                                   (equal fc-def '(9024))
+                                   (< (length sph-12) (length sph-24) (length sph-48) (length sph-def)))
+                              :ok
+                              (list :fc12 fc-12 :fc24 fc-24 :fcstl24 fc-stl-24 :fcdef fc-def)))
+       :triangle-budget-bound (usd-test-triangle-budget)
+       :auto-mesh-deduplication
+       (let ((chk (usd-test-check ring-dedup
+                                  "class \"_Prototypes\"" 1
+                                  "instanceable = true" 10
+                                  "def Mesh \"Mesh\"" 1))
+             (paths (mapcar #'(lambda (m) (getf m :path)) ring-dedup-meshes)))
+         (if (and (eq chk :ok)
+                  (= (length ring-dedup-meshes) 10)
+                  (= (length (remove-duplicates paths :test #'string=)) 10)
+                  (every #'(lambda (p)
+                             (and (stringp p)
+                                  (>= (length p) 7)
+                                  (string= p "/World/" :end1 7)))
+                         paths)
+                  (nth-value 0 (verify-usdz-octets ring-usdz)))
+             :ok
+             (list :chk chk :meshes (length ring-dedup-meshes) :paths paths)))
+       :write-usd-stream (if (and write-usda-ok? write-usdz-ok?)
+                             :ok
+                             (list :usda write-usda-ok? :usdz write-usdz-ok?))
+       :root-path-omitted-on-root (usd-test-check asm-usda
+                                                 "gendl:rootPath = \"NIL\"" 0
+                                                 (format nil "gendl:rootPath = \"_~a_\"" (symbol-name 'frame)) 1)
+       :prototype-no-collision (if (equal collision-fc '(528 528 12 12))
+                                   :ok
+                                   (list :collision-fc collision-fc))
+       :physics-7-decimals (if (and (string= (geom-base::usd-number 1.4d-5) "0.000014")
+                                    (string= (geom-base::usd-number 0.12345678d0) "0.1234568")
+                                    (search "0.12346"
+                                            (usd-string (make-object 'mesh-solid
+                                                                     :vertices (vector (make-point 0.12345678d0 0 0)
+                                                                                       (make-point 4 0 0)
+                                                                                       (make-point 0 4 0)
+                                                                                       (make-point 0 0 4))
+                                                                     :triangles (vector '(0 2 1) '(0 1 3) '(1 2 3) '(0 3 2))))))
+                               :ok
+                               :failed)
+       :torus-auto-dedup (let ((key (geom-base::usd-primitive-mesh-cache-key
+                                       (make-object 'torus :major-radius 10 :minor-radius 2) 24))
+                                 (chk (usd-test-check torus-ring-usda
+                                                      "class \"_Prototypes\"" 1
+                                                      "instanceable = true" 10
+                                                      "def Mesh \"Mesh\"" 1)))
+                           (if (and key (eq (first key) :torus)
+                                    (eq chk :ok)
+                                    (= (length torus-ring-fc) 10))
+                               :ok
+                               (list :key key :chk chk :count (length torus-ring-fc))))
+       :usdz-zip32-limits (usd-test-usdz-zip32-limits)
+       :exact-decimal-rounding (usd-test-exact-rounding))))))
 
 (register-test-definition 'usd-writer-test)

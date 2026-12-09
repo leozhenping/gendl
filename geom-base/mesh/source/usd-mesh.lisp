@@ -19,12 +19,11 @@
     (let* ((verts (the vertices))
            (tris (the triangles)))
       (when (and (plusp (length verts)) (plusp (length tris)))
-        (let* ((local-pts (map 'vector #'(lambda (pt) (the (global-to-local* pt))) verts))
-               (counts (make-list (length tris) :initial-element 3))
-               (indices (loop for tri across tris nconc (copy-list tri)))
+        (let* ((local-pts (map 'simple-vector #'(lambda (pt) (the (global-to-local* pt))) verts))
                (dc (ignore-errors (the display-controls))))
           (usd-write-mesh-prim *stream* (format-slot %indent%) "Mesh"
-                               local-pts counts indices self
+                               local-pts nil nil self
+                               :triangles tris
                                :subdivision-scheme (usd-object-subdivision-scheme self)
                                :crease-indices (getf dc :crease-indices)
                                :crease-lengths (getf dc :crease-lengths)
