@@ -38,27 +38,50 @@
 
 (defun usdz-crc32 (octets)
   "Return the unsigned 32-bit IEEE 802.3 CRC-32 of OCTETS."
+  (declare (optimize (speed 3) (safety 1)))
   (let ((crc #xFFFFFFFF)
-        (table *usdz-crc32-table*))
-    (dotimes (i (length octets))
-      (let ((b (aref octets i)))
-        (setq crc (logxor (ash crc -8)
-                          (aref table (logand (logxor crc b) #xFF))))))
+        (table *usdz-crc32-table*)
+        (len (length octets)))
+    (declare (type (unsigned-byte 32) crc)
+             (type (simple-array (unsigned-byte 32) (256)) table)
+             (type fixnum len))
+    (if (typep octets '(simple-array (unsigned-byte 8) (*)))
+        (locally (declare (type (simple-array (unsigned-byte 8) (*)) octets))
+          (dotimes (i len)
+            (let ((b (aref octets i)))
+              (setq crc (logxor (ash crc -8)
+                                (aref table (logand (logxor crc b) #xFF)))))))
+        (dotimes (i len)
+          (let ((b (aref octets i)))
+            (setq crc (logxor (ash crc -8)
+                              (aref table (logand (logxor crc b) #xFF)))))))
     (logxor crc #xFFFFFFFF)))
 
-(defun usdz-push-u16 (vec val)
-  (vector-push-extend (logand val #xFF) vec)
-  (vector-push-extend (logand (ash val -8) #xFF) vec))
+(declaim (inline %usdz-put-u16 %usdz-put-u32 %usdz-put-bytes))
 
-(defun usdz-push-u32 (vec val)
-  (vector-push-extend (logand val #xFF) vec)
-  (vector-push-extend (logand (ash val -8) #xFF) vec)
-  (vector-push-extend (logand (ash val -16) #xFF) vec)
-  (vector-push-extend (logand (ash val -24) #xFF) vec))
+(defun %usdz-put-u16 (buf pos val)
+  (declare (type (simple-array (unsigned-byte 8) (*)) buf)
+           (type fixnum pos)
+           (type (unsigned-byte 16) val))
+  (setf (aref buf pos)       (logand val #xFF)
+        (aref buf (+ pos 1)) (logand (ash val -8) #xFF))
+  (+ pos 2))
 
-(defun usdz-push-bytes (vec bytes)
-  (dotimes (i (length bytes))
-    (vector-push-extend (aref bytes i) vec)))
+(defun %usdz-put-u32 (buf pos val)
+  (declare (type (simple-array (unsigned-byte 8) (*)) buf)
+           (type fixnum pos)
+           (type (unsigned-byte 32) val))
+  (setf (aref buf pos)       (logand val #xFF)
+        (aref buf (+ pos 1)) (logand (ash val -8) #xFF)
+        (aref buf (+ pos 2)) (logand (ash val -16) #xFF)
+        (aref buf (+ pos 3)) (logand (ash val -24) #xFF))
+  (+ pos 4))
+
+(defun %usdz-put-bytes (buf pos bytes)
+  (declare (type (simple-array (unsigned-byte 8) (*)) buf)
+           (type fixnum pos))
+  (replace buf bytes :start1 pos)
+  (+ pos (length bytes)))
 
 (defun usdz-read-u16 (octets offset)
   (logior (aref octets offset)
@@ -87,14 +110,26 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
     ((simple-array (unsigned-byte 8) (*)) data)
     (sequence (coerce data '(simple-array (unsigned-byte 8) (*))))))
 
+(defun %usdz-check-zip32-limits (count cd-offset cd-size total-size)
+  "Verify ZIP32 integer width limits before allocating output archive."
+  (when (> count #xFFFF)
+    (error "pack-usdz: entry count (~d) exceeds 65535 ZIP32 limit." count))
+  (when (> cd-offset #xFFFFFFFF)
+    (error "pack-usdz: central directory offset (~d) exceeds 4 GiB ZIP32 limit." cd-offset))
+  (when (> cd-size #xFFFFFFFF)
+    (error "pack-usdz: central directory size (~d) exceeds 4 GiB ZIP32 limit." cd-size))
+  (when (> total-size #xFFFFFFFF)
+    (error "pack-usdz: archive size (~d bytes) exceeds 4 GiB ZIP32 limit." total-size)))
+
 (defun pack-usdz (entries)
   "Octet Vector. Pack ENTRIES, a list of `(filename . data)` pairs where DATA is a UTF-8 string or byte sequence, into a 64-byte-aligned uncompressed USDZ octet vector. The first entry should be the root `.usda` or `.usdc` file."
   (when (null entries)
     (error "pack-usdz: at least one entry is required."))
-  (let ((out (make-array 4096 :element-type '(unsigned-byte 8)
-                              :adjustable t :fill-pointer 0))
-        (records nil))
-    ;; Local file headers + 64-byte-aligned payloads
+  (let ((records nil)
+        (cursor 0)
+        (cd-size 0)
+        (count 0))
+    ;; Pass 1: prepare UTF-8 octets, CRC-32, and exact offsets
     (dolist (entry entries)
       (let* ((name (car entry))
              (name-bytes (flexi-streams:string-to-octets name :external-format :utf-8))
@@ -102,65 +137,79 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
              (crc (usdz-crc32 data-bytes))
              (size (length data-bytes))
              (name-len (length name-bytes))
-             (local-offset (length out))
+             (local-offset cursor)
              (extra-len (usdz-alignment-padding (+ local-offset 30 name-len))))
+        (when (> name-len #xFFFF)
+          (error "pack-usdz: entry name exceeds 65535-byte ZIP32 limit (~d bytes)." name-len))
         (when (> size #xFFFFFFFF)
-          (error "pack-usdz: entry ~s exceeds 4 GiB ZIP32 limit." name))
-        (push (list name-bytes crc size local-offset) records)
-        ;; Local file header signature: PK\x03\x04
-        (usdz-push-u32 out #x04034B50)
-        (usdz-push-u16 out 20)          ; version needed to extract (2.0)
-        (usdz-push-u16 out 0)           ; general purpose bit flag
-        (usdz-push-u16 out 0)           ; compression method: 0 = STORE
-        (usdz-push-u16 out 0)           ; mod time
-        (usdz-push-u16 out 0)           ; mod date
-        (usdz-push-u32 out crc)
-        (usdz-push-u32 out size)        ; compressed size
-        (usdz-push-u32 out size)        ; uncompressed size
-        (usdz-push-u16 out name-len)
-        (usdz-push-u16 out extra-len)
-        (usdz-push-bytes out name-bytes)
-        (when (plusp extra-len)
-          (usdz-push-u16 out +usdz-extra-field-id+)
-          (usdz-push-u16 out (- extra-len 4))
-          (dotimes (i (- extra-len 4))
-            (declare (ignorable i))
-            (vector-push-extend 0 out)))
-        (usdz-push-bytes out data-bytes)))
-    ;; Central directory headers
-    (let ((cd-offset (length out))
-          (count (length records)))
-      (dolist (rec (nreverse records))
-        (destructuring-bind (name-bytes crc size local-offset) rec
-          (usdz-push-u32 out #x02014B50) ; central directory signature: PK\x01\x02
-          (usdz-push-u16 out 20)         ; version made by
-          (usdz-push-u16 out 20)         ; version needed
-          (usdz-push-u16 out 0)          ; flags
-          (usdz-push-u16 out 0)          ; method: STORE
-          (usdz-push-u16 out 0)          ; mod time
-          (usdz-push-u16 out 0)          ; mod date
-          (usdz-push-u32 out crc)
-          (usdz-push-u32 out size)
-          (usdz-push-u32 out size)
-          (usdz-push-u16 out (length name-bytes))
-          (usdz-push-u16 out 0)          ; extra len
-          (usdz-push-u16 out 0)          ; comment len
-          (usdz-push-u16 out 0)          ; disk number start
-          (usdz-push-u16 out 0)          ; internal file attributes
-          (usdz-push-u32 out 0)          ; external file attributes
-          (usdz-push-u32 out local-offset)
-          (usdz-push-bytes out name-bytes)))
-      (let ((cd-size (- (length out) cd-offset)))
-        ;; End of central directory record: PK\x05\x06
-        (usdz-push-u32 out #x06054B50)
-        (usdz-push-u16 out 0)            ; disk number
-        (usdz-push-u16 out 0)            ; cd start disk
-        (usdz-push-u16 out count)        ; entries on disk
-        (usdz-push-u16 out count)        ; total entries
-        (usdz-push-u32 out cd-size)
-        (usdz-push-u32 out cd-offset)
-        (usdz-push-u16 out 0)))          ; comment length
-    (coerce out '(simple-array (unsigned-byte 8) (*)))))
+          (error "pack-usdz: entry ~s exceeds 4 GiB ZIP32 limit (~d bytes)." name size))
+        (incf count)
+        (when (> count #xFFFF)
+          (error "pack-usdz: entry count exceeds 65535 ZIP32 limit."))
+        (push (list name-bytes data-bytes crc size local-offset extra-len) records)
+        (incf cursor (+ 30 name-len extra-len size))
+        (incf cd-size (+ 46 name-len))))
+    (setq records (nreverse records))
+    (let* ((cd-offset cursor)
+           (total-size (+ cd-offset cd-size 22)))
+      (%usdz-check-zip32-limits count cd-offset cd-size total-size)
+      (let ((out (make-array total-size :element-type '(unsigned-byte 8) :initial-element 0))
+            (pos 0))
+      ;; Pass 2: local file headers + 64-byte-aligned payloads
+      (dolist (rec records)
+        (destructuring-bind (name-bytes data-bytes crc size local-offset extra-len) rec
+          (declare (ignore local-offset))
+          (let ((name-len (length name-bytes)))
+            (setq pos (%usdz-put-u32 out pos #x04034B50))
+            (setq pos (%usdz-put-u16 out pos 20))
+            (setq pos (%usdz-put-u16 out pos 0))
+            (setq pos (%usdz-put-u16 out pos 0))
+            (setq pos (%usdz-put-u16 out pos 0))
+            (setq pos (%usdz-put-u16 out pos 0))
+            (setq pos (%usdz-put-u32 out pos crc))
+            (setq pos (%usdz-put-u32 out pos size))
+            (setq pos (%usdz-put-u32 out pos size))
+            (setq pos (%usdz-put-u16 out pos name-len))
+            (setq pos (%usdz-put-u16 out pos extra-len))
+            (setq pos (%usdz-put-bytes out pos name-bytes))
+            (when (plusp extra-len)
+              (setq pos (%usdz-put-u16 out pos +usdz-extra-field-id+))
+              (setq pos (%usdz-put-u16 out pos (- extra-len 4)))
+              ;; Zero-padding already initialized in OUT
+              (incf pos (- extra-len 4)))
+            (setq pos (%usdz-put-bytes out pos data-bytes)))))
+      ;; Central directory headers
+      (dolist (rec records)
+        (destructuring-bind (name-bytes data-bytes crc size local-offset extra-len) rec
+          (declare (ignore data-bytes extra-len))
+          (setq pos (%usdz-put-u32 out pos #x02014B50))
+          (setq pos (%usdz-put-u16 out pos 20))
+          (setq pos (%usdz-put-u16 out pos 20))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u32 out pos crc))
+          (setq pos (%usdz-put-u32 out pos size))
+          (setq pos (%usdz-put-u32 out pos size))
+          (setq pos (%usdz-put-u16 out pos (length name-bytes)))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u16 out pos 0))
+          (setq pos (%usdz-put-u32 out pos 0))
+          (setq pos (%usdz-put-u32 out pos local-offset))
+          (setq pos (%usdz-put-bytes out pos name-bytes))))
+      ;; End of central directory record: PK
+      (setq pos (%usdz-put-u32 out pos #x06054B50))
+      (setq pos (%usdz-put-u16 out pos 0))
+      (setq pos (%usdz-put-u16 out pos 0))
+      (setq pos (%usdz-put-u16 out pos count))
+      (setq pos (%usdz-put-u16 out pos count))
+      (setq pos (%usdz-put-u32 out pos cd-size))
+      (setq pos (%usdz-put-u32 out pos cd-offset))
+      (setq pos (%usdz-put-u16 out pos 0))
+      out))))
 
 (defun verify-usdz-octets (octets)
   "Boolean and Plist (Values). Verify that OCTETS is a structurally valid, uncompressed, 64-byte-aligned USDZ archive with valid IEEE 802.3 CRC-32 checksums, returning `(values ok? report)` where REPORT contains `:entries`, `:aligned?`, `:crc-ok?`, `:uncompressed?`, and `:errors`."
@@ -227,9 +276,15 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
                      (comment-len (usdz-read-u16 octets (+ pos 32))))
                  (incf cd-count)
                  (setq pos (+ pos 46 name-len extra-len comment-len))))
-      (unless (and (= (+ pos 22) len)
-                   (= (usdz-read-u32 octets pos) #x06054B50))
-        (push "Missing or misaligned End of Central Directory record." errors))
+      (if (or (/= (+ pos 22) len)
+              (/= (usdz-read-u32 octets pos) #x06054B50))
+          (push "Missing or misaligned End of Central Directory record." errors)
+          (let ((eocd-disk-count (usdz-read-u16 octets (+ pos 8)))
+                (eocd-total-count (usdz-read-u16 octets (+ pos 10))))
+            (unless (and (= eocd-disk-count cd-count) (= eocd-total-count cd-count))
+              (push (format nil "EOCD entry count (~d/~d) differs from central directory count (~d)."
+                            eocd-disk-count eocd-total-count cd-count)
+                    errors))))
       (unless (= cd-count (length entries))
         (push (format nil "Central directory count (~d) differs from local entry count (~d)."
                       cd-count (length entries))

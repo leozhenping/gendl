@@ -710,6 +710,10 @@ If you are interested in this effort we would love to hear from you at open-sour
 	   #:*usd-default-color*
 	   #:*usd-default-meters-per-unit*
 	   #:*usd-default-representation*
+	   #:*usd-default-sections*
+	   #:*usd-default-min-sections*
+	   #:*usd-default-max-triangles*
+	   #:*usd-dedup-min-triangles*
 	   #:usd-jacobi-eigensolve-3x3
 	   #:usd-rotation-matrix-to-quat
 	   #:unpack-usdz
