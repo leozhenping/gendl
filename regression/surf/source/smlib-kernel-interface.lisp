@@ -244,8 +244,14 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
   ":ok, or a list of what differs: (name its-number the-kernel's) for a name of
 *ki-enums* that the smlib system has with another number or (:missing) not
 at all, and (name its-number :unlisted) for an enum name of the smlib system
-that *ki-enums* does not hold."
-  (let ((package (find-package :smlib)) (listed nil) (wrong nil))
+that *ki-enums* does not hold.  A translator layer loaded on the smlib system
+(the function its STEP assembly is written with is present, as
+surf/source/formats.lisp looks for it) defines enums of its own in the same
+package, which this list cannot hold; the unlisted check stands aside then."
+  (let ((package (find-package :smlib)) (listed nil) (wrong nil)
+        (translator? (let ((symbol (and (find-package :smlib)
+                                        (find-symbol (symbol-name '#:write-hw-file-assembly) :smlib))))
+                       (and symbol (fboundp symbol)))))
     (loop for (start . names) in *ki-enums*
           do (loop for (end number) in names
                    do (let* (;; in the case the Lisp keeps its names in
@@ -255,12 +261,13 @@ that *ki-enums* does not hold."
                         (push name listed)
                         (unless (eql has number) (push (list name has number) wrong)))))
     ;; def-enum names its numbers ENUM#NAME
-    (do-symbols (symbol package)
-      (let ((name (symbol-name symbol)))
-        (when (and (eq (symbol-package symbol) package) (find #\# name)
-                   (boundp symbol) (integerp (symbol-value symbol))
-                   (not (member name listed :test #'string=)))
-          (push (list name (symbol-value symbol) :unlisted) wrong))))
+    (unless translator?
+      (do-symbols (symbol package)
+        (let ((name (symbol-name symbol)))
+          (when (and (eq (symbol-package symbol) package) (find #\# name)
+                     (boundp symbol) (integerp (symbol-value symbol))
+                     (not (member name listed :test #'string=)))
+            (push (list name (symbol-value symbol) :unlisted) wrong)))))
     (if wrong (sort wrong #'string< :key #'first) :ok)))
 
 (defun ki-other-numbers ()

@@ -436,9 +436,13 @@ part of the error for one.")
   (declare (ignore object))
   (error "Don't know how to get long attribute from object using ~s.~%" geometry-kernel))
 
+;; A kernel that keeps no level attributes on its objects: they have no
+;; levels, and an object of such a kernel written into a file by a kernel
+;; whose translator does write levels (set-level, native-io.lisp of the smlib
+;; system) is written with none, rather than stopping the write.
 (defmethod get-levels ((geometry-kernel vanilla-geometry-kernel) object)
   (declare (ignore object))
-  (error "Don't know how to get levels from object using ~s.~%" geometry-kernel))
+  nil)
 
 (defmethod get-color ((geometry-kernel vanilla-geometry-kernel) object)
   (declare (ignore object))
