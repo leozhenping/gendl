@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261205" :depends-on
+ :serial t :version "20261209" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -19,6 +19,7 @@
   (:file "gdl/source/amendment-load-order")
   (:file "gdl/source/cached-functions")
   (:file "gdl/source/circular-reference")
+  (:file "gdl/source/cl-lite-if-feature")
   (:file "gdl/source/follow-root-path-data")
   (:file "gdl/source/iteration-arms")
   (:file "gdl/source/make-gdl-app") (:file "gdl/source/make-keyword")
@@ -80,7 +81,6 @@
   (:file "surf/source/solids-switch")
   (:file "surf/source/smlib-solids")
   (:file "surf/source/smlib-natives-freed")
-  (:file "surf/source/smlib-kernel-interface")
   (:file "surf/source/smlib-input-checks")
   (:file "surf/source/empty-tessellation")
   (:file "surf/source/smlib-sheet-properties")
@@ -92,6 +92,7 @@
   (:file "surf/source/transformed-rational")
   (:file "surf/source/pegasus-regions")
   (:file "surf/source/smlib-sewn-orientation")
+  (:file "surf/source/smlib-kernel-interface")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")
   (:file "threads/source/class-cache-race")

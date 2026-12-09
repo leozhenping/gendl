@@ -35,8 +35,9 @@
    the :create-fasl? argument to cl-lite.
 
    For the :author, :version, and :license arguments in the generated
-   .asd file, the files author.sexp, version.sexp, and license.sexp,
-   respectively, are consulted, if they exist (a legacy .isc file of
+   .asd file, the files author.sexp, version.sexp, and license.sexp
+   (plus optional system-name.sexp and source-dirs.sexp), respectively,
+   are consulted, if they exist (a legacy .isc file of
    the same name is read when no .sexp exists; see `metadata-file'). They are searched for
    first in the codebase toplevel directory (the pathname argument to
    this function), then in the (user-homedir-pathname). The version
@@ -183,7 +184,8 @@ with the extension sexp when that file exists, else the .isc file when
 it exists, else nil.  Since 2026-10-07 the metadata files of a cl-lite
 codebase (author, version, license, description, depends-on,
 defsystem-depends-on, additional-asd-code, around-compile,
-file-ordering, ignore-list, system-ordering) are .sexp files; a .isc
+system-name, source-dirs, file-ordering, ignore-list, system-ordering)
+are .sexp files; a .isc
 file is still read for compatibility, and a .sexp beside it wins."
   (let ((sexp (make-pathname :type "sexp" :defaults pathname)))
     (cond ((probe-file sexp) sexp)
@@ -194,6 +196,48 @@ file is still read for compatibility, and a .sexp beside it wins."
 for PATHNAME, or nil when there is none."
   (let ((file (metadata-file pathname)))
     (when file (glisp:sexpr-from-file file))))
+
+(defun %ordering-entry-name (entry)
+  "Return the source file stem string from a file-ordering ENTRY."
+  (cond
+    ((stringp entry) entry)
+    ((and (consp entry) (eq (first entry) :file) (stringp (second entry)))
+     (second entry))
+    ((and (consp entry) (stringp (first entry)))
+     (first entry))
+    (t (error "Unsupported file-ordering entry ~s." entry))))
+
+(defun %ordering-entry-if-feature (entry)
+  "Return (values expr present-p) for any :if-feature option in ENTRY."
+  (if (consp entry)
+      (do ((tail (if (eq (first entry) :file) (cddr entry) (cdr entry))
+                 (cddr tail)))
+          ((null tail) (values nil nil))
+        (when (eq (first tail) :if-feature)
+          (unless (consp (cdr tail))
+            (error "Missing value after :if-feature in ~s." entry))
+          (return (values (second tail) t))))
+      (values nil nil)))
+
+(defun %feature-expression-p (expr)
+  "Evaluate an ASDF feature expression EXPR against *FEATURES*."
+  (cond
+    ((eq expr t) t)
+    ((null expr) nil)
+    ((symbolp expr)
+     (not (null (member (intern (symbol-name expr) :keyword) *features*))))
+    ((consp expr)
+     (case (first expr)
+       ((:not not)
+        (unless (and (consp (cdr expr)) (null (cddr expr)))
+          (error "Malformed :not feature expression ~s." expr))
+        (not (%feature-expression-p (second expr))))
+       ((:and and)
+        (every #'%feature-expression-p (rest expr)))
+       ((:or or)
+        (some #'%feature-expression-p (rest expr)))
+       (t (error "Unsupported feature expression ~s." expr))))
+    (t (error "Unsupported feature expression ~s." expr))))
 
 (define-object codebase-directory-node (directory-node)
 
@@ -223,9 +267,15 @@ for PATHNAME, or nil when there is none."
 		"Affero Gnu Public License (http://www.gnu.org/licenses/)"))
 
    ("Plist of keywords and lists of strings. Maps directory names to their default type classifications."
-    type-mapping (list :tables '(("tables") ("table")) :source
-                       '(("source" "icons") ("lisp" "cl" "gdl" "gendl")) :qa '(("qa") ("lisp"))
-                       :exercises '(("exercises"))))
+    type-mapping (let ((dirs (and (the ppathname)
+                                  (metadata-sexpr-from-file
+                                   (merge-pathnames (make-pathname :name "source-dirs" :type "isc")
+                                                    (the ppathname))))))
+                   (list :tables '(("tables") ("table"))
+                         :source (list (or dirs '("source" "icons"))
+                                       '("lisp" "cl" "gdl" "gendl"))
+                         :qa '(("qa") ("lisp"))
+                         :exercises '(("exercises")))))
    ("List of strings. Identifies the names of directories considered to hold binaries.
 Default is (list \"bin\" \"patch\")"
     bin-subdir-names (list "bin" "patch"))
@@ -255,7 +305,11 @@ different from its directory name -- e.g. two same-named fork directories
 (gs/dot-com and gw/dot-com) whose systems must coexist in one image and
 one quicklisp local-projects registry.
 "
-    fasl-output-name (the local-name))
+    fasl-output-name (or (and (the ppathname)
+                              (metadata-sexpr-from-file
+                               (merge-pathnames (make-pathname :name "system-name" :type "isc")
+                                                (the ppathname))))
+                          (the local-name)))
    
    ("String. Names the fasl extension used by the compiler. Defaults to the local fasl output type."
     fasl-output-type glisp:*fasl-extension*)
@@ -462,14 +516,24 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 							      "\\" "/")))
 						
 
-					     (list (if (string-equal (pathname-type source) "lisp")
-						       :file 
-						       (make-keyword (pathname-type source)))
-						   namestring))))
+					     (let ((feature-entry (assoc source (the :component-if-features) :test #'equalp))
+							   (comp-type (if (string-equal (pathname-type source) "lisp")
+									  :file
+									  (make-keyword (pathname-type source)))))
+						       (if feature-entry
+							   (list comp-type namestring :if-feature (cdr feature-entry))
+							   (list comp-type namestring))))))
 
 				     binaries (the source-file-list)))))
     :uncached)
    
+
+   (component-if-features
+    (apply #'append
+           (the :file-computation :component-if-features)
+           (mapcar #'(lambda (subdir)
+                       (the-object subdir :component-if-features))
+                   (list-elements (the subdirs)))))
 
    (source-file-list (apply #'append (list-elements (the source-files) (the-element pathname))
 			    (mapcar #'(lambda(subdir)
@@ -520,7 +584,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 	;; The directory's own name only, never the absolute path: the
 	;; header must read the same wherever the tree is checked out.
 	(format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-		(format nil "~a/" (the local-name)))
+		(format nil "~a/" (the fasl-output-name)))
 	(dolist (line (the asdf-system-lines))
 	  (write-string line out)
 	  (format out "~%"))
@@ -557,22 +621,24 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
           (setq list-of-binaries (append list-of-binaries list))))
       (when (getf (the :type-matches) :source)
         (dolist (file (getf (the :relevant-files) :source))
-          (let ((output-file
-                 (make-pathname
-                  :directory (the :binary-directory)
-                  :device (the :device)
-                  :name (pathname-name file)
-                  :type (the :fasl-type))))
-            (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
-                  (file-date (file-write-date file)))
-              (when (and (not dry-run?)
-                         (or (null output-date) (<= output-date file-date)))
-                (compile-file file :output-file output-file))
-              (setq list-of-binaries (append list-of-binaries (list output-file)))
-              (when (and (not dry-run?)
-                         (or (the :load-always?)
-                             (or (null output-date) (<= output-date file-date))))
-                (load output-file))))))
+          (let ((feature-entry (assoc file (the :file-computation :component-if-features) :test #'equalp)))
+            (when (or dry-run? (null feature-entry) (%feature-expression-p (cdr feature-entry)))
+              (let ((output-file
+                     (make-pathname
+                      :directory (the :binary-directory)
+                      :device (the :device)
+                      :name (pathname-name file)
+                      :type (the :fasl-type))))
+                (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
+                      (file-date (file-write-date file)))
+                  (when (and (not dry-run?)
+                             (or (null output-date) (<= output-date file-date)))
+                    (compile-file file :output-file output-file))
+                  (setq list-of-binaries (append list-of-binaries (list output-file)))
+                  (when (and (not dry-run?)
+                             (or (the :load-always?)
+                                 (or (null output-date) (<= output-date file-date))))
+                    (load output-file))))))))
       
       (when (getf (the :type-matches) :tables)
         (dolist (file (getf (the :relevant-files) :tables))
@@ -632,6 +698,19 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    ;; FLAG -- convert to use read-metadata-file function
    ;;
    ;;
+   (component-if-features
+    (let ((files (append (getf (the :relevant-files) :source)
+                         (getf (the :relevant-files) :tables))))
+      (mapcan #'(lambda (entry)
+                  (multiple-value-bind (expr present-p)
+                      (%ordering-entry-if-feature entry)
+                    (when present-p
+                      (let ((match (find (%ordering-entry-name entry) files
+                                         :test #'string=
+                                         :key #'pathname-name)))
+                        (when match (list (cons match expr)))))))
+              (the :ordering-bias))))
+
    (ignore-list (metadata-sexpr-from-file (make-pathname
 					:directory (pathname-directory (the :pathname))
 					:device (the :device)
@@ -648,10 +727,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                            nil
                                            (mapcar
                                             #'(lambda
-                                                  (name)
+                                                  (entry)
                                                 (find
 
-                                                 name
+                                                 (%ordering-entry-name entry)
                                                  (getf
                                                   (the :relevant-files-unordered)
                                                   key)
