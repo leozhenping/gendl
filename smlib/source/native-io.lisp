@@ -101,11 +101,25 @@ four counts of nothing and the count of no attributes."
                (every #'(lambda (byte char) (= byte (char-code char))) bytes header)))))))
 
 (defun check-native-file-type (caller file-name file-type &key (header? t))
-  "Signal an error from CALLER unless the file FILE-NAME, when it is there,
-begins as a file of FILE-TYPE (:ascii or :binary) of the kernel's does.  With
-HEADER? a text file must begin with the line of a text part file
-(native-file-text-p); without it, a file that is not binary is taken for text."
+  "Signal an error from CALLER unless the file FILE-NAME, when it is there, is a
+file with something in it that begins as a file of FILE-TYPE (:ascii or
+:binary) of the kernel's does.  With HEADER? a text file must begin with the
+line of a text part file (native-file-text-p); without it, a file that is not
+binary is taken for text.  A directory and an empty file are refused here,
+whatever HEADER? is, before the kernel is asked.  The kernel's brep reader
+(IwBrep_ReadFromFile) of usd-brep v1.0.1 did not answer no brep for them, as
+read-brep-from-file once assumed: for a directory it answered a brep of
+nothing, and on an empty or a one-line file it read past the end, a memory
+fault that SBCL and Allegro CL turn into an error with the kernel left where
+the fault found it.  The reader of v1.0.2 answers no brep for all of these;
+the refusal stands for the libraries built from v1.0.1 that are about, and
+says what is wrong."
   (when (probe-file file-name)
+    (when (uiop:directory-exists-p file-name)
+      (error "~a: ~a is a directory, not a file of the kernel's" caller file-name))
+    (when (zerop (with-open-file (in file-name :element-type '(unsigned-byte 8))
+                   (file-length in)))
+      (error "~a: ~a is empty; no file of the kernel's is" caller file-name))
     (let ((binary? (native-file-binary-p file-name)))
       (unless (eq binary? (eq file-type :binary))
         (error "~a: ~a is ~:[not a binary file~;a binary file~]; ~
@@ -206,13 +220,16 @@ HEADER? a text file must begin with the line of a text part file
   ;; FILE-TYPE does is an error here, before the kernel is called.  The
   ;; file is a brep file of the kernel's (SmBrep::WriteToFile), not a part
   ;; file: it begins with the format's version, as a line of text or as a
-  ;; character and a count, and a part file is not read as one.  An empty
-  ;; file, a directory and a text file of anything else were errors
-  ;; already, the kernel answering no brep for them.  Until 2026-12-06
-  ;; every file was read as text.
+  ;; character and a count, and a part file is not read as one.  A text
+  ;; file of anything else is an error, the kernel answering no brep for
+  ;; it; an empty file and a directory are refused before the kernel is
+  ;; asked (check-native-file-type says why).  Until 2026-12-06 every file
+  ;; was read as text.
   ;;
   ;; The kernel entry answers a null pointer when the kernel read no brep:
-  ;; there is no such file, it is not a brep file, or it is cut short.
+  ;; there is no such file, it is not a brep file, or it is cut short (seen
+  ;; with usd-brep v1.0.2 for a file cut in the middle, a one-line file and
+  ;; a one-byte file; the reader of v1.0.1 faulted on the last two).
   ;; That is an error here.  Until 2026-12-06 the entry answered the brep
   ;; as the failed read left it and a brep of no faces came of it, with
   ;; nothing said.  A kernel library built before then still answers so,

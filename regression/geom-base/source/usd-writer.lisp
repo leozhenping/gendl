@@ -407,7 +407,12 @@ padding remainders 1, 2, and 3 mod 64 that require the +64 extra-field wrap)."
                                (usd-test-check brep-both-usda
                                                "def BrepArray \"Brep\"" 1
                                                "def Mesh \"Mesh\"" 1
-                                               "custom rel BrepSource = </World/BOX_SOLID/Brep>" 1
+                                               ;; the prim is named for the class, in the case
+                                               ;; the Lisp reads symbols (BOX_SOLID, or box_solid
+                                               ;; on an Allegro in modern mode)
+                                               (format nil "custom rel BrepSource = </World/~a/Brep>"
+                                                       (geom-base::usd-prim-name (symbol-name 'surf:box-solid)))
+                                               1
                                                "BrepPointAPI:vertexPoint" 1
                                                "BrepCurve3dNurbAPI:edge3dNurb" 1
                                                "BrepSurfacePlaneAPI" '(:>= 2))

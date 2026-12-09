@@ -122,9 +122,14 @@
 ;;                    directory read as binary is; a part file written with
 ;;                    nothing in it, text or binary, reads as no curves, no
 ;;                    surfaces and no breps, by read-native-file and by a
-;;                    native-reader; and a brep-reader of an empty file or
-;;                    of a directory is an error.  Until 2026-12-06 the
-;;                    three read as text answered three empty lists.
+;;                    native-reader; and a brep-reader of a directory or of
+;;                    an empty file is refused by the smlib system before the
+;;                    kernel is asked, in its own words (the kernel's reader
+;;                    of usd-brep v1.0.1 answered a brep of nothing for a
+;;                    directory and faulted on an empty file; v1.0.2 answers
+;;                    no brep for both).  Until 2026-12-06 the three read as
+;;                    text answered three empty lists; until 2026-12-09 the
+;;                    two brep-reader cases passed by the order they ran in.
 ;;   :full-device-signaled  a part file written to a device with no room
 ;;                    (/dev/full), as text and as binary, is an error.
 ;;                    Until 2026-12-06 the kernel entry answered success
@@ -239,8 +244,14 @@ kernel's number (the SM_AI_ macros of inc/SmAttribute.h).")
   ":ok, or a list of what differs: (name its-number the-kernel's) for a name of
 *ki-enums* that the smlib system has with another number or (:missing) not
 at all, and (name its-number :unlisted) for an enum name of the smlib system
-that *ki-enums* does not hold."
-  (let ((package (find-package :smlib)) (listed nil) (wrong nil))
+that *ki-enums* does not hold.  A translator layer loaded on the smlib system
+(the function its STEP assembly is written with is present, as
+surf/source/formats.lisp looks for it) defines enums of its own in the same
+package, which this list cannot hold; the unlisted check stands aside then."
+  (let ((package (find-package :smlib)) (listed nil) (wrong nil)
+        (translator? (let ((symbol (and (find-package :smlib)
+                                        (find-symbol (symbol-name '#:write-hw-file-assembly) :smlib))))
+                       (and symbol (fboundp symbol)))))
     (loop for (start . names) in *ki-enums*
           do (loop for (end number) in names
                    do (let* (;; in the case the Lisp keeps its names in
@@ -250,12 +261,13 @@ that *ki-enums* does not hold."
                         (push name listed)
                         (unless (eql has number) (push (list name has number) wrong)))))
     ;; def-enum names its numbers ENUM#NAME
-    (do-symbols (symbol package)
-      (let ((name (symbol-name symbol)))
-        (when (and (eq (symbol-package symbol) package) (find #\# name)
-                   (boundp symbol) (integerp (symbol-value symbol))
-                   (not (member name listed :test #'string=)))
-          (push (list name (symbol-value symbol) :unlisted) wrong))))
+    (unless translator?
+      (do-symbols (symbol package)
+        (let ((name (symbol-name symbol)))
+          (when (and (eq (symbol-package symbol) package) (find #\# name)
+                     (boundp symbol) (integerp (symbol-value symbol))
+                     (not (member name listed :test #'string=)))
+            (push (list name (symbol-value symbol) :unlisted) wrong)))))
     (if wrong (sort wrong #'string< :key #'first) :ok)))
 
 (defun ki-other-numbers ()
@@ -658,11 +670,22 @@ that *ki-enums* does not hold."
                              (symbol-value (nf-symbol '#:iw-ok)))
                         (probe-file name)
                         name))))
+             (brep-faces (file &rest inputs)
+               (the-object (apply #'make-object 'surf::brep-reader :geometry-kernel kernel
+                                  :file-name file inputs)
+                           faces number-of-elements))
              (faces (file &rest inputs)
-               (handler-case (the-object (apply #'make-object 'surf::brep-reader :geometry-kernel kernel
-                                                :file-name file inputs)
-                                         faces number-of-elements)
-                 (error () :signaled))))
+               (handler-case (apply #'brep-faces file inputs)
+                 (error () :signaled)))
+             (refused (function phrase)
+               ;; :ok when FUNCTION ends in the error check-native-file-type
+               ;; signals, whose message has PHRASE in it: the smlib system's
+               ;; own refusal, before the kernel is asked, and not a fault in
+               ;; the kernel that the Lisp turned into an error
+               (handler-case (list :answered (funcall function))
+                 (error (condition)
+                   (let ((text (princ-to-string condition)))
+                     (if (search phrase text) :ok (list :signaled text)))))))
       (unwind-protect
            (let ((text (kernel-file :ascii))
                  (binary (kernel-file :binary))
@@ -697,6 +720,15 @@ that *ki-enums* does not hold."
                         :part-file-as-binary (wanted (faces binary :file-type :binary) :signaled)))
                    :non-part-files-refused
                    (nf-offenders
+                    ;; the two brep-reader cases first, judged on the
+                    ;; refusal's own words.  The kernel's reader of usd-brep
+                    ;; v1.0.1 answered a brep of nothing for a directory and
+                    ;; faulted on an empty file, which the Lisp turned into an
+                    ;; error and after which the kernel was not to be trusted,
+                    ;; so until 2026-12-09 these two passed by the order they
+                    ;; ran in; v1.0.2 answers no brep for both.
+                    :brep-reader-directory (refused #'(lambda () (brep-faces folder)) "is a directory")
+                    :brep-reader-empty (refused #'(lambda () (brep-faces empty)) "is empty")
                     :empty (wanted (read-counts empty :ascii) :signaled)
                     :other-text (wanted (read-counts other :ascii) :signaled)
                     :directory (wanted (read-counts folder :ascii) :signaled)
@@ -704,9 +736,7 @@ that *ki-enums* does not hold."
                     :nothing-written-text (wanted (read-counts nothing-text :ascii) '(0 0 0))
                     :nothing-written-binary (wanted (read-counts nothing-binary :binary) '(0 0 0))
                     :nothing-written-by-reader
-                    (wanted (counts (reader :file-name nothing-text)) '(0 0 0))
-                    :brep-reader-empty (wanted (faces empty) :signaled)
-                    :brep-reader-directory (wanted (faces folder) :signaled))
+                    (wanted (counts (reader :file-name nothing-text)) '(0 0 0)))
                    :full-device-signaled
                    (if (not (probe-file "/dev/full"))
                        :ok
