@@ -1187,3 +1187,21 @@
      (visible-curves iw-tarraycurvep))
   :returning iw-status)
 
+;; On Allegro, uffi:def-function gives ff:def-foreign-call :call-direct t,
+;; and a call to such a function compiled after its definition goes straight
+;; to the C entry, past the function cell, at every optimize setting.  That
+;; call cannot be traced, advised or replaced.  The regression tests that
+;; make a kernel entry answer a failure, or count its calls, put their own
+;; function in the cell (smlib-kernel-interface-test,
+;; dropped-curve-across-seam-test), so the entries they replace are
+;; proclaimed notinline here, before their callers are compiled: Allegro then
+;; calls them through the cell, as the other Lisps do every entry, and every
+;; other entry keeps its direct call.  smlib-natives-freed-test replaces and
+;; counts many more and judges them on SBCL and CCL only (nf-judged-here?);
+;; were it to judge on Allegro, its entries would be added here.  On the
+;; other Lisps the proclamation changes nothing.
+#+allegro
+(declaim (notinline iwbrep-assert-valid iwbrep-brep-intersect? iw-region-is-void
+                    iwpolybrep-write-to-stl-file iw-brep-point-classify iwbrep-merge-brep
+                    delete-tarraybsplinecurvep))
+

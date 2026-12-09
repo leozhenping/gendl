@@ -92,6 +92,7 @@
   (:file "surf/source/transformed-rational")
   (:file "surf/source/pegasus-regions")
   (:file "surf/source/smlib-sewn-orientation")
+  (:file "surf/source/smlib-finalization-queue")
   (:file "surf/source/smlib-kernel-interface")
   (:file "threads/source/box-solid")
   (:file "threads/source/cached-function-threads")

@@ -41,6 +41,23 @@ for each foreign call's result: two of them to one address are not EQL."
 ;;
 ;; Finalization Queue System for SMP Thread Safety
 ;;
+;; Allegro CL 11.0 runs a finalization with a :queue through two helpers it
+;; looks up by name in the package "multiprocessing", spelled in lowercase:
+;; one when the finalization is scheduled, one when the collector queues it.
+;; An ANSI (case-insensitive upper) image knows that package as
+;; "MULTIPROCESSING" and "MP" only, so there both lookups end in "NIL is
+;; not a package": the first from schedule-finalization, the second from
+;; any later gc.  A modern-mode image is not affected.  The lowercase name
+;; is given to the package as a nickname, once, where it is missing; nothing
+;; else about the package changes.
+#+allegro
+(eval-when (:load-toplevel :execute)
+  (unless (find-package "multiprocessing")
+    (let ((mp (find-package :mp)))
+      (excl:without-package-locks
+        (rename-package mp (package-name mp)
+                        (adjoin "multiprocessing" (package-nicknames mp) :test #'string=))))))
+
 (defparameter *smlib-free-queue* #+allegro (make-instance 'mp:queue) #-allegro nil)
 (defparameter *smlib-finalizer-sleep-time* 5)
 

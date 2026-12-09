@@ -21,6 +21,10 @@
 #   make SMLIB_SRC=<usd-brep>/source/SMLib OUT=/tmp/smlib -j8
 #   make SMLIB_SRC=<usd-brep>/source/SMLib check
 #
+# The checkout must be at the release SMLIB_ORIGIN names (below): a build
+# from another is refused, unless SMLIB_ORIGIN on the command line says
+# what the source is.
+#
 # The library is left at $(OUT)/smlib64.so; with the default OUT, Gendl's
 # smlib system finds it there in a source checkout (smlib::library-path
 # lists the other places it looks).
@@ -118,6 +122,34 @@ upstream:
 #   make nlib-compat SMLIB_SRC=<usd-brep>/source/SMLib SMLIB_ORIGIN="..."
 LISP ?= sbcl --non-interactive
 SMLIB_ORIGIN ?= NVIDIA usd-brep v1.0.2 (commit 9701dd0cf4b8f4fe379290b3032e9407deb220df)
+
+# The source at SMLIB_SRC must be the release SMLIB_ORIGIN names: nlib-compat
+# stamps that name into the library and check-upstream reads it, and nothing
+# else says what was built.  When the source is in a git checkout, as a
+# clone of usd-brep is, its HEAD must be the commit SMLIB_ORIGIN names, or
+# the build is refused; a checkout git cannot read is refused too.  A source
+# with no git, such as a release archive, builds as it is.  SMLIB_ORIGIN
+# given on the command line or in the environment is the caller's statement
+# of what the source is, and is not checked.  The checkout's root is
+# resolved, and git is told to trust that one directory for the one
+# question: a clone mounted into a container belongs to another user, and
+# git otherwise refuses to read it.
+SMLIB_ORIGIN_COMMIT := $(shell echo '$(SMLIB_ORIGIN)' | grep -oE '[0-9a-f]{40}')
+SMLIB_ROOT := $(realpath $(SMLIB_SRC)/../..)
+SMLIB_HEAD := $(shell test -n "$(SMLIB_ROOT)" && test -e "$(SMLIB_ROOT)/.git" && (git -c safe.directory="$(SMLIB_ROOT)" -C "$(SMLIB_ROOT)" rev-parse HEAD 2>/dev/null || echo unreadable))
+ifeq ($(origin SMLIB_ORIGIN),file)
+ifneq ($(SMLIB_HEAD),)
+ifneq ($(SMLIB_HEAD),$(SMLIB_ORIGIN_COMMIT))
+ifneq ($(filter-out clean upstream,$(or $(MAKECMDGOALS),all)),)
+ifeq ($(SMLIB_HEAD),unreadable)
+$(error The source at SMLIB_SRC=$(SMLIB_SRC) is in a git checkout ($(SMLIB_ROOT)) that git could not read here: git is missing, or the checkout belongs to another user and git refuses it.  So whether it is the release SMLIB_ORIGIN names ($(SMLIB_ORIGIN)) is not known.  Install git, or give SMLIB_ORIGIN on the command line to say what this source is)
+else
+$(error The source at SMLIB_SRC=$(SMLIB_SRC) is at commit $(SMLIB_HEAD), not at $(SMLIB_ORIGIN_COMMIT), which SMLIB_ORIGIN names ($(SMLIB_ORIGIN)).  Check out that commit, or give SMLIB_ORIGIN on the command line to say what this source is)
+endif
+endif
+endif
+endif
+endif
 
 nlib-compat:
 	$(LISP) --load tools/nlib-compat.lisp \
