@@ -314,6 +314,39 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
        (:and (every #'%feature-expression-p (rest expr)))
        (:or (some #'%feature-expression-p (rest expr)))))))
 
+(defun %component-spec-from-binary (binary sources if-features base-dir)
+  "Resolve BINARY pathname back to its relative ASDF component spec against SOURCES."
+  (let* ((bdir (pathname-directory binary))
+         (n (length bdir))
+         ;; Only remove the cl-lite 'bin' parent directory added immediately above leaf dir.
+         (stripped-dir (if (and (>= n 2)
+                                (string-equal (nth (- n 2) bdir) "bin"))
+                           (append (subseq bdir 0 (- n 2)) (last bdir))
+                           bdir))
+         (bin-no-bin (make-pathname :directory stripped-dir :defaults binary))
+         (source (find-if #'(lambda (s)
+                              (and (equalp (pathname-directory s)
+                                           (pathname-directory bin-no-bin))
+                                   (string-equal (pathname-name s)
+                                                 (pathname-name bin-no-bin))))
+                          sources)))
+    (unless source
+      (error "Could not match compiled component ~s to a source file in ~a; refusing to drop component options."
+             binary base-dir))
+    (let* ((namestring (replace-substring
+                        (namestring
+                         (make-pathname :name (pathname-name bin-no-bin)
+                                        :type nil
+                                        :defaults (enough-namestring bin-no-bin base-dir)))
+                        "\\" "/"))
+           (feature-entry (assoc source if-features :test #'equalp))
+           (comp-type (if (string-equal (pathname-type source) "lisp")
+                          :file
+                          (make-keyword (pathname-type source)))))
+      (if feature-entry
+          (list comp-type namestring :if-feature (cdr feature-entry))
+          (list comp-type namestring)))))
+
 (define-object codebase-directory-node (directory-node)
 
   :documentation (:description "Models a filesystem directory for use by the cl-lite program.")
@@ -371,12 +404,12 @@ the built concatenated fasls are written. Defaults to <tt>(glisp:temporary-folde
    
    ("String. Names the built concatenated fasl when <tt>(the create-fasl?)</tt> is non-nil,
 AND the generated .asd file -- and therefore the ASDF system name -- when
-<tt>(the create-asd-file?)</tt> is non-nil. Defaults to <tt>(the local-name)</tt>,
-i.e. the codebase directory's basename. Override it (passable as a keyword
-argument to the cl-lite function) when a codebase needs a system name
-different from its directory name -- e.g. two same-named fork directories
-(gs/dot-com and gw/dot-com) whose systems must coexist in one image and
-one quicklisp local-projects registry.
+<tt>(the create-asd-file?)</tt> is non-nil. Defaults to <tt>system-name.sexp</tt>
+in the codebase directory, falling back to <tt>(the local-name)</tt> (the directory
+basename). Override it via <tt>system-name.sexp</tt> or as a keyword argument to the
+cl-lite function when a codebase needs a system name different from its
+directory name -- e.g. two same-named fork directories whose systems must coexist
+in one image and one Quicklisp local-projects registry.
 "
     fasl-output-name (or (and (the ppathname)
                               (%read-system-name-file (the ppathname)))
@@ -537,9 +570,18 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 					      :if-exists :supersede
 					      :if-does-not-exist :create
 					      :external-format :utf-8)
-			   (let ((*print-length* nil)
-			         (*print-level* nil))
-			     (pprint (the %asdf-system-list) out)))
+			   (let ((pkg *package*)
+			         (form (the %asdf-system-list)))
+			     (with-standard-io-syntax
+			       (let ((*package* pkg)
+			             (*print-readably* nil)
+			             (*print-pretty* t)
+			             (*print-right-margin* 70)
+			             (*print-case* :downcase)
+			             (*print-length* nil)
+			             (*print-level* nil)
+			             (*print-lines* nil))
+			         (pprint form out)))))
 			 (with-open-file (in temp-file :external-format :utf-8)
 			   (let (result)
 			     (do ((line (read-line in nil) (read-line in nil)))
@@ -576,38 +618,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 		;; FLAG -- maybe can get rid of binaries and need to call (the compile-and-load)
 		;;
 		:components ,(let ((sources (the source-file-list))
-				   (if-features (the :component-if-features)))
+				   (if-features (the :component-if-features))
+				   (base-dir (the ppathname)))
 			       (mapcar #'(lambda (binary)
-					   (let* ((bin-no-bin
-						   (make-pathname :directory (remove "bin"
-										     (pathname-directory binary)
-										     :test #'string-equal)
-								  :defaults binary))
-						  (source
-						   (find-if #'(lambda (s)
-								(and (equalp (pathname-directory s)
-									     (pathname-directory bin-no-bin))
-								     (string-equal (pathname-name s)
-										   (pathname-name bin-no-bin))))
-							    sources))
-						  (namestring
-						   (replace-substring
-						    (namestring
-						     (make-pathname :name (pathname-name bin-no-bin)
-								    :type nil
-								    :defaults
-								    (enough-namestring bin-no-bin (the ppathname))))
-						    "\\" "/"))
-						  (feature-entry
-						   (and source (assoc source if-features :test #'equalp)))
-						  (comp-type
-						   (if (or (null source)
-							   (string-equal (pathname-type source) "lisp"))
-						       :file
-						       (make-keyword (pathname-type source)))))
-					     (if feature-entry
-						 (list comp-type namestring :if-feature (cdr feature-entry))
-						 (list comp-type namestring))))
+					   (%component-spec-from-binary binary sources if-features base-dir))
 				       binaries)))))
     :uncached)
    
@@ -661,22 +675,32 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                      :if-exists :supersede
                      :if-does-not-exist :create
 		     :external-format :utf-8)
-      (let ((*print-right-margin* 70)
-	    (*print-case* :downcase)
-	    (*print-length* nil)
-	    (*print-level* nil))
-	(write-string (the encoding-line) out)
-	(format out "~%")
-	;; The directory's own name only, never the absolute path: the
-	;; header must read the same wherever the tree is checked out.
-	(format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-		(format nil "~a/" (the local-name)))
-	(dolist (line (the asdf-system-lines))
-	  (write-string line out)
-	  (format out "~%"))
-	(when (the additional-asd-code)
-	  (format out "~%~%")
-	  (pprint (the additional-asd-code) out))))
+      (let ((pkg *package*)
+            (enc (the encoding-line))
+            (loc (the local-name))
+            (lines (the asdf-system-lines))
+            (extra (the additional-asd-code)))
+        (with-standard-io-syntax
+          (let ((*package* pkg)
+                (*print-readably* nil)
+                (*print-pretty* t)
+                (*print-right-margin* 70)
+                (*print-case* :downcase)
+                (*print-length* nil)
+                (*print-level* nil)
+                (*print-lines* nil))
+            (write-string enc out)
+            (format out "~%")
+            ;; The directory's own name only, never the absolute path: the
+            ;; header must read the same wherever the tree is checked out.
+            (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                    (format nil "~a/" loc))
+            (dolist (line lines)
+              (write-string line out)
+              (format out "~%"))
+            (when extra
+              (format out "~%~%")
+              (pprint extra out))))))
     (the asd-file))
    
    
