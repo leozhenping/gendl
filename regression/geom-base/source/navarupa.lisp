@@ -13,6 +13,15 @@
 ;;; `mesh-solid' shapes in the `:navarupa' package (`geom-base/mesh/source/
 ;;; navarupa.lisp').  Self-judging cases return :ok or a diagnostic list.
 
+(defun navarupa-test-condition-text (condition)
+  "The message of CONDITION as one line, for comparing with the text a shape
+is expected to signal.  With *print-pretty* true, as a top level's REPL has
+it, Allegro's printer breaks a long message at the right margin: a newline
+in place of a space.  A test that compares printed text owns its printer
+settings, so the message is printed with the pretty printer off."
+  (let ((*print-pretty* nil))
+    (princ-to-string condition)))
+
 (defun navarupa-test-solid-ok? (obj expected-vol &optional (tol 0.03d0))
   (let* ((chk (the-object obj check))
          (vol (the-object obj volume))
@@ -238,7 +247,7 @@
            (destructuring-bind (spec volume) case
              (let ((got (handler-case (let ((obj (apply #'make-object spec)))
                                         (list (the-object obj closed?) (the-object obj volume)))
-                          (error (e) (list :error (princ-to-string e))))))
+                          (error (e) (list :error (navarupa-test-condition-text e))))))
                (unless (and (eq (first got) t) (mesh-test-close? (second got) volume 1d-8))
                  (push (list spec got volume) bad)))))
          (if bad (nreverse bad) :ok))
@@ -256,7 +265,7 @@
          (dolist (case cases)
            (destructuring-bind (spec text) case
              (let ((got (handler-case (progn (the-object (apply #'make-object spec) vertices) :not-signaled)
-                          (error (e) (princ-to-string e)))))
+                          (error (e) (navarupa-test-condition-text e)))))
                (unless (equal got text)
                  (push (list spec got) bad)))))
          (if bad (nreverse bad) :ok))
@@ -301,7 +310,7 @@
                             (let* ((try #'(lambda ()
                                             (handler-case (progn (the-object (make-object type input value) vertices)
                                                                  :not-signaled)
-                                              (error (e) (princ-to-string e)))))
+                                              (error (e) (navarupa-test-condition-text e)))))
                                    (got (if (eq traps :traps-masked) (quietly try) (funcall try))))
                               (unless (and (stringp got) (eql 0 (search prefix got)))
                                 (push (list type input name traps got) bad))))))
@@ -310,7 +319,7 @@
                       (dolist (traps '(:traps-as-they-are :traps-masked))
                         (let* ((ask #'(lambda ()
                                         (handler-case (if (navarupa::%finite-real-p value) :finite :not-finite)
-                                          (error (e) (princ-to-string e)))))
+                                          (error (e) (navarupa-test-condition-text e)))))
                                (got (if (eq traps :traps-masked) (quietly ask) (funcall ask))))
                           (unless (eq got :not-finite)
                             (push (list 'navarupa::%finite-real-p name traps got) bad))))))
