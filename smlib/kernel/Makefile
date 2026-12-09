@@ -127,16 +127,21 @@ SMLIB_ORIGIN ?= NVIDIA usd-brep v1.0.2 (commit 9701dd0cf4b8f4fe379290b3032e9407d
 # stamps that name into the library and check-upstream reads it, and nothing
 # else says what was built.  When the source is in a git checkout, as a
 # clone of usd-brep is, its HEAD must be the commit SMLIB_ORIGIN names, or
-# the build is refused; a source with no git, such as a release archive,
-# builds as it is.  SMLIB_ORIGIN given on the command line is the caller's
-# statement of what the source is, and is not checked.
+# the build is refused; a checkout git cannot read is refused too.  A source
+# with no git, such as a release archive, builds as it is.  SMLIB_ORIGIN
+# given on the command line or in the environment is the caller's statement
+# of what the source is, and is not checked.
 SMLIB_ORIGIN_COMMIT := $(shell echo '$(SMLIB_ORIGIN)' | grep -oE '[0-9a-f]{40}')
-SMLIB_HEAD := $(shell test -e $(SMLIB_SRC)/../../.git && git -C $(SMLIB_SRC)/../.. rev-parse HEAD 2>/dev/null)
+SMLIB_HEAD := $(shell test -e $(SMLIB_SRC)/../../.git && (git -C $(SMLIB_SRC)/../.. rev-parse HEAD 2>/dev/null || echo unreadable))
 ifeq ($(origin SMLIB_ORIGIN),file)
 ifneq ($(SMLIB_HEAD),)
 ifneq ($(SMLIB_HEAD),$(SMLIB_ORIGIN_COMMIT))
 ifneq ($(filter-out clean upstream,$(or $(MAKECMDGOALS),all)),)
+ifeq ($(SMLIB_HEAD),unreadable)
+$(error The source at SMLIB_SRC=$(SMLIB_SRC) is in a git checkout that git could not read here, so whether it is the release SMLIB_ORIGIN names ($(SMLIB_ORIGIN)) is not known.  Install git, or give SMLIB_ORIGIN on the command line to say what this source is)
+else
 $(error The source at SMLIB_SRC=$(SMLIB_SRC) is at commit $(SMLIB_HEAD), not at $(SMLIB_ORIGIN_COMMIT), which SMLIB_ORIGIN names ($(SMLIB_ORIGIN)).  Check out that commit, or give SMLIB_ORIGIN on the command line to say what this source is)
+endif
 endif
 endif
 endif
