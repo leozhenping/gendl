@@ -10,8 +10,10 @@
 ;;; files, so a new subsystem is picked up the moment it has one.
 ;;;
 ;;; Note that (cl-lite dir :create-asd-file? t) writes exactly ONE
-;;; file -- <dir>/<dir-name>.asd.  It does not recurse into
-;;; subdirectories looking for more .asd files to rewrite.  That is why
+;;; file -- <dir>/<system-name>.asd, where <system-name> defaults to
+;;; <dir-name> unless overridden by system-name.sexp or :fasl-output-name.
+;;; It does not recurse into subdirectories looking for more .asd files
+;;; to rewrite.  That is why
 ;;; this function has to enumerate the directories itself, and why the
 ;;; exclusion list below is needed: the scan finds vendored
 ;;; third-party trees that ship their own .asd (slime's swank.asd), and
