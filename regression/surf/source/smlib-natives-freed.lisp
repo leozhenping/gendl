@@ -8,6 +8,18 @@
 
 (in-package :gdl-lift-tests)
 
+(defmacro nf-set-definitions (&rest pairs)
+  "SETF of function definitions, for a test that swaps a function of the
+smlib system for a counting or failing one and puts it back: the same PAIRS
+as SETF takes.  A delivered image locks Gendl's packages (Allegro's
+package-definition-lock on each of gdl:*packages-to-lock*), where a plain
+SETF of a kernel function's fdefinition is refused as a redefinition of
+locked code.  The lock is lifted for the SETF alone, as
+regression/threads/source/kb-thread-safety-harness.lisp lifts it for its
+own swap; where there is no such lock this is SETF."
+  #+allegro `(excl:without-package-locks (setf ,@pairs))
+  #-allegro `(setf ,@pairs))
+
 ;;
 ;; The native memory of a solid is given back once the solid is garbage.
 ;;
@@ -622,7 +634,7 @@ fails would.  Every function is put back as it was before this returns."
     (unwind-protect
          (progn
            (mapc #'(lambda (name original)
-                     (setf (fdefinition name)
+                     (nf-set-definitions (fdefinition name)
                            (cond ((eq name failing)
                                   #'(lambda (&rest arguments)
                                       (unless failed?
@@ -635,7 +647,7 @@ fails would.  Every function is put back as it was before this returns."
                                   #'(lambda (&rest arguments) (incf deleted) (apply original arguments))))))
                  names originals)
            (handler-case (funcall function) (error () (setq signaled? t))))
-      (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals))
+      (mapc #'(lambda (name original) (nf-set-definitions (fdefinition name) original)) names originals))
     (list made deleted signaled?)))
 
 (defun nf-arrays-judged (counts &key error?)
@@ -772,7 +784,7 @@ function is put back as it was before this returns."
            (loop for symbol in wrapped
                  for original in originals
                  for index from 0
-                 do (setf (fdefinition symbol)
+                 do (nf-set-definitions (fdefinition symbol)
                           (let ((original original) (index index))
                             (if (< index (length counted))
                                 #'(lambda (&rest arguments)
@@ -786,7 +798,7 @@ function is put back as it was before this returns."
                                              (second instead))))))))
            (handler-case (setq answer (funcall function))
              (error () (setq signaled? t))))
-      (mapc #'(lambda (symbol original) (setf (fdefinition symbol) original)) wrapped originals))
+      (mapc #'(lambda (symbol original) (nf-set-definitions (fdefinition symbol) original)) wrapped originals))
     (values counts signaled? answer)))
 
 (defun nf-balanced (function made deleted &key fail (error? nil) at-least?)
@@ -828,7 +840,7 @@ FUNCTION ran are worked off first."
     (unwind-protect
          (progn
            (mapc #'(lambda (symbol original)
-                     (setf (fdefinition symbol)
+                     (nf-set-definitions (fdefinition symbol)
                            (if (eq symbol freer)
                                #'(lambda (&rest arguments) (incf freed-count) (apply original arguments))
                                #'(lambda (&rest arguments) (incf made-count) (apply original arguments)))))
@@ -838,7 +850,7 @@ FUNCTION ran are worked off first."
            (do ((tries 0 (1+ tries)))
                ((or (>= freed-count wanted) (>= tries 40)))
              (nf-collect)))
-      (mapc #'(lambda (symbol original) (setf (fdefinition symbol) original)) wrapped originals))
+      (mapc #'(lambda (symbol original) (nf-set-definitions (fdefinition symbol) original)) wrapped originals))
     (if (and (plusp made-count) (>= freed-count wanted))
         :ok
         (list :made made-count :freed freed-count :wanted wanted))))
@@ -1159,7 +1171,7 @@ is put back as it was before this returns."
          (made nil) (settled nil) (signaled? nil))
     (unwind-protect
          (destructuring-bind (start own end) originals
-           (setf (fdefinition (first names))
+           (nf-set-definitions (fdefinition (first names))
                  #'(lambda (stacks) (push (funcall address stacks) made) (funcall start stacks))
                  (fdefinition (second names))
                  #'(lambda (owner stacks)
@@ -1168,7 +1180,7 @@ is put back as it was before this returns."
                  (fdefinition (third names))
                  #'(lambda (stacks) (push (funcall address stacks) settled) (funcall end stacks)))
            (handler-case (funcall function) (error () (setq signaled? t))))
-      (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals))
+      (mapc #'(lambda (name original) (nf-set-definitions (fdefinition name) original)) names originals))
     (list (length made)
           (count-if-not #'(lambda (stacks) (member stacks settled)) made)
           signaled?)))
@@ -1601,13 +1613,13 @@ had been handed the address of as its argument number POSITION, counted from
          (written nil) (answer nil))
     (unwind-protect
          (progn
-           (setf (fdefinition symbol)
+           (nf-set-definitions (fdefinition symbol)
                  #'(lambda (&rest arguments)
                      (multiple-value-prog1 (apply original arguments)
                        (push (funcall read (nth position arguments) :int) written))))
            (setq answer (handler-case (multiple-value-list (funcall function))
                           (error () :signaled))))
-      (setf (fdefinition symbol) original))
+      (nf-set-definitions (fdefinition symbol) original))
     (values answer written)))
 
 (defun nf-fifth-round-checks (kernel)
@@ -1685,13 +1697,13 @@ left."
                           (calls 0))
                      (unwind-protect
                           (progn
-                            (setf (fdefinition entry)
+                            (nf-set-definitions (fdefinition entry)
                                   #'(lambda (&rest arguments)
                                       (if (>= (incf calls) count)
                                           null-pointer
                                           (apply original arguments))))
                             (funcall function))
-                       (setf (fdefinition entry) original))))
+                       (nf-set-definitions (fdefinition entry) original))))
                  (copies-released (function &key (at-least 0) (error? t))
                    ;; :ok when FUNCTION ended in an error and at least as
                    ;; many breps were deleted meanwhile as copies were
@@ -1884,7 +1896,7 @@ left."
                    (let ((left nil))
                      (unwind-protect
                           (progn
-                            (setf (fdefinition entry)
+                            (nf-set-definitions (fdefinition entry)
                                   #'(lambda (context name curves surfaces trees breps format)
                                       (let ((status (funcall original context name curves surfaces
                                                              trees breps format)))
@@ -1904,7 +1916,7 @@ left."
                                        (every #'>= (subseq counts 4) left))
                                   :ok
                                   (list :signaled signaled? :left left :deleted counts))))
-                       (setf (fdefinition entry) original)))))
+                       (nf-set-definitions (fdefinition entry) original)))))
           (unwind-protect
                (progn
                  (kernel-call '#:write-native-file file :curves curves :surfaces surfaces

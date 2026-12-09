@@ -155,19 +155,19 @@ were before this returns."
     (destructuring-bind (make delete extract) originals
       (unwind-protect
            (progn
-             (setf (fdefinition (first names))
+             (nf-set-definitions (fdefinition (first names))
                    #'(lambda (&rest arguments) (incf made) (apply make arguments))
                    (fdefinition (second names))
                    #'(lambda (&rest arguments) (incf deleted) (apply delete arguments)))
              (when fail-reading?
-               (setf (fdefinition (third names))
+               (nf-set-definitions (fdefinition (third names))
                      #'(lambda (&rest arguments)
                          (unless failed?
                            (setq failed? t)
                            (error "reading the array fails, for the test"))
                          (apply extract arguments))))
              (handler-case (funcall function) (error () nil)))
-        (mapc #'(lambda (name original) (setf (fdefinition name) original)) names originals)))
+        (mapc #'(lambda (name original) (nf-set-definitions (fdefinition name) original)) names originals)))
     (list made deleted)))
 
 (defun dc-arrays-judged (counts)
