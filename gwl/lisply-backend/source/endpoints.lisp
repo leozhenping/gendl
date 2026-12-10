@@ -253,7 +253,7 @@ a file path string, or a literal content string."
       (format out "(geom-base:write-usd obj \"/tmp/part.usda\" :representation :brep)~%")
       (format out "(geom-base:usd-string obj :variants (list (list \"config\" :default \"a\" :choices (list (cons \"a\" obj-a) (cons \"b\" obj-b)))))~%")
       (format out "```~%~%")
-      (format out "- Format `geom-base:usd` slots: `:representation` (`:both` default, `:brep`, `:mesh`), `:up-axis` (`:z` or `:y`), `:meters-per-unit`, `:physics?`, `:variants`, `:native-primitives?`, `:instance-prototypes?`, `:sections`, `:min-sections`, `:max-triangles`, `:deduplicate-meshes?` (default `t`; repeated meshes hoist into `/_Prototypes` with composed prim path `/.../Mesh/Mesh` vs `/.../Mesh` when `nil`, assuming outward canonical winding on rotated copies).~%~%")
+      (format out "- Format `geom-base:usd` slots: `:representation` (`:both` default, `:brep`, `:mesh`), `:up-axis` (`:z` or `:y`), `:meters-per-unit`, `:physics?`, `:variants`, `:native-primitives?`, `:instance-prototypes?`, `:sections`, `:min-sections`, `:max-triangles`, `:deduplicate-meshes?` (default `t`; repeated meshes hoist into `/_Prototypes` with composed prim path `/.../Mesh/Mesh` vs `/.../Mesh` when `nil`). Cached primitive meshes and deduplicated prototypes assume outward canonical winding on rotated copies.~%~%")
       (format out "## OpenUSD Inbound Import & SysML v2 Digital Thread~%~%")
       (format out "```lisp~%")
       (format out "(surf:read-usd \"/tmp/part.usda\")~%")

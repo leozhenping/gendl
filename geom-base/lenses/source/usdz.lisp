@@ -152,8 +152,6 @@ a valid ZIP extra-field header (uint16 id + uint16 size)."
         (when (>= local-offset *usdz-zip32-size-limit*)
           (error "pack-usdz: entry ~s offset (~d) reaches or exceeds ~d ZIP32 limit." name local-offset *usdz-zip32-size-limit*))
         (incf count)
-        (when (>= count *usdz-zip32-entry-limit*)
-          (error "pack-usdz: entry count reaches or exceeds ~d ZIP32 limit." *usdz-zip32-entry-limit*))
         (push (list name-bytes data-bytes crc size local-offset extra-len) records)
         (incf cursor (+ 30 name-len extra-len size))
         (incf cd-size (+ 46 name-len))))

@@ -102,7 +102,7 @@ B-rep + companion mesh proxy), `:mesh`, or `:brep`.")
           (max-triangles *usd-default-max-triangles*
            "Integer or NIL. Optional scene-level soft triangle threshold; when exceeded, subsequent curved primitives step down to `(min sections min-sections)` and emit one warning. NIL (default) disables the budget.")
           (deduplicate-meshes? t
-           "Boolean. When true (default), identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `/_Prototypes` so each instance's composed mesh prim path is `/.../Mesh/Mesh` instead of `/.../Mesh`; open-sheet or asymmetric meshes assume the canonical prototype winding stays outward on rotated or transformed instances.")
+           "Boolean. When true (default), identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `/_Prototypes` so each instance's composed mesh prim path is `/.../Mesh/Mesh` instead of `/.../Mesh`.")
           (native-primitives? nil
            "Boolean. When true, emit `UsdGeomCube`, `Sphere`, `Cylinder`, or `Cone` for simple primitives.")
           (include-inputs? t
@@ -291,13 +291,24 @@ everywhere else (required by OpenUSD inside variantSets)."
            (usd-write-sci stream d)))))
 
 (defun usd-write-double (stream number)
-  "Write NUMBER to STREAM at 12-place fixed or scientific double precision for NURBS knots and matrix4d transforms."
+  "Write NUMBER to STREAM with exact rational fixed-point rounding in [1e-5, 1e9) and scientific notation outside it.
+Values below 1e5 emit up to 12 fractional digits; values in [1e5, 1e9) cap fractional digits to remain within 17 significant digits (exact IEEE-754 round-trip on [1e4, 1e9)), matching across SBCL and CCL over [1e-5, 1e9) without spurious trailing digits."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
            (write-char #\0 stream))
-          ((and (>= abs-d 1d-5) (< abs-d 1d9))
+          ((< abs-d 1d-5)
+           (usd-write-sci stream d))
+          ((< abs-d 1d5)
            (usd-write-fixed stream d 12))
+          ((< abs-d 1d6)
+           (usd-write-fixed stream d 11))
+          ((< abs-d 1d7)
+           (usd-write-fixed stream d 10))
+          ((< abs-d 1d8)
+           (usd-write-fixed stream d 9))
+          ((< abs-d 1d9)
+           (usd-write-fixed stream d 8))
           (t
            (usd-write-sci stream d)))))
 
@@ -1182,7 +1193,9 @@ min-sections)` (overriding an explicit `:sections`) and warn once."
 
 (defun usd-write-welded-object-mesh (stream indent name object &key extra-attrs)
   "Mesh OBJECT via welded-object-mesh, convert vertices to OBJECT's local frame,
-and emit a UsdGeomMesh prim."
+and emit a UsdGeomMesh prim. Cached primitive meshes and deduplicated prototypes
+share local-frame triangles across instances, assuming canonical outward winding
+stays valid on rotated or transformed copies of open-sheet or asymmetric meshes."
   (let* ((eff-sec (usd-effective-sections))
          (cache-key (usd-primitive-mesh-cache-key object eff-sec))
          (mesh-cache (and cache-key (format-slot %mesh-cache%)))
