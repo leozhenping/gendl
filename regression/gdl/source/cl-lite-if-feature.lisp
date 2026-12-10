@@ -109,11 +109,18 @@
                            bin-root)
                           nil)
                       (cl-lite:unmatched-component-error (c)
-                        (not (null (search "orphan.fasl" (princ-to-string c))))))))
+                        (not (null (search "orphan.fasl" (princ-to-string c)))))))
+                  (fallback-spec (cl-lite::%component-spec-from-binary
+                                  (merge-pathnames "bin/source/a.fasl" bin-root)
+                                  (list (merge-pathnames "source/a.lisp" bin-root))
+                                  (list (cons (merge-pathnames "source/a.lisp" bin-root) :rv-bin-feat))
+                                  bin-root
+                                  nil)))
              (and (equal (find "source/a" bin-comps :key #'second :test #'string=)
                          '(:file "source/a" :if-feature :rv-bin-feat))
                   (equal (find "source/z" bin-comps :key #'second :test #'string=)
                          '(:file "source/z"))
+                  (equal fallback-spec '(:file "source/a" :if-feature :rv-bin-feat))
                   (null (search ".." pl-text))
                   (= (length (getf pl-form :components)) 5)
                   unmatched-errored)))
@@ -164,6 +171,9 @@
        (bad-meta-case "source-dirs.sexp" "nil")))))
 
 (defun %cl-lite-test-symlink-checks (tmp-base)
+  #+(or win32 windows mswindows) (declare (ignore tmp-base))
+  #+(or win32 windows mswindows) t
+  #-(or win32 windows mswindows)
   (let ((ext-dir (merge-pathnames "sym-ext/" tmp-base))
         (proj-a (merge-pathnames "sym-proj-a/" tmp-base))
         (proj-b (merge-pathnames "sym-proj-b/" tmp-base)))
@@ -229,6 +239,46 @@
       (%cl-lite-test-delete-dir ext-dir)
       (%cl-lite-test-delete-dir proj-a)
       (%cl-lite-test-delete-dir proj-b))))
+
+(defun %cl-lite-test-additional-asd-code (tmp-base)
+  (let ((root (merge-pathnames "add-code-sys/" tmp-base)))
+    (unwind-protect
+         (progn
+           (%cl-lite-test-make-base-sys root :sys-name "cl-lite-add-code")
+           (%cl-lite-test-write-text
+            (merge-pathnames "additional-asd-code.sexp" root)
+            (format nil "(defparameter cl-user::*cl-lite-extra-pi* 3.141592653589793)~%(defparameter cl-user::*cl-lite-extra-pi-dbl* 3.141592653589793d0)~%(defparameter cl-user::*cl-lite-extra-flag* :ok)~%"))
+           (let* ((asd-path (cl-lite:cl-lite root :create-asd-file? t))
+                  (asd-text (with-open-file (in asd-path :external-format :utf-8)
+                              (let ((buf (make-string (file-length in))))
+                                (subseq buf 0 (read-sequence buf in)))))
+                  (asdf:*central-registry* (cons root asdf:*central-registry*)))
+             (asdf:clear-system :cl-lite-add-code)
+             (asdf:load-asd asd-path)
+             (asdf:load-system :cl-lite-add-code :force t)
+             (and (not (null (search "(defparameter cl-user::*cl-lite-extra-pi* 3.141592653589793)" asd-text)))
+                  (not (null (search "(defparameter cl-user::*cl-lite-extra-pi-dbl* 3.141592653589793d0)" asd-text)))
+                  (not (null (search "(defparameter cl-user::*cl-lite-extra-flag* :ok)" asd-text)))
+                  (null (search "((defparameter" asd-text))
+                  (boundp 'cl-user::*cl-lite-extra-pi*)
+                  (< (abs (- (symbol-value 'cl-user::*cl-lite-extra-pi-dbl*) 3.141592653589793d0)) 1d-14)
+                  (eq (symbol-value 'cl-user::*cl-lite-extra-flag*) :ok))))
+      (ignore-errors (asdf:clear-system :cl-lite-add-code))
+      (%cl-lite-test-delete-dir root))))
+
+(defun %cl-lite-test-duplicate-component (tmp-base)
+  (let ((root (merge-pathnames "dup-comp-sys/" tmp-base)))
+    (unwind-protect
+         (progn
+           (%cl-lite-test-make-base-sys root :sys-name "cl-lite-dup-comp" :src-dirs "(\"source\")")
+           (%cl-lite-test-delete-dir (merge-pathnames "lisp/" root))
+           (%cl-lite-test-write-text (merge-pathnames "source/dup.lisp" root) "(in-package :gdl-lift-tests)")
+           (%cl-lite-test-write-text (merge-pathnames "source/dup.gdl" root) "(in-package :gdl-lift-tests)")
+           (handler-case
+               (progn (cl-lite:cl-lite root :create-asd-file? t) nil)
+             (cl-lite:duplicate-component-error (c)
+               (not (null (search "dup." (princ-to-string c)))))))
+      (%cl-lite-test-delete-dir root))))
 
 (defun %cl-lite-test-case-checks (tmp-base)
   (let ((proj-c (merge-pathnames "case-c/" tmp-base))
@@ -384,6 +434,8 @@
                    :symlink-ok (%cl-lite-test-symlink-checks tmp-root)
                    :case-distinct-ok (%cl-lite-test-case-checks tmp-root)
                    :standard-syntax-ok (%cl-lite-test-standard-syntax-checks tmp-root)
+                   :additional-asd-code-ok (%cl-lite-test-additional-asd-code tmp-root)
+                   :duplicate-component-ok (%cl-lite-test-duplicate-component tmp-root)
                    :validation-ok (%cl-lite-test-validation-checks tmp-root))))
       (ignore-errors (asdf:clear-system :cl-lite-test-sys))
       (%cl-lite-test-delete-dir tmp-root))))
