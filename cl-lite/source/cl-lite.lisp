@@ -322,16 +322,39 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
                      (unmatched-component-binary c)
                      (unmatched-component-base-dir c)))))
 
+(define-condition duplicate-component-error (error)
+  ((binary :initarg :binary :reader duplicate-component-binary)
+   (existing-source :initarg :existing-source :reader duplicate-component-existing-source)
+   (new-source :initarg :new-source :reader duplicate-component-new-source))
+  (:report (lambda (c stream)
+             (format stream "Two source files (~a and ~a) map to compiled component ~s; refusing to overwrite component entry."
+                     (duplicate-component-existing-source c)
+                     (duplicate-component-new-source c)
+                     (duplicate-component-binary c)))))
+
+(defun %record-component-source (source-map output-file file)
+  "Record FILE for OUTPUT-FILE in SOURCE-MAP, signaling duplicate-component-error on distinct collisions."
+  (when source-map
+    (let ((prev (gethash output-file source-map)))
+      (when (and prev (not (equal prev file)))
+        (error 'duplicate-component-error
+               :binary output-file
+               :existing-source prev
+               :new-source file))
+      (setf (gethash output-file source-map) file))))
+
 (defun %cl-lite-directory-list (pathspec)
-  "List directory entries under PATHSPEC without resolving symlinked files."
+  "List directory entries under PATHSPEC without resolving symlinked source files.
+Dangling symlinks are dropped via probe-file; symlink preservation is for source files, not symlinked directories."
   #+ccl
   (mapcar #'(lambda (p)
               (if (glisp:file-directory-p p)
                   (uiop:ensure-directory-pathname p)
                   p))
-          (directory (merge-pathnames glisp::*wild-entry* pathspec)
-                     :directories t
-                     :follow-links nil))
+          (remove-if-not #'probe-file
+                         (directory (merge-pathnames glisp::*wild-entry* pathspec)
+                                    :directories t
+                                    :follow-links nil)))
   #-ccl
   (glisp:directory-list pathspec))
 
@@ -391,8 +414,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 				 (format nil "~a Subsystem" (the local-name)))))
    (author (or (the (read-metadata-file "author")) "Genworks International"))
    (version (or (the (read-metadata-file "version"))
-                (with-standard-io-syntax
-                  (replace-substring (iso-8601-date (get-universal-time)) "-" ""))))
+                (replace-substring (iso-8601-date (get-universal-time)) "-" "")))
    (license (or (the (read-metadata-file "license"))
 		"Affero Gnu Public License (http://www.gnu.org/licenses/)"))
 
@@ -572,17 +594,21 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
 
 
 
-   (additional-asd-code (let ((asd-code-file 
-			       (merge-pathnames (make-pathname :name "additional-asd-code"
-							       :type "isc")
-						(the ppathname))))
-			  (when (metadata-file asd-code-file)
-			    (with-open-file (in (metadata-file asd-code-file) :external-format :utf-8)
-			      (let (result)
-				(let (*read-eval*)
-				  (do ((form (read in nil nil) (read in nil nil)))
-				      ((null form) (nreverse result))
-				    (push form result))))))))
+   ;; Read verbatim as UTF-8 text so multi-form snippets, float precision, and
+   ;; package prefixes (such as ASDF-USER or CL-USER symbols) survive unchanged.
+   (additional-asd-code (let* ((asd-code-file
+                                (merge-pathnames (make-pathname :name "additional-asd-code"
+                                                                :type "isc")
+                                                 (the ppathname)))
+                               (resolved (metadata-file asd-code-file)))
+                          (when resolved
+                            (with-open-file (in resolved :external-format :utf-8)
+                              (let* ((buf (make-string (file-length in)))
+                                     (n (read-sequence buf in))
+                                     (trimmed (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                                           (subseq buf 0 n))))
+                                (unless (zerop (length trimmed))
+                                  trimmed))))))
    
    ;;
    ;; sanitize any strings for the depends-on
@@ -719,8 +745,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
             (write-string line out)
             (format out "~%"))
           (when extra
-            (format out "~%~%")
-            (pprint extra out)))))
+            (format out "~%~%~a~%" extra)))))
     (the asd-file))
    
    
@@ -767,7 +792,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                              (or (null output-date) (<= output-date file-date)))
                     (compile-file file :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (when source-map (setf (gethash output-file source-map) file))
+                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
@@ -789,7 +814,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                              (or (null output-date) (<= output-date file-date)))
                     (funcall (read-from-string "peruse-file") file :load nil :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (when source-map (setf (gethash output-file source-map) file))
+                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
