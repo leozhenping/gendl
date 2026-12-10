@@ -63,7 +63,8 @@ given as keyword args to this function)."
            (with-compilation-unit ()
              (let ((object (apply #'make-object 'codebase-directory-node :pathname pathname args)))
                (unless nil ;;(the-object object dry-run?)
-                 (the-object object (compile-and-load :package-file-ht package-file-ht)))
+                 (the-object object (compile-and-load :package-file-ht package-file-ht
+                                                      :source-map (make-hash-table :test #'equal))))
                (when (the-object object create-asd-file?)
                  (the-object object (write-asd-file))))))))
     (glisp:end-redefinitions-ok)
@@ -326,6 +327,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
   ((binary :initarg :binary :reader duplicate-component-binary)
    (existing-source :initarg :existing-source :reader duplicate-component-existing-source)
    (new-source :initarg :new-source :reader duplicate-component-new-source))
+  (:documentation "Signaled when two source files map to the same compiled component pathname during .asd generation or direct cl-lite loading.")
   (:report (lambda (c stream)
              (format stream "Two source files (~a and ~a) map to compiled component ~s; refusing to overwrite component entry."
                      (duplicate-component-existing-source c)
@@ -345,7 +347,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 
 (defun %cl-lite-directory-list (pathspec)
   "List directory entries under PATHSPEC without resolving symlinked source files.
-Dangling symlinks are dropped via probe-file; symlink preservation is for source files, not symlinked directories."
+Dangling symlinks are dropped via probe-file; symlink preservation is for source files only, and symlinked source directories are rejected when generating .asd files."
   #+ccl
   (mapcar #'(lambda (p)
               (if (glisp:file-directory-p p)
@@ -377,12 +379,20 @@ Dangling symlinks are dropped via probe-file; symlink preservation is for source
                               sources))))
     (unless source
       (error 'unmatched-component-error :binary binary :base-dir base-dir))
-    (let* ((namestring (replace-substring
-                        (namestring
-                         (make-pathname :name (pathname-name source)
-                                        :type nil
-                                        :defaults (enough-namestring source base-dir)))
-                        "\\" "/"))
+    (let* ((raw-namestring (replace-substring
+                            (namestring
+                             (make-pathname :name (pathname-name source)
+                                            :type nil
+                                            :defaults (enough-namestring source base-dir)))
+                            "\\" "/"))
+           (namestring (if (or (and (plusp (length raw-namestring))
+                                    (char= (char raw-namestring 0) #\/))
+                               (and (>= (length raw-namestring) 2)
+                                    (char= (char raw-namestring 1) #\:))
+                               (search "../" raw-namestring))
+                           (error "cl-lite: component path ~s is not relative to ~a (symlinked source directories are not supported in generated .asd files)."
+                                  raw-namestring base-dir)
+                           raw-namestring))
            (feature-entry (assoc source if-features :test #'equal))
            (comp-type (if (string-equal (pathname-type source) "lisp")
                           :file
@@ -487,10 +497,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    )
 
   :computed-slots
-  (
-   
-
-   
+  ((local-name (lastcar (pathname-directory
+                         (if (the parent-dir)
+                             (pathname (the pathname))
+                             (or (the ppathname) (the pathname))))))
    (strings-for-display (let ((string (enough-namestring (the pathname) (the pathname-root))))
 			  (if (string-equal string "")
 			      (string-append (lastcar (pathname-directory (the pathname))) "/")
@@ -605,9 +615,22 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                             (with-open-file (in resolved :external-format :utf-8)
                               (let* ((buf (make-string (file-length in)))
                                      (n (read-sequence buf in))
-                                     (trimmed (string-trim '(#\Space #\Tab #\Newline #\Return)
-                                                           (subseq buf 0 n))))
-                                (unless (zerop (length trimmed))
+                                     (raw (subseq buf 0 n))
+                                     (no-bom (if (and (plusp (length raw))
+                                                      (char= (char raw 0) (code-char #xFEFF)))
+                                                 (subseq raw 1)
+                                                 raw))
+                                     (trimmed (string-trim '(#\Space #\Tab #\Newline #\Return) no-bom)))
+                                (when (plusp (length trimmed))
+                                  (handler-case
+                                      (with-input-from-string (s trimmed)
+                                        (let ((*read-suppress* t)
+                                              (*read-eval* nil)
+                                              (eof (gensym "EOF")))
+                                          (loop for form = (read s nil eof)
+                                                until (eq form eof))))
+                                    (error (e)
+                                      (error "Malformed additional-asd-code file ~a: ~a" resolved e)))
                                   trimmed))))))
    
    ;;
@@ -718,35 +741,36 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
   :functions
   ((write-asd-file 
     ()
-    (with-open-file (out (the asd-file) :direction :output 
-                     :if-exists :supersede
-                     :if-does-not-exist :create
-		     :external-format :utf-8)
-      (with-standard-io-syntax
-        (let* ((*package* (find-package :cl-user))
-               (*print-readably* nil)
-               (*print-pretty* t)
-               (*print-right-margin* 70)
-               (*print-case* :downcase)
-               (*print-length* nil)
-               (*print-level* nil)
-               (*print-lines* nil)
-               (enc (the encoding-line))
-               (loc (the local-name))
-               (lines (the asdf-system-lines))
-               (extra (the additional-asd-code)))
-          (write-string enc out)
-          (format out "~%")
-          ;; The directory's own name only, never the absolute path: the
-          ;; header must read the same wherever the tree is checked out.
-          (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-                  (format nil "~a/" loc))
-          (dolist (line lines)
-            (write-string line out)
-            (format out "~%"))
-          (when extra
-            (format out "~%~%~a~%" extra)))))
-    (the asd-file))
+    (with-standard-io-syntax
+      (let ((*package* (find-package :cl-user))
+            (*print-readably* nil)
+            (*print-pretty* t)
+            (*print-right-margin* 70)
+            (*print-case* :downcase)
+            (*print-length* nil)
+            (*print-level* nil)
+            (*print-lines* nil))
+        (let ((asd-path (the asd-file))
+              (enc (the encoding-line))
+              (loc (the local-name))
+              (lines (the asdf-system-lines))
+              (extra (the additional-asd-code)))
+          (with-open-file (out asd-path :direction :output
+                           :if-exists :supersede
+                           :if-does-not-exist :create
+                           :external-format :utf-8)
+            (write-string enc out)
+            (format out "~%")
+            ;; The directory's own name only, never the absolute path: the
+            ;; header must read the same wherever the tree is checked out.
+            (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                    (format nil "~a/" loc))
+            (dolist (line lines)
+              (write-string line out)
+              (format out "~%"))
+            (when extra
+              (format out "~%~%~a~%" extra)))
+          asd-path))))
    
    
    (compile-and-load
@@ -786,13 +810,13 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                       :device (the :device)
                       :name (pathname-name file)
                       :type (the :fasl-type))))
+                (%record-component-source source-map output-file file)
                 (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
                       (file-date (file-write-date file)))
                   (when (and (not dry-run?)
                              (or (null output-date) (<= output-date file-date)))
                     (compile-file file :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
@@ -808,13 +832,13 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                       :device (the :device)
                       :name (pathname-name file)
                       :type (the :fasl-type))))
+                (%record-component-source source-map output-file file)
                 (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
                       (file-date (file-write-date file)))
                   (when (and (not dry-run?)
                              (or (null output-date) (<= output-date file-date)))
                     (funcall (read-from-string "peruse-file") file :load nil :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
