@@ -204,12 +204,32 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                         nil)
                (error () t))))
          (cd-offset-err?
-           (let ((geom-base::*usdz-zip32-size-limit* 200))
-             (handler-case
-                 (progn (pack-usdz (list (cons "a.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 1))
-                                         (cons "b.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 2))))
-                        nil)
-               (error () t))))
+           ;; Direct helper edge pins isolate each of the four checks at limit-1 vs limit.
+           (and (null (geom-base::%usdz-check-zip32-limits 65534 #xFFFFFFFE #xFFFFFFFE #xFFFFFFFE))
+                (every #'(lambda (args-and-tag)
+                           (handler-case
+                               (progn (apply #'geom-base::%usdz-check-zip32-limits (first args-and-tag)) nil)
+                             (error (e) (and (search (second args-and-tag) (princ-to-string e)) t))))
+                       '(((65535 1 1 1) "entry count")
+                         ((1 #xFFFFFFFF 1 1) "central directory offset")
+                         ((1 1 #xFFFFFFFF 1) "central directory size")
+                         ((1 1 1 #xFFFFFFFF) "archive size")))
+                ;; Pack edges isolating entry-size (limit=10 -> err at 10) and local-offset (limit=100, b.bin size=1 offset=128):
+                (let ((geom-base::*usdz-zip32-size-limit* 10))
+                  (handler-case
+                      (progn (pack-usdz (list (cons "a" (make-array 10 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
+                    (error (e) (and (search "entry " (princ-to-string e)) t))))
+                (let ((geom-base::*usdz-zip32-size-limit* 100))
+                  (handler-case
+                      (progn (pack-usdz (list (cons "a.bin" (make-array 60 :element-type '(unsigned-byte 8) :initial-element 1))
+                                              (cons "b.bin" (make-array 1 :element-type '(unsigned-byte 8) :initial-element 2))))
+                             nil)
+                    (error (e) (and (search "offset" (princ-to-string e)) t))))
+                (let ((geom-base::*usdz-zip32-entry-limit* 2))
+                  (and (verify-usdz-octets (pack-usdz (list (cons "a" "x"))))
+                       (handler-case
+                           (progn (pack-usdz (list (cons "a" "x") (cons "b" "y"))) nil)
+                         (error (e) (and (search "entry count" (princ-to-string e)) t)))))))
          (cd-size-err?
            ;; Two 30-char zero-byte entries give cd-offset = 128 (< 140) and cd-size = 152 (>= 140).
            (let ((geom-base::*usdz-zip32-size-limit* 140))
@@ -217,14 +237,14 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                  (progn (pack-usdz (list (cons "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "")
                                          (cons "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "")))
                         nil)
-               (error () t))))
+               (error (e) (and (search "central directory size" (princ-to-string e)) t)))))
          (total-size-err?
            ;; One 5-char + 40-byte entry gives cd-offset = 104, cd-size = 51, total = 177 (>= 160).
            (let ((geom-base::*usdz-zip32-size-limit* 160))
              (handler-case
                  (progn (pack-usdz (list (cons "a.bin" (make-array 40 :element-type '(unsigned-byte 8) :initial-element 1))))
                         nil)
-               (error () t))))
+               (error (e) (and (search "archive size" (princ-to-string e)) t)))))
          (eocd-tamper-err?
            (let* ((ok-bytes (pack-usdz (list (cons "a.txt" "hello"))))
                   (bad-bytes (copy-seq ok-bytes))
@@ -254,7 +274,15 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-number 1.23455d0 4) "1.2346")
                 (list (geom-base::usd-number 0.27455d0 4) "0.2746")
                 (list (geom-base::usd-number 0.2745098d0 4) "0.2745")
-                (list (geom-base::usd-number 0.7058824d0 4) "0.7059"))))
+                (list (geom-base::usd-number 0.7058824d0 4) "0.7059")
+                ;; Exact half-to-even ties (0.00390625 = 2^-8 at 7 places rounds to 0.0039062, even):
+                (list (geom-base::usd-number 0.00390625d0 7) "0.0039062")
+                (list (geom-base::usd-number -0.00390625d0 7) "-0.0039062")
+                (list (geom-base::usd-number 0.00390635d0 7) "0.0039064")
+                ;; [1e3, 1e9) double-precision band now uses exact rational usd-write-fixed:
+                (list (geom-base::usd-double (+ 1000.0d0 (expt 2.0d0 -13))) "1000.000122070312")
+                (list (geom-base::usd-double -10000.00390625d0) "-10000.00390625")
+                (list (geom-base::usd-double 999999999.0d0) "999999999"))))
     (let ((bad nil))
       (dolist (c checks)
         (unless (string= (first c) (second c))

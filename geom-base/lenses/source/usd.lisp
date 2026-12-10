@@ -102,7 +102,7 @@ B-rep + companion mesh proxy), `:mesh`, or `:brep`.")
           (max-triangles *usd-default-max-triangles*
            "Integer or NIL. Optional scene-level soft triangle threshold; when exceeded, subsequent curved primitives step down to `(min sections min-sections)` and emit one warning. NIL (default) disables the budget.")
           (deduplicate-meshes? t
-           "Boolean. When true (default), identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `/_Prototypes` so each instance's composed mesh prim path is `/.../Mesh/Mesh` instead of `/.../Mesh`.")
+           "Boolean. When true (default), identical repeated meshes exceeding `*usd-dedup-min-triangles*` share a prototype under `/_Prototypes` so each instance's composed mesh prim path is `/.../Mesh/Mesh` instead of `/.../Mesh`; open-sheet or asymmetric meshes assume the canonical prototype winding stays outward on rotated or transformed instances.")
           (native-primitives? nil
            "Boolean. When true, emit `UsdGeomCube`, `Sphere`, `Cylinder`, or `Cone` for simple primitives.")
           (include-inputs? t
@@ -251,7 +251,7 @@ everywhere else (required by OpenUSD inside variantSets)."
          (usd-write-uint stream n))))
 
 (defun usd-write-fixed (stream d decimals)
-  "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros."
+  "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros. Exact midpoint ties round half to even via `round` on `(rational (abs d))`."
   (declare (type double-float d) (type fixnum decimals))
   (let* ((scale (svref *usd-pow10* decimals))
          (scaled (round (* (rational (abs d)) scale))))
@@ -291,20 +291,13 @@ everywhere else (required by OpenUSD inside variantSets)."
            (usd-write-sci stream d)))))
 
 (defun usd-write-double (stream number)
-  "Write NUMBER to STREAM at full double precision for NURBS knots and matrix4d transforms."
+  "Write NUMBER to STREAM at 12-place fixed or scientific double precision for NURBS knots and matrix4d transforms."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
            (write-char #\0 stream))
-          ((and (>= abs-d 1d-5) (< abs-d 1d3))
+          ((and (>= abs-d 1d-5) (< abs-d 1d9))
            (usd-write-fixed stream d 12))
-          ((and (>= abs-d 1d3) (< abs-d 1d9))
-           (let* ((raw (format nil "~,12f" d))
-                  (trimmed (string-right-trim "0" raw))
-                  (len (length trimmed)))
-             (if (and (plusp len) (char= (char trimmed (1- len)) #\.))
-                 (write-string trimmed stream :end (1- len))
-                 (write-string trimmed stream))))
           (t
            (usd-write-sci stream d)))))
 
