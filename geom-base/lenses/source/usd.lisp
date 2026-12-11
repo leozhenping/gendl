@@ -250,27 +250,67 @@ everywhere else (required by OpenUSD inside variantSets)."
         (t
          (usd-write-uint stream n))))
 
+(defun %usd-write-scaled-decimal (stream negative-p scaled scale)
+  "Write non-negative integer SCALED / SCALE to STREAM, stripping trailing fractional zeros."
+  (declare (type integer scaled scale))
+  (cond ((zerop scaled)
+         (write-char #\0 stream))
+        (t
+         (when negative-p
+           (write-char #\- stream))
+         (multiple-value-bind (int-part frac-part) (truncate scaled scale)
+           (usd-write-uint stream int-part)
+           (when (plusp frac-part)
+             (write-char #\. stream)
+             (let ((div (truncate scale 10))
+                   (rem frac-part))
+               (loop while (plusp rem)
+                     do (multiple-value-bind (q r) (truncate rem div)
+                          (write-char (code-char (+ 48 q)) stream)
+                          (setq rem r
+                                div (truncate div 10))))))))))
+
 (defun usd-write-fixed (stream d decimals)
   "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros. Exact midpoint ties round half to even via `round` on `(rational (abs d))`."
   (declare (type double-float d) (type fixnum decimals))
   (let* ((scale (svref *usd-pow10* decimals))
          (scaled (round (* (rational (abs d)) scale))))
-    (cond ((zerop scaled)
-           (write-char #\0 stream))
-          (t
-           (when (minusp d)
-             (write-char #\- stream))
-           (multiple-value-bind (int-part frac-part) (truncate scaled scale)
-             (usd-write-uint stream int-part)
-             (when (plusp frac-part)
-               (write-char #\. stream)
-               (let ((div (truncate scale 10))
-                     (rem frac-part))
-                 (loop while (plusp rem)
-                       do (multiple-value-bind (q r) (truncate rem div)
-                            (write-char (code-char (+ 48 q)) stream)
-                            (setq rem r
-                                  div (truncate div 10)))))))))))
+    (%usd-write-scaled-decimal stream (minusp d) scaled scale)))
+
+(defun %usd-write-shortest-fixed (stream d max-decimals)
+  "Write finite non-zero double-float D (1e-5 <= |D| < 1e9) using the fewest fractional digits up to MAX-DECIMALS whose decimal value lies within half an ulp of |D| under IEEE-754 ties-to-even; otherwise fall back to exact MAX-DECIMALS rounding."
+  (declare (type double-float d) (type fixnum max-decimals))
+  (let ((abs-d (abs d))
+        (neg-p (minusp d)))
+    (multiple-value-bind (sig exp sign) (integer-decode-float abs-d)
+      (declare (ignore sign))
+      (let* ((even-p (evenp sig))
+             (lo-num (if (= sig #.(ash 1 52))
+                         (1- (ash sig 2))
+                         (* 2 (1- (ash sig 1)))))
+             (hi-num (+ (ash sig 2) 2))
+             (mid-num (ash sig 2))
+             (pow2 (ash 1 (- 2 exp)))
+             (lo-scaled lo-num)
+             (hi-scaled hi-num)
+             (mid-scaled mid-num))
+        (loop for k fixnum from 0 to max-decimals
+              do (let ((m-min (if even-p
+                                  (ceiling lo-scaled pow2)
+                                  (1+ (floor lo-scaled pow2))))
+                       (m-max (if even-p
+                                  (floor hi-scaled pow2)
+                                  (1- (ceiling hi-scaled pow2)))))
+                   (when (<= m-min m-max)
+                     (let* ((m-mid (round mid-scaled pow2))
+                            (m (min m-max (max m-min m-mid))))
+                       (%usd-write-scaled-decimal stream neg-p m (svref *usd-pow10* k))
+                       (return-from %usd-write-shortest-fixed nil))))
+                 (unless (= k max-decimals)
+                   (setq lo-scaled (* lo-scaled 10)
+                         hi-scaled (* hi-scaled 10)
+                         mid-scaled (* mid-scaled 10))))
+        (usd-write-fixed stream d max-decimals)))))
 
 (defun usd-write-sci (stream d)
   (let* ((*read-default-float-format* 'double-float)
@@ -291,8 +331,8 @@ everywhere else (required by OpenUSD inside variantSets)."
            (usd-write-sci stream d)))))
 
 (defun usd-write-double (stream number)
-  "Write NUMBER to STREAM with exact rational fixed-point rounding in [1e-5, 1e9) and scientific notation outside it.
-Values below 1e5 emit up to 12 fractional digits; values in [1e5, 1e9) cap fractional digits to remain within 17 significant digits (exact IEEE-754 round-trip on [1e4, 1e9)), matching across SBCL and CCL over [1e-5, 1e9) without spurious trailing digits."
+  "Write NUMBER to STREAM with shortest round-tripping fixed-point decimals up to band caps in [1e-5, 1e9) and scientific notation outside it.
+Values with |NUMBER| < 1e-15 emit 0; [1e-5, 1e5) cap at 12 fractional digits (falling back to exact 12-place half-to-even rounding when no <=12-place decimal reads back); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output below 1e9."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
@@ -300,15 +340,15 @@ Values below 1e5 emit up to 12 fractional digits; values in [1e5, 1e9) cap fract
           ((< abs-d 1d-5)
            (usd-write-sci stream d))
           ((< abs-d 1d5)
-           (usd-write-fixed stream d 12))
+           (%usd-write-shortest-fixed stream d 12))
           ((< abs-d 1d6)
-           (usd-write-fixed stream d 11))
+           (%usd-write-shortest-fixed stream d 11))
           ((< abs-d 1d7)
-           (usd-write-fixed stream d 10))
+           (%usd-write-shortest-fixed stream d 10))
           ((< abs-d 1d8)
-           (usd-write-fixed stream d 9))
+           (%usd-write-shortest-fixed stream d 9))
           ((< abs-d 1d9)
-           (usd-write-fixed stream d 8))
+           (%usd-write-shortest-fixed stream d 8))
           (t
            (usd-write-sci stream d)))))
 

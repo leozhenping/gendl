@@ -214,11 +214,15 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                          ((1 #xFFFFFFFF 1 1) "central directory offset")
                          ((1 1 #xFFFFFFFF 1) "central directory size")
                          ((1 1 1 #xFFFFFFFF) "archive size")))
-                ;; Pack edges isolating entry-size (limit=10 -> err at 10) and local-offset (b.bin sits at offset=124: fails at 124, clears local-offset at 125):
+                ;; Pack edges isolating entry-size (limit=10 -> err at 10; limit-1=9 clears entry-size and hits CD offset) and local-offset (b.bin sits at offset=124: fails at 124, clears local-offset at 125):
                 (let ((geom-base::*usdz-zip32-size-limit* 10))
-                  (handler-case
-                      (progn (pack-usdz (list (cons "a" (make-array 10 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
-                    (error (e) (and (search "entry " (princ-to-string e)) t))))
+                  (and
+                   (handler-case
+                       (progn (pack-usdz (list (cons "a" (make-array 9 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
+                     (error (e) (and (search "central directory offset" (princ-to-string e)) t)))
+                   (handler-case
+                       (progn (pack-usdz (list (cons "a" (make-array 10 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
+                     (error (e) (and (search "entry \"a\" reaches or exceeds" (princ-to-string e)) t)))))
                 (let ((geom-base::*usdz-zip32-size-limit* 124))
                   (handler-case
                       (progn (pack-usdz (list (cons "a.bin" (make-array 60 :element-type '(unsigned-byte 8) :initial-element 1))
@@ -286,15 +290,19 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-number -0.00390625d0 7) "-0.0039062")
                 ;; Above midpoint (0.00390635 at 7 places rounds up to 0.0039064):
                 (list (geom-base::usd-number 0.00390635d0 7) "0.0039064")
-                ;; [1e3, 1e5) uses 12 fractional digits; [1e5, 1e9) caps to 17 significant digits:
+                ;; [1e-5, 1e5) uses shortest up to 12 places (fallback exact 12-place rounding when none round-trips); [1e5, 1e9) caps to <=17 significant digits:
                 (list (geom-base::usd-double (+ 1000.0d0 (expt 2.0d0 -13))) "1000.000122070312")
                 (list (geom-base::usd-double -10000.00390625d0) "-10000.00390625")
+                (list (geom-base::usd-double 54321.3d0) "54321.3")
+                (list (geom-base::usd-double 918936801.6d0) "918936801.6")
                 (list (geom-base::usd-double 454199.2469326657d0) "454199.2469326657")
                 (list (geom-base::usd-double 1234567.8901234567d0) "1234567.8901234567")
-                (list (geom-base::usd-double 99999999.12345678d0) "99999999.123456776")
+                (list (geom-base::usd-double 99999999.12345678d0) "99999999.12345678")
                 (list (geom-base::usd-double 999999999.0d0) "999999999")))
-          (roundtrip-vals (list 12345.678901234567d0 99999.99999999999d0 100000.00000000001d0
-                                454199.2469326657d0 9999999.999999998d0 123456789.12345678d0)))
+          (roundtrip-vals (list 10000.0d0 10000.000000000002d0 12345.678901234567d0 54321.3d0
+                                99999.99999999999d0 100000.00000000001d0 454199.2469326657d0
+                                9999999.999999998d0 99999999.12345678d0 123456789.12345678d0
+                                918936801.6d0 999999999.9999999d0)))
     (let ((bad nil))
       (dolist (c checks)
         (unless (string= (first c) (second c))
@@ -303,7 +311,7 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
         (dolist (v roundtrip-vals)
           (let* ((s (geom-base::usd-double v))
                  (back (read-from-string s)))
-            (unless (and (typep back 'double-float) (= v back))
+            (unless (and (or (integerp back) (typep back 'double-float)) (= v (coerce back 'double-float)))
               (push (list :roundtrip v s back) bad)))))
       (or (nreverse bad) :ok))))
 
