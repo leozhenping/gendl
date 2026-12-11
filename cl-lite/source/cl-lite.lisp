@@ -44,7 +44,19 @@
    .asd system name) and source-dirs.sexp (replacing the default
    (\"source\" \"icons\") list) are read from the codebase toplevel
    directory only (never from (user-homedir-pathname)). The version
-   defaults to the current ISO-8601 date without dashes,
+   Optional additional-asd-code.sexp verbatim forms are checked for
+   balanced forms only with `*read-suppress*' true (token-level reader
+   errors such as unknown packages or trailing dots fail at system load
+   time).
+
+   Symlinked source files are preserved when enumerating files, while
+   symlinked directories are classified by the link's own name (both for
+   .asd generation and direct cl-lite loading): for example, a link named
+   lib pointing at ext/source is skipped as non-source, whereas a link
+   named source pointing outside the codebase is rejected during .asd
+   generation (because component paths must stay relative to the root)
+   and loaded directly with fasls placed beside the link's target. The
+   version defaults to the current ISO-8601 date without dashes,
    e.g. \"20130312\".
 
    Please see the Genworks Documentation for an overview of Quicklisp
@@ -318,6 +330,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 (define-condition unmatched-component-error (error)
   ((binary :initarg :binary :reader unmatched-component-binary)
    (base-dir :initarg :base-dir :reader unmatched-component-base-dir))
+  (:documentation "Signaled when a compiled component pathname cannot be matched back to a discovered source file in base-dir during .asd generation.")
   (:report (lambda (c stream)
              (format stream "Could not match compiled component ~s to a source file in ~a; refusing to drop component options."
                      (unmatched-component-binary c)
@@ -347,7 +360,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 
 (defun %cl-lite-directory-list (pathspec)
   "List directory entries under PATHSPEC without resolving symlinked source files.
-Dangling symlinks are dropped via probe-file; symlink preservation is for source files only, and symlinked source directories are rejected when generating .asd files."
+Dangling symlinks are dropped via probe-file. Directories are classified by each symlink's own name for both direct loads and .asd generation: non-source directory links are skipped, while source directory links write fasls beside their target on direct load and are rejected when generating .asd files."
   #+ccl
   (mapcar #'(lambda (p)
               (if (glisp:file-directory-p p)
@@ -379,17 +392,21 @@ Dangling symlinks are dropped via probe-file; symlink preservation is for source
                               sources))))
     (unless source
       (error 'unmatched-component-error :binary binary :base-dir base-dir))
-    (let* ((raw-namestring (replace-substring
-                            (namestring
-                             (make-pathname :name (pathname-name source)
-                                            :type nil
-                                            :defaults (enough-namestring source base-dir)))
-                            "\\" "/"))
-           (namestring (if (or (and (plusp (length raw-namestring))
-                                    (char= (char raw-namestring 0) #\/))
-                               (and (>= (length raw-namestring) 2)
-                                    (char= (char raw-namestring 1) #\:))
-                               (search "../" raw-namestring))
+    (let* ((rel-pathname (make-pathname :name (pathname-name source)
+                                           :type nil
+                                           :defaults (enough-namestring source base-dir)))
+           (rel-dir (pathname-directory rel-pathname))
+           (raw-namestring (replace-substring (namestring rel-pathname) "\\" "/"))
+           (namestring (if (or (eq (car rel-dir) :absolute)
+                               (member :up rel-dir)
+                               (member :back rel-dir)
+                               (and (pathname-device rel-pathname)
+                                    (not (eq (pathname-device rel-pathname) :unspecific))
+                                    (not (equalp (pathname-device rel-pathname)
+                                                 (pathname-device base-dir))))
+                               (and (pathname-host rel-pathname)
+                                    (not (equal (pathname-host rel-pathname)
+                                                (pathname-host base-dir)))))
                            (error "cl-lite: component path ~s is not relative to ~a (symlinked source directories are not supported in generated .asd files)."
                                   raw-namestring base-dir)
                            raw-namestring))
@@ -624,8 +641,8 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                 (when (plusp (length trimmed))
                                   (handler-case
                                       (with-input-from-string (s trimmed)
+                                        ;; Catch unbalanced forms only without forbidding #. under *read-suppress* (CCL errors on #. when *read-eval* is nil).
                                         (let ((*read-suppress* t)
-                                              (*read-eval* nil)
                                               (eof (gensym "EOF")))
                                           (loop for form = (read s nil eof)
                                                 until (eq form eof))))
@@ -750,27 +767,37 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
             (*print-length* nil)
             (*print-level* nil)
             (*print-lines* nil))
-        (let ((asd-path (the asd-file))
-              (enc (the encoding-line))
-              (loc (the local-name))
-              (lines (the asdf-system-lines))
-              (extra (the additional-asd-code)))
-          (with-open-file (out asd-path :direction :output
-                           :if-exists :supersede
-                           :if-does-not-exist :create
-                           :external-format :utf-8)
-            (write-string enc out)
-            (format out "~%")
-            ;; The directory's own name only, never the absolute path: the
-            ;; header must read the same wherever the tree is checked out.
-            (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-                    (format nil "~a/" loc))
-            (dolist (line lines)
-              (write-string line out)
-              (format out "~%"))
-            (when extra
-              (format out "~%~%~a~%" extra)))
-          asd-path))))
+        (let* ((asd-path (the asd-file))
+               (tmp-path (make-pathname :name (format nil ".~a.tmp.~d" (pathname-name asd-path) (get-universal-time))
+                                        :type "asd"
+                                        :defaults asd-path))
+               (enc (the encoding-line))
+               (loc (the local-name))
+               (lines (the asdf-system-lines))
+               (extra (the additional-asd-code))
+               (done? nil))
+          (unwind-protect
+               (progn
+                 (with-open-file (out tmp-path :direction :output
+                                  :if-exists :supersede
+                                  :if-does-not-exist :create
+                                  :external-format :utf-8)
+                   (write-string enc out)
+                   (format out "~%")
+                   ;; The directory's own name only, never the absolute path: the
+                   ;; header must read the same wherever the tree is checked out.
+                   (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                           (format nil "~a/" loc))
+                   (dolist (line lines)
+                     (write-string line out)
+                     (format out "~%"))
+                   (when extra
+                     (format out "~%~%~a~%" extra)))
+                 (rename-file tmp-path asd-path #+ccl :if-exists #+ccl :supersede)
+                 (setq done? t)
+                 asd-path)
+            (when (and (not done?) (probe-file tmp-path))
+              (ignore-errors (delete-file tmp-path))))))))
    
    
    (compile-and-load

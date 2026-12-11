@@ -262,6 +262,28 @@
                   (equal (getf form-b :components) '((:file "source/a") (:file "source/b" :if-feature :cl-lite-sym-feat)))
                   sym-dir-err?
                   sym-sub-err?
+                  ;; A real subdirectory named v1.. is valid relative component path (no false positive on ".."):
+                  (let ((v1-proj (merge-pathnames "v1dotdot-proj/" tmp-base)))
+                    (unwind-protect
+                         (progn
+                           (%cl-lite-test-write-text (merge-pathnames "around-compile.sexp" v1-proj) (format nil "nil~%"))
+                           (%cl-lite-test-write-text (merge-pathnames "system-name.sexp" v1-proj) (format nil "\"cl-lite-v1dotdot\"~%"))
+                           (%cl-lite-test-write-text (merge-pathnames "v1../source/a.lisp" v1-proj)
+                                                     (format nil "(in-package :gdl-lift-tests)~%(push :v1-dotdot *cl-lite-if-feature-trace*)~%"))
+                           (let* ((v1-asd (cl-lite:cl-lite v1-proj :create-asd-file? t))
+                                  (v1-form (with-open-file (in v1-asd :external-format :utf-8)
+                                             (let ((*read-eval* nil)) (read in))))
+                                  (asdf:*central-registry* (cons v1-proj asdf:*central-registry*))
+                                  (*cl-lite-if-feature-trace* nil))
+                             (asdf:clear-system :cl-lite-v1dotdot)
+                             (asdf:load-asd v1-asd)
+                             (asdf:load-system :cl-lite-v1dotdot :force t)
+                             (and (equal (getf v1-form :components) '((:file "v1../source/a")))
+                                  (equal *cl-lite-if-feature-trace* '(:v1-dotdot)))))
+                      (ignore-errors (asdf:clear-system :cl-lite-v1dotdot))
+                      (%cl-lite-test-delete-dir v1-proj)))
+                  (let ((u-doc (documentation 'cl-lite:unmatched-component-error 'type)))
+                    (and (stringp u-doc) (plusp (length u-doc))))
                   (equal trace-a '(:sym-a :sym-b))
                   (equal trace-b-off '(:sym-target))
                   (equal trace-b-on '(:sym-target :sym-feat-b)))))
@@ -283,15 +305,19 @@
         (syms '(cl-user::*cl-lite-extra-pi*
                 cl-user::*cl-lite-extra-pi-dbl*
                 cl-user::*cl-lite-extra-flag*
-                cl-user::*cl-lite-extra-bom*)))
+                cl-user::*cl-lite-extra-eval*
+                cl-user::*cl-lite-extra-bom*
+                cl-user::*cl-lite-bad-side*)))
     (unwind-protect
          (progn
            (dolist (s syms)
              (when (boundp s) (makunbound s)))
+           (when (find-package :cl-lite-deferred-pkg)
+             (delete-package :cl-lite-deferred-pkg))
            (%cl-lite-test-make-base-sys root :sys-name "cl-lite-add-code")
            (%cl-lite-test-write-text
             (merge-pathnames "additional-asd-code.sexp" root)
-            (format nil "(defparameter cl-user::*cl-lite-extra-pi* 3.141592653589793)~%(defparameter cl-user::*cl-lite-extra-pi-dbl* 3.141592653589793d0)~%(defparameter cl-user::*cl-lite-extra-flag* :ok)~%"))
+            (format nil "(defparameter cl-user::*cl-lite-extra-pi* 3.141592653589793)~%(defparameter cl-user::*cl-lite-extra-pi-dbl* 3.141592653589793d0)~%(defparameter cl-user::*cl-lite-extra-flag* :ok)~%(defparameter cl-user::*cl-lite-extra-eval* #.(+ 1 2))~%(unless (find-package :cl-lite-deferred-pkg) (make-package :cl-lite-deferred-pkg :use '(:cl)))~%(defparameter cl-lite-deferred-pkg::*deferred* :deferred-ok)~%"))
            (%cl-lite-test-make-base-sys bom-root :sys-name "cl-lite-add-bom")
            (%cl-lite-test-write-text
             (merge-pathnames "additional-asd-code.sexp" bom-root)
@@ -316,6 +342,7 @@
              (asdf:load-system :cl-lite-add-bom :force t)
              (dolist (bad-src '("(defparameter cl-user::*cl-lite-bad* 1"
                                 "(defparameter cl-user::*cl-lite-bad* 1))"
+                                "(defparameter cl-user::*cl-lite-bad-reval* #.(setf cl-user::*cl-lite-bad-side* :ran)))"
                                 "#| unclosed comment"))
                (%cl-lite-test-write-text bad-asd ";;; SENTINEL")
                (%cl-lite-test-write-text (merge-pathnames "additional-asd-code.sexp" bad-root) bad-src)
@@ -337,8 +364,14 @@
                   (boundp 'cl-user::*cl-lite-extra-pi*)
                   (< (abs (- (symbol-value 'cl-user::*cl-lite-extra-pi-dbl*) 3.141592653589793d0)) 1d-14)
                   (eq (symbol-value 'cl-user::*cl-lite-extra-flag*) :ok)
+                  (eql (symbol-value 'cl-user::*cl-lite-extra-eval*) 3)
+                  (let ((dp (find-package :cl-lite-deferred-pkg)))
+                    (and dp (eq (symbol-value (find-symbol "*DEFERRED*" dp)) :deferred-ok)))
+                  (not (boundp 'cl-user::*cl-lite-bad-side*))
                   (eq (symbol-value 'cl-user::*cl-lite-extra-bom*) :bom-ok)
                   bad-ok)))
+      (when (find-package :cl-lite-deferred-pkg)
+        (delete-package :cl-lite-deferred-pkg))
       (dolist (s syms)
         (when (boundp s) (makunbound s)))
       (ignore-errors (asdf:clear-system :cl-lite-add-code))
@@ -355,8 +388,10 @@
          (progn
            (%cl-lite-test-make-base-sys root :sys-name "cl-lite-dup-comp" :src-dirs "(\"source\")")
            (%cl-lite-test-delete-dir (merge-pathnames "lisp/" root))
-           (%cl-lite-test-write-text (merge-pathnames "source/dup.lisp" root) "(in-package :gdl-lift-tests)")
-           (%cl-lite-test-write-text (merge-pathnames "source/dup.gdl" root) "(in-package :gdl-lift-tests)")
+           (%cl-lite-test-write-text (merge-pathnames "source/dup.lisp" root)
+                                     (format nil "(in-package :gdl-lift-tests)~%(eval-when (:compile-toplevel) (incf cl-user::*cl-lite-dup-compile-count*))~%"))
+           (%cl-lite-test-write-text (merge-pathnames "source/dup.gdl" root)
+                                     (format nil "(in-package :gdl-lift-tests)~%(eval-when (:compile-toplevel) (incf cl-user::*cl-lite-dup-compile-count*))~%"))
            (let ((sentinel-asd (merge-pathnames "cl-lite-dup-comp.asd" root)))
              (%cl-lite-test-write-text sentinel-asd ";;; SENTINEL")
              (let ((asd-err (handler-case
@@ -367,10 +402,13 @@
                                   (with-open-file (in sentinel-asd :external-format :utf-8)
                                     (let ((buf (make-string (file-length in))))
                                       (string= ";;; SENTINEL" (subseq buf 0 (read-sequence buf in)))))))
-                   (direct-err (handler-case
-                                   (progn (cl-lite:cl-lite root) nil)
-                                 (cl-lite:duplicate-component-error (c)
-                                   (not (null (search "dup." (princ-to-string c))))))))
+                   (direct-err (progn
+                                 (setf (symbol-value 'cl-user::*cl-lite-dup-compile-count*) 0)
+                                 (handler-case
+                                     (progn (cl-lite:cl-lite root) nil)
+                                   (cl-lite:duplicate-component-error (c)
+                                     (not (null (search "dup." (princ-to-string c))))))))
+                   (second-never-compiled (eql (symbol-value 'cl-user::*cl-lite-dup-compile-count*) 1)))
                (%cl-lite-test-make-base-sys troot :sys-name "cl-lite-dup-tbl" :src-dirs "(\"tables\")")
                (%cl-lite-test-delete-dir (merge-pathnames "lisp/" troot))
                (%cl-lite-test-write-text (merge-pathnames "tables/tdup.lisp" troot) "(in-package :gdl-lift-tests)")
@@ -379,7 +417,7 @@
                                   (progn (cl-lite:cl-lite troot :create-asd-file? t) nil)
                                 (cl-lite:duplicate-component-error (c)
                                   (not (null (search "tdup." (princ-to-string c))))))))
-                 (and asd-err asd-kept direct-err tbl-err)))))
+                 (and asd-err asd-kept direct-err second-never-compiled tbl-err)))))
       (%cl-lite-test-delete-dir root)
       (%cl-lite-test-delete-dir troot))))
 
