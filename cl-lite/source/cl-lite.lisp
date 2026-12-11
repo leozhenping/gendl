@@ -44,20 +44,29 @@
    .asd system name) and source-dirs.sexp (replacing the default
    (\"source\" \"icons\") list) are read from the codebase toplevel
    directory only (never from (user-homedir-pathname)). The version
+   defaults to the current ISO-8601 date without dashes, e.g. \"20130312\".
+
    Optional additional-asd-code.sexp verbatim forms are checked for
    balanced forms only with `*read-suppress*' true (token-level reader
    errors such as unknown packages or trailing dots fail at system load
    time).
 
+   Generated .asd files are staged to a unique sibling temporary file
+   (type \"asd-tmp\") and atomically renamed into place via
+   `uiop:rename-file-overwriting-target'. Because a new file is renamed
+   over the target in a writable directory, a symlinked .asd is replaced
+   by a regular file, file permissions follow the process umask, a
+   read-only .asd in a writable directory is replaced, and a read-only
+   directory refuses generation while leaving any existing .asd intact.
+
    Symlinked source files are preserved when enumerating files, while
    symlinked directories are classified by the link's own name (both for
    .asd generation and direct cl-lite loading): for example, a link named
-   lib pointing at ext/source is skipped as non-source, whereas a link
-   named source pointing outside the codebase is rejected during .asd
-   generation (because component paths must stay relative to the root)
-   and loaded directly with fasls placed beside the link's target. The
-   version defaults to the current ISO-8601 date without dashes,
-   e.g. \"20130312\".
+   lib pointing at ext/source is skipped as non-source, whereas a source
+   directory whose truename resolves outside the codebase truename is
+   rejected during .asd generation uniformly across SBCL, CCL, and
+   Allegro CL (because component paths must stay relative to the root),
+   and loaded directly with fasls placed beside the link's target.
 
    Please see the Genworks Documentation for an overview of Quicklisp
    and ASDF, and see the Quicklisp and ASDF project documentation for
@@ -360,18 +369,22 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 
 (defun %cl-lite-directory-list (pathspec)
   "List directory entries under PATHSPEC without resolving symlinked source files.
-Dangling symlinks are dropped via probe-file. Directories are classified by each symlink's own name for both direct loads and .asd generation: non-source directory links are skipped, while source directory links write fasls beside their target on direct load and are rejected when generating .asd files."
-  #+ccl
-  (mapcar #'(lambda (p)
-              (if (glisp:file-directory-p p)
-                  (uiop:ensure-directory-pathname p)
-                  p))
-          (remove-if-not #'probe-file
+Dangling symlinks are dropped via probe-file on every implementation. Directories
+are classified by each symlink's own name for both direct loads and .asd generation:
+non-source directory links are skipped, while source directory links write fasls beside
+their target on direct load and links resolving outside the codebase root are rejected
+when generating .asd files."
+  (remove-if-not #'probe-file
+                 #+ccl
+                 (mapcar #'(lambda (p)
+                             (if (glisp:file-directory-p p)
+                                 (uiop:ensure-directory-pathname p)
+                                 p))
                          (directory (merge-pathnames glisp::*wild-entry* pathspec)
                                     :directories t
-                                    :follow-links nil)))
-  #-ccl
-  (glisp:directory-list pathspec))
+                                    :follow-links nil))
+                 #-ccl
+                 (glisp:directory-list pathspec)))
 
 (defun %component-spec-from-binary (binary sources if-features base-dir &optional source-map)
   "Resolve BINARY pathname back to its relative ASDF component spec against SOURCES."
@@ -392,21 +405,16 @@ Dangling symlinks are dropped via probe-file. Directories are classified by each
                               sources))))
     (unless source
       (error 'unmatched-component-error :binary binary :base-dir base-dir))
-    (let* ((rel-pathname (make-pathname :name (pathname-name source)
-                                           :type nil
-                                           :defaults (enough-namestring source base-dir)))
-           (rel-dir (pathname-directory rel-pathname))
+    (let* ((true-base (uiop:ensure-directory-pathname (truename base-dir)))
+           (true-src-dir (uiop:ensure-directory-pathname
+                          (truename (uiop:pathname-directory-pathname source))))
+           (dir-rel-pathname (pathname (enough-namestring true-src-dir true-base)))
+           (rel-pathname (make-pathname :name (pathname-name source)
+                                        :type nil
+                                        :directory (pathname-directory dir-rel-pathname)
+                                        :defaults dir-rel-pathname))
            (raw-namestring (replace-substring (namestring rel-pathname) "\\" "/"))
-           (namestring (if (or (eq (car rel-dir) :absolute)
-                               (member :up rel-dir)
-                               (member :back rel-dir)
-                               (and (pathname-device rel-pathname)
-                                    (not (eq (pathname-device rel-pathname) :unspecific))
-                                    (not (equalp (pathname-device rel-pathname)
-                                                 (pathname-device base-dir))))
-                               (and (pathname-host rel-pathname)
-                                    (not (equal (pathname-host rel-pathname)
-                                                (pathname-host base-dir)))))
+           (namestring (if (eq (car (pathname-directory dir-rel-pathname)) :absolute)
                            (error "cl-lite: component path ~s is not relative to ~a (symlinked source directories are not supported in generated .asd files)."
                                   raw-namestring base-dir)
                            raw-namestring))
@@ -768,9 +776,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
             (*print-level* nil)
             (*print-lines* nil))
         (let* ((asd-path (the asd-file))
-               (tmp-path (make-pathname :name (format nil ".~a.tmp.~d" (pathname-name asd-path) (get-universal-time))
-                                        :type "asd"
-                                        :defaults asd-path))
+               (tmp-path nil)
                (enc (the encoding-line))
                (loc (the local-name))
                (lines (the asdf-system-lines))
@@ -778,25 +784,41 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                (done? nil))
           (unwind-protect
                (progn
-                 (with-open-file (out tmp-path :direction :output
-                                  :if-exists :supersede
-                                  :if-does-not-exist :create
-                                  :external-format :utf-8)
-                   (write-string enc out)
-                   (format out "~%")
-                   ;; The directory's own name only, never the absolute path: the
-                   ;; header must read the same wherever the tree is checked out.
-                   (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-                           (format nil "~a/" loc))
-                   (dolist (line lines)
-                     (write-string line out)
-                     (format out "~%"))
-                   (when extra
-                     (format out "~%~%~a~%" extra)))
-                 (rename-file tmp-path asd-path #+ccl :if-exists #+ccl :supersede)
+                 (loop named alloc-tmp
+                       for attempt from 0 below 64
+                       for candidate = (make-pathname
+                                        :name (format nil ".~a.~d.~d.~8,'0x"
+                                                      (pathname-name asd-path)
+                                                      (get-universal-time)
+                                                      attempt
+                                                      (random #x100000000))
+                                        :type "asd-tmp"
+                                        :defaults asd-path)
+                       do (handler-case
+                              (progn
+                                (with-open-file (out candidate :direction :output
+                                                 :if-exists :error
+                                                 :if-does-not-exist :create
+                                                 :external-format :utf-8)
+                                  (setq tmp-path candidate)
+                                  (write-string enc out)
+                                  (format out "~%")
+                                  ;; The directory's own name only, never the absolute path: the
+                                  ;; header must read the same wherever the tree is checked out.
+                                  (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                                          (format nil "~a/" loc))
+                                  (dolist (line lines)
+                                    (write-string line out)
+                                    (format out "~%"))
+                                  (when extra
+                                    (format out "~%~%~a~%" extra)))
+                                (return-from alloc-tmp))
+                            (file-error (c)
+                              (when (= attempt 63) (error c)))))
+                 (uiop:rename-file-overwriting-target tmp-path asd-path)
                  (setq done? t)
                  asd-path)
-            (when (and (not done?) (probe-file tmp-path))
+            (when (and (not done?) tmp-path (probe-file tmp-path))
               (ignore-errors (delete-file tmp-path))))))))
    
    
