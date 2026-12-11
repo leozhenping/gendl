@@ -332,7 +332,7 @@ everywhere else (required by OpenUSD inside variantSets)."
 
 (defun usd-write-double (stream number)
   "Write NUMBER to STREAM with shortest round-tripping fixed-point decimals up to band caps in [1e-5, 1e9) and scientific notation outside it.
-Values with |NUMBER| < 1e-15 emit 0; [1e-5, 1e5) cap at 12 fractional digits (falling back to exact 12-place half-to-even rounding when no <=12-place decimal reads back); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output below 1e9."
+Values with |NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 use scientific notation (last-digit tie rounding in scientific formatting can vary by implementation, both reading back); [1e-5, 1e5) cap at 12 fractional digits (below 1e4 only values with <=12 decimal places read back, others round half to even at 12 places); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output on [1e-5, 1e9)."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
@@ -370,7 +370,7 @@ Values with |NUMBER| < 1e-15 emit 0; [1e-5, 1e5) cap at 12 fractional digits (fa
     (usd-write-number out number decimals)))
 
 (defun usd-double (number)
-  "Format NUMBER at full double precision for NURBS knots and matrix4d transforms."
+  "Format NUMBER as an OpenUSD ASCII double literal via `usd-write-double' (0 below 1e-15, scientific notation on [1e-15, 1e-5) and >= 1e9, up to 12 fractional places on [1e-5, 1e4), and shortest round-tripping fixed decimals on [1e4, 1e9))."
   (with-output-to-string (out)
     (usd-write-double out number)))
 

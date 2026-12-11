@@ -186,9 +186,13 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
 
 (defun usd-test-usdz-zip32-limits ()
   (let* ((long-name-err?
-           (handler-case
-               (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
-             (error () t)))
+           (and (let ((oct (pack-usdz (list (cons (make-string 65535 :initial-element #\a) "x")))))
+                  (and (vectorp oct) (plusp (length oct))))
+                (handler-case
+                    (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
+                  (error (e)
+                    (not (null (search "entry name exceeds 65535-byte ZIP32 limit"
+                                       (substitute #\Space #\Newline (princ-to-string e)))))))))
          (many-entries-err?
            ;; 65535 (#xFFFF) is ZIP64's sentinel entry count and must be refused by pack-usdz.
            (let ((entries (loop for i from 1 to 65535
@@ -307,12 +311,41 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
       (dolist (c checks)
         (unless (string= (first c) (second c))
           (push c bad)))
-      (let ((*read-default-float-format* 'double-float))
-        (dolist (v roundtrip-vals)
+      (let ((*read-default-float-format* 'double-float)
+            (sweep (copy-list roundtrip-vals)))
+        (dolist (lo '(1d4 1d5 1d6 1d7 1d8))
+          (let ((base-sig #.(ash 1 52))
+                (hi-limit (* 10.0d0 lo)))
+            (multiple-value-bind (_sig lo-exp _sign) (integer-decode-float lo)
+              (declare (ignore _sig _sign))
+              (dotimes (i 800)
+                (let* ((mant (+ base-sig (mod (* i 5629499534213) base-sig)))
+                       (cand (scale-float (float mant 1.0d0) (+ lo-exp (mod i 4))))
+                       (v (if (>= cand hi-limit) (/ cand 2.0d0) cand))
+                       (signed (if (oddp i) (- v) v)))
+                  (when (<= lo (abs signed) (- hi-limit 1.0d-4))
+                    (push signed sweep)))))))
+        (dolist (v sweep)
           (let* ((s (geom-base::usd-double v))
                  (back (read-from-string s)))
-            (unless (and (or (integerp back) (typep back 'double-float)) (= v (coerce back 'double-float)))
-              (push (list :roundtrip v s back) bad)))))
+            (unless (and (or (integerp back) (typep back 'double-float))
+                         (eql v (coerce back 'double-float)))
+              (push (list :roundtrip v s back) bad))
+            (let ((dot (position #\. s)))
+              (when dot
+                (let* ((neg? (char= (char s 0) #\-))
+                       (start (if neg? 1 0))
+                       (frac-len (- (length s) dot 1))
+                       (int-part (parse-integer s :start start :end dot))
+                       (trunc-frac (if (> frac-len 1)
+                                       (parse-integer s :start (1+ dot) :end (1- (length s)))
+                                       0))
+                       (scale-1 (expt 10 (max 0 (1- frac-len))))
+                       (trunc-int (+ (* int-part scale-1) trunc-frac))
+                       (n1 (float (* (if neg? -1 1) (/ trunc-int scale-1)) 1.0d0))
+                       (n2 (float (* (if neg? -1 1) (/ (1+ trunc-int) scale-1)) 1.0d0)))
+                  (when (or (eql n1 v) (eql n2 v))
+                    (push (list :not-shortest v s n1 n2) bad))))))))
       (or (nreverse bad) :ok))))
 
 (define-object usd-test-subdiv-cube (ifs-output-mixin base-object)
