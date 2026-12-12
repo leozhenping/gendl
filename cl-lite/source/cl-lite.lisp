@@ -443,6 +443,21 @@ when generating .asd files."
             (b3 (read-byte in)))
         (logior (ash b0 24) (ash b1 16) (ash b2 8) b3)))))
 
+(define-condition cl-lite-file-error (simple-error file-error)
+  ()
+  (:report (lambda (c s)
+             (apply #'format s
+                    (simple-condition-format-control c)
+                    (simple-condition-format-arguments c)))))
+
+(defun %cl-lite-temp-suffix (rng attempt &optional (urandom (%cl-lite-urandom-u32)) (pid (glisp:get-pid)))
+  "Return a 32-bit unsigned suffix mixing urandom, process id, RNG, and attempt."
+  (logand #xffffffff
+          (logxor (or urandom 0)
+                  (logand #xffffffff (or pid 0))
+                  (random #x100000000 rng)
+                  (ash attempt 24))))
+
 (define-object codebase-directory-node (directory-node)
 
   :documentation (:description "Models a filesystem directory for use by the cl-lite program.")
@@ -805,10 +820,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                (progn
                  (loop named alloc-tmp
                        for attempt from 0 below 64
-                       for suffix = (logand #xffffffff
-                                            (logxor (or (%cl-lite-urandom-u32) 0)
-                                                    (random #x100000000 rng)
-                                                    (ash attempt 24)))
+                       for suffix = (%cl-lite-temp-suffix rng attempt)
                        for candidate = (make-pathname
                                         :name (format nil ".~a.~d.~d.~8,'0x"
                                                       (pathname-name asd-path)
@@ -838,19 +850,25 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                 (return-from alloc-tmp))
                             (file-error (c)
                               (when tmp-path
-                                (error "Failed writing temporary file for ~a: ~a"
-                                       (namestring asd-path) c))
+                                (error 'cl-lite-file-error
+                                       :pathname asd-path
+                                       :format-control "Failed writing temporary file for ~a: ~a"
+                                       :format-arguments (list (namestring asd-path) c)))
                               (cond
                                 ((probe-file candidate)
                                  (setq absent-failures 0)
                                  (unless (< attempt 63)
-                                   (error "Failed to allocate temporary file for ~a after ~d attempts: ~a"
-                                          (namestring asd-path) (1+ attempt) c)))
+                                   (error 'cl-lite-file-error
+                                          :pathname asd-path
+                                          :format-control "Failed to allocate temporary file for ~a after ~d attempts: ~a"
+                                          :format-arguments (list (namestring asd-path) (1+ attempt) c))))
                                 (t
                                  (incf absent-failures)
                                  (unless (and (< absent-failures 2) (< attempt 63))
-                                   (error "Failed to stage temporary file for ~a: ~a"
-                                          (namestring asd-path) c)))))))
+                                   (error 'cl-lite-file-error
+                                          :pathname asd-path
+                                          :format-control "Failed to stage temporary file for ~a: ~a"
+                                          :format-arguments (list (namestring asd-path) c))))))))
                  (uiop:rename-file-overwriting-target tmp-path asd-path)
                  (setq done? t)
                  asd-path)
