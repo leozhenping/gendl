@@ -67,6 +67,10 @@
    rejected during .asd generation uniformly across SBCL, CCL, and
    Allegro CL (because component paths must stay relative to the root),
    and loaded directly with fasls placed beside the link's target.
+   Component paths inside a codebase resolve through the directory's
+   truename uniformly across SBCL, CCL, and Allegro CL (so a linked
+   subdirectory carries its target's relative path, and two source
+   directories whose truenames match raise a duplicate component error).
 
    Please see the Genworks Documentation for an overview of Quicklisp
    and ASDF, and see the Quicklisp and ASDF project documentation for
@@ -777,6 +781,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
             (*print-lines* nil))
         (let* ((asd-path (the asd-file))
                (tmp-path nil)
+               (rng (make-random-state t))
                (enc (the encoding-line))
                (loc (the local-name))
                (lines (the asdf-system-lines))
@@ -791,7 +796,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                                       (pathname-name asd-path)
                                                       (get-universal-time)
                                                       attempt
-                                                      (random #x100000000))
+                                                      (random #x100000000 rng))
                                         :type "asd-tmp"
                                         :defaults asd-path)
                        do (handler-case
@@ -814,7 +819,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                     (format out "~%~%~a~%" extra)))
                                 (return-from alloc-tmp))
                             (file-error (c)
-                              (when (= attempt 63) (error c)))))
+                              (unless (and (null tmp-path)
+                                           (probe-file candidate)
+                                           (< attempt 63))
+                                (error c)))))
                  (uiop:rename-file-overwriting-target tmp-path asd-path)
                  (setq done? t)
                  asd-path)
