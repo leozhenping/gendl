@@ -204,21 +204,22 @@
                      (when el (setf (ps:@ el style visibility) "visible")))))
 
          (ps:var apply-user-transforms
-                 (lambda ()
-                   (let ((instance (ps:aref window varname)))
-                     (when user-zoom-relative
-                       (ps:chain instance (zoom-by user-zoom-relative)))
-                     (let* ((post-sizes (ps:chain instance (get-sizes)))
-                            (post-w (ps:getprop post-sizes "width"))
-                            (post-h (ps:getprop post-sizes "height"))
-                            (post-cx (/ post-w 2))
-                            (post-cy (/ post-h 2))
-                            (post-real-zoom (ps:getprop post-sizes "realZoom")))
-                       (when (and user-pan-fx user-pan-fy)
-                         (let* ((target-pan-x (- post-cx (* user-pan-fx post-real-zoom)))
-                                (target-pan-y (- post-cy (* user-pan-fy post-real-zoom)))
-                                (target-pan (ps:create x target-pan-x y target-pan-y)))
-                           (ps:chain instance (pan target-pan))))))))
+                 (lambda (inst)
+                   (let ((instance (or inst (ps:aref window varname))))
+                     (when instance
+                       (when user-zoom-relative
+                         (ps:chain instance (zoom-by user-zoom-relative)))
+                       (let* ((post-sizes (ps:chain instance (get-sizes)))
+                              (post-w (ps:getprop post-sizes "width"))
+                              (post-h (ps:getprop post-sizes "height"))
+                              (post-cx (/ post-w 2))
+                              (post-cy (/ post-h 2))
+                              (post-real-zoom (ps:getprop post-sizes "realZoom")))
+                         (when (and user-pan-fx user-pan-fy)
+                           (let* ((target-pan-x (- post-cx (* user-pan-fx post-real-zoom)))
+                                  (target-pan-y (- post-cy (* user-pan-fy post-real-zoom)))
+                                  (target-pan (ps:create x target-pan-x y target-pan-y)))
+                             (ps:chain instance (pan target-pan)))))))))
 
          (ps:var core-resize
                  (lambda ()
@@ -234,16 +235,17 @@
 			  ;; to a zero size -- realZoom 0, an exception in
 			  ;; zoomAtPoint, the drawing left hidden.  Wait: the
 			  ;; resize observer calls again once there is room.
-			  (let* ((el (ps:chain document (get-element-by-id svg-id)))
-				 (box (when el (ps:chain el (get-bounding-client-rect)))))
-			    (when (and box (> (ps:@ box width) 0) (> (ps:@ box height) 0))
-			      (ps:chain instance (resize))
-			      (ps:chain instance (fit))
-			      (ps:chain instance (center))
-			      (let ((sizes (ps:chain instance (get-sizes))))
-				(setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
-			      (apply-user-transforms)
-			      (mark-resize-end)))))))))
+			  (when (eql (ps:aref window varname) instance)
+			    (let* ((el (ps:chain document (get-element-by-id svg-id)))
+				   (box (when el (ps:chain el (get-bounding-client-rect)))))
+			      (when (and box (> (ps:@ box width) 0) (> (ps:@ box height) 0))
+				(ps:chain instance (resize))
+				(ps:chain instance (fit))
+				(ps:chain instance (center))
+				(let ((sizes (ps:chain instance (get-sizes))))
+				  (setq programmatic-zoom-real-zoom (ps:getprop sizes "realZoom")))
+				(apply-user-transforms instance)
+				(mark-resize-end))))))))))
 
          (ps:var reset-view
                  (lambda ()
