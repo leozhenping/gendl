@@ -187,13 +187,16 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
 (defun usd-test-usdz-zip32-limits ()
   (let* ((utf8-65535 (make-string 21845 :initial-element (code-char #x20AC)))
          (utf8-65536 (concatenate 'string utf8-65535 "a"))
+         (utf8-err nil)
          (utf8-oct (handler-case (pack-usdz (list (cons utf8-65535 "x")))
-                     (error () nil)))
+                     (error (e) (setq utf8-err (princ-to-string e)) nil)))
          (utf8-name-len (when (and (vectorp utf8-oct) (>= (length utf8-oct) 28))
                           (logior (aref utf8-oct 26) (ash (aref utf8-oct 27) 8))))
+         (ascii-err nil)
+         (ascii-oct (handler-case (pack-usdz (list (cons (make-string 65535 :initial-element #\a) "x")))
+                      (error (e) (setq ascii-err (princ-to-string e)) nil)))
          (long-name-err?
-           (and (let ((oct (pack-usdz (list (cons (make-string 65535 :initial-element #\a) "x")))))
-                  (and (vectorp oct) (plusp (length oct))))
+           (and (and (null ascii-err) (vectorp ascii-oct) (plusp (length ascii-oct)))
                 (handler-case
                     (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
                   (error (e)
@@ -283,8 +286,8 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
     (if (and long-name-err? many-entries-err? entry-size-err? cd-offset-err?
              cd-size-err? total-size-err? eocd-tamper-err?)
         :ok
-        (list :long-name long-name-err? :many many-entries-err?
-              :entry entry-size-err? :cd-off cd-offset-err?
+        (list :long-name long-name-err? :ascii-err ascii-err :utf8-err utf8-err
+              :many many-entries-err? :entry entry-size-err? :cd-off cd-offset-err?
               :cd-sz cd-size-err? :total total-size-err? :eocd eocd-tamper-err?))))
 
 (defun usd-test-exact-rounding ()
@@ -325,10 +328,10 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-double 1.5d-5) "0.000015")
                 (list (geom-base::usd-double (+ 8500.0d0 9.0d-12)) "8500.00000000001")
                 (list (geom-base::usd-double 999999999.9999999d0) "999999999.9999999")
-                      (list (geom-base::usd-double 1.0d-15) "1.0e-15")
-                      (list (geom-base::usd-double -2.5d-8) "-2.5e-8")
-                      (list (geom-base::usd-double 1.0d9) "1.0e+9")
-                      (list (geom-base::usd-double -1.25d12) "-1.25e+12")))
+                (list (geom-base::usd-double 1.0d-15) "1.0e-15")
+                (list (geom-base::usd-double -2.5d-8) "-2.5e-8")
+                (list (geom-base::usd-double 1.0d9) "1.0e+9")
+                (list (geom-base::usd-double -1.25d12) "-1.25e+12")))
           (roundtrip-vals (list 1.0d-15 1.5d-15 1.0d-14 1.5d-13 5.0d-13 -1.5d-13
                                 1.0d-6 5.0d-6 9.999999999999999d-6
                                 1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5
@@ -369,10 +372,10 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
           (multiple-value-bind (_sig e13 _sign) (integer-decode-float 8192.0d0)
             (declare (ignore _sig _sign))
             (dotimes (i 260)
-              (let* ((mant (+ base-sig (mod (* i 67553994410557) (floor base-sig 5))))
+              (let* ((mant (+ base-sig (mod (* i 67553994410557) (floor (* base-sig 113) 512))))
                      (v (scale-float (float mant 1.0d0) e13))
                      (signed (if (oddp i) (- v) v)))
-                (when (<= 8192.0d0 (abs signed) 9999.9999d0)
+                (when (and (<= 8192.0d0 (abs signed)) (< (abs signed) 1.0d4))
                   (push signed sweep))))))
         (dolist (v sweep)
           (let* ((s (geom-base::usd-double v))
