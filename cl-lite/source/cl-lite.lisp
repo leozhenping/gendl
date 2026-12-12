@@ -70,7 +70,8 @@
    Component paths inside a codebase resolve through the directory's
    truename uniformly across SBCL, CCL, and Allegro CL (so a linked
    subdirectory carries its target's relative path, and two source
-   directories whose truenames match raise a duplicate component error).
+   directories whose truenames match emit duplicate component entries that
+   ASDF rejects at load time).
 
    Please see the Genworks Documentation for an overview of Quicklisp
    and ASDF, and see the Quicklisp and ASDF project documentation for
@@ -430,6 +431,18 @@ when generating .asd files."
           (list comp-type namestring :if-feature (cdr feature-entry))
           (list comp-type namestring)))))
 
+(defun %cl-lite-urandom-u32 ()
+  "Return a 32-bit unsigned integer from /dev/urandom when readable, or NIL."
+  (ignore-errors
+    (with-open-file (in #P"/dev/urandom"
+                        :direction :input
+                        :element-type '(unsigned-byte 8))
+      (let ((b0 (read-byte in))
+            (b1 (read-byte in))
+            (b2 (read-byte in))
+            (b3 (read-byte in)))
+        (logior (ash b0 24) (ash b1 16) (ash b2 8) b3)))))
+
 (define-object codebase-directory-node (directory-node)
 
   :documentation (:description "Models a filesystem directory for use by the cl-lite program.")
@@ -782,6 +795,7 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
         (let* ((asd-path (the asd-file))
                (tmp-path nil)
                (rng (make-random-state t))
+               (absent-failures 0)
                (enc (the encoding-line))
                (loc (the local-name))
                (lines (the asdf-system-lines))
@@ -791,12 +805,16 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                (progn
                  (loop named alloc-tmp
                        for attempt from 0 below 64
+                       for suffix = (logand #xffffffff
+                                            (logxor (or (%cl-lite-urandom-u32) 0)
+                                                    (random #x100000000 rng)
+                                                    (ash attempt 24)))
                        for candidate = (make-pathname
                                         :name (format nil ".~a.~d.~d.~8,'0x"
                                                       (pathname-name asd-path)
                                                       (get-universal-time)
                                                       attempt
-                                                      (random #x100000000 rng))
+                                                      suffix)
                                         :type "asd-tmp"
                                         :defaults asd-path)
                        do (handler-case
@@ -819,10 +837,20 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                     (format out "~%~%~a~%" extra)))
                                 (return-from alloc-tmp))
                             (file-error (c)
-                              (unless (and (null tmp-path)
-                                           (probe-file candidate)
-                                           (< attempt 63))
-                                (error c)))))
+                              (when tmp-path
+                                (error "Failed writing temporary file for ~a: ~a"
+                                       (namestring asd-path) c))
+                              (cond
+                                ((probe-file candidate)
+                                 (setq absent-failures 0)
+                                 (unless (< attempt 63)
+                                   (error "Failed to allocate temporary file for ~a after ~d attempts: ~a"
+                                          (namestring asd-path) (1+ attempt) c)))
+                                (t
+                                 (incf absent-failures)
+                                 (unless (and (< absent-failures 2) (< attempt 63))
+                                   (error "Failed to stage temporary file for ~a: ~a"
+                                          (namestring asd-path) c)))))))
                  (uiop:rename-file-overwriting-target tmp-path asd-path)
                  (setq done? t)
                  asd-path)
