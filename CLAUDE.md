@@ -2392,6 +2392,112 @@ round.
   (some thousands) still runs it out; two threads each computing a slot
   the other needs wait for each other for good, under both kernels.
 
+## A web application as a saved image: make-gdl-app and gwl:run-app-server (2026-12-12)
+
+An application is deployed as an executable built with
+`gdl:make-gdl-app`, a dumped Lisp image, not as a Gendl image that loads
+its source at start.  For a native image (SBCL, CCL, Clasp) the build
+runs in a child Lisp, which reads a script `gdl-app` writes and then
+saves itself.  What was added for web applications built this way:
+
+- **`load-systems` and `system-directories`.**  ASDF systems the child
+  loads from source, in order, after `pre-load-form` and before
+  `application-fasls`.  The child gets ASDF from `gdl:load-quicklisp`,
+  clears the ASDF configuration the image was built with (it names
+  directories of the machine that built the image), declares the
+  image's own systems immutable, finds the `.asd` files in
+  `system-directories` (absolute, or under `application-source-home`)
+  and compiles into the usual fasl cache.  The Lisp that calls
+  make-gdl-app loads nothing of the application, and needs no ASDF.  The
+  form names ASDF only inside a string read after that call: a Gendl
+  image starts without ASDF, and the child reads each form whole before
+  it evaluates it.  Refused, before the destination is touched, for any
+  other strategy or Lisp.
+- **`dynamic-space-megabytes`**, SBCL only: the child is started with
+  `--dynamic-space-size`, and the script stops when the child did not
+  take it (a child that is itself a saved image ignores the option).  An
+  executable image keeps the heap size it was saved with and ignores the
+  option on its own command line, so this input is the only way to set
+  it.  Set it above the memory limit the process runs under: the
+  operating system then ends a process that outgrows the limit, which
+  whatever started it sees and acts on, where a process whose heap fills
+  first stops in SBCL's low-level debugger, alive and answering nothing.
+- **`support-folders`**: which of Gendl's support folders are staged
+  beside the executable (`:static`, `:sluice-static`, `:geysr-static`,
+  `:test-certs`, `:afm`, `:hyphen-patterns`); all six by default.  An
+  image started without `afm/` and `hyphen-patterns/` warns at start
+  that cl-pdf's directories are missing, and gwl's publishers warn of
+  the sluice's: harmless for an application that makes no PDF and
+  publishes no sluice.
+- **A start function named by a string**: `restart-app-function` (and
+  `restart-init-function`) may be `"package:name"`, read in the child
+  after the application is loaded, for a caller that does not have the
+  application's package.
+- **The script is printed with CL-USER current**
+  (`%with-script-syntax`).  It was printed in the caller's package and
+  read in CL-USER, so a build started with GDL's package current wrote
+  GDL's internal variables with no package, the child read them as
+  CL-USER's, and the image came up without its start function.
+- Test: `regression/gdl/source/make-gdl-app.lisp`, its
+  `:saved-image-inputs` (exact, nothing built).
+
+`gwl:run-app-server` (`gwl/source/app-server.lisp`; its opening comment
+is the reference) is the start function of a web application's image:
+
+```lisp
+(defun serve ()
+  (gwl:run-app-server :name "moon-shot"
+                      :apps '(("/moon-shot" moon-shot:assembly))
+                      :warm-up '("/moon-shot")
+                      :idle-seconds 0))
+```
+
+- It listens on `HTTP_HOST` and `HTTP_PORT` (127.0.0.1 and
+  `gwl:*http-port*` when unset), sets `gwl:*developing?*` nil whatever the
+  image held, takes `static/` beside the executable (or under
+  `GENDL_APP_DIR`) as `gwl:*static-home*`, publishes gwl's standard
+  addresses, the `:apps` (`publish-gwl-app`) and whatever the `:publish`
+  functions publish, and answers any other address, and a malformed or
+  refused request, with a plain 404.
+- `/_health` answers 503 until the warm-up is done and 200 after, with
+  JSON (ready, requests in flight, uptime, idle seconds, each warm-up
+  path's status and time); it is not counted as activity.
+- The warm-up fetches each `:warm-up` path from the server itself,
+  redirects followed, so the first visitor does not pay for what a
+  process computes once (an SBCL image's first page took 2 to 5 s), and
+  clears the session each fetch made.
+- The session reaper is started (`:session-reaper-minutes`, 10).  It
+  clears only roots that mix in `session-control-mixin`: a page that
+  does not is never reaped, and its sessions stay until the process ends.
+- It stops on SIGTERM, on `gwl:stop-app-server`, or after
+  `:idle-seconds` (`GENDL_APP_IDLE_SECONDS`) with no request being
+  answered and `:busy-function` false; then it runs `:on-stop`, shuts the
+  server and ends the process.  On SBCL SIGTERM sets a flag the loop sees
+  (exit 0); Clozure CL quits on SIGTERM, so there the shutdown runs from
+  CCL's quit hook (exit 143).  Elsewhere SIGTERM keeps the Lisp's meaning.
+- Requests are counted by an `:around` method on aserve's
+  `process-entity` specialized on the entity class as well as the
+  request, so it stands beside the development-mode guard's method
+  rather than replacing it; it only passes requests on while no such
+  server runs in the process.
+- A package made with `gwl:define-package` uses AllegroServe's package:
+  a function named `start` defined there IS `net.aserve:start`, and the
+  server then cannot start.  Name the start function something else.
+- Proved 2026-12-12 in throwaway containers of the Gendl images (SBCL
+  2.6.10 and Clozure CL), with no network, by building a small
+  application with `load-systems` from GDL's package and running the
+  image: built in 6 to 9 s; the SBCL image reported the 2048 MB ceiling
+  it was built with; only `static/` staged; health refused, then 503
+  during a 3 s warm-up, then 200; the warm-up's session cleared; a page
+  minted a session that answered a second request; the plain 404; a
+  static file; an expired session cleared by the reaper; SIGTERM ended
+  the process within 0.3 s (0 on SBCL, 143 on CCL); an idle image ended
+  itself 4 s after its last request.  The make-gdl-app test above matched
+  its seed on both.  Not covered: Allegro CL, whose image is made by
+  `generate-application` and takes none of these inputs; the other
+  Lisps; and no suite test runs the server itself, since it takes the
+  process's server and ends the process.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl
