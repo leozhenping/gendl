@@ -332,7 +332,7 @@ everywhere else (required by OpenUSD inside variantSets)."
 
 (defun usd-write-double (stream number)
   "Write NUMBER to STREAM with shortest round-tripping fixed-point decimals up to band caps in [1e-5, 1e9) and scientific notation outside it.
-Values with |NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 use scientific notation (scientific formatting at boundary/tie values can vary by implementation in the last digit, both reading back); [1e-5, 1e5) cap at 12 fractional digits (below 1e4 only values with <=12 decimal places read back, others round half to even at 12 places); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output on [1e-5, 1e9)."
+Values with |NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 use scientific notation (scientific formatting at boundary/tie values can vary by implementation in the last digit or by a 17th digit, both reading back); [1e-5, 1e5) cap at 12 fractional digits (below 1e4 only values with <=12 decimal places read back, others round half to even at 12 places); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output on [1e-5, 1e9)."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
