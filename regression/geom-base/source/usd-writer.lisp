@@ -290,6 +290,56 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
               :many many-entries-err? :entry entry-size-err? :cd-off cd-offset-err?
               :cd-sz cd-size-err? :total total-size-err? :eocd eocd-tamper-err?))))
 
+(defun usd-test-normalized-sci-p (s)
+  "True when S matches ^-?[1-9]\\.[0-9]+e[+-][0-9]+$."
+  (and (stringp s)
+       (let ((len (length s))
+             (pos 0))
+         (when (and (< pos len) (char= (char s pos) #\-))
+           (incf pos))
+         (when (and (< (+ pos 5) len)
+                    (let ((d0 (char s pos)))
+                      (and (char<= #\1 d0) (char<= d0 #\9)))
+                    (char= (char s (1+ pos)) #\.))
+           (incf pos 2)
+           (let ((frac-digits 0))
+             (loop while (and (< pos len)
+                              (let ((ch (char s pos)))
+                                (and (char<= #\0 ch) (char<= ch #\9))))
+                   do (incf frac-digits) (incf pos))
+             (when (and (plusp frac-digits)
+                        (< (+ pos 2) len)
+                        (char= (char s pos) #\e)
+                        (let ((sgn (char s (1+ pos))))
+                          (or (char= sgn #\+) (char= sgn #\-))))
+               (incf pos 2)
+               (let ((exp-digits 0))
+                 (loop while (and (< pos len)
+                                  (let ((ch (char s pos)))
+                                    (and (char<= #\0 ch) (char<= ch #\9))))
+                       do (incf exp-digits) (incf pos))
+                 (and (= pos len) (plusp exp-digits)))))))))
+
+(defun usd-test-non-finite-values ()
+  "Return (values +inf -inf nan) as double-floats with float traps masked."
+  #+allegro
+  (values excl:*infinity-double* excl:*negative-infinity-double* excl:*nan-double*)
+  #+sbcl
+  (sb-int:with-float-traps-masked (:invalid :overflow :divide-by-zero)
+    (locally (declare (notinline /))
+      (values (/ 1.0d0 0.0d0) (/ -1.0d0 0.0d0) (/ 0.0d0 0.0d0))))
+  #+ccl
+  (let ((old-mode (ccl:get-fpu-mode)))
+    (unwind-protect
+         (progn
+           (ccl:set-fpu-mode :invalid nil :overflow nil :division-by-zero nil)
+           (locally (declare (notinline /))
+             (values (/ 1.0d0 0.0d0) (/ -1.0d0 0.0d0) (/ 0.0d0 0.0d0))))
+      (apply #'ccl:set-fpu-mode old-mode)))
+  #-(or allegro sbcl ccl)
+  (locally (declare (notinline /))
+    (values (/ 1.0d0 0.0d0) (/ -1.0d0 0.0d0) (/ 0.0d0 0.0d0))))
+
 (defun usd-test-exact-rounding ()
   "Verify usd-number and usd-double round exact rational magnitudes rather than scaled float products."
   (let ((checks
@@ -331,7 +381,18 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-double 1.0d-15) "1.0e-15")
                 (list (geom-base::usd-double -2.5d-8) "-2.5e-8")
                 (list (geom-base::usd-double 1.0d9) "1.0e+9")
-                (list (geom-base::usd-double -1.25d12) "-1.25e+12")))
+                (list (geom-base::usd-double -1.25d12) "-1.25e+12")
+                ;; Scientific normalization pins (unnormalized Allegro prin1 outputs):
+                (list (geom-base::usd-double 1.0d11) "1.0e+11")
+                (list (geom-base::usd-double -1.0d11) "-1.0e+11")
+                (list (geom-base::usd-double 1.0d28) "1.0e+28")
+                (list (geom-base::usd-double -1.0d28) "-1.0e+28")
+                (list (geom-base::usd-double 9.999999999999999d289) "9.999999999999999e+289")
+                (list (geom-base::usd-double -9.999999999999999d289) "-9.999999999999999e+289")
+                (list (geom-base::usd-double 9.999999999999999d22)
+                      #+sbcl "1.0e+23" #-sbcl "9.999999999999999e+22")
+                (list (geom-base::usd-double -9.999999999999999d22)
+                      #+sbcl "-1.0e+23" #-sbcl "-9.999999999999999e+22")))
           (roundtrip-vals (list 1.0d-15 1.5d-15 1.0d-14 1.5d-13 5.0d-13 -1.5d-13
                                 1.0d-6 5.0d-6 9.999999999999999d-6
                                 1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5
@@ -340,16 +401,62 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                                 99999.99999999999d0 100000.00000000001d0 454199.2469326657d0
                                 9999999.999999998d0 99999999.12345678d0 123456789.12345678d0
                                 918936801.6d0 999999999.9999999d0
-                                1.0d9 -1.0d9 1.2345678901234567d12 2.073497539351705d16)))
+                                1.0d9 -1.0d9 1.0d11 -1.0d11 1.0d28 -1.0d28
+                                9.999999999999999d22 -9.999999999999999d22
+                                9.999999999999999d289 -9.999999999999999d289
+                                1.2345678901234567d12 2.073497539351705d16)))
     (let ((bad nil))
       (dolist (c checks)
         (unless (string= (first c) (second c))
-          (push c bad)))
+          (push c bad))
+        (when (position #\e (first c) :test #'char-equal)
+          (unless (usd-test-normalized-sci-p (first c))
+            (push (list :unnormalized-sci-check (first c)) bad))))
+      ;; Non-finite write + read-back checks (inf, -inf, nan)
+      (multiple-value-bind (pinf ninf nan) (usd-test-non-finite-values)
+        (flet ((safe-fmt (fn v)
+                 (handler-case (funcall fn v)
+                   (error (e) (format nil "ERR:~a" e)))))
+          (let ((d-pinf (safe-fmt #'geom-base::usd-double pinf))
+                (d-ninf (safe-fmt #'geom-base::usd-double ninf))
+                (d-nan  (safe-fmt #'geom-base::usd-double nan))
+                (n-pinf (safe-fmt #'geom-base::usd-number pinf))
+                (n-ninf (safe-fmt #'geom-base::usd-number ninf))
+                (n-nan  (safe-fmt #'geom-base::usd-number nan)))
+            (dolist (pair (list (list :d-pinf d-pinf "inf")
+                                (list :d-ninf d-ninf "-inf")
+                                (list :d-nan  d-nan  "nan")
+                                (list :n-pinf n-pinf "inf")
+                                (list :n-ninf n-ninf "-inf")
+                                (list :n-nan  n-nan  "nan")))
+              (unless (string= (second pair) (third pair))
+                (push (list :non-finite-write (first pair) :got (second pair) :expected (third pair))
+                      bad)))
+            (when (every (lambda (s) (member s '("inf" "-inf" "nan") :test #'string=))
+                         (list d-pinf d-ninf d-nan n-pinf n-ninf n-nan))
+              (let* ((usda (format nil
+                                   "#usda 1.0~%def Xform \"NonFinite\" {~%    double a = ~a~%    double b = ~a~%    double c = ~a~%    double[] arr = [~a, ~a, ~a]~%}~%"
+                                   d-pinf d-ninf d-nan n-pinf n-ninf n-nan))
+                     (stage (geom-base:parse-usd-string usda))
+                     (prim (first (geom-base::usd-collect-prims stage)))
+                     (attrs (and prim (getf prim :attributes)))
+                     (aval (getf (find "a" attrs :key (lambda (a) (getf a :name)) :test #'string=) :value))
+                     (bval (getf (find "b" attrs :key (lambda (a) (getf a :name)) :test #'string=) :value))
+                     (cval (getf (find "c" attrs :key (lambda (a) (getf a :name)) :test #'string=) :value))
+                     (arrval (getf (find "arr" attrs :key (lambda (a) (getf a :name)) :test #'string=) :value)))
+                (unless (and (eql aval 1.0d308)
+                             (eql bval -1.0d308)
+                             (eql cval 0.0d0)
+                             (equal arrval (list 1.0d308 -1.0d308 0.0d0)))
+                  (push (list :non-finite-read aval bval cval arrval) bad)))))))
       ;; Edge band-notation checks (must use sci outside [1e-5, 1e9) and fixed inside)
       (dolist (v (list 1.0d-15 1.5d-13 5.0d-13 5.0d-6 9.999999999999999d-6 1.0d9 1.2345678901234567d12))
         (let ((s (geom-base::usd-double v)))
           (unless (position #\e s :test #'char-equal)
-            (push (list :expected-sci v s) bad))))
+            (push (list :expected-sci v s) bad))
+          (when (position #\e s :test #'char-equal)
+            (unless (usd-test-normalized-sci-p s)
+              (push (list :unnormalized-sci-edge v s) bad)))))
       (dolist (v (list 1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5 999999999.9999999d0))
         (let ((s (geom-base::usd-double v)))
           (when (position #\e s :test #'char-equal)
@@ -391,6 +498,9 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
               (t
                (unless (string= s (geom-base::usd-number v 12))
                  (push (list :not-exact-12 v s (geom-base::usd-number v 12)) bad))))
+            (when (position #\e s :test #'char-equal)
+              (unless (usd-test-normalized-sci-p s)
+                (push (list :unnormalized-sci v s) bad)))
             (let ((dot (position #\. s)))
               (when (and dot (null (position #\e s :test #'char-equal)))
                 (let* ((neg? (char= (char s 0) #\-))
