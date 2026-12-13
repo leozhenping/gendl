@@ -44,8 +44,34 @@
    .asd system name) and source-dirs.sexp (replacing the default
    (\"source\" \"icons\") list) are read from the codebase toplevel
    directory only (never from (user-homedir-pathname)). The version
-   defaults to the current ISO-8601 date without dashes,
-   e.g. \"20130312\".
+   defaults to the current ISO-8601 date without dashes, e.g. \"20130312\".
+
+   Optional additional-asd-code.sexp verbatim forms are checked for
+   balanced forms only with `*read-suppress*' true (token-level reader
+   errors such as unknown packages or trailing dots fail at system load
+   time).
+
+   Generated .asd files are staged to a unique sibling temporary file
+   (type \"asd-tmp\") and atomically renamed into place via
+   `uiop:rename-file-overwriting-target'. Because a new file is renamed
+   over the target in a writable directory, a symlinked .asd is replaced
+   by a regular file, file permissions follow the process umask, a
+   read-only .asd in a writable directory is replaced, and a read-only
+   directory refuses generation while leaving any existing .asd intact.
+
+   Symlinked source files are preserved when enumerating files, while
+   symlinked directories are classified by the link's own name (both for
+   .asd generation and direct cl-lite loading): for example, a link named
+   lib pointing at ext/source is skipped as non-source, whereas a source
+   directory whose truename resolves outside the codebase truename is
+   rejected during .asd generation uniformly across SBCL, CCL, and
+   Allegro CL (because component paths must stay relative to the root),
+   and loaded directly with fasls placed beside the link's target.
+   Component paths inside a codebase resolve through the directory's
+   truename uniformly across SBCL, CCL, and Allegro CL (so a linked
+   subdirectory carries its target's relative path, and two source
+   directories whose truenames match emit duplicate component entries that
+   ASDF rejects at load time).
 
    Please see the Genworks Documentation for an overview of Quicklisp
    and ASDF, and see the Quicklisp and ASDF project documentation for
@@ -63,7 +89,8 @@ given as keyword args to this function)."
            (with-compilation-unit ()
              (let ((object (apply #'make-object 'codebase-directory-node :pathname pathname args)))
                (unless nil ;;(the-object object dry-run?)
-                 (the-object object (compile-and-load :package-file-ht package-file-ht)))
+                 (the-object object (compile-and-load :package-file-ht package-file-ht
+                                                      :source-map (make-hash-table :test #'equal))))
                (when (the-object object create-asd-file?)
                  (the-object object (write-asd-file))))))))
     (glisp:end-redefinitions-ok)
@@ -317,6 +344,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 (define-condition unmatched-component-error (error)
   ((binary :initarg :binary :reader unmatched-component-binary)
    (base-dir :initarg :base-dir :reader unmatched-component-base-dir))
+  (:documentation "Signaled when a compiled component pathname cannot be matched back to a discovered source file in base-dir during .asd generation.")
   (:report (lambda (c stream)
              (format stream "Could not match compiled component ~s to a source file in ~a; refusing to drop component options."
                      (unmatched-component-binary c)
@@ -326,6 +354,7 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
   ((binary :initarg :binary :reader duplicate-component-binary)
    (existing-source :initarg :existing-source :reader duplicate-component-existing-source)
    (new-source :initarg :new-source :reader duplicate-component-new-source))
+  (:documentation "Signaled when two source files map to the same compiled component pathname during .asd generation or direct cl-lite loading.")
   (:report (lambda (c stream)
              (format stream "Two source files (~a and ~a) map to compiled component ~s; refusing to overwrite component entry."
                      (duplicate-component-existing-source c)
@@ -345,18 +374,22 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
 
 (defun %cl-lite-directory-list (pathspec)
   "List directory entries under PATHSPEC without resolving symlinked source files.
-Dangling symlinks are dropped via probe-file; symlink preservation is for source files, not symlinked directories."
-  #+ccl
-  (mapcar #'(lambda (p)
-              (if (glisp:file-directory-p p)
-                  (uiop:ensure-directory-pathname p)
-                  p))
-          (remove-if-not #'probe-file
+Dangling symlinks are dropped via probe-file on every implementation. Directories
+are classified by each symlink's own name for both direct loads and .asd generation:
+non-source directory links are skipped, while source directory links write fasls beside
+their target on direct load and links resolving outside the codebase root are rejected
+when generating .asd files."
+  (remove-if-not #'probe-file
+                 #+ccl
+                 (mapcar #'(lambda (p)
+                             (if (glisp:file-directory-p p)
+                                 (uiop:ensure-directory-pathname p)
+                                 p))
                          (directory (merge-pathnames glisp::*wild-entry* pathspec)
                                     :directories t
-                                    :follow-links nil)))
-  #-ccl
-  (glisp:directory-list pathspec))
+                                    :follow-links nil))
+                 #-ccl
+                 (glisp:directory-list pathspec)))
 
 (defun %component-spec-from-binary (binary sources if-features base-dir &optional source-map)
   "Resolve BINARY pathname back to its relative ASDF component spec against SOURCES."
@@ -377,12 +410,19 @@ Dangling symlinks are dropped via probe-file; symlink preservation is for source
                               sources))))
     (unless source
       (error 'unmatched-component-error :binary binary :base-dir base-dir))
-    (let* ((namestring (replace-substring
-                        (namestring
-                         (make-pathname :name (pathname-name source)
+    (let* ((true-base (uiop:ensure-directory-pathname (truename base-dir)))
+           (true-src-dir (uiop:ensure-directory-pathname
+                          (truename (uiop:pathname-directory-pathname source))))
+           (dir-rel-pathname (pathname (enough-namestring true-src-dir true-base)))
+           (rel-pathname (make-pathname :name (pathname-name source)
                                         :type nil
-                                        :defaults (enough-namestring source base-dir)))
-                        "\\" "/"))
+                                        :directory (pathname-directory dir-rel-pathname)
+                                        :defaults dir-rel-pathname))
+           (raw-namestring (replace-substring (namestring rel-pathname) "\\" "/"))
+           (namestring (if (eq (car (pathname-directory dir-rel-pathname)) :absolute)
+                           (error "cl-lite: component path ~s is not relative to ~a (symlinked source directories are not supported in generated .asd files)."
+                                  raw-namestring base-dir)
+                           raw-namestring))
            (feature-entry (assoc source if-features :test #'equal))
            (comp-type (if (string-equal (pathname-type source) "lisp")
                           :file
@@ -390,6 +430,33 @@ Dangling symlinks are dropped via probe-file; symlink preservation is for source
       (if feature-entry
           (list comp-type namestring :if-feature (cdr feature-entry))
           (list comp-type namestring)))))
+
+(defun %cl-lite-urandom-u32 ()
+  "Return a 32-bit unsigned integer from /dev/urandom when readable, or NIL."
+  (ignore-errors
+    (with-open-file (in #P"/dev/urandom"
+                        :direction :input
+                        :element-type '(unsigned-byte 8))
+      (let ((b0 (read-byte in))
+            (b1 (read-byte in))
+            (b2 (read-byte in))
+            (b3 (read-byte in)))
+        (logior (ash b0 24) (ash b1 16) (ash b2 8) b3)))))
+
+(define-condition cl-lite-file-error (simple-error file-error)
+  ()
+  (:report (lambda (c s)
+             (apply #'format s
+                    (simple-condition-format-control c)
+                    (simple-condition-format-arguments c)))))
+
+(defun %cl-lite-temp-suffix (rng attempt &optional (urandom (%cl-lite-urandom-u32)) (pid (glisp:get-pid)))
+  "Return a 32-bit unsigned suffix mixing urandom, process id, RNG, and attempt."
+  (logand #xffffffff
+          (logxor (or urandom 0)
+                  (logand #xffffffff (or pid 0))
+                  (random #x100000000 rng)
+                  (ash attempt 24))))
 
 (define-object codebase-directory-node (directory-node)
 
@@ -487,10 +554,10 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
    )
 
   :computed-slots
-  (
-   
-
-   
+  ((local-name (lastcar (pathname-directory
+                         (if (the parent-dir)
+                             (pathname (the pathname))
+                             (or (the ppathname) (the pathname))))))
    (strings-for-display (let ((string (enough-namestring (the pathname) (the pathname-root))))
 			  (if (string-equal string "")
 			      (string-append (lastcar (pathname-directory (the pathname))) "/")
@@ -605,9 +672,22 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                             (with-open-file (in resolved :external-format :utf-8)
                               (let* ((buf (make-string (file-length in)))
                                      (n (read-sequence buf in))
-                                     (trimmed (string-trim '(#\Space #\Tab #\Newline #\Return)
-                                                           (subseq buf 0 n))))
-                                (unless (zerop (length trimmed))
+                                     (raw (subseq buf 0 n))
+                                     (no-bom (if (and (plusp (length raw))
+                                                      (char= (char raw 0) (code-char #xFEFF)))
+                                                 (subseq raw 1)
+                                                 raw))
+                                     (trimmed (string-trim '(#\Space #\Tab #\Newline #\Return) no-bom)))
+                                (when (plusp (length trimmed))
+                                  (handler-case
+                                      (with-input-from-string (s trimmed)
+                                        ;; Catch unbalanced forms only without forbidding #. under *read-suppress* (CCL errors on #. when *read-eval* is nil).
+                                        (let ((*read-suppress* t)
+                                              (eof (gensym "EOF")))
+                                          (loop for form = (read s nil eof)
+                                                until (eq form eof))))
+                                    (error (e)
+                                      (error "Malformed additional-asd-code file ~a: ~a" resolved e)))
                                   trimmed))))))
    
    ;;
@@ -718,35 +798,82 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
   :functions
   ((write-asd-file 
     ()
-    (with-open-file (out (the asd-file) :direction :output 
-                     :if-exists :supersede
-                     :if-does-not-exist :create
-		     :external-format :utf-8)
-      (with-standard-io-syntax
-        (let* ((*package* (find-package :cl-user))
-               (*print-readably* nil)
-               (*print-pretty* t)
-               (*print-right-margin* 70)
-               (*print-case* :downcase)
-               (*print-length* nil)
-               (*print-level* nil)
-               (*print-lines* nil)
+    (with-standard-io-syntax
+      (let ((*package* (find-package :cl-user))
+            (*print-readably* nil)
+            (*print-pretty* t)
+            (*print-right-margin* 70)
+            (*print-case* :downcase)
+            (*print-length* nil)
+            (*print-level* nil)
+            (*print-lines* nil))
+        (let* ((asd-path (the asd-file))
+               (tmp-path nil)
+               (rng (make-random-state t))
+               (absent-failures 0)
                (enc (the encoding-line))
                (loc (the local-name))
                (lines (the asdf-system-lines))
-               (extra (the additional-asd-code)))
-          (write-string enc out)
-          (format out "~%")
-          ;; The directory's own name only, never the absolute path: the
-          ;; header must read the same wherever the tree is checked out.
-          (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
-                  (format nil "~a/" loc))
-          (dolist (line lines)
-            (write-string line out)
-            (format out "~%"))
-          (when extra
-            (format out "~%~%~a~%" extra)))))
-    (the asd-file))
+               (extra (the additional-asd-code))
+               (done? nil))
+          (unwind-protect
+               (progn
+                 (loop named alloc-tmp
+                       for attempt from 0 below 64
+                       for suffix = (%cl-lite-temp-suffix rng attempt)
+                       for candidate = (make-pathname
+                                        :name (format nil ".~a.~d.~d.~8,'0x"
+                                                      (pathname-name asd-path)
+                                                      (get-universal-time)
+                                                      attempt
+                                                      suffix)
+                                        :type "asd-tmp"
+                                        :defaults asd-path)
+                       do (handler-case
+                              (progn
+                                (with-open-file (out candidate :direction :output
+                                                 :if-exists :error
+                                                 :if-does-not-exist :create
+                                                 :external-format :utf-8)
+                                  (setq tmp-path candidate)
+                                  (write-string enc out)
+                                  (format out "~%")
+                                  ;; The directory's own name only, never the absolute path: the
+                                  ;; header must read the same wherever the tree is checked out.
+                                  (format out "~%;;; Do not edit; generated by (cl-lite ~s :create-asd-file? t)~%"
+                                          (format nil "~a/" loc))
+                                  (dolist (line lines)
+                                    (write-string line out)
+                                    (format out "~%"))
+                                  (when extra
+                                    (format out "~%~%~a~%" extra)))
+                                (return-from alloc-tmp))
+                            (file-error (c)
+                              (when tmp-path
+                                (error 'cl-lite-file-error
+                                       :pathname asd-path
+                                       :format-control "Failed writing temporary file for ~a: ~a"
+                                       :format-arguments (list (namestring asd-path) c)))
+                              (cond
+                                ((probe-file candidate)
+                                 (setq absent-failures 0)
+                                 (unless (< attempt 63)
+                                   (error 'cl-lite-file-error
+                                          :pathname asd-path
+                                          :format-control "Failed to allocate temporary file for ~a after ~d attempts: ~a"
+                                          :format-arguments (list (namestring asd-path) (1+ attempt) c))))
+                                (t
+                                 (incf absent-failures)
+                                 (unless (and (< absent-failures 2) (< attempt 63))
+                                   (error 'cl-lite-file-error
+                                          :pathname asd-path
+                                          :format-control "Failed to stage temporary file for ~a: ~a"
+                                          :format-arguments (list (namestring asd-path) c))))))))
+                 (uiop:rename-file-overwriting-target tmp-path asd-path)
+                 (setq done? t)
+                 asd-path)
+            (when (and (not done?) tmp-path (probe-file tmp-path))
+              (ignore-errors (delete-file tmp-path))))))))
    
    
    (compile-and-load
@@ -786,13 +913,13 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                       :device (the :device)
                       :name (pathname-name file)
                       :type (the :fasl-type))))
+                (%record-component-source source-map output-file file)
                 (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
                       (file-date (file-write-date file)))
                   (when (and (not dry-run?)
                              (or (null output-date) (<= output-date file-date)))
                     (compile-file file :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
@@ -808,13 +935,13 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                       :device (the :device)
                       :name (pathname-name file)
                       :type (the :fasl-type))))
+                (%record-component-source source-map output-file file)
                 (let ((output-date (when (probe-file output-file) (file-write-date output-file)))
                       (file-date (file-write-date file)))
                   (when (and (not dry-run?)
                              (or (null output-date) (<= output-date file-date)))
                     (funcall (read-from-string "peruse-file") file :load nil :output-file output-file))
                   (setq list-of-binaries (append list-of-binaries (list output-file)))
-                  (%record-component-source source-map output-file file)
                   (when (and (not dry-run?)
                              (or (the :load-always?)
                                  (or (null output-date) (<= output-date file-date))))
