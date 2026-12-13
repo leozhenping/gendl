@@ -185,10 +185,29 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
               :low (list w-low fc-low) :inst (list w-inst fc-inst)))))
 
 (defun usd-test-usdz-zip32-limits ()
-  (let* ((long-name-err?
-           (handler-case
-               (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
-             (error () t)))
+  (let* ((utf8-65535 (make-string 21845 :initial-element (code-char #x20AC)))
+         (utf8-65536 (concatenate 'string utf8-65535 "a"))
+         (utf8-err nil)
+         (utf8-oct (handler-case (pack-usdz (list (cons utf8-65535 "x")))
+                     (error (e) (setq utf8-err (princ-to-string e)) nil)))
+         (utf8-name-len (when (and (vectorp utf8-oct) (>= (length utf8-oct) 28))
+                          (logior (aref utf8-oct 26) (ash (aref utf8-oct 27) 8))))
+         (ascii-err nil)
+         (ascii-oct (handler-case (pack-usdz (list (cons (make-string 65535 :initial-element #\a) "x")))
+                      (error (e) (setq ascii-err (princ-to-string e)) nil)))
+         (long-name-err?
+           (and (and (null ascii-err) (vectorp ascii-oct) (plusp (length ascii-oct)))
+                (handler-case
+                    (progn (pack-usdz (list (cons (make-string 65536 :initial-element #\a) "x"))) nil)
+                  (error (e)
+                    (not (null (search "entry name exceeds 65535-byte ZIP32 limit"
+                                       (substitute #\Space #\Newline (princ-to-string e)))))))
+                (eql utf8-name-len 65535)
+                (handler-case
+                    (progn (pack-usdz (list (cons utf8-65536 "x"))) nil)
+                  (error (e)
+                    (not (null (search "entry name exceeds 65535-byte ZIP32 limit"
+                                       (substitute #\Space #\Newline (princ-to-string e)))))))))
          (many-entries-err?
            ;; 65535 (#xFFFF) is ZIP64's sentinel entry count and must be refused by pack-usdz.
            (let ((entries (loop for i from 1 to 65535
@@ -204,12 +223,42 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                         nil)
                (error () t))))
          (cd-offset-err?
-           (let ((geom-base::*usdz-zip32-size-limit* 200))
-             (handler-case
-                 (progn (pack-usdz (list (cons "a.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 1))
-                                         (cons "b.bin" (make-array 90 :element-type '(unsigned-byte 8) :initial-element 2))))
-                        nil)
-               (error () t))))
+           ;; Direct helper edge pins isolate each of the four checks at limit-1 vs limit.
+           (and (null (geom-base::%usdz-check-zip32-limits 65534 #xFFFFFFFE #xFFFFFFFE #xFFFFFFFE))
+                (every #'(lambda (args-and-tag)
+                           (handler-case
+                               (progn (apply #'geom-base::%usdz-check-zip32-limits (first args-and-tag)) nil)
+                             (error (e) (and (search (second args-and-tag) (princ-to-string e)) t))))
+                       '(((65535 1 1 1) "entry count")
+                         ((1 #xFFFFFFFF 1 1) "central directory offset")
+                         ((1 1 #xFFFFFFFF 1) "central directory size")
+                         ((1 1 1 #xFFFFFFFF) "archive size")))
+                ;; Pack edges isolating entry-size (limit=10 -> err at 10; limit-1=9 clears entry-size and hits CD offset) and local-offset (b.bin sits at offset=124: fails at 124, clears local-offset at 125):
+                (let ((geom-base::*usdz-zip32-size-limit* 10))
+                  (and
+                   (handler-case
+                       (progn (pack-usdz (list (cons "a" (make-array 9 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
+                     (error (e) (and (search "central directory offset" (princ-to-string e)) t)))
+                   (handler-case
+                       (progn (pack-usdz (list (cons "a" (make-array 10 :element-type '(unsigned-byte 8) :initial-element 1)))) nil)
+                     (error (e) (and (search "entry \"a\" reaches or exceeds" (princ-to-string e)) t)))))
+                (let ((geom-base::*usdz-zip32-size-limit* 124))
+                  (handler-case
+                      (progn (pack-usdz (list (cons "a.bin" (make-array 60 :element-type '(unsigned-byte 8) :initial-element 1))
+                                              (cons "b.bin" (make-array 1 :element-type '(unsigned-byte 8) :initial-element 2))))
+                             nil)
+                    (error (e) (and (search "\"b.bin\" offset" (princ-to-string e)) t))))
+                (let ((geom-base::*usdz-zip32-size-limit* 125))
+                  (handler-case
+                      (progn (pack-usdz (list (cons "a.bin" (make-array 60 :element-type '(unsigned-byte 8) :initial-element 1))
+                                              (cons "b.bin" (make-array 1 :element-type '(unsigned-byte 8) :initial-element 2))))
+                             nil)
+                    (error (e) (and (search "central directory offset" (princ-to-string e)) t))))
+                (let ((geom-base::*usdz-zip32-entry-limit* 2))
+                  (and (verify-usdz-octets (pack-usdz (list (cons "a" "x"))))
+                       (handler-case
+                           (progn (pack-usdz (list (cons "a" "x") (cons "b" "y"))) nil)
+                         (error (e) (and (search "entry count" (princ-to-string e)) t)))))))
          (cd-size-err?
            ;; Two 30-char zero-byte entries give cd-offset = 128 (< 140) and cd-size = 152 (>= 140).
            (let ((geom-base::*usdz-zip32-size-limit* 140))
@@ -217,14 +266,14 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                  (progn (pack-usdz (list (cons "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "")
                                          (cons "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "")))
                         nil)
-               (error () t))))
+               (error (e) (and (search "central directory size" (princ-to-string e)) t)))))
          (total-size-err?
            ;; One 5-char + 40-byte entry gives cd-offset = 104, cd-size = 51, total = 177 (>= 160).
            (let ((geom-base::*usdz-zip32-size-limit* 160))
              (handler-case
                  (progn (pack-usdz (list (cons "a.bin" (make-array 40 :element-type '(unsigned-byte 8) :initial-element 1))))
                         nil)
-               (error () t))))
+               (error (e) (and (search "archive size" (princ-to-string e)) t)))))
          (eocd-tamper-err?
            (let* ((ok-bytes (pack-usdz (list (cons "a.txt" "hello"))))
                   (bad-bytes (copy-seq ok-bytes))
@@ -237,8 +286,8 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
     (if (and long-name-err? many-entries-err? entry-size-err? cd-offset-err?
              cd-size-err? total-size-err? eocd-tamper-err?)
         :ok
-        (list :long-name long-name-err? :many many-entries-err?
-              :entry entry-size-err? :cd-off cd-offset-err?
+        (list :long-name long-name-err? :ascii-err ascii-err :utf8-err utf8-err
+              :many many-entries-err? :entry entry-size-err? :cd-off cd-offset-err?
               :cd-sz cd-size-err? :total total-size-err? :eocd eocd-tamper-err?))))
 
 (defun usd-test-exact-rounding ()
@@ -254,11 +303,131 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-number 1.23455d0 4) "1.2346")
                 (list (geom-base::usd-number 0.27455d0 4) "0.2746")
                 (list (geom-base::usd-number 0.2745098d0 4) "0.2745")
-                (list (geom-base::usd-number 0.7058824d0 4) "0.7059"))))
+                (list (geom-base::usd-number 0.7058824d0 4) "0.7059")
+                ;; Exact half-to-even ties (0.00390625 = 2^-8 at 7 places rounds to 0.0039062, even):
+                (list (geom-base::usd-number 0.00390625d0 7) "0.0039062")
+                (list (geom-base::usd-number -0.00390625d0 7) "-0.0039062")
+                ;; Above midpoint (0.00390635 at 7 places rounds up to 0.0039064):
+                (list (geom-base::usd-number 0.00390635d0 7) "0.0039064")
+                ;; [1e-5, 1e5) uses shortest up to 12 places (fallback exact 12-place rounding when none round-trips); [1e5, 1e9) caps to <=17 significant digits:
+                (list (geom-base::usd-double (+ 1000.0d0 (expt 2.0d0 -13))) "1000.000122070312")
+                (list (geom-base::usd-double -10000.00390625d0) "-10000.00390625")
+                (list (geom-base::usd-double 54321.3d0) "54321.3")
+                (list (geom-base::usd-double 918936801.6d0) "918936801.6")
+                (list (geom-base::usd-double 454199.2469326657d0) "454199.2469326657")
+                (list (geom-base::usd-double 1234567.8901234567d0) "1234567.8901234567")
+                (list (geom-base::usd-double 99999999.12345678d0) "99999999.12345678")
+                (list (geom-base::usd-double 999999999.0d0) "999999999")
+                ;; Band edge & boundary pins: < 1e-15 => "0"; [1e-15, 1e-5) & >= 1e9 => sci; [1e-5, 1e9) => fixed
+                (list (geom-base::usd-double 0.0d0) "0")
+                (list (geom-base::usd-double 5.0d-16) "0")
+                (list (geom-base::usd-double -5.0d-16) "0")
+                (list (geom-base::usd-double 9.999999999999999d-16) "0")
+                (list (geom-base::usd-double 1.0d-5) "0.00001")
+                (list (geom-base::usd-double -1.0d-5) "-0.00001")
+                (list (geom-base::usd-double 1.5d-5) "0.000015")
+                (list (geom-base::usd-double (+ 8500.0d0 9.0d-12)) "8500.00000000001")
+                (list (geom-base::usd-double 999999999.9999999d0) "999999999.9999999")
+                (list (geom-base::usd-double 1.0d-15) "1.0e-15")
+                (list (geom-base::usd-double -2.5d-8) "-2.5e-8")
+                (list (geom-base::usd-double 1.0d9) "1.0e+9")
+                (list (geom-base::usd-double -1.25d12) "-1.25e+12")))
+          (roundtrip-vals (list 1.0d-15 1.5d-15 1.0d-14 1.5d-13 5.0d-13 -1.5d-13
+                                1.0d-6 5.0d-6 9.999999999999999d-6
+                                1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5
+                                (+ 8500.0d0 9.0d-12)
+                                10000.0d0 10000.000000000002d0 12345.678901234567d0 54321.3d0
+                                99999.99999999999d0 100000.00000000001d0 454199.2469326657d0
+                                9999999.999999998d0 99999999.12345678d0 123456789.12345678d0
+                                918936801.6d0 999999999.9999999d0
+                                1.0d9 -1.0d9 1.2345678901234567d12 2.073497539351705d16)))
     (let ((bad nil))
       (dolist (c checks)
         (unless (string= (first c) (second c))
           (push c bad)))
+      ;; Edge band-notation checks (must use sci outside [1e-5, 1e9) and fixed inside)
+      (dolist (v (list 1.0d-15 1.5d-13 5.0d-13 5.0d-6 9.999999999999999d-6 1.0d9 1.2345678901234567d12))
+        (let ((s (geom-base::usd-double v)))
+          (unless (position #\e s :test #'char-equal)
+            (push (list :expected-sci v s) bad))))
+      (dolist (v (list 1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5 999999999.9999999d0))
+        (let ((s (geom-base::usd-double v)))
+          (when (position #\e s :test #'char-equal)
+            (push (list :expected-fixed v s) bad))))
+      (let ((*read-default-float-format* 'double-float)
+            (sweep (copy-list roundtrip-vals)))
+        (dolist (lo '(1d3 1d4 1d5 1d6 1d7 1d8))
+          (let ((base-sig #.(ash 1 52))
+                (hi-limit (* 10.0d0 lo)))
+            (multiple-value-bind (_sig lo-exp _sign) (integer-decode-float lo)
+              (declare (ignore _sig _sign))
+              (dotimes (i 800)
+                (let* ((mant (+ base-sig (mod (* i 5629499534213) base-sig)))
+                       (cand (scale-float (float mant 1.0d0) (+ lo-exp (mod i 4))))
+                       (v (if (>= cand hi-limit) (/ cand 2.0d0) cand))
+                       (signed (if (oddp i) (- v) v)))
+                  (when (<= lo (abs signed) (- hi-limit 1.0d-4))
+                    (push signed sweep)))))))
+        (let ((base-sig #.(ash 1 52)))
+          (multiple-value-bind (_sig e13 _sign) (integer-decode-float 8192.0d0)
+            (declare (ignore _sig _sign))
+            (dotimes (i 260)
+              (let* ((mant (+ base-sig (mod (* i 67553994410557) (floor (* base-sig 113) 512))))
+                     (v (scale-float (float mant 1.0d0) e13))
+                     (signed (if (oddp i) (- v) v)))
+                (when (and (<= 8192.0d0 (abs signed)) (< (abs signed) 1.0d4))
+                  (push signed sweep))))))
+        (dolist (v sweep)
+          (let* ((s (geom-base::usd-double v))
+                 (back (read-from-string s))
+                 (back-ok (and (or (integerp back) (typep back 'double-float))
+                               (eql v (coerce back 'double-float))))
+                 (abs-v (abs v))
+                 (below-1e4? (and (>= abs-v 1.0d-5) (< abs-v 1.0d4))))
+            (cond
+              ((or (not below-1e4?) back-ok)
+               (unless back-ok
+                 (push (list :roundtrip v s back) bad)))
+              (t
+               (unless (string= s (geom-base::usd-number v 12))
+                 (push (list :not-exact-12 v s (geom-base::usd-number v 12)) bad))))
+            (let ((dot (position #\. s)))
+              (when (and dot (null (position #\e s :test #'char-equal)))
+                (let* ((neg? (char= (char s 0) #\-))
+                       (start (if neg? 1 0))
+                       (frac-len (- (length s) dot 1))
+                       (int-part (parse-integer s :start start :end dot))
+                       (frac-int (parse-integer s :start (1+ dot)))
+                       (scale-k (expt 10 frac-len))
+                       (cur-int (+ (* int-part scale-k) frac-int))
+                       (cur-rat (* (if neg? -1 1) (/ cur-int scale-k)))
+                       (nbr-lo (float (* (if neg? -1 1) (/ (1- cur-int) scale-k)) 1.0d0))
+                       (nbr-hi (float (* (if neg? -1 1) (/ (1+ cur-int) scale-k)) 1.0d0))
+                       (rv (rational v)))
+                  (when (and back-ok (eql nbr-lo v)
+                             (< (abs (- rv (* (if neg? -1 1) (/ (1- cur-int) scale-k))))
+                                (abs (- rv cur-rat))))
+                    (push (list :not-nearest-lo v s) bad))
+                  (when (and back-ok (eql nbr-hi v)
+                             (< (abs (- rv (* (if neg? -1 1) (/ (1+ cur-int) scale-k))))
+                                (abs (- rv cur-rat))))
+                    (push (list :not-nearest-hi v s) bad))
+                  (when (and (not back-ok) below-1e4?)
+                    (let* ((s12 (expt 10 12))
+                           (m12 (round (* (rational abs-v) s12))))
+                      (when (or (eql (float (* (if neg? -1 1) (/ (1- m12) s12)) 1.0d0) v)
+                                (eql (float (* (if neg? -1 1) (/ m12 s12)) 1.0d0) v)
+                                (eql (float (* (if neg? -1 1) (/ (1+ m12) s12)) 1.0d0) v))
+                        (push (list :missed-12-place-roundtrip v s) bad))))
+                  (let* ((trunc-frac (if (> frac-len 1)
+                                         (parse-integer s :start (1+ dot) :end (1- (length s)))
+                                         0))
+                         (scale-1 (expt 10 (max 0 (1- frac-len))))
+                         (trunc-int (+ (* int-part scale-1) trunc-frac))
+                         (n1 (float (* (if neg? -1 1) (/ trunc-int scale-1)) 1.0d0))
+                         (n2 (float (* (if neg? -1 1) (/ (1+ trunc-int) scale-1)) 1.0d0)))
+                    (when (or (eql n1 v) (eql n2 v))
+                      (push (list :not-shortest v s n1 n2) bad)))))))))
       (or (nreverse bad) :ok))))
 
 (define-object usd-test-subdiv-cube (ifs-output-mixin base-object)

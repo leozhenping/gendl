@@ -655,7 +655,7 @@ With Z-UP? true (the default), a stage whose `upAxis` is `\"Y\"` has every `:wor
     tbl))
 
 (defun usd-collect-prims (stage &key type (skip-prototypes? t) variant-selections)
-  "List of Plists. Collect all prim plists in STAGE recursively, optionally filtered by TYPE string (e.g., `\"BrepArray\"` or `\"Mesh\"`), resolving active `variantSet` choices and `_Prototypes` references."
+  "List of Plists. Collect all prim plists in STAGE recursively, optionally filtered by TYPE string (e.g., `\"BrepArray\"` or `\"Mesh\"`), resolving active `variantSet` choices and `_Prototypes` references (instanced children, including user-keyed `/_Prototypes/<key>/Mesh` prototypes, are rebased under each instance's `/World/...` path)."
   (let ((acc nil)
         (protos (%usd-index-prototypes stage)))
     (labels ((walk (p)

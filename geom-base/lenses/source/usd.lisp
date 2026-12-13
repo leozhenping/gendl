@@ -250,34 +250,82 @@ everywhere else (required by OpenUSD inside variantSets)."
         (t
          (usd-write-uint stream n))))
 
+(defun %usd-write-scaled-decimal (stream negative-p scaled scale)
+  "Write non-negative integer SCALED / SCALE to STREAM, stripping trailing fractional zeros."
+  (declare (type integer scaled scale))
+  (cond ((zerop scaled)
+         (write-char #\0 stream))
+        (t
+         (when negative-p
+           (write-char #\- stream))
+         (multiple-value-bind (int-part frac-part) (truncate scaled scale)
+           (usd-write-uint stream int-part)
+           (when (plusp frac-part)
+             (write-char #\. stream)
+             (let ((div (truncate scale 10))
+                   (rem frac-part))
+               (loop while (plusp rem)
+                     do (multiple-value-bind (q r) (truncate rem div)
+                          (write-char (code-char (+ 48 q)) stream)
+                          (setq rem r
+                                div (truncate div 10))))))))))
+
 (defun usd-write-fixed (stream d decimals)
-  "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros."
+  "Write finite double-float D rounded to DECIMALS fractional digits, stripping trailing zeros. Exact midpoint ties round half to even via `round` on `(rational (abs d))`."
   (declare (type double-float d) (type fixnum decimals))
   (let* ((scale (svref *usd-pow10* decimals))
          (scaled (round (* (rational (abs d)) scale))))
-    (cond ((zerop scaled)
-           (write-char #\0 stream))
-          (t
-           (when (minusp d)
-             (write-char #\- stream))
-           (multiple-value-bind (int-part frac-part) (truncate scaled scale)
-             (usd-write-uint stream int-part)
-             (when (plusp frac-part)
-               (write-char #\. stream)
-               (let ((div (truncate scale 10))
-                     (rem frac-part))
-                 (loop while (plusp rem)
-                       do (multiple-value-bind (q r) (truncate rem div)
-                            (write-char (code-char (+ 48 q)) stream)
-                            (setq rem r
-                                  div (truncate div 10)))))))))))
+    (%usd-write-scaled-decimal stream (minusp d) scaled scale)))
+
+(defun %usd-write-shortest-fixed (stream d max-decimals)
+  "Write finite non-zero double-float D (1e-5 <= |D| < 1e9) using the fewest fractional digits up to MAX-DECIMALS whose decimal value lies within half an ulp of |D| under IEEE-754 ties-to-even; otherwise fall back to exact MAX-DECIMALS rounding."
+  (declare (type double-float d) (type fixnum max-decimals))
+  (let ((abs-d (abs d))
+        (neg-p (minusp d)))
+    (multiple-value-bind (sig exp sign) (integer-decode-float abs-d)
+      (declare (ignore sign))
+      (let* ((even-p (evenp sig))
+             (lo-num (if (= sig #.(ash 1 52))
+                         (1- (ash sig 2))
+                         (* 2 (1- (ash sig 1)))))
+             (hi-num (+ (ash sig 2) 2))
+             (mid-num (ash sig 2))
+             (pow2 (ash 1 (- 2 exp)))
+             (lo-scaled lo-num)
+             (hi-scaled hi-num)
+             (mid-scaled mid-num))
+        (loop for k fixnum from 0 to max-decimals
+              do (let ((m-min (if even-p
+                                  (ceiling lo-scaled pow2)
+                                  (1+ (floor lo-scaled pow2))))
+                       (m-max (if even-p
+                                  (floor hi-scaled pow2)
+                                  (1- (ceiling hi-scaled pow2)))))
+                   (when (<= m-min m-max)
+                     (let* ((m-mid (round mid-scaled pow2))
+                            (m (min m-max (max m-min m-mid))))
+                       (%usd-write-scaled-decimal stream neg-p m (svref *usd-pow10* k))
+                       (return-from %usd-write-shortest-fixed nil))))
+                 (unless (= k max-decimals)
+                   (setq lo-scaled (* lo-scaled 10)
+                         hi-scaled (* hi-scaled 10)
+                         mid-scaled (* mid-scaled 10))))
+        (usd-write-fixed stream d max-decimals)))))
 
 (defun usd-write-sci (stream d)
   (let* ((*read-default-float-format* 'double-float)
-         (raw (format nil "~e" d)))
-    (dotimes (i (length raw))
+         (raw (prin1-to-string d))
+         (len (length raw)))
+    (dotimes (i len)
       (let ((ch (char raw i)))
-        (write-char (if (or (char= ch #\d) (char= ch #\D) (char= ch #\E)) #\e ch) stream)))))
+        (cond ((or (char= ch #\d) (char= ch #\D) (char= ch #\E) (char= ch #\e))
+               (write-char #\e stream)
+               (when (and (< (1+ i) len)
+                          (let ((next (char raw (1+ i))))
+                            (and (char/= next #\+) (char/= next #\-))))
+                 (write-char #\+ stream)))
+              (t
+               (write-char ch stream)))))))
 
 (defun usd-write-number (stream number &optional (decimals 7))
   "Write NUMBER to STREAM as a compact OpenUSD ASCII numeric literal."
@@ -291,20 +339,24 @@ everywhere else (required by OpenUSD inside variantSets)."
            (usd-write-sci stream d)))))
 
 (defun usd-write-double (stream number)
-  "Write NUMBER to STREAM at full double precision for NURBS knots and matrix4d transforms."
+  "Write NUMBER to STREAM with shortest round-tripping fixed-point decimals up to band caps in [1e-5, 1e9) and scientific notation outside it.
+Values with |NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 use scientific notation (scientific formatting at boundary/tie values can vary by implementation in the last digit or by a 17th digit, both reading back); [1e-5, 1e5) cap at 12 fractional digits (below 1e4 only values with <=12 decimal places read back, others round half to even at 12 places); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output on [1e-5, 1e9)."
   (let* ((d (coerce number 'double-float))
          (abs-d (abs d)))
     (cond ((< abs-d 1d-15)
            (write-char #\0 stream))
-          ((and (>= abs-d 1d-5) (< abs-d 1d3))
-           (usd-write-fixed stream d 12))
-          ((and (>= abs-d 1d3) (< abs-d 1d9))
-           (let* ((raw (format nil "~,12f" d))
-                  (trimmed (string-right-trim "0" raw))
-                  (len (length trimmed)))
-             (if (and (plusp len) (char= (char trimmed (1- len)) #\.))
-                 (write-string trimmed stream :end (1- len))
-                 (write-string trimmed stream))))
+          ((< abs-d 1d-5)
+           (usd-write-sci stream d))
+          ((< abs-d 1d5)
+           (%usd-write-shortest-fixed stream d 12))
+          ((< abs-d 1d6)
+           (%usd-write-shortest-fixed stream d 11))
+          ((< abs-d 1d7)
+           (%usd-write-shortest-fixed stream d 10))
+          ((< abs-d 1d8)
+           (%usd-write-shortest-fixed stream d 9))
+          ((< abs-d 1d9)
+           (%usd-write-shortest-fixed stream d 8))
           (t
            (usd-write-sci stream d)))))
 
@@ -326,7 +378,7 @@ everywhere else (required by OpenUSD inside variantSets)."
     (usd-write-number out number decimals)))
 
 (defun usd-double (number)
-  "Format NUMBER at full double precision for NURBS knots and matrix4d transforms."
+  "Format NUMBER as an OpenUSD ASCII double literal via `usd-write-double' (0 below 1e-15, scientific notation on [1e-15, 1e-5) and >= 1e9, up to 12 fractional places on [1e-5, 1e4), and shortest round-tripping fixed decimals on [1e4, 1e9))."
   (with-output-to-string (out)
     (usd-write-double out number)))
 
@@ -1189,7 +1241,9 @@ min-sections)` (overriding an explicit `:sections`) and warn once."
 
 (defun usd-write-welded-object-mesh (stream indent name object &key extra-attrs)
   "Mesh OBJECT via welded-object-mesh, convert vertices to OBJECT's local frame,
-and emit a UsdGeomMesh prim."
+and emit a UsdGeomMesh prim. Cached primitive meshes and deduplicated prototypes
+share local-frame triangles across instances, assuming canonical outward winding
+stays valid on rotated or transformed copies of open-sheet or asymmetric meshes."
   (let* ((eff-sec (usd-effective-sections))
          (cache-key (usd-primitive-mesh-cache-key object eff-sec))
          (mesh-cache (and cache-key (format-slot %mesh-cache%)))
