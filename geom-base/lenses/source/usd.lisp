@@ -314,10 +314,18 @@ everywhere else (required by OpenUSD inside variantSets)."
 
 (defun usd-write-sci (stream d)
   (let* ((*read-default-float-format* 'double-float)
-         (raw (format nil "~e" d)))
-    (dotimes (i (length raw))
+         (raw (prin1-to-string d))
+         (len (length raw)))
+    (dotimes (i len)
       (let ((ch (char raw i)))
-        (write-char (if (or (char= ch #\d) (char= ch #\D) (char= ch #\E)) #\e ch) stream)))))
+        (cond ((or (char= ch #\d) (char= ch #\D) (char= ch #\E) (char= ch #\e))
+               (write-char #\e stream)
+               (when (and (< (1+ i) len)
+                          (let ((next (char raw (1+ i))))
+                            (and (char/= next #\+) (char/= next #\-))))
+                 (write-char #\+ stream)))
+              (t
+               (write-char ch stream)))))))
 
 (defun usd-write-number (stream number &optional (decimals 7))
   "Write NUMBER to STREAM as a compact OpenUSD ASCII numeric literal."
