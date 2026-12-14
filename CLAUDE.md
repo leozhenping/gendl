@@ -2407,12 +2407,17 @@ saves itself.  What was added for web applications built this way:
   directories of the machine that built the image), declares the
   image's own systems immutable, finds the `.asd` files in
   `system-directories` (absolute, or under `application-source-home`)
-  and compiles into the usual fasl cache.  The Lisp that calls
+  and compiles into the usual fasl cache; the directories are searched
+  in the order given, ahead of any the registry held.  The Lisp that calls
   make-gdl-app loads nothing of the application, and needs no ASDF.  The
   form names ASDF only inside a string read after that call: a Gendl
   image starts without ASDF, and the child reads each form whole before
   it evaluates it.  Refused, before the destination is touched, for any
-  other strategy or Lisp.
+  other strategy or Lisp.  A system directory that does not exist, and a
+  heap size that is not a positive integer, are refused before the
+  destination is touched too: with `:overwrite? t` it is deleted next
+  (2026-12-13; until then a missing directory was found only after the
+  destination had been wiped).
 - **`dynamic-space-megabytes`**, SBCL only: the child is started with
   `--dynamic-space-size`, and the script stops when the child did not
   take it (a child that is itself a saved image ignores the option).  An
@@ -2432,14 +2437,17 @@ saves itself.  What was added for web applications built this way:
 - **A start function named by a string**: `restart-app-function` (and
   `restart-init-function`) may be `"package:name"`, read in the child
   after the application is loaded, for a caller that does not have the
-  application's package.
+  application's package.  It is read with `*read-eval*` off and must
+  hold one name and nothing else.
 - **The script is printed with CL-USER current**
   (`%with-script-syntax`).  It was printed in the caller's package and
   read in CL-USER, so a build started with GDL's package current wrote
-  GDL's internal variables with no package, the child read them as
-  CL-USER's, and the image came up without its start function.
+  GDL's internal symbols with no package, `gendl::deinitialize` among
+  them, and the child stopped with an error before it saved an image.
+  The `:asdf-bundle` boot script is printed the same way since
+  2026-12-13.
 - Test: `regression/gdl/source/make-gdl-app.lisp`, its
-  `:saved-image-inputs` (exact, nothing built).
+  `:saved-image-inputs` and `:saved-image-guards` (exact, nothing built).
 
 `gwl:run-app-server` (`gwl/source/app-server.lisp`; its opening comment
 is the reference) is the start function of a web application's image:
@@ -2457,8 +2465,16 @@ is the reference) is the start function of a web application's image:
   image held, takes `static/` beside the executable (or under
   `GENDL_APP_DIR`) as `gwl:*static-home*`, publishes gwl's standard
   addresses, the `:apps` (`publish-gwl-app`) and whatever the `:publish`
-  functions publish, and answers any other address, and a malformed or
-  refused request, with a plain 404.
+  functions publish, and answers any other address, and a request aserve
+  fails or refuses once read, with a plain 404 (a request that is not
+  HTTP at all aserve answers 400 itself).  The 404 is published first,
+  so a prefix an application publishes at "/" takes its place.
+- With no `static/` folder (an image built without `:static` in its
+  `:support-folders`) no static file is served: `*static-home*` is nil,
+  and gwl's static publishers then publish nothing
+  (`ensure-static-relative-pathname`).  Until 2026-12-13 they merged
+  their folder with nil, which signalled at start on SBCL and published
+  the process's working directory at `/static/` on CCL.
 - `/_health` answers 503 until the warm-up is done and 200 after, with
   JSON (ready, requests in flight, uptime, idle seconds, each warm-up
   path's status and time); it is not counted as activity.
@@ -2495,8 +2511,9 @@ is the reference) is the start function of a web application's image:
   itself 4 s after its last request.  The make-gdl-app test above matched
   its seed on both.  Not covered: Allegro CL, whose image is made by
   `generate-application` and takes none of these inputs; the other
-  Lisps; and no suite test runs the server itself, since it takes the
-  process's server and ends the process.
+  Lisps; and no suite test runs the server's loop, since it takes the
+  process's server and ends the process.  What it publishes is tested on
+  a server of the test's own: `regression/gwl/source/app-server.lisp`.
 
 ## The lisply_search corpus rides in the image
 

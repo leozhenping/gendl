@@ -5,7 +5,7 @@
 (asdf:defsystem #:regression :description
  "The Gendl™ regression Subsystem" :author "Genworks International"
  :license "Affero Gnu Public License (http://www.gnu.org/licenses/)"
- :serial t :version "20261209" :depends-on
+ :serial t :version "20261214" :depends-on
  (:gendl :lift :batten-kernel) :around-compile
  "gendl-asdf:around-compile" :components
  ((:file "utils/source/package") (:file "utils/source/genworks")
@@ -46,7 +46,7 @@
   (:file "gwl/source/answer-body-limit")
   (:file "gwl/source/answer-no-session-uploads")
   (:file "gwl/source/answer-no-session")
-  (:file "gwl/source/argument-paths")
+  (:file "gwl/source/app-server") (:file "gwl/source/argument-paths")
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")
   (:file "gwl/source/browser-audience")

@@ -11,9 +11,14 @@
 (defvar *static-home* nil)
 
 (defun ensure-static-relative-pathname (relative)
-  (let ((pathname (merge-pathnames relative *static-home*)))
-    (or (probe-file pathname)
-        (warn "Expected static subdirectory ~a does not appear to exist.~%" pathname))))
+  "The existing directory RELATIVE names under *static-home*, or nil.
+With no static home there is none, and nothing is published from it:
+merged with nil, RELATIVE would name the process's working directory on
+some Lisps and signal on others."
+  (when *static-home*
+    (let ((pathname (merge-pathnames relative *static-home*)))
+      (or (probe-file pathname)
+          (warn "Expected static subdirectory ~a does not appear to exist.~%" pathname)))))
 
 (defun publish-images (server)
   (let ((destination (ensure-static-relative-pathname "gwl/images/")))

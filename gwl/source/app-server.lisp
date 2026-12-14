@@ -29,9 +29,15 @@
 ;;  - The image is not a developer's: gwl:*developing?* is set to nil,
 ;;    so the object browsers and every developer's address stay closed,
 ;;    whatever the image held when it was built.
-;;  - An address nothing is published at answers a plain 404, and so do
-;;    a malformed request and a refused one: aserve's own pages name the
-;;    address asked for and the server.
+;;  - An address nothing is published at answers a plain 404, and so
+;;    does a request aserve fails or refuses once it has read it (one
+;;    that is not HTTP at all is answered 400 by aserve before that):
+;;    aserve's own pages name the address asked for and the server.
+;;    The 404 is published first, so an application's own prefix at
+;;    "/" takes its place.
+;;  - Static files are served from static/ beside the executable (or
+;;    under GENDL_APP_DIR) and from nowhere else: with no such folder,
+;;    nothing is published at /static/, /images/gwl/ or /style/.
 ;;  - The health address answers 503 until the warm-up is done and 200
 ;;    after, with a JSON body; it is not counted as activity.
 ;;  - The access log is off: a proxy in front keeps it.
@@ -117,8 +123,9 @@ application's stop functions and stops the server."
       (write-string "Not found." net.aserve::*html-stream*))))
 
 (defun app-server-install-plain-errors (server)
-  "Makes SERVER answer a malformed or refused request with the plain 404
-above: aserve's own pages for these name the address asked for."
+  "Makes SERVER answer a request it fails or refuses once read with the
+plain 404 above: aserve's own pages for these name the address asked for.
+A request that is not HTTP at all is answered 400 by aserve before this."
   (let ((entity (make-instance 'net.aserve::computed-entity
                                :path "--- not found ---"
                                :function 'app-server-not-found
@@ -137,13 +144,15 @@ above: aserve's own pages for these name the address asked for."
                                                (app-server-started-at state)))
           (gethash "idleSec" body) (app-server-idle-seconds state)
           (gethash "warmUp" body)
-          (mapcar #'(lambda (result)
-                      (let ((entry (make-hash-table :test #'equal)))
-                        (setf (gethash "path" entry) (getf result :path)
-                              (gethash "status" entry) (or (getf result :status) 'yason:false)
-                              (gethash "ms" entry) (getf result :ms))
-                        entry))
-                  (app-server-warm-up-results state)))
+          ;; A vector, so that no path yet is [] and not null.
+          (map 'vector
+               #'(lambda (result)
+                   (let ((entry (make-hash-table :test #'equal)))
+                     (setf (gethash "path" entry) (getf result :path)
+                           (gethash "status" entry) (or (getf result :status) 'yason:false)
+                           (gethash "ms" entry) (getf result :ms))
+                     entry))
+               (app-server-warm-up-results state)))
     (net.aserve:with-http-response (req ent :response (if ready?
                                                           net.aserve:*response-ok*
                                                           net.aserve:*response-service-unavailable*)
@@ -228,6 +237,26 @@ every clean stop."
   #+sbcl (sb-ext:exit :code code :abort t)
   #-sbcl (uiop:quit code))
 
+(defun app-server-publish (server state &key apps publish (not-found? t))
+  "SERVER. Publishes on SERVER, in this order: the plain 404 at the prefix
+\"/\" (first, so that a prefix an application publishes at \"/\" replaces
+it), gwl's standard addresses, the APPS with publish-gwl-app, the PUBLISH
+functions, and STATE's health address.  Only SERVER is published on."
+  (when not-found?
+    (app-server-install-plain-errors server)
+    (net.aserve:publish-prefix :prefix "/" :server server :function 'app-server-not-found))
+  (dolist (publisher (reverse *publishers*))
+    (funcall publisher server))
+  (dolist (app apps)
+    (apply #'publish-gwl-app (first app) (second app) :server server (cddr app)))
+  (dolist (function (ensure-list publish))
+    (funcall function server))
+  (let ((health-path (app-server-health-path state)))
+    (when health-path
+      (net.aserve:publish :path health-path :server server
+                          :function #'(lambda (req ent) (app-server-health req ent state)))))
+  server)
+
 (defun run-app-server (&key (name "app") port host
                          (listeners *aserve-listeners*)
                          apps publish warm-up
@@ -254,7 +283,7 @@ of their own in it.
        (idle-seconds GENDL_APP_IDLE_SECONDS, else 0) \"Integer. With no request being answered for this long, and busy-function saying nothing is going on, the server stops.  0 is never.\"
        (busy-function nil) \"Function of no arguments, or nil. True while the application has something going on that keeps the process alive though no request is being answered.\"
        (on-stop nil) \"Function or list of functions of no arguments, run once when the server stops, before the server is shut down.\"
-       (not-found? t) \"Boolean. Answers an address nothing else is published at, and a malformed or refused request, with a plain 404.\"
+       (not-found? t) \"Boolean. Answers an address nothing else is published at, and a request aserve fails or refuses, with a plain 404.  Published first: a prefix the application publishes at \\\"/\\\" replaces it.\"
        (exit? t) \"Boolean. Ends the process when the server stops; nil returns instead.\")"
   (let* ((port (or port (app-server-environment-integer "HTTP_PORT") *http-port*))
          (host (or host (app-server-environment-string "HTTP_HOST") "127.0.0.1"))
@@ -286,24 +315,17 @@ of their own in it.
           *iid-random-state* (make-random-state t))
     (let ((logging (find-symbol (string '#:*enable-logging*) :net.aserve)))
       (when (and logging (boundp logging)) (setf (symbol-value logging) nil)))
-    (let ((static (and app-directory (probe-file (merge-pathnames "static/" app-directory)))))
-      (when static (setq *static-home* static)))
+    ;; The image's own static/ or none: never what *static-home* held when
+    ;; the image was built, and never the working directory.
+    (setq *static-home* (and app-directory (probe-file (merge-pathnames "static/" app-directory))))
+    (unless *static-home*
+      (format t "~&[~a] no static/ beside the executable: no static files are served~%" name))
     (app-server-install-sigterm-handler shutdown)
     (setq server (net.aserve:start :host host :port port :server :new
                                    :listeners listeners :external-format :utf-8))
-    (when not-found? (app-server-install-plain-errors server))
     (setq *http-server* server
           *app-server* state)
-    (publish-uris)
-    (dolist (app apps)
-      (apply #'publish-gwl-app (first app) (second app) :server server (cddr app)))
-    (dolist (function (ensure-list publish))
-      (funcall function server))
-    (when health-path
-      (net.aserve:publish :path health-path :server server
-                          :function #'(lambda (req ent) (app-server-health req ent state))))
-    (when not-found?
-      (net.aserve:publish-prefix :prefix "/" :server server :function 'app-server-not-found))
+    (app-server-publish server state :apps apps :publish publish :not-found? not-found?)
     (when (and session-reaper-minutes
                (not (and *app-server-reaper* (bt:thread-alive-p *app-server-reaper*))))
       (setq *app-server-reaper*
