@@ -350,6 +350,100 @@ dump forms after it are not read."
       (when (probe-file tmp-root)
         (uiop:delete-directory-tree (truename tmp-root) :validate t)))))
 
+;;; 7. Guards on those inputs (2026-12-13, found in review): an input that
+;;;    cannot be used is refused before the destination is touched (with
+;;;    :overwrite? t it is deleted next); a start function named by a
+;;;    string is read as one name, with *read-eval* off; the system
+;;;    directories are searched in the order given; and the :asdf-bundle
+;;;    boot script, like the native build script, is printed with CL-USER
+;;;    current.
+
+(defvar *mga-read-eval-fired* nil)
+
+(defun mga-destination-kept-p (&rest inputs)
+  "T when make! of a gdl-app made of INPUTS, into a destination holding a
+file, with :overwrite? t, signals an error and leaves the file in place."
+  (let* ((dest (merge-pathnames (format nil "gdl-app-kept-~a/" (gensym))
+                                (glisp:temporary-folder)))
+         (kept (merge-pathnames "keep.txt" dest)))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (with-open-file (out kept :direction :output :if-exists :supersede)
+             (write-line "kept" out))
+           (and (mga-signals-error-p
+                 #'(lambda ()
+                     (the-object (apply #'make-object 'gdl-app :application-name "probe"
+                                        :destination-directory dest :overwrite? t
+                                        :include-native-libraries? nil inputs)
+                                 make!)))
+                (probe-file kept)
+                t))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
+(defun mga-registry-order (directories)
+  "The namestrings of ASDF's central registry as the child's system-loading
+form leaves it, given DIRECTORIES in that order and a registry that held
+/mga-old/; :no-asdf when ASDF is not loaded in this Lisp."
+  (let ((asdf (find-package :asdf)))
+    (if (null asdf)
+        :no-asdf
+        (let* ((registry (find-symbol "*CENTRAL-REGISTRY*" asdf))
+               (text (find-if #'(lambda (string) (search "central-registry" string))
+                              (mga-tree-strings
+                               (gdl::%child-load-systems-form '(:mga-probe) directories))))
+               (form (let ((*package* (find-package :common-lisp-user))
+                           (*read-eval* nil))
+                       (read-from-string text)))
+               (step (find-if #'(lambda (part) (and (consp part) (mga-tree-has-p part registry)))
+                              (rest form))))
+          (progv (list registry) (list (list (pathname "/mga-old/")))
+            (eval step)
+            (mapcar #'namestring (symbol-value registry)))))))
+
+(defun mga-boot-script-qualified-p ()
+  "T when a boot script written with GDL's package current, its
+pre-load-form naming one of GDL's internal functions, reads back that
+function in CL-USER."
+  (let ((dest (merge-pathnames (format nil "gdl-app-boot-~a/" (gensym))
+                               (glisp:temporary-folder))))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (let ((*package* (find-package :gdl)))
+             (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :egcl
+                                                  :bundle-filenames nil
+                                                  :pre-load-form '(gdl::%serialize-hook-form nil)))
+           (with-open-file (in (merge-pathnames "boot.lisp" dest))
+             (let ((*package* (find-package :common-lisp-user))
+                   (*read-eval* nil))
+               (read in)
+               (mga-tree-has-p (read in) 'gdl::%serialize-hook-form))))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
+(defun mga-check-saved-image-guards ()
+  (setq *mga-read-eval-fired* nil)
+  (list :kept-on-missing-system-directory
+        (mga-destination-kept-p :load-systems '(:mga-probe)
+                                :system-directories '("/mga-no-such-directory/"))
+        :kept-on-bad-heap
+        (mga-destination-kept-p :platform :sbcl :dynamic-space-megabytes 0)
+        :string-hook-without-read-eval
+        (progn (ignore-errors
+                (eval (gdl::%serialize-hook-form
+                       "#.(cl:setf gdl-lift-tests::*mga-read-eval-fired* cl:t)")))
+               (not *mga-read-eval-fired*))
+        :string-hook-one-name
+        (mga-signals-error-p
+         #'(lambda () (eval (gdl::%serialize-hook-form "cl:identity cl:car")))
+         "more than one name")
+        :system-directories-in-order
+        (mga-registry-order (list (pathname "/mga-first/") (pathname "/mga-second/")))
+        :boot-script-qualified
+        (mga-boot-script-qualified-p)))
+
 (define-object make-gdl-app-test ()
   :computed-slots
   ((regression-test-data
@@ -358,6 +452,7 @@ dump forms after it are not read."
           :launchers (mga-check-launchers)
           :native-staging (mga-check-native-staging)
           :bundle-build (mga-check-bundle-build)
-          :saved-image-inputs (mga-check-saved-image-inputs)))))
+          :saved-image-inputs (mga-check-saved-image-inputs)
+          :saved-image-guards (mga-check-saved-image-guards)))))
 
 (register-test-definition 'make-gdl-app-test)
