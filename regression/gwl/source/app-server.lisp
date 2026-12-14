@@ -16,12 +16,13 @@
 ;;
 ;; - With no static home (an image built without :static in its
 ;;   :support-folders), the static publishers find nothing to publish.
-;;   Until 2026-12-13 they merged their folder with nil: SBCL signalled
+;;   Until 2026-12-13 they merged their folder with nil: SBCL signaled
 ;;   at start, and CCL published the process's working directory at
 ;;   /static/.
-;; - The plain 404 at the prefix "/" is published first, so a prefix an
-;;   application publishes at "/" replaces it.  Until 2026-12-13 it was
-;;   published last and replaced the application's.
+;; - A prefix an application publishes at "/" answers there.  The plain
+;;   404 is the server's answer for a request no entity takes, not a
+;;   prefix of its own; until 2026-12-13 it was also published as a
+;;   prefix at "/", last, and replaced the application's.
 ;; - The health address answers 503 before the warm-up, its warmUp an
 ;;   empty JSON array, not null.
 ;;

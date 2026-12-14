@@ -33,8 +33,9 @@
 ;;    does a request aserve fails or refuses once it has read it (one
 ;;    that is not HTTP at all is answered 400 by aserve before that):
 ;;    aserve's own pages name the address asked for and the server.
-;;    The 404 is published first, so an application's own prefix at
-;;    "/" takes its place.
+;;    The 404 is the server's answer for a request no entity takes
+;;    (its invalid-request entity), not a prefix at "/", so a prefix an
+;;    application publishes at "/" answers there.
 ;;  - Static files are served from static/ beside the executable (or
 ;;    under GENDL_APP_DIR) and from nowhere else: with no such folder,
 ;;    nothing is published at /static/, /images/gwl/ or /style/.
@@ -238,13 +239,14 @@ every clean stop."
   #-sbcl (uiop:quit code))
 
 (defun app-server-publish (server state &key apps publish (not-found? t))
-  "SERVER. Publishes on SERVER, in this order: the plain 404 at the prefix
-\"/\" (first, so that a prefix an application publishes at \"/\" replaces
-it), gwl's standard addresses, the APPS with publish-gwl-app, the PUBLISH
-functions, and STATE's health address.  Only SERVER is published on."
+  "SERVER. Publishes on SERVER, in this order: the plain 404 for any
+request no entity takes (NOT-FOUND?; it is the server's invalid-request
+entity, not a prefix at \"/\", so a prefix an application publishes at
+\"/\" answers there), gwl's standard addresses, the APPS with
+publish-gwl-app, the PUBLISH functions, and STATE's health address.
+Only SERVER is published on."
   (when not-found?
-    (app-server-install-plain-errors server)
-    (net.aserve:publish-prefix :prefix "/" :server server :function 'app-server-not-found))
+    (app-server-install-plain-errors server))
   (dolist (publisher (reverse *publishers*))
     (funcall publisher server))
   (dolist (app apps)
@@ -283,7 +285,7 @@ of their own in it.
        (idle-seconds GENDL_APP_IDLE_SECONDS, else 0) \"Integer. With no request being answered for this long, and busy-function saying nothing is going on, the server stops.  0 is never.\"
        (busy-function nil) \"Function of no arguments, or nil. True while the application has something going on that keeps the process alive though no request is being answered.\"
        (on-stop nil) \"Function or list of functions of no arguments, run once when the server stops, before the server is shut down.\"
-       (not-found? t) \"Boolean. Answers an address nothing else is published at, and a request aserve fails or refuses, with a plain 404.  Published first: a prefix the application publishes at \\\"/\\\" replaces it.\"
+       (not-found? t) \"Boolean. Answers an address nothing else is published at, and a request aserve fails or refuses, with a plain 404.  It is no prefix: one the application publishes at \\\"/\\\" answers there.\"
        (exit? t) \"Boolean. Ends the process when the server stops; nil returns instead.\")"
   (let* ((port (or port (app-server-environment-integer "HTTP_PORT") *http-port*))
          (host (or host (app-server-environment-string "HTTP_HOST") "127.0.0.1"))

@@ -2467,13 +2467,15 @@ is the reference) is the start function of a web application's image:
   addresses, the `:apps` (`publish-gwl-app`) and whatever the `:publish`
   functions publish, and answers any other address, and a request aserve
   fails or refuses once read, with a plain 404 (a request that is not
-  HTTP at all aserve answers 400 itself).  The 404 is published first,
-  so a prefix an application publishes at "/" takes its place.
+  HTTP at all aserve answers 400 itself).  The 404 is the server's
+  answer for a request no entity takes (its invalid-request entity), not
+  a prefix at "/", so a prefix an application publishes at "/" answers
+  there.
 - With no `static/` folder (an image built without `:static` in its
   `:support-folders`) no static file is served: `*static-home*` is nil,
   and gwl's static publishers then publish nothing
   (`ensure-static-relative-pathname`).  Until 2026-12-13 they merged
-  their folder with nil, which signalled at start on SBCL and published
+  their folder with nil, which signaled at start on SBCL and published
   the process's working directory at `/static/` on CCL.
 - `/_health` answers 503 until the warm-up is done and 200 after, with
   JSON (ready, requests in flight, uptime, idle seconds, each warm-up
