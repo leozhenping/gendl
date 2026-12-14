@@ -312,53 +312,142 @@ everywhere else (required by OpenUSD inside variantSets)."
                          mid-scaled (* mid-scaled 10))))
         (usd-write-fixed stream d max-decimals)))))
 
+(defun %usd-float-nan-p (x)
+  "True when X is a floating-point NaN."
+  (and (floatp x)
+       #+sbcl (sb-ext:float-nan-p x)
+       #+ccl (and (ccl::nan-or-infinity-p x) (not (ccl::infinity-p x)))
+       #+allegro (and (excl:nanp x) t)
+       #-(or sbcl ccl allegro) (not (= x x))))
+
+(defun %usd-float-infinity-p (x)
+  "True when X is a floating-point infinity."
+  (and (floatp x)
+       #+sbcl (sb-ext:float-infinity-p x)
+       #+ccl (ccl::infinity-p x)
+       #+allegro (and (excl:infinityp x) t)
+       #-(or sbcl ccl allegro) (and (= x x) (= x (* x 2)) (/= x 0))))
+
+(defun %usd-write-non-finite (stream number)
+  "Write OpenUSD inf/-inf/nan when NUMBER is non-finite and return true."
+  (cond ((%usd-float-nan-p number)
+         (write-string "nan" stream)
+         t)
+        ((%usd-float-infinity-p number)
+         (when (minusp number) (write-char #\- stream))
+         (write-string "inf" stream)
+         t)
+        (t nil)))
+
 (defun usd-write-sci (stream d)
+  "Write D to STREAM in normalized OpenUSD scientific notation."
+  (when (%usd-write-non-finite stream d)
+    (return-from usd-write-sci nil))
   (let* ((*read-default-float-format* 'double-float)
+         (*print-base* 10)
+         (*print-radix* nil)
          (raw (prin1-to-string d))
-         (len (length raw)))
-    (dotimes (i len)
-      (let ((ch (char raw i)))
-        (cond ((or (char= ch #\d) (char= ch #\D) (char= ch #\E) (char= ch #\e))
-               (write-char #\e stream)
-               (when (and (< (1+ i) len)
-                          (let ((next (char raw (1+ i))))
-                            (and (char/= next #\+) (char/= next #\-))))
-                 (write-char #\+ stream)))
-              (t
-               (write-char ch stream)))))))
+         (len (length raw))
+         (neg (and (> len 0) (char= (char raw 0) #\-)))
+         (start (if (and (> len 0)
+                         (let ((ch0 (char raw 0)))
+                           (or (char= ch0 #\-) (char= ch0 #\+))))
+                    1
+                    0))
+         (epos (position-if (lambda (ch)
+                              (or (char= ch #\e) (char= ch #\E)
+                                  (char= ch #\d) (char= ch #\D)))
+                            raw :start start))
+         (mend (or epos len))
+         (exp (if epos (parse-integer raw :start (1+ epos)) 0))
+         (digit-count 0)
+         (dot-idx nil)
+         (first-nz-idx nil)
+         (first-nz-pos 0)
+         (last-nz-pos 0))
+    (loop for i from start below mend
+          for ch = (char raw i)
+          do (cond ((char= ch #\.)
+                    (setq dot-idx digit-count))
+                   ((digit-char-p ch)
+                    (when (char/= ch #\0)
+                      (unless first-nz-idx
+                        (setq first-nz-idx digit-count
+                              first-nz-pos i))
+                      (setq last-nz-pos i))
+                    (incf digit-count))))
+    (if (null first-nz-idx)
+        (write-string "0.0e+0" stream)
+        (let* ((dot (or dot-idx digit-count))
+               (new-exp (+ exp (- dot first-nz-idx 1))))
+          (when neg (write-char #\- stream))
+          (write-char (char raw first-nz-pos) stream)
+          (write-char #\. stream)
+          (if (= first-nz-pos last-nz-pos)
+              (write-char #\0 stream)
+              (loop for i from (1+ first-nz-pos) to last-nz-pos
+                    for ch = (char raw i)
+                    when (digit-char-p ch)
+                      do (write-char ch stream)))
+          (write-char #\e stream)
+          (write-char (if (minusp new-exp) #\- #\+) stream)
+          (format stream "~d" (abs new-exp))))))
 
 (defun usd-write-number (stream number &optional (decimals 7))
-  "Write NUMBER to STREAM as a compact OpenUSD ASCII numeric literal."
-  (let* ((d (coerce number 'double-float))
-         (abs-d (abs d)))
-    (cond ((< abs-d 1d-12)
-           (write-char #\0 stream))
-          ((and (>= abs-d 1d-5) (< abs-d 1d9))
-           (usd-write-fixed stream d decimals))
-          (t
-           (usd-write-sci stream d)))))
+  "Write NUMBER to STREAM as a compact OpenUSD ASCII numeric literal
+(emitting inf, -inf, or nan for non-finite floats)."
+  (when (%usd-write-non-finite stream number)
+    (return-from usd-write-number nil))
+  (let ((d (coerce number 'double-float)))
+    (when (%usd-write-non-finite stream d)
+      (return-from usd-write-number nil))
+    (let ((abs-d (abs d)))
+      (cond ((< abs-d 1d-12)
+             (write-char #\0 stream))
+            ((and (>= abs-d 1d-5) (< abs-d 1d9))
+             (usd-write-fixed stream d decimals))
+            (t
+             (usd-write-sci stream d))))))
 
 (defun usd-write-double (stream number)
-  "Write NUMBER to STREAM with shortest round-tripping fixed-point decimals up to band caps in [1e-5, 1e9) and scientific notation outside it.
-Values with |NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 use scientific notation (scientific formatting at boundary/tie values can vary by implementation in the last digit or by a 17th digit, both reading back); [1e-5, 1e5) cap at 12 fractional digits (below 1e4 only values with <=12 decimal places read back, others round half to even at 12 places); [1e5, 1e9) cap at 11, 10, 9, and 8 fractional digits (within 17 significant digits). Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and identical SBCL/CCL output on [1e-5, 1e9)."
-  (let* ((d (coerce number 'double-float))
-         (abs-d (abs d)))
-    (cond ((< abs-d 1d-15)
-           (write-char #\0 stream))
-          ((< abs-d 1d-5)
-           (usd-write-sci stream d))
-          ((< abs-d 1d5)
-           (%usd-write-shortest-fixed stream d 12))
-          ((< abs-d 1d6)
-           (%usd-write-shortest-fixed stream d 11))
-          ((< abs-d 1d7)
-           (%usd-write-shortest-fixed stream d 10))
-          ((< abs-d 1d8)
-           (%usd-write-shortest-fixed stream d 9))
-          ((< abs-d 1d9)
-           (%usd-write-shortest-fixed stream d 8))
-          (t
-           (usd-write-sci stream d)))))
+  "Write NUMBER to STREAM with shortest round-tripping fixed-point
+decimals up to band caps in [1e-5, 1e9) and normalized scientific
+notation outside that range.
+Non-finite floats write inf, -inf, or nan.  Finite values with
+|NUMBER| < 1e-15 emit 0; [1e-15, 1e-5) and >= 1e9 emit normalized
+scientific notation (one nonzero digit before the point, e+/e-).
+For identical IEEE-754 doubles, CCL and Allegro emit identical
+scientific output; SBCL matches on [1e-15, 1e-5) and can differ on
+>= 1e9 at exact decimal midpoint ties (by 1 in the last digit or a
+shorter tie form such as 1.0e+23 vs 9.999999999999999e+22), each
+reading back on its own Lisp.  [1e-5, 1e5) caps at 12 fractional
+digits (below 1e4 only values with <=12 decimal places read back;
+others round half to even at 12 places), and [1e5, 1e9) caps at 11,
+10, 9, and 8 fractional digits (within 17 significant digits).
+Guarantees exact IEEE-754 double round-trip on [1e4, 1e9) and
+identical SBCL/CCL/Allegro output on [1e-5, 1e9)."
+  (when (%usd-write-non-finite stream number)
+    (return-from usd-write-double nil))
+  (let ((d (coerce number 'double-float)))
+    (when (%usd-write-non-finite stream d)
+      (return-from usd-write-double nil))
+    (let ((abs-d (abs d)))
+      (cond ((< abs-d 1d-15)
+             (write-char #\0 stream))
+            ((< abs-d 1d-5)
+             (usd-write-sci stream d))
+            ((< abs-d 1d5)
+             (%usd-write-shortest-fixed stream d 12))
+            ((< abs-d 1d6)
+             (%usd-write-shortest-fixed stream d 11))
+            ((< abs-d 1d7)
+             (%usd-write-shortest-fixed stream d 10))
+            ((< abs-d 1d8)
+             (%usd-write-shortest-fixed stream d 9))
+            ((< abs-d 1d9)
+             (%usd-write-shortest-fixed stream d 8))
+            (t
+             (usd-write-sci stream d))))))
 
 (defun usd-write-vec3-scalars (stream x y z &optional (decimals 7))
   (write-char #\( stream)
