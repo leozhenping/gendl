@@ -22,5 +22,5 @@
 ("package" "with-all-servers" "defparameters"  "base-html-sheet" "html-format" 
 	   "macros"  "presets" "base-html-utils" "ignore-errors-with-backtrace"
 	   "initialize" "utilities" "reader-controls" "invite-gate" "visitor-log" "sexp-agent" "markdown"  "answer" "accessories"  "layout-mixin"
-	    "application-mixin" "gdl-remote" "vanilla-remote" "url-space")
+	    "application-mixin" "gdl-remote" "vanilla-remote" "url-space" "app-server")
         

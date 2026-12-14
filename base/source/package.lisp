@@ -1170,6 +1170,9 @@ If you are interested in this effort we would love to hear from you at open-sour
      #:base64-encode-list
    
      #:start-gwl
+     ;; app-server.lisp (2026-12-12)
+     #:run-app-server
+     #:stop-app-server
      ;;
      ;; FLAG -- test this in 1575 build
      ;;

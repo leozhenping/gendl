@@ -240,6 +240,210 @@
       (when (probe-file tmp-root)
         (uiop:delete-directory-tree (truename tmp-root) :validate t)))))
 
+;;; 6. The inputs for a saved application image (2026-12-12): systems the
+;;;    build's child loads from source, the SBCL heap ceiling, the support
+;;;    folders staged, a start function named by a string, and the native
+;;;    build script printed so that the child reads back GDL's own symbols
+;;;    whatever package make-gdl-app was called from.  Nothing is built.
+
+(defun mga-tree-has-p (tree item)
+  (cond ((eq tree item) t)
+        ((consp tree) (or (mga-tree-has-p (car tree) item)
+                          (mga-tree-has-p (cdr tree) item)))))
+
+(defun mga-tree-strings (tree)
+  (cond ((stringp tree) (list tree))
+        ((consp tree) (append (mga-tree-strings (car tree))
+                              (mga-tree-strings (cdr tree))))))
+
+(defun mga-script-text (&rest inputs)
+  "The native build script a gdl-app made of INPUTS writes, as text,
+written with GDL's own package current."
+  (let* ((*package* (find-package :gdl))
+         (app (apply #'make-object 'gdl-app inputs))
+         (file (the-object app (generate-native-build-script nil))))
+    (unwind-protect (uiop:read-file-string file)
+      (when (probe-file file) (delete-file file)))))
+
+(defun mga-script-forms (text)
+  "The forms of the build script TEXT read as its child reads them, in
+CL-USER, up to the one that sets the runtime variables; the platform's
+dump forms after it are not read."
+  (with-input-from-string (in text)
+    (let ((*package* (find-package :common-lisp-user))
+          (*read-eval* nil))
+      (do ((form (read in nil in) (read in nil in))
+           (forms nil (cons form forms)))
+          ((or (eq form in) (mga-tree-has-p form 'gdl::deinitialize))
+           (reverse (if (eq form in) forms (cons form forms))))))))
+
+(defun mga-check-saved-image-inputs ()
+  (let* ((tmp-root (merge-pathnames (format nil "gdl-app-inputs-~a/" (gensym))
+                                    (glisp:temporary-folder)))
+         (systems-dir (merge-pathnames "systems/" tmp-root))
+         (bundle-dest (merge-pathnames "bundle/" tmp-root))
+         (staged-dest (merge-pathnames "staged/" tmp-root)))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist systems-dir)
+           (let* ((forms (mga-script-forms
+                          (mga-script-text :application-name "probe" :platform :ccl
+                                           :destination-directory (merge-pathnames "probe/" tmp-root)
+                                           :application-source-home tmp-root
+                                           :system-directories '("systems/")
+                                           :load-systems '(:probe-app)
+                                           :restart-app-function "cl:identity")))
+                  (loader (find-if #'(lambda (form) (mga-tree-has-p form 'gdl:load-quicklisp)) forms))
+                  (loader-text (find-if #'(lambda (text) (search "load-system" text))
+                                        (mga-tree-strings loader)))
+                  (sbcl-heap (mga-script-text :application-name "probe" :platform :sbcl
+                                              :destination-directory (merge-pathnames "probe/" tmp-root)
+                                              :dynamic-space-megabytes 4096
+                                              :restart-app-function "cl:identity"))
+                  (sbcl-plain (mga-script-text :application-name "probe" :platform :sbcl
+                                               :destination-directory (merge-pathnames "probe/" tmp-root)
+                                               :restart-app-function "cl:identity")))
+             (the-object (make-object 'gdl-app :application-name "probe" :platform :egcl
+                                      :build-strategy :asdf-bundle
+                                      :destination-directory staged-dest
+                                      :support-folders nil)
+                         populate-static-folders)
+             (list :runtime-names-qualified
+                   (and (some #'(lambda (form) (mga-tree-has-p form 'gdl::*runtime-app-name*)) forms) t)
+                   :systems-loaded-in-child
+                   (and loader-text
+                        (search "\"probe-app\"" loader-text)
+                        (search (namestring systems-dir) loader-text)
+                        (search "register-immutable-system" loader-text)
+                        t)
+                   :string-hook-read-late
+                   (and (eq (eval (gdl::%serialize-hook-form "cl:identity")) 'identity)
+                        (mga-signals-error-p
+                         #'(lambda () (eval (gdl::%serialize-hook-form "cl-user::mga-no-such-function")))
+                         "names no function"))
+                   :sbcl-heap-argument
+                   (and (equal (gdl::%child-batch-command :sbcl "sbcl" "/tmp/build.lisp"
+                                                          :dynamic-space-megabytes 4096)
+                               '("sbcl" "--dynamic-space-size" "4096" "--noinform" "--non-interactive"
+                                 "--no-sysinit" "--no-userinit" "--load" "/tmp/build.lisp"))
+                        (not (member "--dynamic-space-size"
+                                     (gdl::%child-batch-command :sbcl "sbcl" "/tmp/build.lisp")
+                                     :test #'equal)))
+                   :sbcl-heap-checked-in-child
+                   (and (search "did not take --dynamic-space-size 4096" sbcl-heap)
+                        (not (search "dynamic-space-size" sbcl-plain))
+                        t)
+                   :load-systems-refused-for-bundles
+                   (and (mga-signals-error-p
+                         #'(lambda ()
+                             (the-object (make-object 'gdl-app :application-name "probe" :platform :egcl
+                                                      :build-strategy :asdf-bundle
+                                                      :destination-directory bundle-dest
+                                                      :load-systems '(:probe-app))
+                                         make!))
+                         "load-systems")
+                        (not (probe-file bundle-dest)))
+                   :no-support-folders-unasked
+                   (notany #'(lambda (folder) (probe-file (merge-pathnames folder staged-dest)))
+                           '("static/" "sluice-static/" "geysr-static/"
+                             "test-certs/" "afm/" "hyphen-patterns/")))))
+      (when (probe-file tmp-root)
+        (uiop:delete-directory-tree (truename tmp-root) :validate t)))))
+
+;;; 7. Guards on those inputs (2026-12-13, found in review): an input that
+;;;    cannot be used is refused before the destination is touched (with
+;;;    :overwrite? t it is deleted next); a start function named by a
+;;;    string is read as one name, with *read-eval* off; the system
+;;;    directories are searched in the order given; and the :asdf-bundle
+;;;    boot script, like the native build script, is printed with CL-USER
+;;;    current.
+
+(defvar *mga-read-eval-fired* nil)
+
+(defun mga-destination-kept-p (&rest inputs)
+  "T when make! of a gdl-app made of INPUTS, into a destination holding a
+file, with :overwrite? t, signals an error and leaves the file in place."
+  (let* ((dest (merge-pathnames (format nil "gdl-app-kept-~a/" (gensym))
+                                (glisp:temporary-folder)))
+         (kept (merge-pathnames "keep.txt" dest)))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (with-open-file (out kept :direction :output :if-exists :supersede)
+             (write-line "kept" out))
+           (and (mga-signals-error-p
+                 #'(lambda ()
+                     (the-object (apply #'make-object 'gdl-app :application-name "probe"
+                                        :destination-directory dest :overwrite? t
+                                        :include-native-libraries? nil inputs)
+                                 make!)))
+                (probe-file kept)
+                t))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
+(defun mga-registry-order (directories)
+  "The namestrings of ASDF's central registry as the child's system-loading
+form leaves it, given DIRECTORIES in that order and a registry that held
+/mga-old/; :no-asdf when ASDF is not loaded in this Lisp."
+  (let ((asdf (find-package :asdf)))
+    (if (null asdf)
+        :no-asdf
+        (let* ((registry (find-symbol "*CENTRAL-REGISTRY*" asdf))
+               (text (find-if #'(lambda (string) (search "central-registry" string))
+                              (mga-tree-strings
+                               (gdl::%child-load-systems-form '(:mga-probe) directories))))
+               (form (let ((*package* (find-package :common-lisp-user))
+                           (*read-eval* nil))
+                       (read-from-string text)))
+               (step (find-if #'(lambda (part) (and (consp part) (mga-tree-has-p part registry)))
+                              (rest form))))
+          (progv (list registry) (list (list (pathname "/mga-old/")))
+            (eval step)
+            (mapcar #'namestring (symbol-value registry)))))))
+
+(defun mga-boot-script-qualified-p ()
+  "T when a boot script written with GDL's package current, its
+pre-load-form naming one of GDL's internal functions, reads back that
+function in CL-USER."
+  (let ((dest (merge-pathnames (format nil "gdl-app-boot-~a/" (gensym))
+                               (glisp:temporary-folder))))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (let ((*package* (find-package :gdl)))
+             (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :egcl
+                                                  :bundle-filenames nil
+                                                  :pre-load-form '(gdl::%serialize-hook-form nil)))
+           (with-open-file (in (merge-pathnames "boot.lisp" dest))
+             (let ((*package* (find-package :common-lisp-user))
+                   (*read-eval* nil))
+               (read in)
+               (mga-tree-has-p (read in) 'gdl::%serialize-hook-form))))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
+(defun mga-check-saved-image-guards ()
+  (setq *mga-read-eval-fired* nil)
+  (list :kept-on-missing-system-directory
+        (mga-destination-kept-p :load-systems '(:mga-probe)
+                                :system-directories '("/mga-no-such-directory/"))
+        :kept-on-bad-heap
+        (mga-destination-kept-p :platform :sbcl :dynamic-space-megabytes 0)
+        :string-hook-without-read-eval
+        (progn (ignore-errors
+                (eval (gdl::%serialize-hook-form
+                       "#.(cl:setf gdl-lift-tests::*mga-read-eval-fired* cl:t)")))
+               (not *mga-read-eval-fired*))
+        :string-hook-one-name
+        (mga-signals-error-p
+         #'(lambda () (eval (gdl::%serialize-hook-form "cl:identity cl:car")))
+         "more than one name")
+        :system-directories-in-order
+        (mga-registry-order (list (pathname "/mga-first/") (pathname "/mga-second/")))
+        :boot-script-qualified
+        (mga-boot-script-qualified-p)))
+
 (define-object make-gdl-app-test ()
   :computed-slots
   ((regression-test-data
@@ -247,6 +451,8 @@
           :strategies (mga-check-strategies)
           :launchers (mga-check-launchers)
           :native-staging (mga-check-native-staging)
-          :bundle-build (mga-check-bundle-build)))))
+          :bundle-build (mga-check-bundle-build)
+          :saved-image-inputs (mga-check-saved-image-inputs)
+          :saved-image-guards (mga-check-saved-image-guards)))))
 
 (register-test-definition 'make-gdl-app-test)

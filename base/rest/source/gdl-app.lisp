@@ -646,6 +646,23 @@ Symbol hooks serialize via find-symbol so scripts never fail at read time before
 the application's own package has been loaded."
   (cond
     ((null hook) nil)
+    ;; A string names the function as it would be typed, "package:name",
+    ;; for a caller that does not have the application's package: it is
+    ;; read once the application is loaded, as one name and nothing else,
+    ;; with *read-eval* off.
+    ((stringp hook)
+     `(let ((hook-symbol
+              (let ((*package* (find-package :common-lisp-user))
+                    (*read-eval* nil))
+                (multiple-value-bind (name end) (read-from-string ,hook)
+                  (unless (every #'(lambda (character)
+                                     (member character '(#\Space #\Tab #\Newline #\Return)))
+                                 (subseq ,hook end))
+                    (error "Runtime hook ~s holds more than one name." ,hook))
+                  name))))
+        (if (and hook-symbol (symbolp hook-symbol) (fboundp hook-symbol))
+            hook-symbol
+            (error "Runtime hook ~s names no function after loading application." ,hook))))
     ((symbolp hook)
      (let ((pkg (symbol-package hook)))
        (if pkg
@@ -657,7 +674,7 @@ the application's own package has been loaded."
     ((functionp hook)
      (error "Cannot serialize raw function object ~s into an external build script; pass a function symbol or (lambda () ...) expression." hook))
     (t
-     (error "Invalid hook specification ~s; expected symbol or (lambda () ...) expression." hook))))
+     (error "Invalid hook specification ~s; expected symbol, \"package:name\" string, or (lambda () ...) expression." hook))))
 
 
 (defun %resolve-child-executable (platform explicit-executable)
@@ -686,13 +703,70 @@ the application's own package has been loaded."
      (getf (make-gdl-app-platform-info platform) :executable))))
 
 
-(defun %child-batch-command (platform executable load-file)
-  "Return the argv list to run LOAD-FILE non-interactively in a child Lisp process."
+(defmacro %with-script-syntax (&body body)
+  "Print forms into a native build's script so that the child Lisp that
+reads it gets the same symbols back.  The script opens with an in-package
+to CL-USER and is printed with CL-USER current: a symbol CL-USER cannot
+see is written with its package, whatever package make-gdl-app was called
+from.  (Printed in the caller's package, the script of a build started
+with GDL's own package current named GDL's internal variables with no
+package, and the child read them as CL-USER's.)"
+  `(let ((*package* (find-package :common-lisp-user))
+         (*print-pretty* t)
+         (*print-case* :downcase)
+         (*print-length* nil)
+         (*print-level* nil)
+         (*print-circle* nil)
+         (*print-escape* t)
+         (*print-readably* nil))
+     ,@body))
+
+
+(defun %child-load-systems-form (systems directories)
+  "The form with which a build's child Lisp loads SYSTEMS from source,
+finding their .asd files in DIRECTORIES.  A Gendl image carries no ASDF
+until gdl:load-quicklisp brings it in, and the child reads each form of
+its script whole before evaluating it, so everything that names an ASDF
+or UIOP symbol goes in as a string, read after that call.  The source
+registry and configuration the image was built with name directories of
+the machine that built it; they are cleared, and the systems the image
+already holds are declared immutable so that none is compiled again over
+the running image."
+  (let ((text
+          (with-standard-io-syntax
+            (let ((*package* (find-package :common-lisp-user)))
+              (format nil "(progn ~
+  (asdf:clear-source-registry) ~
+  (asdf:clear-configuration) ~
+  (setq asdf:*user-cache* (uiop/configuration::compute-user-cache)) ~
+  (asdf:initialize-output-translations) ~
+  (dolist (system gendl::*already-loaded-systems*) ~
+    (asdf:register-immutable-system system)) ~
+  (setq asdf:*central-registry* ~
+        (append (mapcar (function pathname) (quote ~s)) asdf:*central-registry*)) ~
+  (dolist (system (quote ~s)) ~
+    (asdf:load-system system)))"
+                      (mapcar #'namestring directories)
+                      (mapcar (lambda (system) (string-downcase (string system)))
+                              systems))))))
+    `(progn
+       (load-quicklisp)
+       (let ((*package* (find-package :common-lisp-user)))
+         (eval (read-from-string ,text))))))
+
+
+(defun %child-batch-command (platform executable load-file &key dynamic-space-megabytes)
+  "Return the argv list to run LOAD-FILE non-interactively in a child Lisp process.
+DYNAMIC-SPACE-MEGABYTES, when given, is the heap size an SBCL child is started with."
   (let ((load-str (namestring load-file)))
     (ecase platform
       (:sbcl
-       (list executable "--noinform" "--non-interactive" "--no-sysinit" "--no-userinit"
-             "--load" load-str))
+       ;; A runtime option: it goes ahead of the toplevel options.
+       (append (list executable)
+               (when dynamic-space-megabytes
+                 (list "--dynamic-space-size" (format nil "~d" dynamic-space-megabytes)))
+               (list "--noinform" "--non-interactive" "--no-sysinit" "--no-userinit"
+                     "--load" load-str)))
       (:ccl
        (list executable "--no-init" "--batch" "--load" load-str "--eval" "(ccl:quit 0)"))
       (:allegro
@@ -797,13 +871,7 @@ for PLATFORM using STRATEGY."
       (format out ";;;; Generated by gdl:make-gdl-app for ~a (~a, :asdf-bundle)~%~%"
               application-name platform)
       (format out "(in-package :cl-user)~%~%")
-      (let ((*print-pretty* t)
-            (*print-case* :downcase)
-            (*print-length* nil)
-            (*print-level* nil)
-            (*print-circle* nil)
-            (*print-escape* t)
-            (*print-readably* nil))
+      (%with-script-syntax
         (prin1
          `(let* ((env-dir (and (find-package :uiop)
                                (funcall (find-symbol "GETENV" :uiop) "GENDL_APP_DIR")))
@@ -1044,6 +1112,13 @@ platform-tailored boot script and wrapper launcher.
 Native geometry libraries (`smlib64.so` and `libmanifold.so.3` / `libmanifoldc.so.3`)
 are auto-discovered, staged into `<destination>/lib/`, and reopened cleanly at
 startup (honoring `GENDL_SOLIDS=none` and `GENDL_MESH_BOOLEANS=none`).
+
+A native-image build runs in a child Lisp, which reads a script this object
+writes.  The script is read in CL-USER: in `pre-load-form`, a symbol of a
+package the child does not have yet (the application's own) cannot be read,
+so name such a thing through a string or `find-symbol`.  With `load-systems`
+the child loads the application from source, and the Lisp that calls
+make-gdl-app needs neither the application nor ASDF.
 "
    :examples "```lisp
 (in-package :gdl-user)
@@ -1053,6 +1128,18 @@ startup (honoring `GENDL_SOLIDS=none` and `GENDL_MESH_BOOLEANS=none`).
               :overwrite? t
               :application-systems '(:moon-shot)
               :restart-app-function 'moon-shot:start-server)
+
+;; A web server loaded from source by the build's child, with a heap
+;; ceiling of 4 GB on SBCL and only gwl's static tree beside it:
+(make-gdl-app :application-name \"moon-shot\"
+              :destination-directory \"/tmp/moon-shot/\"
+              :overwrite? t
+              :application-source-home \"/src/moon-shot/\"
+              :system-directories '(\"common/\" \"moon-shot/\")
+              :load-systems '(:moon-shot)
+              :dynamic-space-megabytes 4096
+              :support-folders '(:static)
+              :restart-app-function \"moon-shot:start-server\")
 ```"
    :author "Genworks International")
 
@@ -1083,6 +1170,39 @@ ASDF's bundle operations and include in the runtime application."
    ("Keyword. :monolithic (default, asdf:monolithic-compile-bundle-op) or
 :per-system (asdf:compile-bundle-op) when building :application-systems."
     bundle-systems-mode :monolithic)
+
+   ("List of Keywords or Strings. ASDF systems the build's child Lisp loads
+from source, in order, after `pre-load-form` and before `application-fasls`.
+The child gets ASDF from `gdl:load-quicklisp`, finds the systems through
+`system-directories`, and compiles into the usual fasl cache, so a second
+build of unchanged source only loads.  Nothing is loaded into the Lisp that
+calls make-gdl-app, which `application-systems` needs.  For the
+:native-image strategy on SBCL, CCL and Clasp.  Defaults to nil."
+    load-systems nil)
+
+   ("List of Pathnames or Strings. The directories that hold the .asd files
+of `load-systems` and of the local systems they depend on, each either
+absolute or relative to `application-source-home`.  Defaults to nil."
+    system-directories nil)
+
+   ("Integer or NIL. On SBCL, the heap ceiling of the built image, in
+megabytes.  The build's child is started with `--dynamic-space-size`, and
+an executable image keeps the size it was saved with: it ignores that
+option on its own command line.  NIL, the default, keeps the size the
+building Lisp was started with.  A server run under a memory limit wants
+a ceiling above the limit: the operating system then ends a process that
+outgrows the limit, where one whose heap fills first stops in SBCL's
+low-level debugger, alive and answering nothing.  Other Lisps ignore it."
+    dynamic-space-megabytes nil)
+
+   ("List of Keywords. Which of Gendl's own support folders are staged
+beside the executable, where they are found: `:static` (gwl's static
+tree, where the scripts and stylesheets of every gwl page come from),
+`:sluice-static`, `:geysr-static`, `:test-certs`, and `:afm` and
+`:hyphen-patterns` for PDF output.  Defaults to all six; an application
+that needs fewer names the ones it uses."
+    support-folders (list :static :sluice-static :geysr-static
+                          :test-certs :afm :hyphen-patterns))
 
    ("Pathname or NIL. Optional root directory of the application source tree."
     application-source-home nil)
@@ -1171,7 +1291,7 @@ Defaults to nil (uses a safe non-root/non-home check)."
    ("Function Designator or NIL. Zero-argument function run at runtime application startup before `restart-app-function`. Defaults to `*restart-init-function*`."
     restart-init-function *restart-init-function*)
 
-   ("Function Designator or NIL. Zero-argument main entry function run at runtime application startup. Defaults to `*restart-app-function*`."
+   ("Function Designator, String or NIL. Zero-argument main entry function run at runtime application startup: a symbol, a `(lambda () ...)` expression, or a string such as `\"moon-shot:start-server\"`, read after the application is loaded, for a caller that does not have the application's package (see `load-systems`). `restart-init-function` takes the same. Defaults to `*restart-app-function*`."
     restart-app-function *restart-app-function*)
 
    ("List of Pathnames. Pre-compiled FASL files for the GDL application in load order, produced via `cl-lite` (`:create-fasl? t`) or ASDF `monolithic-compile-bundle-op`; `application-systems` builds such bundles for you.
@@ -1243,6 +1363,19 @@ non-empty. Defaults to empty string."
            :extra-libraries (the foreign-libraries)
            :include-smlib? nil
            :include-manifold? nil))))
+
+   (resolved-system-directories
+    (mapcar (lambda (directory)
+              (let* ((given (%ensure-directory-pathname directory))
+                     (home (the application-source-home))
+                     (resolved (if (and home (not (uiop:absolute-pathname-p given)))
+                                   (merge-pathnames given (%ensure-directory-pathname home))
+                                   given)))
+                (unless (probe-file resolved)
+                  (error "System directory ~a not found~@[ under ~a~]." directory
+                         (and (not (uiop:absolute-pathname-p given)) home)))
+                resolved))
+            (the system-directories)))
 
    (resolved-static-folder-pairs
     (mapcan (lambda (spec)
@@ -1338,13 +1471,8 @@ non-empty. Defaults to empty string."
            (load-file (merge-pathnames (format nil "gdl-app-build-~a.lisp" (gensym))
                                        (glisp:temporary-folder))))
       (with-open-file (out load-file :direction :output :if-exists :supersede :if-does-not-exist :create)
-        (let ((*print-pretty* t)
-              (*print-case* :downcase)
-              (*print-length* nil)
-              (*print-level* nil)
-              (*print-circle* nil)
-              (*print-escape* t)
-              (*print-readably* nil))
+        (%with-script-syntax
+          (format out "(in-package :common-lisp-user)~%")
           (prin1
            `(setf *debugger-hook*
                   (lambda (condition hook)
@@ -1354,8 +1482,19 @@ non-empty. Defaults to empty string."
                     (uiop:quit 1)))
            out)
           (terpri out)
+          ;; A child that is itself an image saved with its runtime options
+          ;; ignores --dynamic-space-size: stop here, not with an image of
+          ;; another size than was asked for.
+          (when (and (eq platform :sbcl) (the dynamic-space-megabytes))
+            (format out "(when (< (sb-ext:dynamic-space-size) (* ~d 1024 1024))~%  (error \"The build's child Lisp did not take --dynamic-space-size ~d: its heap ceiling is ~~d bytes.\" (sb-ext:dynamic-space-size)))~%"
+                    (the dynamic-space-megabytes) (the dynamic-space-megabytes)))
           (when (the pre-load-form)
             (prin1 (the pre-load-form) out)
+            (terpri out))
+          (when (the load-systems)
+            (prin1 (%child-load-systems-form (the load-systems)
+                                             (the resolved-system-directories))
+                   out)
             (terpri out))
           (when fasls
             (prin1 `(dolist (fasl ',(mapcar #'namestring fasls))
@@ -1420,7 +1559,9 @@ non-empty. Defaults to empty string."
            (unwind-protect
                 (let ((cmd (%child-batch-command platform
                                                  (the resolved-child-executable)
-                                                 load-file)))
+                                                 load-file
+                                                 :dynamic-space-megabytes
+                                                 (the dynamic-space-megabytes))))
                   (multiple-value-bind (output error-output return-code)
                       (uiop:with-current-directory ((the exe-dir))
                         (uiop:run-program cmd
@@ -1555,26 +1696,30 @@ non-empty. Defaults to empty string."
                              :direction :output :if-exists :supersede :if-does-not-exist :create)
           (write-string (the gdlinit-content) out)))
 
-      ;; Stage GWL static assets (and optional browser apps only when present).
+      ;; Stage GWL static assets (and optional browser apps only when present),
+      ;; each only when support-folders names it.
       (when (member (the build-level) '(:pro :runtime :gwl-graphics :gwl))
-        (let ((gwl-static
-                (or (and glisp:*gdl-home*
-                         (probe-file (merge-pathnames "static/" glisp:*gdl-home*)))
-                    (and glisp:*gendl-source-home*
-                         (probe-file (merge-pathnames "gwl/static/" glisp:*gendl-source-home*)))
-                    (ignore-errors
-                     (and (find-package :asdf)
-                          (probe-file (merge-pathnames "static/" (glisp:system-home :gwl))))))))
-          (the (copy-with-warning gwl-static
-                                  (merge-pathnames "static/" dest)
-                                  :warn-missing? nil)))
-        (dolist (app '(:sluice :geysr))
-          (let* ((folder (format nil "~(~a~)-static/" app))
-                 (src (or (ignore-errors
-                           (and (find-package :asdf)
-                                (probe-file (merge-pathnames "static/" (glisp:system-home app)))))
-                          (and glisp:*gdl-home*
-                               (probe-file (merge-pathnames folder glisp:*gdl-home*))))))
+        (when (member :static (the support-folders))
+          (let ((gwl-static
+                  (or (and glisp:*gdl-home*
+                           (probe-file (merge-pathnames "static/" glisp:*gdl-home*)))
+                      (and glisp:*gendl-source-home*
+                           (probe-file (merge-pathnames "gwl/static/" glisp:*gendl-source-home*)))
+                      (ignore-errors
+                       (and (find-package :asdf)
+                            (probe-file (merge-pathnames "static/" (glisp:system-home :gwl))))))))
+            (the (copy-with-warning gwl-static
+                                    (merge-pathnames "static/" dest)
+                                    :warn-missing? nil))))
+        (dolist (entry '((:sluice :sluice-static) (:geysr :geysr-static)))
+          (let* ((app (first entry))
+                 (folder (format nil "~(~a~)-static/" app))
+                 (src (and (member (second entry) (the support-folders))
+                           (or (ignore-errors
+                                (and (find-package :asdf)
+                                     (probe-file (merge-pathnames "static/" (glisp:system-home app)))))
+                               (and glisp:*gdl-home*
+                                    (probe-file (merge-pathnames folder glisp:*gdl-home*)))))))
             (when src
               (the (copy-with-warning src
                                       (merge-pathnames folder dest)
@@ -1588,16 +1733,17 @@ non-empty. Defaults to empty string."
 
       ;; Stage optional PDF / TLS / typesetting support assets when present.
       (when (member (the build-level) '(:pro :runtime :gwl-graphics :gwl :geom-base))
-        (dolist (spec '(("test-certs/" :zacl)
-                        ("afm/" :cl-pdf)
-                        ("hyphen-patterns/" :cl-typesetting)))
+        (dolist (spec '(("test-certs/" :zacl :test-certs)
+                        ("afm/" :cl-pdf :afm)
+                        ("hyphen-patterns/" :cl-typesetting :hyphen-patterns)))
           (let* ((folder (first spec))
                  (sys (second spec))
-                 (src (or (and glisp:*gdl-home*
-                               (probe-file (merge-pathnames folder glisp:*gdl-home*)))
-                          (ignore-errors
-                           (and (find-package :asdf)
-                                (probe-file (merge-pathnames folder (glisp:system-home sys))))))))
+                 (src (and (member (third spec) (the support-folders))
+                           (or (and glisp:*gdl-home*
+                                    (probe-file (merge-pathnames folder glisp:*gdl-home*)))
+                               (ignore-errors
+                                (and (find-package :asdf)
+                                     (probe-file (merge-pathnames folder (glisp:system-home sys)))))))))
             (when src
               (the (copy-with-warning src
                                       (merge-pathnames folder dest)
@@ -1624,6 +1770,22 @@ non-empty. Defaults to empty string."
     make!
     ()
     (when (the pre-make-function) (funcall (the pre-make-function)))
+
+    ;; Loading systems from source needs a child Lisp that compiles and
+    ;; then saves itself: refuse before anything is deleted or built.
+    (when (and (the load-systems)
+               (not (and (eq (the resolved-strategy) :native-image)
+                         (member (the platform) '(:sbcl :ccl :clasp)))))
+      (error ":load-systems is for the :native-image strategy on SBCL, CCL and Clasp; this build is ~s on ~s. Use :application-systems or :application-fasls."
+             (the resolved-strategy) (the platform)))
+
+    ;; Inputs that can be wrong are checked before the destination is
+    ;; touched: with :overwrite? t it is deleted next.
+    (the resolved-system-directories)
+    (let ((megabytes (the dynamic-space-megabytes)))
+      (unless (or (null megabytes) (and (integerp megabytes) (plusp megabytes)))
+        (error ":dynamic-space-megabytes is ~s; it must be a positive integer of megabytes, or nil."
+               megabytes)))
 
     (unless (the prepare-destination-directory!)
       (return-from :make! nil))
@@ -1663,6 +1825,10 @@ non-empty. Defaults to empty string."
              :architecture (uiop:architecture)
              :gendl-version *gendl-version*
              :ci-info (the ci-info)
+             :load-systems (mapcar (lambda (system) (string-downcase (string system)))
+                                   (the load-systems))
+             :dynamic-space-megabytes (and (eq platform :sbcl)
+                                           (the dynamic-space-megabytes))
              :executable (when (member strategy '(:native-image :ecl-program))
                            (file-namestring (the destination-exe)))
              :launcher (when launcher (file-namestring launcher))
