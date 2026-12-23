@@ -231,7 +231,14 @@
                                             (format nil "(in-package :gdl-lift-tests)~%"))
                   (let* ((saved-rs (make-random-state *random-state*))
                          (asd2 (cl-lite:cl-lite ow-proj :create-asd-file? t))
-                         (rs-untouched (equalp saved-rs *random-state*))
+                         ;; Two random states are compared by what copies of
+                         ;; them draw: equalp answers NIL for two equal states
+                         ;; on a Lisp whose states are not structures (dotcl).
+                         (rs-untouched (let ((a (make-random-state saved-rs))
+                                             (b (make-random-state *random-state*)))
+                                         (loop repeat 4
+                                               always (= (random #x100000000 a)
+                                                         (random #x100000000 b)))))
                          (form2 (with-open-file (in asd2 :external-format :utf-8)
                                   (let ((*read-eval* nil)) (read in))))
                          (leftovers (directory (merge-pathnames "*.*" ow-proj)))

@@ -883,7 +883,16 @@ Defaults to nil (i.e. we assume we are loading into a clean system and need all 
                                           :pathname asd-path
                                           :format-control "Failed to stage temporary file for ~a: ~a"
                                           :format-arguments (list (namestring asd-path) c))))))))
-                 (uiop:rename-file-overwriting-target tmp-path asd-path)
+                 ;; The Lisp's own error for a failed rename need not name
+                 ;; either file, or be a file-error (dotcl's is neither when
+                 ;; the target is a directory), so it is signaled again as
+                 ;; one that names both.
+                 (handler-case (uiop:rename-file-overwriting-target tmp-path asd-path)
+                   (error (c)
+                     (error 'cl-lite-file-error
+                            :pathname asd-path
+                            :format-control "Failed to rename ~a to ~a: ~a"
+                            :format-arguments (list (namestring tmp-path) (namestring asd-path) c))))
                  (setq done? t)
                  asd-path)
             (when (and (not done?) tmp-path (probe-file tmp-path))
