@@ -389,10 +389,12 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
                 (list (geom-base::usd-double -1.0d28) "-1.0e+28")
                 (list (geom-base::usd-double 9.999999999999999d289) "9.999999999999999e+289")
                 (list (geom-base::usd-double -9.999999999999999d289) "-9.999999999999999e+289")
+                ;; One double, two shortest spellings: 1.0e+23 on the Lisps that
+                ;; read that spelling back as this double and prefer it.
                 (list (geom-base::usd-double 9.999999999999999d22)
-                      #+sbcl "1.0e+23" #-sbcl "9.999999999999999e+22")
+                      #+(or sbcl dotcl) "1.0e+23" #-(or sbcl dotcl) "9.999999999999999e+22")
                 (list (geom-base::usd-double -9.999999999999999d22)
-                      #+sbcl "-1.0e+23" #-sbcl "-9.999999999999999e+22")))
+                      #+(or sbcl dotcl) "-1.0e+23" #-(or sbcl dotcl) "-9.999999999999999e+22")))
           (roundtrip-vals (list 1.0d-15 1.5d-15 1.0d-14 1.5d-13 5.0d-13 -1.5d-13
                                 1.0d-6 5.0d-6 9.999999999999999d-6
                                 1.0d-5 1.000000000000001d-5 1.5d-5 9.999999999999999d-5
