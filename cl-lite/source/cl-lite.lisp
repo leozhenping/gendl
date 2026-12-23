@@ -372,14 +372,28 @@ proper `(:not x)', `(:and ...)', `(:or ...)' forms)."
                :new-source file))
       (setf (gethash output-file source-map) file))))
 
+(defun %cl-lite-entry-exists-p (path)
+  "True unless PATH names nothing, or is a symlink whose target does not exist.
+That is probe-file's own rule, except on dotcl (0.1.35 to 0.1.37-rc), whose
+probe-file, truename and file-write-date all answer for a dangling symlink;
+opening one fails there as it should.  The lock files Emacs leaves beside a
+file being edited (.#name.lisp) are such links."
+  #-dotcl (probe-file path)
+  #+dotcl (and (probe-file path)
+               (or (uiop:directory-exists-p path)
+                   (ignore-errors
+                    (with-open-file (in path :element-type '(unsigned-byte 8))
+                      (declare (ignorable in))
+                      t)))))
+
 (defun %cl-lite-directory-list (pathspec)
   "List directory entries under PATHSPEC without resolving symlinked source files.
-Dangling symlinks are dropped via probe-file on every implementation. Directories
+Dangling symlinks are dropped on every implementation. Directories
 are classified by each symlink's own name for both direct loads and .asd generation:
 non-source directory links are skipped, while source directory links write fasls beside
 their target on direct load and links resolving outside the codebase root are rejected
 when generating .asd files."
-  (remove-if-not #'probe-file
+  (remove-if-not #'%cl-lite-entry-exists-p
                  #+ccl
                  (mapcar #'(lambda (p)
                              (if (glisp:file-directory-p p)
