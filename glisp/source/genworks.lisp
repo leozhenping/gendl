@@ -184,9 +184,26 @@ and \"..\" entries."
   #+ccl
   (directory (merge-pathnames *wild-entry* pathspec)
                 :directories t)
-  #+(or abcl ecl)
+  #+abcl
   (directory (merge-pathnames *wild-entry* pathspec)
                 :resolve-symlinks  nil)
+
+  ;; With :resolve-symlinks nil, ECL's directory (26.5.5) answers no real
+  ;; subdirectory for a file pattern, and names a link to a directory as
+  ;; a file: #p"dir/link", whose pathname-directory is the parent's, so a
+  ;; walk down the tree never ends.  Name those as directories, and list
+  ;; the real ones with a directory pattern, which leaves links out.
+  #+ecl
+  (append (mapcar #'(lambda (entry)
+                      (if (uiop:directory-exists-p entry)
+                          (uiop:ensure-directory-pathname entry)
+                          entry))
+                  (directory (merge-pathnames *wild-entry* pathspec)
+                             :resolve-symlinks nil))
+          (directory (merge-pathnames (make-pathname :directory '(:relative :wild)
+                                                     :name nil :type nil)
+                                      pathspec)
+                     :resolve-symlinks nil))
   
   #+clisp
   (mapcar 'first
