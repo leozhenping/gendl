@@ -14,7 +14,7 @@
 # one library.  Get the source at the release named in SMLIB_ORIGIN below
 # (its large test files are not needed):
 #
-#   GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v1.0.2 \
+#   GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v2.0.0 \
 #       https://github.com/NVIDIA-Omniverse/usd-brep.git
 #
 #   make SMLIB_SRC=<usd-brep>/source/SMLib
@@ -121,7 +121,7 @@ upstream:
 #
 #   make nlib-compat SMLIB_SRC=<usd-brep>/source/SMLib SMLIB_ORIGIN="..."
 LISP ?= sbcl --non-interactive
-SMLIB_ORIGIN ?= NVIDIA usd-brep v1.0.2 (commit 9701dd0cf4b8f4fe379290b3032e9407deb220df)
+SMLIB_ORIGIN ?= NVIDIA usd-brep v2.0.0 (commit f5aa90de99424f9beaec02f78cdcabbada3d2167)
 
 # The source at SMLIB_SRC must be the release SMLIB_ORIGIN names: nlib-compat
 # stamps that name into the library and check-upstream reads it, and nothing

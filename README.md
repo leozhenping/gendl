@@ -408,7 +408,7 @@ adapted parts of NVIDIA's work, and the license text is in
   kernel source is in this repository.  The Docker images build one
   shared library, `smlib64.so`, in their build stage:
   `docker/build-build/build-smlib-kernel.sh` downloads the source of
-  one pinned usd-brep release (1.0.2 as this is written), checks the
+  one pinned usd-brep release (2.0.0 as this is written), checks the
   archive against a recorded SHA-256, and compiles the kernel as
   NVIDIA published it together with the wrappers in `smlib/kernel/`.
   To build it yourself, get that release of usd-brep and run
