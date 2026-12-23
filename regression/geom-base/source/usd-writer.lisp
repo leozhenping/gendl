@@ -336,7 +336,12 @@ Each pair in NEEDLES-AND-MIN-COUNTS is (substring expected-count), or
            (locally (declare (notinline /))
              (values (/ 1.0d0 0.0d0) (/ -1.0d0 0.0d0) (/ 0.0d0 0.0d0))))
       (apply #'ccl:set-fpu-mode old-mode)))
-  #-(or allegro sbcl ccl)
+  ;; ECL signals division-by-zero for these quotients and has no form to
+  ;; mask the trap around them; it names the three values instead.
+  #+ecl
+  (values ext:double-float-positive-infinity ext:double-float-negative-infinity
+          (ext:nan))
+  #-(or allegro sbcl ccl ecl)
   (locally (declare (notinline /))
     (values (/ 1.0d0 0.0d0) (/ -1.0d0 0.0d0) (/ 0.0d0 0.0d0))))
 
