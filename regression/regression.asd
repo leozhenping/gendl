@@ -46,6 +46,7 @@
   (:file "gwl/source/answer-body-limit")
   (:file "gwl/source/answer-no-session-uploads")
   (:file "gwl/source/answer-no-session")
+  (:file "gwl/source/answer-upload-names")
   (:file "gwl/source/app-server") (:file "gwl/source/argument-paths")
   (:file "gwl/source/aserve-functions-intact")
   (:file "gwl/source/basic-authorization")

@@ -2025,6 +2025,23 @@ finds its upload in the new place.  Found in passing and not changed:
 a multipart POST to /answer that names no session saves its file and
 then signals "no applicable method for ... POSSIBLE-NILS" in the worker.
 
+The saved name is a plain one (2026-12-26).  The name a sender gives is
+text from outside, and merged as a pathname it is read by the Lisp's
+namestring parser, for which a colon, a semicolon, an asterisk or a tilde
+can mean something.  `gwl::upload-file-name` now makes the name the file
+is saved under: what follows the last slash or backslash, with ASCII
+letters, digits, dot, hyphen and underscore kept and every other
+character an underscore; dots at the front go; the last 120 characters of
+a long name; `upload` when nothing is left.  `process-multipart-submission`
+then checks that the path is in the directory it made, and signals
+otherwise.  So `my report (2).pdf` is saved as `my_report__2_.pdf`: a page
+that shows the saved name shows that one, and a page that wants the
+sender's own words for it asks for them in a field.  A form that cannot
+be read to its end (the connection is lost, a file cannot be written) no
+longer leaves its upload directories behind.  Test:
+`regression/gwl/source/answer-upload-names.lisp`, over real requests to a
+registered session.
+
 ## More tables that several threads store into (2026-11-19)
 
 After gwl's session tables, the other long-lived tables in gendl that

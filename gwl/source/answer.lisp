@@ -359,56 +359,97 @@ an object the classic kernel did not make."
                            (if error (the-object respondent (sanity-error error))))))))))))))
 
 
+(defun upload-file-name (filename)
+  "String.  The name a file sent with a form is saved under, from FILENAME,
+the name its sender gave it.  That name is text from outside: parsed as
+sent, a Lisp reads a logical host, a version or a wildcard in it, and the
+file is opened somewhere other than the directory made for it.  So only
+what follows the last slash or backslash is kept; each character of it
+that is not an ASCII letter, a digit, a dot, a hyphen or an underscore
+becomes an underscore; dots at the front go; and of a long name the last
+120 characters stay, which hold its type.  A name with nothing left, or
+none, is \"upload\"."
+  (let* ((cut (and filename
+                   (position-if #'(lambda (char) (member char '(#\/ #\\)))
+                                filename :from-end t)))
+         (base (cond ((null filename) "")
+                     (cut (subseq filename (1+ cut)))
+                     (t filename)))
+         (clean (map 'string
+                     #'(lambda (char)
+                         (if (and (< (char-code char) 128)
+                                  (or (alphanumericp char)
+                                      (member char '(#\. #\- #\_))))
+                             char
+                             #\_))
+                     base))
+         (clean (string-left-trim "." clean))
+         (clean (if (> (length clean) 120)
+                    (subseq clean (- (length clean) 120))
+                    clean))
+         (clean (string-left-trim "." clean)))
+    (if (zerop (length clean)) "upload" clean)))
+
 (defun process-multipart-submission (req)
   "Reads a multipart form: answers the query, an alist from each field's
 name to its value.  The value of a file field is the full path of the
 file as it was saved.  Each file goes into a directory of its own, made
 under the temporary folder when the file arrives (upload-<unique name>/),
-under the name its sender gave it with any directories stripped; so two
+under the name upload-file-name makes of the name its sender gave it; so two
 file fields of one form that carry the same file name are both kept.
 Until 2026-11-19 every upload went straight into the temporary folder
 under the sender's name, superseding: two visitors sending files of one
 name overwrote each other, and each could be handed the other's file.
-Nothing here removes the directory; the application that asked for the
-upload knows when it is done with it (answer removes them when no session
-answers to the form).  The second value is the list of the directories
-made."
-  (let (sep query directories)
-    (do ()(nil)
-      (multiple-value-bind (kind name filename content-type)
-          (parse-multipart-header (get-multipart-header req))
-        (declare (ignorable content-type))
-        (when filename
-          (setq sep (max (or (position #\/ filename :from-end t) -1) (or (position #\\ filename :from-end t) -1)))
-          (setq filename (subseq filename (1+ sep) (length filename))))
+Nothing here removes the directory of a form read to its end; the
+application that asked for the upload knows when it is done with it
+(answer removes them when no session answers to the form).  The second
+value is the list of the directories made.  A form that cannot be read to
+its end (the connection is lost, a file cannot be written) leaves this
+function by a signal, with nobody told of its directories: those are
+removed on the way out."
+  (let (query directories finished?)
+    (unwind-protect
+         (do ()(nil)
+           (multiple-value-bind (kind name filename content-type)
+               (parse-multipart-header (get-multipart-header req))
+             (declare (ignorable content-type))
 
+             (case kind
+               (:eof (setq finished? t)
+                     (return (values query (reverse directories))))
+               (:data (push (cons name (get-all-multipart-data req)) query))
+               (:file (let* ((directory
+                               (ensure-directories-exist
+                                (merge-pathnames
+                                 (make-pathname
+                                  :directory (list :relative (glisp:unique-name "upload")))
+                                 (glisp:temporary-folder))))
+                             ;; The sender's name does not choose where the
+                             ;; file goes: upload-file-name leaves nothing
+                             ;; in it for a namestring parser to read, and
+                             ;; the path is checked all the same.
+                             (filename (upload-file-name filename))
+                             (output-path (merge-pathnames filename directory)))
+                        (push directory directories)
+                        (unless (and (equal (pathname-directory output-path)
+                                            (pathname-directory directory))
+                                     (equal (pathname-host output-path)
+                                            (pathname-host directory))
+                                     (equal (pathname-device output-path)
+                                            (pathname-device directory)))
+                          (error "An uploaded file's name, ~s, leads out of the directory made for it."
+                                 filename))
+                        (push (cons name (format nil "~a" output-path)) query)
+                        (with-open-file (out output-path :direction :output
+                                             :if-exists :supersede :element-type '(unsigned-byte 8))
 
-        (case kind
-          (:eof (return (values query (nreverse directories))))
-          (:data (push (cons name (get-all-multipart-data req)) query))
-          (:file (let* ((directory
-                          (ensure-directories-exist
-                           (merge-pathnames
-                            (make-pathname
-                             :directory (list :relative (glisp:unique-name "upload")))
-                            (glisp:temporary-folder))))
-                        ;; A name that is no name, or that names a
-                        ;; directory, is not allowed to choose where
-                        ;; the file goes.
-                        (filename (if (member filename '(nil "" "." "..") :test #'equal)
-                                      "upload"
-                                      filename))
-                        (output-path (merge-pathnames filename directory)))
-                   (push directory directories)
-                   (push (cons name (format nil "~a" output-path)) query)
-                   (with-open-file (out output-path :direction :output
-                                    :if-exists :supersede :element-type '(unsigned-byte 8))
-
-                     (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8))))
-                       (do ()(nil)
-                         (let ((count (get-multipart-sequence req buffer)))
-                           (when (null count) (return))
-                           (write-sequence buffer out :end count))))))))))))
+                          (let ((buffer (make-array 4096 :element-type '(unsigned-byte 8))))
+                            (do ()(nil)
+                              (let ((count (get-multipart-sequence req buffer)))
+                                (when (null count) (return))
+                                (write-sequence buffer out :end count))))))))))
+      (unless finished?
+        (remove-upload-directories directories)))))
 
 
 
