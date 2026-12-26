@@ -815,11 +815,18 @@ eval the three forms, not the file (pitfall 5 above).
   Anything else gets a 403 and an empty `<document>`, logged to
   `*error-output*` (`ajax-call-allowed?`, ajax.lisp).  A call naming no
   function, which only sets form fields, is always admitted.  The check
-  is by function name alone, not by which object is named.  An app that
-  builds its own gdlAjax calls by hand (not through `gdl-ajax-call` or
-  `GWL_CALL_KV`'s pane functions) lists them or says `:any`; a 403 in
-  the log with a function the page does render means a hot-loaded
-  server whose pages were rendered before the load -- reload the page.
+  is by function name alone, not by which object is named.  A root
+  whose `ajax-callable-functions` cannot be read (its expression
+  signals) admits no function at all (2026-12-26).  The page's own
+  script acts only on a 200, so such a page stops answering its
+  controls with no word to the visitor: the line on `*error-output*`
+  is the sign.  Test:
+  `regression/gwl/source/ajax-allowlist-unreadable.lisp`, over real
+  requests.  An app that builds its own gdlAjax calls by hand (not
+  through `gdl-ajax-call` or `GWL_CALL_KV`'s pane functions) lists
+  them or says `:any`; a 403 in the log with a function the page does
+  render means a hot-loaded server whose pages were rendered before
+  the load -- reload the page.
 - Two more doors shut the same day: gdlAjax answers 400 to a session id
   of any shape but letters, digits, hyphens and underscores
   (`valid-instance-id?`; `restore-from-snap` builds a file name from

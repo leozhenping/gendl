@@ -276,7 +276,8 @@ rendered itself with gdl-ajax-call, plus *viewport-ajax-functions* (the
 viewport panes' own calls); :any admits every message; a list admits the
 keywords in it, and an entry (KEYWORD FIRST-ARG ...) admits KEYWORD only
 with one of those first arguments.  Defaults to *ajax-callable-default*,
-:emitted (see ajax.lisp)."
+:emitted (see ajax.lisp).  A root for which this expression signals an
+error admits no function."
     ajax-callable-functions *ajax-callable-default*)
 
    ("Boolean. Whether a form posted to /answer for this tree is taken, read

@@ -88,7 +88,9 @@
 ;; FIRST-ARGUMENT ...) admitting the function only with one of those first
 ;; arguments -- set-slot! wants that, since unrestricted it sets any slot
 ;; of any object; a rendered set-slot! registers as (:set-slot! SLOT).  A
-;; call that only submits form fields names no function and passes.
+;; call that only submits form fields names no function and passes.  A
+;; root whose ajax-callable-functions cannot be read (its expression
+;; signals) admits no function.
 ;;
 (defparameter *viewport-ajax-functions*
   '(:set-view-transform-quietly! :sync-container-size-quietly!
@@ -145,9 +147,14 @@ ajax-call-allowed? admits it when the page's allowlist is :emitted."
 
 (defun ajax-call-allowed? (root function arguments)
   "True when the root sheet ROOT admits a gdlAjax call of FUNCTION with
-ARGUMENTS (see ajax-callable-functions and *ajax-callable-default*)."
+ARGUMENTS (see ajax-callable-functions and *ajax-callable-default*).  A
+root whose ajax-callable-functions cannot be read admits no function: the
+page meant to say what may be called, and what it meant is not known."
   (let ((allowed (handler-case (the-object root ajax-callable-functions)
-                   (error () *ajax-callable-default*))))
+                   (error (condition)
+                     (format *error-output* "~&gdlAjax: the ajax-callable-functions of ~a could not be read (~a); no function is admitted.~%"
+                             (or (ignore-errors (the-object root instance-id)) root) condition)
+                     nil))))
     (flet ((admitted-by (entries)
              (some #'(lambda (entry) (ajax-entry-admits? entry function arguments))
                    (ensure-list entries))))
