@@ -389,7 +389,9 @@ form leaves it, given DIRECTORIES in that order and a registry that held
   (let ((asdf (find-package :asdf)))
     (if (null asdf)
         :no-asdf
-        (let* ((registry (find-symbol "*CENTRAL-REGISTRY*" asdf))
+        ;; the name as this Lisp's reader spells it: lower case where
+        ;; the reader keeps case, upper case elsewhere
+        (let* ((registry (find-symbol (string '#:*central-registry*) asdf))
                (text (find-if #'(lambda (string) (search "central-registry" string))
                               (mga-tree-strings
                                (gdl::%child-load-systems-form '(:mga-probe) directories))))
