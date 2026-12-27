@@ -63,8 +63,10 @@ settings, so the message is printed with the pretty printer off."
              (clean-ns? (every (lambda (name)
                                  (and (null (eq (nth-value 1 (find-symbol name :geom-base)) :external))
                                       (null (eq (nth-value 1 (find-symbol name :gdl-user)) :external))))
-                               '("WEDGE" "PYRAMID" "HEMISPHERE" "HALF-CYLINDER"
-                                 "QUARTER-CYLINDER" "CAPSULE" "TUBE" "ARCH" "ROUNDED-BOX"))))
+                               ;; the names as this Lisp's reader spells them
+                               (mapcar #'string
+                                       '(#:wedge #:pyramid #:hemisphere #:half-cylinder
+                                         #:quarter-cylinder #:capsule #:tube #:arch #:rounded-box)))))
          (if (and exported? clean-ns?) :ok (list :wrong exported? clean-ns?)))
 
        :wedge
