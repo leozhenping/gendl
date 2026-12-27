@@ -1596,7 +1596,7 @@ is a single line that holds "all passed!", and NIL otherwise
 (`regression-report-passed-p`); `run-regression-tests` returns the
 report by the same rule.  The count of tests run is part of that line,
 so its length says nothing: the passing line of a suite of a hundred
-tests or more is 64 characters, the length the two functions used to
+tests or more is 64 characters or more, the length the two functions used to
 take for the start of a failing report.  The pipeline's own scripts
 (`docker/impl-tests.lisp`, `docker/build-build/pipeline-tests.lisp`)
 read the report the same way.  Test:
