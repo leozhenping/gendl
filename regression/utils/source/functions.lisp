@@ -171,9 +171,18 @@ written in either case reads the same."
 
 
 (defvar *regression-test-report* nil)
-(defparameter *passed-report-size* 64)
 (defvar *regression-tests-result* nil)
 (defvar *regression-test-result* nil)
+
+(defun regression-report-passed-p (report)
+  "True when REPORT, the text lift writes for a run of the suite, says
+that every test passed: a single line that holds \"all passed!\".  The
+count of tests run is part of that line, so the line's length says
+nothing about the outcome."
+  (and (stringp report)
+       (<= (count #\Newline report) 1)
+       (search "all passed!" report)
+       t))
 
 (defun run-regression-tests (&key (print-length 10))
   (let ((lift:*test-print-test-case-names* t)
@@ -190,14 +199,17 @@ written in either case reads the same."
     #+allegro (glisp:open-old-areas)
 
     (setq *regression-tests-result* lift:*test-result*)
-    (if (< (length *regression-test-report*) *passed-report-size*)
+    (if (regression-report-passed-p *regression-test-report*)
 	*regression-test-report*
       "Some test failed check variable gdl-lift-utils::*regression-test-report* for details")))
 
 
 
 (defun run-regression-tests-pass-fail (&key (print-length 10))
-  (< (length (run-regression-tests :print-length print-length)) *passed-report-size*))
+  "Runs the suite and answers T when every test passed, NIL otherwise.
+The report is left in *regression-test-report*."
+  (run-regression-tests :print-length print-length)
+  (regression-report-passed-p *regression-test-report*))
 
 #+nil
 (defun run-regression-test (symbol &key (print-length 10))

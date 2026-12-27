@@ -26,6 +26,7 @@
   (:file "gdl/source/previous-value-structural")
   (:file "gdl/source/set-inside-computation")
   (:file "gdl/source/settable-slots")
+  (:file "gdl/source/suite-verdict")
   (:file "gdl/source/syntax-checker")
   (:file "geom-base/source/angle-between-vectors")
   (:file "geom-base/source/box-matrix")

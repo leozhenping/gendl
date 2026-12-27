@@ -1590,6 +1590,18 @@ another (CCL marks a single `S`, the other two `f`), and modern-mode
 Allegro.  lift's `run-test` takes `:name`, not the `:test-case` of the
 `#+nil` `run-regression-test`.
 
+The suite's own verdict is read from the report's words (2026-12-27).
+`run-regression-tests-pass-fail` answers T when the report lift writes
+is a single line that holds "all passed!", and NIL otherwise
+(`regression-report-passed-p`); `run-regression-tests` returns the
+report by the same rule.  The count of tests run is part of that line,
+so its length says nothing: the passing line of a suite of a hundred
+tests or more is 64 characters, the length the two functions used to
+take for the start of a failing report.  The pipeline's own scripts
+(`docker/impl-tests.lisp`, `docker/build-build/pipeline-tests.lisp`)
+read the report the same way.  Test:
+`regression/gdl/source/suite-verdict.lisp`.
+
 ## Unit vectors are unit, small angles are not zero (2026-11-18)
 
 `unitize-vector` (geom-base/prereqs/source/utilities.lisp) returns a
