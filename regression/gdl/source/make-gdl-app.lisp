@@ -436,9 +436,10 @@ function in CL-USER."
 (defun mga-boot-script-names ()
   "What becomes of the symbols a boot script looks up when it is loaded,
 the script read as the Lisp that loads it reads it: how many it looks up
-in GDL's own package, and the names it would not find, among those whose
-package this Lisp has.  ASDF, UIOP and Quicklisp are looked up only where
-they are loaded."
+in GDL's own package, how many of all its lookups give the name as a
+literal string (a string has one case, whatever Lisp loads the script),
+and the names it would not find, among those whose package this Lisp
+has.  ASDF, UIOP and Quicklisp are looked up only where they are loaded."
   (let ((dest (merge-pathnames (format nil "gdl-app-boot-names-~a/" (gensym))
                                (glisp:temporary-folder))))
     (unwind-protect
@@ -453,11 +454,13 @@ they are loaded."
                                 (*read-eval* nil))
                             (read in)
                             (read in))))
+                  (all-lookups (mga-symbol-lookups form))
                   (lookups (remove-if-not #'(lambda (lookup) (find-package (third lookup)))
-                                          (mga-symbol-lookups form))))
+                                          all-lookups)))
              (list :in-gdl (count-if #'(lambda (lookup)
                                          (eq (find-package (third lookup)) (find-package :gdl)))
                                      lookups)
+                   :literal-names (count-if #'stringp all-lookups :key #'second)
                    :not-found (remove-duplicates
                                (mapcar #'(lambda (lookup) (string-downcase (eval (second lookup))))
                                        (remove-if #'(lambda (lookup)
