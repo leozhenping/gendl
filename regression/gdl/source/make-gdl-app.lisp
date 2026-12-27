@@ -425,6 +425,48 @@ function in CL-USER."
       (when (probe-file dest)
         (uiop:delete-directory-tree (truename dest) :validate t)))))
 
+(defun mga-symbol-lookups (tree)
+  "The (find-symbol NAME PACKAGE) forms anywhere in TREE."
+  (cond ((atom tree) nil)
+        ((and (eq (first tree) 'find-symbol) (consp (rest tree)) (consp (cddr tree))
+              (null (cdddr tree)))
+         (list tree))
+        (t (append (mga-symbol-lookups (car tree)) (mga-symbol-lookups (cdr tree))))))
+
+(defun mga-boot-script-names ()
+  "What becomes of the symbols a boot script looks up when it is loaded,
+the script read as the Lisp that loads it reads it: how many it looks up
+in GDL's own package, and the names it would not find, among those whose
+package this Lisp has.  ASDF, UIOP and Quicklisp are looked up only where
+they are loaded."
+  (let ((dest (merge-pathnames (format nil "gdl-app-boot-names-~a/" (gensym))
+                               (glisp:temporary-folder))))
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :egcl
+                                                :bundle-filenames nil
+                                                :restart-app-function "cl:identity"
+                                                :ci-info '(:branch "probe" :sha "0"))
+           (let* ((form (with-open-file (in (merge-pathnames "boot.lisp" dest))
+                          (let ((*package* (find-package :common-lisp-user))
+                                (*read-eval* nil))
+                            (read in)
+                            (read in))))
+                  (lookups (remove-if-not #'(lambda (lookup) (find-package (third lookup)))
+                                          (mga-symbol-lookups form))))
+             (list :in-gdl (count-if #'(lambda (lookup)
+                                         (eq (find-package (third lookup)) (find-package :gdl)))
+                                     lookups)
+                   :not-found (remove-duplicates
+                               (mapcar #'(lambda (lookup) (string-downcase (eval (second lookup))))
+                                       (remove-if #'(lambda (lookup)
+                                                      (find-symbol (eval (second lookup)) (third lookup)))
+                                                  lookups))
+                               :test #'string=))))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
 (defun mga-check-saved-image-guards ()
   (setq *mga-read-eval-fired* nil)
   (list :kept-on-missing-system-directory
@@ -444,7 +486,9 @@ function in CL-USER."
         :system-directories-in-order
         (mga-registry-order (list (pathname "/mga-first/") (pathname "/mga-second/")))
         :boot-script-qualified
-        (mga-boot-script-qualified-p)))
+        (mga-boot-script-qualified-p)
+        :boot-script-names
+        (mga-boot-script-names)))
 
 (define-object make-gdl-app-test ()
   :computed-slots
