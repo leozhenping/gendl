@@ -2553,6 +2553,29 @@ is the reference) is the start function of a web application's image:
   process's server and ends the process.  What it publishes is tested on
   a server of the test's own: `regression/gwl/source/app-server.lisp`.
 
+## The Allegro build of make-gdl-app and its destination (2026-12-28)
+
+- `make!` settles the destination directory (refuses it, or empties it
+  under `:overwrite?`) and creates it before any build step.
+  `excl:generate-application` refuses a directory that exists unless it
+  is given `:allow-existing-directory`, so the Allegro native-image
+  build stopped there.  `%allegro-application-options` now adds the
+  argument; a caller's own value in `:generate-application-args` wins.
+- No Gendl image runs the Allegro build, so `make-gdl-app-test` checks
+  the options list itself (`:allegro-options`), on every Lisp.
+- Run 2026-12-28 on an Allegro CL 11.0 that has the application
+  generator, with this file loaded over it: before, "Directory ...
+  already exists"; after, the application's files are written; a second
+  call without `:overwrite?` is still refused by `make!`; a caller who
+  passes `:allow-existing-directory nil` gets Allegro's refusal back.
+- STILL OPEN, seen in the same run: the child Lisp that
+  `generate-application` starts loads only the application's fasls.
+  When those do not bring Gendl with them, the child stops reading the
+  post-load form ("Package \"gendl\" not found"), no image is
+  written, and `make-gdl-app` reports "nil cannot be converted to a
+  pathname" instead of the cause.  A whole Allegro build through this
+  object alone has not been seen to work; do not claim it does.
+
 ## A bundle application's boot script is read by a plain Lisp (2026-12-27)
 
 For the platforms built as ASDF bundles (ECL, EGCL, dotcl, miricl by
