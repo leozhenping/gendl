@@ -2553,6 +2553,28 @@ is the reference) is the start function of a web application's image:
   process's server and ends the process.  What it publishes is tested on
   a server of the test's own: `regression/gwl/source/app-server.lisp`.
 
+## A bundle application's boot script is read by a plain Lisp (2026-12-27)
+
+For the platforms built as ASDF bundles (ECL, EGCL, dotcl, miricl by
+default), `gdl-app` writes `boot.lisp` and a launcher that starts a
+plain Lisp on it.  That Lisp may not have GDL's package when it reads
+the script, so:
+
+- The script is a series of top-level forms, each read only when the
+  ones before it have run: Gendl itself where the Lisp has none,
+  `pre-load-form`, the bundles, `post-load-form`, the runtime's start.
+  A form may name symbols of a package an earlier form loads; a
+  `post-load-form` may name the application's own.
+- The script's own variables are CL-USER's, and so are those of the
+  form a string hook is written as (`%serialize-hook-form`).
+- Every symbol the script needs from UIOP, ASDF, Quicklisp or GDL is
+  found at load time by `(find-symbol (string '#:name) :package)`: the
+  name gets the case of the Lisp that loads the script.  A literal
+  string there is right on an upper-case Lisp only.
+
+Test: `:boot-script-names` and `:boot-script-plain` in
+`regression/gdl/source/make-gdl-app.lisp`.
+
 ## The lisply_search corpus rides in the image
 
 `lisply-corpus.sexp` at the repository root declares what of Gendl

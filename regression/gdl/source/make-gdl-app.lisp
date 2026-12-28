@@ -404,6 +404,17 @@ form leaves it, given DIRECTORIES in that order and a registry that held
             (eval step)
             (mapcar #'namestring (symbol-value registry)))))))
 
+(defun mga-boot-script-forms (dest)
+  "The forms of the boot script in DEST after its in-package, read in
+CL-USER as the Lisp that loads the script reads them."
+  (with-open-file (in (merge-pathnames "boot.lisp" dest))
+    (let ((*package* (find-package :common-lisp-user))
+          (*read-eval* nil))
+      (read in)
+      (do ((form (read in nil in) (read in nil in))
+           (forms nil (cons form forms)))
+          ((eq form in) (reverse forms))))))
+
 (defun mga-boot-script-qualified-p ()
   "T when a boot script written with GDL's package current, its
 pre-load-form naming one of GDL's internal functions, reads back that
@@ -417,11 +428,7 @@ function in CL-USER."
              (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :egcl
                                                   :bundle-filenames nil
                                                   :pre-load-form '(gdl::%serialize-hook-form nil)))
-           (with-open-file (in (merge-pathnames "boot.lisp" dest))
-             (let ((*package* (find-package :common-lisp-user))
-                   (*read-eval* nil))
-               (read in)
-               (mga-tree-has-p (read in) 'gdl::%serialize-hook-form))))
+           (mga-tree-has-p (mga-boot-script-forms dest) 'gdl::%serialize-hook-form))
       (when (probe-file dest)
         (uiop:delete-directory-tree (truename dest) :validate t)))))
 
@@ -449,12 +456,7 @@ has.  ASDF, UIOP and Quicklisp are looked up only where they are loaded."
                                                 :bundle-filenames nil
                                                 :restart-app-function "cl:identity"
                                                 :ci-info '(:branch "probe" :sha "0"))
-           (let* ((form (with-open-file (in (merge-pathnames "boot.lisp" dest))
-                          (let ((*package* (find-package :common-lisp-user))
-                                (*read-eval* nil))
-                            (read in)
-                            (read in))))
-                  (all-lookups (mga-symbol-lookups form))
+           (let* ((all-lookups (mga-symbol-lookups (mga-boot-script-forms dest)))
                   (lookups (remove-if-not #'(lambda (lookup) (find-package (third lookup)))
                                           all-lookups)))
              (list :in-gdl (count-if #'(lambda (lookup)
@@ -469,6 +471,67 @@ has.  ASDF, UIOP and Quicklisp are looked up only where they are loaded."
                                :test #'string=))))
       (when (probe-file dest)
         (uiop:delete-directory-tree (truename dest) :validate t)))))
+
+(defun mga-prefixed-symbols (tree)
+  "The symbols in TREE that the printer writes with a package's name in
+front when CL-USER is current: those CL-USER cannot see.  Keywords and
+symbols of no package are not among them."
+  (cond ((consp tree)
+         (append (mga-prefixed-symbols (car tree)) (mga-prefixed-symbols (cdr tree))))
+        ((and tree (symbolp tree) (symbol-package tree) (not (keywordp tree))
+              (not (eq (find-symbol (symbol-name tree) :common-lisp-user) tree)))
+         (list tree))))
+
+(defun mga-boot-script-plain ()
+  "How a boot script reads in a Lisp that does not have GDL yet.
+:prefixed, the symbols a script with string hooks and no forms of the
+caller's names with a package in front: none wanted, since such a Lisp
+could not read them.  :hook-forms-in-order, whether a pre-load-form and
+a post-load-form that do name GDL's symbols are top-level forms of their
+own, the first after the form that loads Gendl and before the one that
+loads the bundles, the second after that."
+  (let ((dest (merge-pathnames (format nil "gdl-app-boot-plain-~a/" (gensym))
+                               (glisp:temporary-folder)))
+        (pre '(gdl::%serialize-hook-form nil))
+        (post '(gdl::%invoke-runtime-hook nil)))
+    (flet ((write-script (&rest more)
+             (let ((*package* (find-package :gdl)))
+               (apply #'gdl::%write-bundle-boot-script dest
+                      :application-name "probe" :platform :egcl
+                      :bundle-filenames '("probe.fasl")
+                      :restart-init-function "cl:identity"
+                      :restart-app-function "cl:identity"
+                      :ci-info '(:branch "probe" :sha "0")
+                      more)))
+           (holds-string-p (form string)
+             (and (member string (mga-tree-strings form) :test #'string=) t)))
+      (unwind-protect
+           (progn
+             (ensure-directories-exist dest)
+             (write-script)
+             (let ((prefixed (remove-duplicates
+                              (mapcar #'(lambda (symbol)
+                                          (string-downcase
+                                           (format nil "~a::~a"
+                                                   (package-name (symbol-package symbol))
+                                                   (symbol-name symbol))))
+                                      (mga-prefixed-symbols (mga-boot-script-forms dest)))
+                              :test #'string=)))
+               (write-script :pre-load-form pre :post-load-form post)
+               (let* ((forms (mga-boot-script-forms dest))
+                      (gendl-at (position-if #'(lambda (form) (holds-string-p form "QUICKLISP_HOME"))
+                                             forms))
+                      (pre-at (position pre forms :test #'equal))
+                      (bundles-at (position-if #'(lambda (form) (holds-string-p form "bundles/"))
+                                               forms))
+                      (post-at (position post forms :test #'equal)))
+                 (list :prefixed prefixed
+                       :hook-forms-in-order
+                       (and gendl-at pre-at bundles-at post-at
+                            (< gendl-at pre-at bundles-at post-at)
+                            t)))))
+        (when (probe-file dest)
+          (uiop:delete-directory-tree (truename dest) :validate t))))))
 
 (defun mga-check-saved-image-guards ()
   (setq *mga-read-eval-fired* nil)
@@ -491,7 +554,9 @@ has.  ASDF, UIOP and Quicklisp are looked up only where they are loaded."
         :boot-script-qualified
         (mga-boot-script-qualified-p)
         :boot-script-names
-        (mga-boot-script-names)))
+        (mga-boot-script-names)
+        :boot-script-plain
+        (mga-boot-script-plain)))
 
 (define-object make-gdl-app-test ()
   :computed-slots

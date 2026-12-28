@@ -651,17 +651,19 @@ the application's own package has been loaded."
     ;; read once the application is loaded, as one name and nothing else,
     ;; with *read-eval* off.
     ((stringp hook)
-     `(let ((hook-symbol
+     ;; the form's own variables are CL-USER's: a boot script is read by a
+     ;; Lisp that may not have GDL's package yet
+     `(let ((cl-user::hook-symbol
               (let ((*package* (find-package :common-lisp-user))
                     (*read-eval* nil))
-                (multiple-value-bind (name end) (read-from-string ,hook)
-                  (unless (every #'(lambda (character)
-                                     (member character '(#\Space #\Tab #\Newline #\Return)))
-                                 (subseq ,hook end))
+                (multiple-value-bind (cl-user::name cl-user::end) (read-from-string ,hook)
+                  (unless (every #'(lambda (cl-user::character)
+                                     (member cl-user::character '(#\Space #\Tab #\Newline #\Return)))
+                                 (subseq ,hook cl-user::end))
                     (error "Runtime hook ~s holds more than one name." ,hook))
-                  name))))
-        (if (and hook-symbol (symbolp hook-symbol) (fboundp hook-symbol))
-            hook-symbol
+                  cl-user::name))))
+        (if (and cl-user::hook-symbol (symbolp cl-user::hook-symbol) (fboundp cl-user::hook-symbol))
+            cl-user::hook-symbol
             (error "Runtime hook ~s names no function after loading application." ,hook))))
     ((symbolp hook)
      (let ((pkg (symbol-package hook)))
@@ -863,7 +865,14 @@ for PLATFORM using STRATEGY."
 script finds each symbol it needs at load time, by a name it takes from
 a symbol its own reader has read ((string '#:quit)), so the name has the
 case of the Lisp that loads the script, whether that Lisp's reader folds
-to upper case or keeps case."
+to upper case or keeps case.
+
+The launcher starts a plain Lisp on the script, so the script is a
+series of top-level forms, each read only when the ones before it have
+run: Gendl itself where the Lisp has none, then PRE-LOAD-FORM, then the
+bundles, then POST-LOAD-FORM, then the runtime's start.  A form may
+therefore name the symbols of a package that an earlier form loads.  The
+script's own variables are CL-USER's, which any Lisp can read."
   (let* ((dest (%ensure-directory-pathname destination-directory))
          (boot-path (merge-pathnames "boot.lisp" dest))
          (branch (getf ci-info :branch))
@@ -876,57 +885,65 @@ to upper case or keeps case."
               application-name platform)
       (format out "(in-package :cl-user)~%~%")
       (%with-script-syntax
-        (prin1
-         `(let* ((env-dir (and (find-package :uiop)
-                               (funcall (find-symbol (string '#:getenv) :uiop) "GENDL_APP_DIR")))
-                 (app-dir (cond
-                            ((and env-dir (plusp (length env-dir)) (probe-file env-dir))
-                             (make-pathname :name nil :type nil
-                                            :defaults (truename (if (char= (char env-dir (1- (length env-dir))) #\/)
-                                                                    env-dir
-                                                                    (concatenate 'string env-dir "/")))))
-                            (*load-truename*
-                             (make-pathname :name nil :type nil :defaults *load-truename*))
-                            (t *default-pathname-defaults*)))
-                 (bundles-dir (merge-pathnames "bundles/" app-dir)))
-            (unless (find-package :gdl)
-              (let ((ql-setup (or (let ((qh (and (find-package :uiop)
-                                                 (funcall (find-symbol (string '#:getenv) :uiop) "QUICKLISP_HOME"))))
-                                    (and qh (probe-file (merge-pathnames "setup.lisp" qh))))
-                                  (probe-file (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))))
-                (when ql-setup (load ql-setup)))
-              (when (find-package :asdf)
-                (let ((gendl-src (and (find-package :uiop)
-                                      (funcall (find-symbol (string '#:getenv) :uiop) "GENDL_SOURCE"))))
-                  (when (and gendl-src (probe-file gendl-src))
-                    (funcall (find-symbol (string '#:initialize-source-registry) :asdf)
-                             (list :source-registry (list :tree (pathname gendl-src)) :inherit-configuration)))))
-              (cond
-                ((find-package :ql)
-                 (funcall (find-symbol (string '#:quickload) :ql) :gendl))
-                ((find-package :asdf)
-                 (funcall (find-symbol (string '#:load-system) :asdf) :gendl))))
-            ,@(when pre-load-form (list pre-load-form))
-            (dolist (bundle ',bundle-filenames)
-              (load (merge-pathnames bundle bundles-dir)))
-            ,@(when post-load-form (list post-load-form))
-            (when (find-package :gdl)
-              ,@(when branch
-                  `((let ((ci-sym (find-symbol (string '#:*ci-info*) :gdl)))
-                      (when ci-sym
-                        (setf (getf (getf (symbol-value ci-sym) ,app-key) :branch) ,branch
-                              (getf (getf (symbol-value ci-sym) ,app-key) :sha) ,sha)))))
-              (setf (symbol-value (find-symbol (string '#:*runtime-app-name*) :gdl)) ,application-name
-                    (symbol-value (find-symbol (string '#:*runtime-reopen-native-libraries?*) :gdl)) ,reopen-native-libraries?
-                    (symbol-value (find-symbol (string '#:*runtime-restart-init-function*) :gdl)) ,init-form
-                    (symbol-value (find-symbol (string '#:*runtime-restart-app-function*) :gdl)) ,app-form)
-              (funcall (find-symbol (string '#:%runtime-app-entry) :gdl))
-              ,@(when app-form
-                  '((when (and (find-package :uiop)
-                               (fboundp (find-symbol (string '#:quit) :uiop)))
-                      (funcall (find-symbol (string '#:quit) :uiop) 0))))))
-         out)
-        (terpri out)))
+        (dolist (form
+                 (list
+                  ;; Gendl itself, where this Lisp has none
+                  `(unless (find-package :gdl)
+                     (let ((cl-user::ql-setup
+                             (or (let ((cl-user::qh (and (find-package :uiop)
+                                                         (funcall (find-symbol (string '#:getenv) :uiop) "QUICKLISP_HOME"))))
+                                   (and cl-user::qh (probe-file (merge-pathnames "setup.lisp" cl-user::qh))))
+                                 (probe-file (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname))))))
+                       (when cl-user::ql-setup (load cl-user::ql-setup)))
+                     (when (find-package :asdf)
+                       (let ((cl-user::gendl-src (and (find-package :uiop)
+                                                      (funcall (find-symbol (string '#:getenv) :uiop) "GENDL_SOURCE"))))
+                         (when (and cl-user::gendl-src (probe-file cl-user::gendl-src))
+                           (funcall (find-symbol (string '#:initialize-source-registry) :asdf)
+                                    (list :source-registry (list :tree (pathname cl-user::gendl-src)) :inherit-configuration)))))
+                     (cond
+                       ((find-package :ql)
+                        (funcall (find-symbol (string '#:quickload) :ql) :gendl))
+                       ((find-package :asdf)
+                        (funcall (find-symbol (string '#:load-system) :asdf) :gendl))))
+                  pre-load-form
+                  ;; the bundles, from beside the script or from GENDL_APP_DIR
+                  `(let* ((cl-user::env-dir (and (find-package :uiop)
+                                                 (funcall (find-symbol (string '#:getenv) :uiop) "GENDL_APP_DIR")))
+                          (cl-user::app-dir
+                            (cond
+                              ((and cl-user::env-dir (plusp (length cl-user::env-dir)) (probe-file cl-user::env-dir))
+                               (make-pathname :name nil :type nil
+                                              :defaults (truename (if (char= (char cl-user::env-dir (1- (length cl-user::env-dir))) #\/)
+                                                                      cl-user::env-dir
+                                                                      (concatenate 'string cl-user::env-dir "/")))))
+                              (*load-truename*
+                               (make-pathname :name nil :type nil :defaults *load-truename*))
+                              (t *default-pathname-defaults*)))
+                          (cl-user::bundles-dir (merge-pathnames "bundles/" cl-user::app-dir)))
+                     (dolist (cl-user::bundle ',bundle-filenames)
+                       (load (merge-pathnames cl-user::bundle cl-user::bundles-dir))))
+                  post-load-form
+                  ;; the runtime's start
+                  `(when (find-package :gdl)
+                     ,@(when branch
+                         `((let ((cl-user::ci-sym (find-symbol (string '#:*ci-info*) :gdl)))
+                             (when cl-user::ci-sym
+                               (setf (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :branch) ,branch
+                                     (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :sha) ,sha)))))
+                     (setf (symbol-value (find-symbol (string '#:*runtime-app-name*) :gdl)) ,application-name
+                           (symbol-value (find-symbol (string '#:*runtime-reopen-native-libraries?*) :gdl)) ,reopen-native-libraries?
+                           (symbol-value (find-symbol (string '#:*runtime-restart-init-function*) :gdl)) ,init-form
+                           (symbol-value (find-symbol (string '#:*runtime-restart-app-function*) :gdl)) ,app-form)
+                     (funcall (find-symbol (string '#:%runtime-app-entry) :gdl))
+                     ,@(when app-form
+                         '((when (and (find-package :uiop)
+                                      (fboundp (find-symbol (string '#:quit) :uiop)))
+                             (funcall (find-symbol (string '#:quit) :uiop) 0)))))))
+          (when form
+            (prin1 form out)
+            (terpri out)
+            (terpri out)))))
     boot-path))
 
 
