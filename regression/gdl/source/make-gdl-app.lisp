@@ -533,6 +533,41 @@ loads the bundles, the second after that."
         (when (probe-file dest)
           (uiop:delete-directory-tree (truename dest) :validate t))))))
 
+(defvar *mga-start-fired* nil)
+
+(defun mga-note-start ()
+  (setq *mga-start-fired* t))
+
+(defun mga-boot-script-unloaded ()
+  "What a boot script does when its bundle does not load, in a Lisp that
+goes on to the next form when one signals, as one that reads the script
+from its standard input does.  The script names a bundle that is not
+there and a start function that records its call; its forms are evaluated
+here one by one, each whether or not the one before it signaled.
+:forms-that-signaled, how many did: the one that loads the bundle.
+:started, whether the start function was called: not wanted.  :said-so,
+whether *error-output* was told that the application is not started."
+  (let ((dest (merge-pathnames (format nil "gdl-app-boot-unloaded-~a/" (gensym))
+                               (glisp:temporary-folder)))
+        (signaled 0))
+    (setq *mga-start-fired* nil)
+    (unwind-protect
+         (progn
+           (ensure-directories-exist dest)
+           (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :miricl
+                                                :bundle-filenames '("mga-no-such-bundle.fasl")
+                                                :restart-init-function 'mga-note-start)
+           (let ((said (with-output-to-string (*error-output*)
+                         (let ((*standard-output* (make-broadcast-stream)))
+                           (dolist (form (mga-boot-script-forms dest))
+                             (handler-case (eval form)
+                               (error () (incf signaled))))))))
+             (list :forms-that-signaled signaled
+                   :started *mga-start-fired*
+                   :said-so (and (search "probe is not started" said) t))))
+      (when (probe-file dest)
+        (uiop:delete-directory-tree (truename dest) :validate t)))))
+
 (defun mga-check-saved-image-guards ()
   (setq *mga-read-eval-fired* nil)
   (list :kept-on-missing-system-directory
@@ -556,7 +591,9 @@ loads the bundles, the second after that."
         :boot-script-names
         (mga-boot-script-names)
         :boot-script-plain
-        (mga-boot-script-plain)))
+        (mga-boot-script-plain)
+        :boot-script-unloaded
+        (mga-boot-script-unloaded)))
 
 (define-object make-gdl-app-test ()
   :computed-slots

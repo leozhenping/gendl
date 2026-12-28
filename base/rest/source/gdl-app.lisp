@@ -872,7 +872,15 @@ series of top-level forms, each read only when the ones before it have
 run: Gendl itself where the Lisp has none, then PRE-LOAD-FORM, then the
 bundles, then POST-LOAD-FORM, then the runtime's start.  A form may
 therefore name the symbols of a package that an earlier form loads.  The
-script's own variables are CL-USER's, which any Lisp can read."
+script's own variables are CL-USER's, which any Lisp can read.
+
+A Lisp that reads the script from its standard input goes on to the next
+form when one signals.  The form that loads the bundles therefore records
+that it reached its end, and the last form starts the runtime only then,
+and only where the GDL package exists; otherwise it says on
+*error-output* that the application is not started, and, for an
+application with a RESTART-APP-FUNCTION, leaves with exit code 1 where
+UIOP is there to do it."
   (let* ((dest (%ensure-directory-pathname destination-directory))
          (boot-path (merge-pathnames "boot.lisp" dest))
          (branch (getf ci-info :branch))
@@ -887,6 +895,8 @@ script's own variables are CL-USER's, which any Lisp can read."
       (%with-script-syntax
         (dolist (form
                  (list
+                  ;; nothing of the application is loaded yet
+                  '(defparameter cl-user::*gdl-app-bundles-loaded* nil)
                   ;; Gendl itself, where this Lisp has none
                   `(unless (find-package :gdl)
                      (let ((cl-user::ql-setup
@@ -922,24 +932,35 @@ script's own variables are CL-USER's, which any Lisp can read."
                               (t *default-pathname-defaults*)))
                           (cl-user::bundles-dir (merge-pathnames "bundles/" cl-user::app-dir)))
                      (dolist (cl-user::bundle ',bundle-filenames)
-                       (load (merge-pathnames cl-user::bundle cl-user::bundles-dir))))
+                       (load (merge-pathnames cl-user::bundle cl-user::bundles-dir)))
+                     (setq cl-user::*gdl-app-bundles-loaded* t))
                   post-load-form
-                  ;; the runtime's start
-                  `(when (find-package :gdl)
-                     ,@(when branch
-                         `((let ((cl-user::ci-sym (find-symbol (string '#:*ci-info*) :gdl)))
-                             (when cl-user::ci-sym
-                               (setf (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :branch) ,branch
-                                     (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :sha) ,sha)))))
-                     (setf (symbol-value (find-symbol (string '#:*runtime-app-name*) :gdl)) ,application-name
-                           (symbol-value (find-symbol (string '#:*runtime-reopen-native-libraries?*) :gdl)) ,reopen-native-libraries?
-                           (symbol-value (find-symbol (string '#:*runtime-restart-init-function*) :gdl)) ,init-form
-                           (symbol-value (find-symbol (string '#:*runtime-restart-app-function*) :gdl)) ,app-form)
-                     (funcall (find-symbol (string '#:%runtime-app-entry) :gdl))
-                     ,@(when app-form
-                         '((when (and (find-package :uiop)
-                                      (fboundp (find-symbol (string '#:quit) :uiop)))
-                             (funcall (find-symbol (string '#:quit) :uiop) 0)))))))
+                  ;; the runtime's start, only over bundles that loaded
+                  `(cond
+                     ((and (find-package :gdl) cl-user::*gdl-app-bundles-loaded*)
+                      ,@(when branch
+                          `((let ((cl-user::ci-sym (find-symbol (string '#:*ci-info*) :gdl)))
+                              (when cl-user::ci-sym
+                                (setf (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :branch) ,branch
+                                      (getf (getf (symbol-value cl-user::ci-sym) ,app-key) :sha) ,sha)))))
+                      (setf (symbol-value (find-symbol (string '#:*runtime-app-name*) :gdl)) ,application-name
+                            (symbol-value (find-symbol (string '#:*runtime-reopen-native-libraries?*) :gdl)) ,reopen-native-libraries?
+                            (symbol-value (find-symbol (string '#:*runtime-restart-init-function*) :gdl)) ,init-form
+                            (symbol-value (find-symbol (string '#:*runtime-restart-app-function*) :gdl)) ,app-form)
+                      (funcall (find-symbol (string '#:%runtime-app-entry) :gdl))
+                      ,@(when app-form
+                          '((when (and (find-package :uiop)
+                                       (fboundp (find-symbol (string '#:quit) :uiop)))
+                              (funcall (find-symbol (string '#:quit) :uiop) 0)))))
+                     (t
+                      (format *error-output* "~&~a is not started: ~a.~%" ,application-name
+                              (if cl-user::*gdl-app-bundles-loaded*
+                                  "this Lisp has no GDL package after its bundles loaded"
+                                  "its bundles did not load"))
+                      ,@(when app-form
+                          '((when (and (find-package :uiop)
+                                       (fboundp (find-symbol (string '#:quit) :uiop)))
+                              (funcall (find-symbol (string '#:quit) :uiop) 1))))))))
           (when form
             (prin1 form out)
             (terpri out)
