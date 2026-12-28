@@ -554,9 +554,15 @@ whether *error-output* was told that the application is not started."
     (unwind-protect
          (progn
            (ensure-directories-exist dest)
+           ;; No :restart-app-function here: with one, the script's last
+           ;; form would leave this Lisp (uiop:quit) when it does not
+           ;; start the runtime.  No reopening of native libraries either,
+           ;; so that a script that does start it, a failing run, reopens
+           ;; none in this Lisp.
            (gdl::%write-bundle-boot-script dest :application-name "probe" :platform :miricl
                                                 :bundle-filenames '("mga-no-such-bundle.fasl")
-                                                :restart-init-function 'mga-note-start)
+                                                :restart-init-function 'mga-note-start
+                                                :reopen-native-libraries? nil)
            (let ((said (with-output-to-string (*error-output*)
                          (let ((*standard-output* (make-broadcast-stream)))
                            (dolist (form (mga-boot-script-forms dest))

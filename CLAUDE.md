@@ -2571,9 +2571,20 @@ the script, so:
   found at load time by `(find-symbol (string '#:name) :package)`: the
   name gets the case of the Lisp that loads the script.  A literal
   string there is right on an upper-case Lisp only.
+- A Lisp that reads the script from its standard input (miricl) goes on
+  to the next form when one signals.  The form that loads the bundles
+  sets `cl-user::*gdl-app-bundles-loaded*` at its end, and the last form
+  starts the runtime only then and only where the GDL package exists;
+  otherwise it says on `*error-output*` that the application is not
+  started (and leaves with exit code 1 for an application with a
+  `restart-app-function`, where UIOP is loaded).  A `pre-load-form` or
+  `post-load-form` that signals is not covered: those stay top-level
+  forms of their own.
 
-Test: `:boot-script-names` and `:boot-script-plain` in
-`regression/gdl/source/make-gdl-app.lisp`.
+Test: `:boot-script-names`, `:boot-script-plain` and
+`:boot-script-unloaded` in `regression/gdl/source/make-gdl-app.lisp`.
+The last one evaluates a script's forms in the suite's own Lisp, so its
+script has no `restart-app-function`.
 
 ## The lisply_search corpus rides in the image
 
