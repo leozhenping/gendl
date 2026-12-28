@@ -1309,7 +1309,10 @@ callbacks. Defaults to nil."
     allow-egcl-image-dump? nil)
 
    ("Plist. Extra keyword arguments forwarded to Allegro CL's
-excl:generate-application."
+excl:generate-application. A value given here wins over the one make-gdl-app
+would give for the same key. The four hook keys (`:pre-load-form`,
+`:post-load-form`, `:restart-init-function`, `:restart-app-function`) are
+taken out of the list and used in place of the inputs of those names."
     generate-application-args nil)
 
    ("Boolean. Passed as :purify when the image is saved on Clozure CL and to

@@ -2561,8 +2561,16 @@ is the reference) is the start function of a web application's image:
   is given `:allow-existing-directory`, so the Allegro native-image
   build stopped there.  `%allegro-application-options` now adds the
   argument; a caller's own value in `:generate-application-args` wins.
+  (Before, a caller could get past the refusal only by passing
+  `:allow-existing-directory t` there; now it is the default.)
 - No Gendl image runs the Allegro build, so `make-gdl-app-test` checks
-  the options list itself (`:allegro-options`), on every Lisp.
+  the options list itself (`:allegro-options`), on every Lisp: the
+  list, not the call.  Nothing in the suite would notice
+  `build-allegro-application!` going back to a list of its own; only an
+  Allegro with the application generator can check the call.
+- A build that fails after this point leaves the destination half
+  written (the generator's files, no image) where it used to leave an
+  empty directory; the next call needs `:overwrite? t` either way.
 - Run 2026-12-28 on an Allegro CL 11.0 that has the application
   generator, with this file loaded over it: before, "Directory ...
   already exists"; after, the application's files are written; a second
