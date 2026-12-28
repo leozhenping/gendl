@@ -574,6 +574,24 @@ whether *error-output* was told that the application is not started."
       (when (probe-file dest)
         (uiop:delete-directory-tree (truename dest) :validate t)))))
 
+(defun mga-allegro-options ()
+  ;; What make-gdl-app hands excl:generate-application besides the hooks.
+  ;; make! creates the destination directory before the Allegro call, and
+  ;; Allegro refuses a directory that exists unless it is told otherwise.
+  ;; The options are an ordinary list, so every Lisp can check them.
+  (let ((plain (gdl::%allegro-application-options
+                nil :lisp-heap-size 1 :newspace 2 :oldspace 3))
+        (refused (gdl::%allegro-application-options
+                  '(:allow-existing-directory nil)
+                  :lisp-heap-size 1 :newspace 2 :oldspace 3)))
+    (list :existing-destination-allowed
+          (eq (getf plain :allow-existing-directory) t)
+          :caller-can-refuse-it
+          (null (getf refused :allow-existing-directory :absent))
+          :compiler-left-out
+          (and (null (getf plain :include-compiler :absent))
+               (eq (getf plain :discard-compiler) t)))))
+
 (defun mga-check-saved-image-guards ()
   (setq *mga-read-eval-fired* nil)
   (list :kept-on-missing-system-directory
@@ -599,7 +617,9 @@ whether *error-output* was told that the application is not started."
         :boot-script-plain
         (mga-boot-script-plain)
         :boot-script-unloaded
-        (mga-boot-script-unloaded)))
+        (mga-boot-script-unloaded)
+        :allegro-options
+        (mga-allegro-options)))
 
 (define-object make-gdl-app-test ()
   :computed-slots

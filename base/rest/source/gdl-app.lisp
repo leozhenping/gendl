@@ -984,6 +984,28 @@ UIOP is there to do it."
         (terpri out)))
     path))
 
+(defun %allegro-application-options (caller-options &key lisp-heap-size newspace oldspace purify?)
+  "Plist. The keyword arguments make-gdl-app gives excl:generate-application
+after its own four hook arguments: CALLER-OPTIONS first (the
+:generate-application-args left once the hooks are taken out), so that a
+caller's value for a key wins over the one given here, then the ones
+make-gdl-app sets.
+
+:allow-existing-directory is among them because make! has by then settled
+the destination directory itself (refused it, or emptied it under
+:overwrite?) and created it, and generate-application refuses a directory
+that exists unless it is told otherwise."
+  (append caller-options
+          (list :allow-existing-directory t
+                :lisp-heap-size lisp-heap-size
+                :newspace newspace
+                :oldspace oldspace
+                :include-compiler nil
+                :discard-compiler t
+                :include-devel-env nil
+                :purify purify?
+                :suppress-allegro-cl-banner t)))
+
 
 ;;; ---------------------------------------------------------------------------
 ;;; Section 5: Deployment Scripts Mixin & gdl-app Driver Object
@@ -1646,15 +1668,11 @@ non-empty. Defaults to empty string."
                         gdl::*runtime-restart-init-function* ,(%serialize-hook-form user-init)
                         gdl::*runtime-restart-app-function* ,(%serialize-hook-form user-app))
                   (gdl::%runtime-app-entry))
-               (append filtered-args
-                       (list :lisp-heap-size (the lisp-heap-size)
-                             :newspace (the newspace)
-                             :oldspace (the oldspace)
-                             :include-compiler nil
-                             :discard-compiler t
-                             :include-devel-env nil
-                             :purify (the purify?)
-                             :suppress-allegro-cl-banner t)))))
+               (%allegro-application-options filtered-args
+                                             :lisp-heap-size (the lisp-heap-size)
+                                             :newspace (the newspace)
+                                             :oldspace (the oldspace)
+                                             :purify? (the purify?)))))
     #-allegro
     (declare (ignore fasls))
     #-allegro
